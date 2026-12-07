@@ -1,0 +1,133 @@
+# LYPDF 开发目录与本机发布
+
+日常打开 `LYPDF.slnx`，在仓库根目录使用 PowerShell 7 和 .NET 10 SDK。以下路径均以项目根目录为起点。
+
+| 路径 | 存放内容 |
+| --- | --- |
+| `src/` | 九个恢复的应用、核心、服务和自动化项目 |
+| `Resources/` | 可编辑 SVG、UI 资源和原图标图库 |
+| `docs/`、`licenses/` | 开发文档、产品文档和第三方许可 |
+| `scripts/` | 项目发布入口 |
+| `artifacts/source-inputs/` | 独立准备和校验的字体、OCR 包和 Microsoft Visual C++ 运行库 |
+| `archive/recovery/` | 恢复证据、原始参考源码及 XAML、历史 Git bundle 和两个已验证的历史样机 |
+| `artifacts/build/` | MSBuild 的编译产物和中间文件 |
+| `artifacts/debug/<版本>/<构建号>/` | 可运行的 Debug 样机，含重建程序集的调试符号 |
+| `artifacts/release/<版本>/<构建号>/` | 可运行的 Release 载荷 |
+| `artifacts/release/<版本>/<构建号>/installer/` | 对应版本和构建的已验收 Windows x64 内部测试安装包 |
+| `artifacts/logs/<渠道>/` | 每次编译日志 |
+| `artifacts/staging/` | 待校验的临时载荷，发布失败时可用于排查 |
+| `../PDFium/pdfium/` | 独立的 PDFium 源码与构建目录 |
+| `native/LYpdfium/` | LYpdfium 1.0.0 源码、独立版本资源、维护分支和上游补丁清单 |
+| `native/dist/LYpdfium-1.0.0-p2/windows-x64/` | 已验证的 LYpdfium.dll 与完整配套原生依赖 |
+| `native/dist/LYpdfium-1.0.0-annotation-persistence/windows-x64/` | 支持批注差量保存及素材压缩的内测原生运行包 |
+| `native/active-runtime.json` | 默认发布内核的目录、独立版本及 SHA-256；发布前核对哈希 |
+
+## 从源码构建
+
+准备 Windows x64、PowerShell 7.4 或更高版本，以及 `global.json` 固定的 .NET SDK 10.0.300。Windows App SDK、WinUI.TableView、SkiaSharp 和其他托管依赖按各项目的 `packages.lock.json` 还原。`build-inputs.lock.json` 锁定活动 LYpdfium 运行包中的 8 个原生 DLL，发布前按 SHA-256 检查。
+
+WinUI 编译器直接编译 `src/PdfViewer.WinUI/` 中的 12 份 XAML，包含应用资源、主窗口、7 个界面和 3 个资源字典。发布脚本同时发布阅读器、MCP、自动化 Worker 和 CAD Worker 四个自包含 Windows x64 宿主。每个宿主各自生成 EXE、依赖描述和运行时配置。发布时校验新编译的 12 个 XBF、应用 PRI 以及 12 个宿主文件的 SHA-256，供安装器再次核对。
+
+### 准备独立依赖
+
+- **原生引擎**。按 `native/active-runtime.json` 的目录和 `build-inputs.lock.json` 的逐文件哈希准备活动 LYpdfium 运行包。批注持久化构建以原生源码 `df80e0ff77a603ca076def27bd26373ca27640c8` 为基线。可运行 `native/build.ps1 -SourceDirectory <已准备的原生源码>` 应用同仓两份补丁并重建。测试其他引擎时可显式传入 `-PdfiumBuildDirectory`，目录内应有对应的一整套 DLL。
+- **NuGet 离线包源**。在可信包源或已核验的本地缓存中收齐应用和测试项目的锁文件列出的精确版本及运行时包。把原始 `.nupkg` 放进同一目录，并以 `-NuGetSource` 指定。用 `-PackagesDirectory` 指向另一个空目录，可以检查离线包源是否齐备。第一阶段的应用包源包含 63 个 `.nupkg`。第二阶段包源另含测试 SDK、xUnit、运行器及其传递依赖。
+- **字体**。把 `Resources/Fonts/font-package.json` 的 `SourceUrl` 指向的 Sarasa 归档放在依赖目录的 `fonts/SarasaFixedSC-TTF-1.0.42.7z`。字体清单固定源字体与最终 TTC 的哈希。
+- **OCR 模型**。当前发行仅打包 PaddleOCR LY 特训版 0.4.0。把经过校验的发行文件放在依赖目录的 `OcrPacks/ppocrv6-shx-small.lyocr`。`licenses/ocr-model-lock.json` 记录模型来源、发行包与逐文件哈希。从同路径的固定历史训练导出复现时，先用 `--repack-trained-ocr` 离线生成本版发布包；该入口也可只核验本版发行包。标准 Small／Tiny 仅见于历史发行与来源记录。
+- **Microsoft Visual C++ 运行库**。按 `installer/redist/vcredist-manifest.json` 固定的下载链接和 SHA-256 获取 `VC_redist.x64.exe`，放进依赖目录中的 `redist/`。Windows App SDK 由项目生成应用本地运行时。
+
+以下命令在项目根目录执行。已有校验通过的 Sarasa TTC、特训版 OCR 包和运行库时，可从校验步骤开始。
+
+~~~powershell
+$inputs = Join-Path $PWD 'artifacts\source-inputs'
+# 可选：从固定历史训练导出复现本版 OCR 包。
+# python .\scripts\prepare-source-inputs.py --inputs $inputs --repack-trained-ocr
+# 准备字体依赖的机器需要 fonttools 4.60.1 和 Windows tar.exe。
+python .\scripts\prepare-source-inputs.py --inputs $inputs
+.\scripts\verify-source-assets.ps1 -DependencyDirectory $inputs
+.\scripts\verify-build-inputs.ps1
+~~~
+
+### 发布样机
+
+~~~powershell
+$env:LYPDF_TEST_DRAWINGS = '<四份工程图副本所在目录>'
+.\scripts\publish.ps1 -Configuration Debug -DependencyDirectory $inputs
+.\scripts\publish.ps1 -Configuration Release -DependencyDirectory $inputs -VerifyRenderLifecycle
+
+# 使用本地平面 NuGet 包源，从空包缓存还原并发布。
+$feed = Join-Path $PWD 'artifacts/phase2-nuget-feed'
+$cache = Join-Path $PWD 'artifacts\source-nuget-cache'
+.\scripts\publish.ps1 -Configuration Release -DependencyDirectory $inputs `
+    -NuGetSource $feed -PackagesDirectory $cache -VerifyRenderLifecycle
+~~~
+
+每个发布渠道的 `latest.json` 指向最近通过发布校验的载荷。验收与打包应使用带版本和构建号的具体目录。`artifact.json` 记录 SDK、构建输入锁、原生引擎、宿主、WinUI 编译资源、发布资产及二进制哈希。启动样机用 `PUBLISH_DIR` 下的 `LYPDF.WinUI.exe`。构建失败可查 `artifacts/logs/`，上一份成功发布仍可使用。
+
+第一阶段在 Windows 11 上验证了候选 `20261127-231816-938-2275c1ac` 的源码发布、四个宿主的文件身份、三个辅助宿主的版本探针，以及四份工程图的渲染生命周期。该阶段的验收范围以本段所列项目为准。后续系统验收分工见 [Windows 验收分工](#windows-验收分工)。`test-reproducible-build.ps1` 用于已提交快照的双目录托管输出比较，报告写入 `artifacts/verification/`。
+
+该候选的界面补测记录位于 `artifacts/verification/20261127-231816-938-2275c1ac/source-ui-smoke/`。实际 WinUI 窗口通过浅色、深色和冷灰色切换，以及设置、染色、打印、图纸集目录和单页对比对话框的打开与关闭。随包更纱已在 WinUI 启动时加载，三种字体选项均可见，两套字体集合及 Maple 正粗体通过应用实际使用的 DirectWrite 文件兼容检查。本次补测覆盖窗口和控件加载。独立 RGB 调色、对比导出设置，以及 Maple 和系统字体选择后重启的显示仍待实测。
+
+## Core 回归
+
+在完成锁定还原后运行 `dotnet test .\src\PdfViewer.Tests\PdfViewer.Tests.csproj -c Release --no-restore`。第二阶段固定候选、应用级验证及剩余范围见源码恢复第二阶段验收（本地开发记录）。
+## 渲染生命周期验收
+
+~~~powershell
+.\scripts\publish.ps1 -Configuration Release -VerifyRenderLifecycle -TestDrawingsDirectory '<四份工程图副本所在目录>'
+~~~
+
+验收使用同一组四份匿名工程图副本。使用 -TestDrawingsDirectory 或环境变量 LYPDF_TEST_DRAWINGS 指定验收集。实际 WinUI 进程验证旧任务等待原生串行门时切换标签、关闭非活动标签、原生绘制期间关闭当前文档、最后释放全部文档及清空画面。成功证据写入 artifacts/verification/<构建号>。只有通过验收后，脚本才会将临时载荷移入 Release 目录并更新 latest.json。构建记录关联 SDK、锁文件 SHA-256 和定点验收证据。
+
+## Windows 验收分工
+
+- 开发侧使用本机 Windows 11 进行充分验证，覆盖改动涉及的正常流程、异常分支和相关回归。交付安装包时，在 Windows 11 实测实际交付的同一安装包，并记录系统版本、构建号和结果。
+- Windows 10 兼容性由用户验收。开发侧发布前的验收范围为 Windows 11，本机验收流程无需启动虚拟机。交付记录将 Windows 10 标为「待用户验证」，收到用户结果后再据实更新。
+- 开发环境中的现有自动化验证完整保留，包括脚本、用例、测试数据、测试入口和 CI 配置。Windows 11 验收继续运行适用的自动化验证，既有 Windows 10 和虚拟机验证入口仍可按需使用。
+
+## 内部测试安装包
+
+1.0 系列测试包使用带 beta 后缀的桌面产品版本。产品和 Windows 文件版本由 `build/LYPDF.AssemblyVersion.cs` 为各宿主统一提供，打包时与许可记录核对。冻结的载荷和安装收据记录版本、渠道、构建号、Git 标签及对应源码身份。最终验收记录随交付件归档。[1.0.0-beta.1 版本记录](../releases/1.0.0-beta.1.md)
+
+0.3.0-alpha.56 的 GPLv3 候选使用发行版 `gpl-desktop` 和许可标识 `LYPDF-GPL-3.0-only-2026-12-06`。安装器由同批源码构建的冻结 Release 制作，使用 Inno Setup 7 x64。中英文安装说明、未改动的 GPLv3 原文、COPYRIGHT、NOTICE、第三方许可和源码校验信息随载荷安装。[项目许可](../legal/PROJECT-LICENSING.md)
+
+### 创建并核对对应源码
+
+在本地候选工作树提交发布内容后，使用 Python 3.11 或更新版本运行 `scripts/package-source.py`。向它提供 `--output`、`--native-archive`、`--native-build-args` 和 `--nuget-origins`。原生归档使用 Git 从锁定的 LYpdfium 提交导出为 ZIP，保留 Git 写入的完整提交注释。NuGet 来源清单按实际还原的包记录版本、包 SHA-256 和上游出处。需要在公开发行位置明确尚未附入的适用源码如何取得。
+
+解压源码 ZIP 后，`SOURCE-REVISION.json` 记录 LYPDF、LYpdfium、补丁和源文件哈希。进入解压后的 `LYPDF/`，按上文准备锁定资产和离线包源。原生基线在 ZIP 的 `native/` 下，项目补丁及重建脚本位于 `LYPDF/native/`。原生依赖需要按该基线的 `DEPS` 准备。把随附 `args.gn` 放入原生工作区的 `out/Release/`，再运行 `native/build.ps1`。本地交付也可使用已按锁文件校验的原生 DLL。参见[对应源码](../legal/SOURCE-AVAILABILITY.md)。
+
+~~~powershell
+.\scripts\publish.ps1 -Configuration Release -SourceArchive $sourceZip -DependencyDirectory $inputs `
+    -NuGetSource $feed -PackagesDirectory $cache -VerifyRenderLifecycle
+.\scripts\package-installer.ps1 -CandidateDirectory $frozenRelease -SourceArchive $sourceZip `
+    -ReleaseLabel GPLv3 -NuGetSource $feed -PackagesDirectory $cache
+~~~
+
+安装器校验源码 ZIP 与候选载荷中的文件名、哈希和修订，在安装包目录保留同一份源码 ZIP。二进制与源码的具体校验值写入 installer-build.json，安装后的 licenses/SOURCE-BUILD.json 可与之对照。
+
+入口核对 Release 验收记录和载荷身份，包括四个宿主、WinUI 编译资源、独立依赖与托管及原生二进制的 SHA-256，复制发行文件，在 `artifacts/staging/installer-…/delivery/` 生成待验收安装件与 SHA-256 记录。用同一安装件验证自选目录、PDF 打开方式、所装载荷、启动和卸载。验收后将交付目录移到该 Release 的 `installer/`，保留开发、样机和安装包各自的记录。对外发布前，将源码快照与安装件、版别、许可记录和校验值核对为同一批次。当前候选在本地准备和验收。
+
+打包时按 SHA-256、UTC 最后修改时间和文件属性合并相同压缩源，保留每份文件的目标路径。无法无歧义表示路径时回退到原通配安装规则。构建收据随对应安装件保存，查看 `installer-build.json` 的 `payloadStorage` 可区分同源模式与通配模式。验收以实际安装的载荷清单和安装件校验值为据。[安装包去重决策](../adr/0008-source-build-and-offline-installer.md#inno-同源文件合并)
+
+桌面端与内置 PDF Worker 从安装根目录读取 `OcrPacks/ppocrv6-shx-small.lyocr` 和 `Resources/Ocr/trusted-models.json`。脱离桌面目录部署时，把这两项按相同相对路径放到独立 Worker 的 EXE 旁。同目录升级应检查旧 Worker 副本及已知 Maple 文件已清理，验证旧字体选择回退到更纱并保留原有 OCR 模型缓存。[离线 OCR 决策](../adr/0007-offline-ocr-and-model-packs.md)
+
+内测批次 `20261202-220635-553-c72c2b94` 的 `Shared-SHX` 安装包为 129.78 MiB，较同版本 `Apache-Dedup` 小 10.85 MiB。安装载荷减少 101.25 MiB，其中 Worker 重复模型及信任清单占 30.67 MiB。上版 Inno 已复用两份模型的同一压缩源。Win11 25H2 中文全新安装与英文原位升级核对了 1,514 个已安装文件的路径和 SHA-256。升级分步复测覆盖旧文件清理、已有安装与关联、用户设置和卸载。
+
+安装器沿用已有 AppId 和默认的机器安装范围。可通过 `/CURRENTUSER` 在当前用户范围验收，同一范围升级使用原安装路径。PDF 注册为「打开方式」候选，Windows 默认应用由用户选择。
+
+自 `Annotation-TempFallback` 批次起，打包另需 Visual Studio C++ x64 Build Tools 和 Windows SDK。发布命令直接生成单个 EXE，启动层先检查临时目录，遇到访问拒绝时自动使用本地用户目录中的专用子目录。安装范围、诊断日志和其他 Inno 参数沿用原用法。构建收据 `bootstrap` 字段记录原生工具、嵌入包及启动组件身份。[安装启动层决策](../adr/0008-source-build-and-offline-installer.md#安装前的临时目录回退)
+
+定点测试用 `scripts/test-installer-temp-fallback.ps1 -Setup <安装件> -EvidenceDirectory <新的隔离目录>` 在测试目录制造错误 5，核对向导日志中的实际回退路径、安装和卸载退出码及专用目录清理。该测试只影响传入的隔离目录和当前用户测试安装范围。
+
+安装器在 Visual C++ 运行库就绪后，用与发行版哈希一致的 .NET 核心组件做启动检查，最长等待探针 15 秒。若运行时确认当前 Windows 的 CET 支持不完整，安装会在复制应用文件前停止，并提示完成 Windows 更新、重启后重试。已安装的程序和 PDF 关联在这一检查阶段保持原状。
+
+## 本机测试图纸
+
+本地 PDF 样图库由开发者通过环境变量 LYPDF_TEST_DRAWINGS 或测试脚本的样本目录参数提供。渲染、平移和缩放验证选用四份矢量工程图。图框识别和文件重命名验证选用含多种图幅的单页工程图副本。
+
+涉及保存、改名、删除或覆盖输出的测试先复制样图，在副本上操作。该目录供本机验收使用，发布脚本的输入仍按上表管理。
+
+## 清理
+
+可重建内容包括 `artifacts/build/` 和空闲期间确认失效的 `artifacts/staging/` 构建。清理前核对路径和构建进程。清理旧样机时检查 Debug、Release 的 `latest.json`，保留当前指向的目录以及仍用于验收、复现或回退的历史样机。应用源文件、独立依赖、样图、原生引擎和恢复证据按用途归档。备份时保留锁文件、可获取的离线包源和独立依赖。旧恢复底包只作历史对照。

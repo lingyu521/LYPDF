@@ -1,0 +1,267 @@
+{
+  "Reviewed": "2026-10-18",
+  "Scope": "Resolved WinUI NuGet packages, including build tools; not a claim that every package is redistributed.",
+  "Packages": [
+    {
+      "Id": "ACadSharp",
+      "Version": "3.8.0"
+    },
+    {
+      "Id": "Clipper2",
+      "Version": "2.0.0"
+    },
+    {
+      "Id": "Microsoft.ML.OnnxRuntime",
+      "Version": "1.29.0"
+    },
+    {
+      "Id": "Microsoft.ML.OnnxRuntime.Managed",
+      "Version": "1.29.0"
+    },
+    {
+      "Id": "Microsoft.Web.WebView2",
+      "Version": "1.0.3179.45"
+    },
+    {
+      "Id": "Microsoft.Win32.SystemEvents",
+      "Version": "9.0.0"
+    },
+    {
+      "Id": "Microsoft.Windows.SDK.BuildTools",
+      "Version": "10.0.26100.4654"
+    },
+    {
+      "Id": "Microsoft.Windows.SDK.BuildTools.MSIX",
+      "Version": "1.7.20250829.1"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK",
+      "Version": "1.8.250907003"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.AI",
+      "Version": "1.8.37"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.Base",
+      "Version": "1.8.250831001"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.DWrite",
+      "Version": "1.8.25090401"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.Foundation",
+      "Version": "1.8.250906002"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.InteractiveExperiences",
+      "Version": "1.8.250906004"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.Runtime",
+      "Version": "1.8.250907003"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.Widgets",
+      "Version": "1.8.250904007"
+    },
+    {
+      "Id": "Microsoft.WindowsAppSDK.WinUI",
+      "Version": "1.8.250906003"
+    },
+    {
+      "Id": "RapidOcrNet",
+      "Version": "4.2.0"
+    },
+    {
+      "Id": "SkiaSharp",
+      "Version": "3.119.1"
+    },
+    {
+      "Id": "SkiaSharp.NativeAssets.Linux.NoDependencies",
+      "Version": "3.119.1"
+    },
+    {
+      "Id": "SkiaSharp.NativeAssets.Win32",
+      "Version": "3.119.1"
+    },
+    {
+      "Id": "System.Drawing.Common",
+      "Version": "9.0.0"
+    },
+    {
+      "Id": "System.Numerics.Tensors",
+      "Version": "9.0.0"
+    },
+    {
+      "Id": "System.Security.Cryptography.Pkcs",
+      "Version": "10.0.13"
+    },
+    {
+      "Id": "WinUI.TableView",
+      "Version": "1.4.1"
+    }
+  ],
+  "LicenseTexts": [
+    {
+      "File": "licenses/Abseil.txt",
+      "Sha256": "f54fff0b905df5b3464527c652a30e903b172d6dcab4d89b5e6f105d5e4a4603"
+    },
+    {
+      "File": "licenses/Brotli.txt",
+      "Sha256": "60ae0f13e76cc2eaaa108677eefa4ce16b647f6bbe8cf0a1ac9429d82eca7248"
+    },
+    {
+      "File": "licenses/dotnet.txt",
+      "Sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"
+    },
+    {
+      "File": "licenses/fast_float.txt",
+      "Sha256": "bf1b57355feca8fce77ee95f48002f8d4789fb71b30ec7599c06cda4901fbb2b"
+    },
+    {
+      "File": "licenses/FreeType.txt",
+      "Sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8"
+    },
+    {
+      "File": "licenses/HarfBuzz.txt",
+      "Sha256": "bd836c0ddca8ea0bab54a03cd32b6ff7256cbb3840fca2edc1249a4ed92c5b02"
+    },
+    {
+      "File": "licenses/ICU.txt",
+      "Sha256": "93679f4389d53b6835d89843f251844fb9bc455b35bab036d3c8e7abe497a47a"
+    },
+    {
+      "File": "licenses/LCMS.txt",
+      "Sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+    },
+    {
+      "File": "licenses/libcxx.txt",
+      "Sha256": "a7de191338d328257ecec5ba1ea971ebd67633d0b4fce7d6272a39749547ec6b"
+    },
+    {
+      "File": "licenses/libcxxabi.txt",
+      "Sha256": "da1b3a1b8e0a947d934acfbe4e356b864199f65923cc2f89d8330b8b678e3cdd"
+    },
+    {
+      "File": "licenses/libjpeg-turbo.txt",
+      "Sha256": "be2b2b5ab168bce87bc3e31f2a5c5adba4b7f6e9e51d618e958d1d46972ebd95"
+    },
+    {
+      "File": "licenses/libpng.txt",
+      "Sha256": "452390433ba0f88aa3e2b122c647741b72a0c117cd6ed7a329b49785aecb5511"
+    },
+    {
+      "File": "licenses/libtiff.txt",
+      "Sha256": "0780558a8bfba0af1160ec1ff11ade4f41c0d7deafd6ecfc796b492a788e380d"
+    },
+    {
+      "File": "licenses/Lucide.txt",
+      "Sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+    },
+    {
+      "File": "licenses/ocr/Clipper2-LICENSE.txt",
+      "Sha256": "36266a8fd073568394cb81cdb2b124f7fdae2c64c1a7ed09db34b4d22efa2951"
+    },
+    {
+      "File": "licenses/ocr/ONNX-Runtime-LICENSE.txt",
+      "Sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+    },
+    {
+      "File": "licenses/ocr/ONNX-Runtime-NOTICE.txt",
+      "Sha256": "4c5b864d8974c94b37461f38163facef79a1bb5dea461667ee9e5be6a8e73f83"
+    },
+    {
+      "File": "licenses/ocr/PaddleOCR-LICENSE.txt",
+      "Sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"
+    },
+    {
+      "File": "licenses/ocr/RapidOcrNet-LICENSE.txt",
+      "Sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "File": "licenses/ocr/RapidOcrNet-NOTICE.txt",
+      "Sha256": "fe492bb607c388e448b9fd64fea0c115d6b4511632aecef7f0d35f519e64d590"
+    },
+    {
+      "File": "licenses/ocr/SkiaSharp-LICENSE.txt",
+      "Sha256": "89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938"
+    },
+    {
+      "File": "licenses/ocr/SkiaSharp-Native-NOTICE.txt",
+      "Sha256": "21504c46c4c58aa64c1055bd2dcbc5f9a136b4b8c412ed3cc6740e22c5b127f5"
+    },
+    {
+      "File": "licenses/OpenJPEG.txt",
+      "Sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"
+    },
+    {
+      "File": "licenses/PDFium.txt",
+      "Sha256": "1fe9dea718fbd75cf149adaf4d8a22a4335604d964ddb76d1b45383dec8668c9"
+    },
+    {
+      "File": "licenses/Sarasa-Gothic.txt",
+      "Sha256": "32c932e0dbae4f6e6386964bbc2d04178707665a05ca65cf636241af13d50a53"
+    },
+    {
+      "File": "licenses/simdutf.txt",
+      "Sha256": "c172a0ba936ff31230febb5dad869e25cb7c1a07480c7a381be8cf011bb52719"
+    },
+    {
+      "File": "licenses/Skia.txt",
+      "Sha256": "138ca93b23032de20f9ec3838e3bec7120bbb16a791b2bf02e4ba469e0bab558"
+    },
+    {
+      "File": "licenses/System.Drawing.Common.txt",
+      "Sha256": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab"
+    },
+    {
+      "File": "licenses/WindowsAppSDK-NOTICE.txt",
+      "Sha256": "e25393c0d340a1821827b093fa4dbbfcccd8feb7bf769e7fa773e3955cd5314b"
+    },
+    {
+      "File": "licenses/WindowsAppSDK.txt",
+      "Sha256": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501"
+    },
+    {
+      "File": "licenses/WinUI.txt",
+      "Sha256": "f9ed00147604bdc48c7e62d127d73245781ce53903cef9c3863f8a7ef8120cc2"
+    },
+    {
+      "File": "licenses/zlib.txt",
+      "Sha256": "439c75ab12b340c5362b9d4b08ff05ec3a4d0eb7667a6fff49a9b16d8795c78e"
+    },
+    {
+      "File": "licenses/System.Security.Cryptography.Pkcs.txt",
+      "Sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b"
+    },
+    {
+      "File": "licenses/System.Security.Cryptography.Pkcs-NOTICES.txt",
+      "Sha256": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21"
+    },
+    {
+      "File": "licenses/ACadSharp.txt",
+      "Sha256": "3ca5f3195b1f3056543596f7bb413bb143484c53ca9def699af8f7964f509190"
+    },
+    {
+      "File": "licenses/ACadSharp-CSUtilities.txt",
+      "Sha256": "1470b2a639ca88a2300888c058da79bf20ce81a985896a03c6d2c54e4c69e8ef"
+    },
+    {
+      "File": "licenses/WinUI.TableView-MIT.txt",
+      "Sha256": "58f98255dc8859d796d4eb4f82a8afc2b21488e2b9e93e0af59960804300abb8"
+    },
+    {
+      "File": "licenses/WebView2-SDK-LICENSE.txt",
+      "Sha256": "0AF8F1B807512AAE39C2AC1AA4D0CAE65CABECB6FD554B8439A5162A0D6ECA55"
+    },
+    {
+      "File": "licenses/WebView2-SDK-NOTICE.txt",
+      "Sha256": "106423785C5B7EBA0A8E61D1837F2132E9C828E20AD530F565D981C1DF60DD90"
+    }
+  ],
+  "P2Amendment": "2026-10-20: added System.Security.Cryptography.Pkcs 10.0.13 and its exact MIT/notice files; earlier package entries retain their original review scope.",
+  "CADAmendment": "2026-10-21: added ACadSharp 3.8.0 (MIT) and the exact embedded CSUtilities revision licenses. Clipper2 2.0.0 is already retained under the OCR dependency inventory and is also used by CAD clipping. System fonts are referenced, not redistributed.",
+  "TableViewAmendment": "2026-10-24: WinUI.TableView 1.4.1 (MIT), pinned to the stable version compatible with Windows App SDK 1.8.250907003. No additional runtime dependency resolved."
+}

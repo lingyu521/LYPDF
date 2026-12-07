@@ -1,0 +1,24 @@
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+index 7942af5..1ed79cf 100644
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -1622,14 +1622,12 @@ void CPDF_StreamContentParser::AddPathObject(
+     path_points.pop_back();
+   }
+ 
++  // Preserve the parsed point sequence and flags, and append the entire path
++  // in one copy instead of allocating a temporary CFX_Path for every point.
++  CFX_Path parsed_path;
++  parsed_path.GetPoints() = std::move(path_points);
+   CPDF_Path path;
+-  for (const auto& point : path_points) {
+-    if (point.close_figure_) {
+-      path.AppendPointAndClose(point.point_, point.type_);
+-    } else {
+-      path.AppendPoint(point.point_, point.type_);
+-    }
+-  }
++  path.Append(parsed_path, nullptr);
+ 
+   CFX_Matrix matrix =
+       cur_states_->current_transformation_matrix() * mt_content_to_user_;

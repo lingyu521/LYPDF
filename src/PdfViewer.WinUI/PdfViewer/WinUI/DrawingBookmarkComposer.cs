@@ -1,0 +1,550 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using PdfViewer.Drawings;
+using PdfViewer.Localization;
+using PdfViewer.WinUI.Dialogs;
+
+namespace PdfViewer.WinUI;
+
+internal sealed class DrawingBookmarkComposer : StackPanel
+{
+	private static readonly string[] DefaultFilenameFields =
+		[DrawingFolderNameOptions.Discipline, "drawingNumber", "revision", "drawingTitle"];
+
+	private sealed record Separator(string Label, string Value);
+
+	private readonly TextBox _format;
+
+	private readonly ToolbarFlowPanel _available = new ToolbarFlowPanel
+	{
+		Spacing = 4.0
+	};
+
+	private readonly ToolbarFlowPanel _selected = new ToolbarFlowPanel
+	{
+		Spacing = 4.0
+	};
+
+	private readonly ComboBox _separator;
+
+	private TextBlock? _preview;
+
+	private readonly TextBlock _mode = new TextBlock
+	{
+		TextWrapping = TextWrapping.Wrap,
+		FontSize = UiTypography.Caption
+	};
+
+	private List<(string Key, string Name)> _fields = new List<(string, string)>();
+
+	private List<string> _parts = new List<string>();
+
+	private int _index = -1;
+
+	private bool _changing;
+
+	private bool _simple = true;
+
+	private readonly bool _filenameMode;
+
+	private bool _enabled = true;
+
+	private string _filenameSeparator = "_";
+
+	private readonly ToolbarFlowPanel _tools;
+
+	private readonly Button _left;
+
+	private readonly Button _right;
+
+	private readonly Button _delete;
+
+	internal TextBox FormatEditor => _format;
+
+	internal IReadOnlyList<string> SelectedFields => _parts.ToArray();
+
+	internal string SelectedSeparator => SeparatorValue();
+
+	public event Action? FormatChanged;
+
+	internal void SetNameExample(string? name)
+	{
+		if (_preview != null)
+			_preview.Text = UiText.L("名称示例：") + (name ?? "—");
+	}
+
+	internal void UseHighlightedPreview(FrameworkElement owner)
+	{
+		_mode.Visibility = Visibility.Collapsed;
+		Border border = DialogTheme.Load<Border>("<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Background='{ThemeResource DrawingNamePreviewBg}' CornerRadius='3' Padding='8,6' Tag='drawingNamePreviewSurface'><TextBlock Foreground='{ThemeResource DrawingNamePreviewFg}' FontSize='12' TextWrapping='Wrap' Tag='drawingNamePreview'/></Border>", owner);
+		_preview = (TextBlock)border.Child;
+		Children.Add(border);
+		SetNameExample(null);
+	}
+
+	internal void SetEnabled(bool enabled)
+	{
+		_enabled = enabled;
+		foreach (Control item in _tools.Children.OfType<Control>())
+		{
+			item.IsEnabled = enabled;
+		}
+		Render();
+	}
+
+	public DrawingBookmarkComposer(TextBox format, bool compact = false, bool simpleOnly = false, bool filenameMode = false, string? title = null)
+	{
+		_format = format;
+		_filenameMode = filenameMode;
+		Spacing = 5.0;
+		Tag = "drawingBookmarkComposer";
+		_separator = (filenameMode ? new DrawingRenameSeparator
+		{
+			MinWidth = 100.0,
+			Width = 110.0,
+			IsEditable = true,
+			IsTextSearchEnabled = false,
+			Tag = "drawingNameSeparator"
+		} : new ComboBox
+		{
+			MinWidth = 100.0,
+			DisplayMemberPath = "Label",
+			Tag = "drawingNameSeparator"
+		});
+		Children.Add(new TextBlock
+		{
+			Text = UiText.L(title ?? (filenameMode ? "文件名称组合" : "书签名称组合")),
+			FontSize = UiTypography.Compact
+		});
+		Children.Add(_available);
+		Children.Add(_selected);
+		ToolbarFlowPanel toolbarFlowPanel = (_tools = new ToolbarFlowPanel
+		{
+			Spacing = 5.0
+		});
+		toolbarFlowPanel.Children.Add(new TextBlock
+		{
+			Text = UiText.L("分隔符"),
+			VerticalAlignment = VerticalAlignment.Center,
+			FontSize = UiTypography.Compact
+		});
+		toolbarFlowPanel.Children.Add(_separator);
+		_left = Command(UiText.L("左移"), "drawingPartLeft");
+		_right = Command(UiText.L("右移"), "drawingPartRight");
+		_delete = Command(UiText.L("移除"), "drawingPartRemove");
+		Button button = Command(UiText.L("清空"), "drawingPartsClear");
+		Button[] array = new Button[4] { _left, _right, _delete, button };
+		foreach (Button item in array)
+		{
+			toolbarFlowPanel.Children.Add(item);
+		}
+		if (simpleOnly)
+		{
+			Button button2 = Command(UiText.L("默认组合"), "drawingPartsDefault");
+			button2.Click += (object _, RoutedEventArgs _) =>
+			{
+				UseDefault();
+			};
+			toolbarFlowPanel.Children.Add(button2);
+		}
+		_left.Click += (object _, RoutedEventArgs _) =>
+		{
+			Move(-1);
+		};
+		_right.Click += (object _, RoutedEventArgs _) =>
+		{
+			Move(1);
+		};
+		_delete.Click += (object _, RoutedEventArgs _) =>
+		{
+			if (_index >= 0 && _index < _parts.Count)
+			{
+				_parts.RemoveAt(_index);
+				_index = Math.Min(_index, _parts.Count - 1);
+				Write();
+			}
+		};
+		button.Click += (object _, RoutedEventArgs _) =>
+		{
+			_parts.Clear();
+			_index = -1;
+			_simple = true;
+			Write();
+		};
+		Children.Add(toolbarFlowPanel);
+		if (!compact)
+		{
+			Children.Add(_mode);
+		}
+		StackPanel stackPanel = new StackPanel
+		{
+			Spacing = 4.0
+		};
+		stackPanel.Children.Add(new TextBlock
+		{
+			Text = UiText.L("日常请点击字段组合；需要固定前后缀时，可在此手动编辑占位符。"),
+			TextWrapping = TextWrapping.Wrap,
+			FontSize = UiTypography.Caption
+		});
+		_format.Header = null;
+		_format.Tag = "drawingBookmarkFormat";
+		stackPanel.Children.Add(_format);
+		if (!simpleOnly)
+		{
+			if (compact)
+			{
+				Button button3 = Command(UiText.L("高级格式"), "drawingFormatAdvanced");
+				button3.Flyout = new Flyout
+				{
+					Content = stackPanel
+				};
+				stackPanel.Width = 360.0;
+				Children.Add(button3);
+			}
+			else
+			{
+				Children.Add(new Expander
+				{
+					Header = UiText.L("高级格式"),
+					Content = stackPanel,
+					HorizontalAlignment = HorizontalAlignment.Stretch,
+					HorizontalContentAlignment = HorizontalAlignment.Stretch,
+					Tag = "drawingFormatAdvanced"
+				});
+			}
+		}
+		else
+		{
+			stackPanel.Children.Remove(_format);
+			_format.Visibility = Visibility.Collapsed;
+			_format.IsTabStop = false;
+		}
+		_separator.SelectionChanged += (object _, SelectionChangedEventArgs _) =>
+		{
+			if (!_changing && _simple)
+			{
+				if (_filenameMode && _separator.SelectedItem is ComboBoxItem comboBoxItem)
+				{
+					_filenameSeparator = (string)comboBoxItem.Tag;
+					_changing = true;
+					try
+					{
+						_separator.Text = (string)comboBoxItem.Content;
+					}
+					finally
+					{
+						_changing = false;
+					}
+				}
+				Write();
+			}
+		};
+		if (filenameMode)
+		{
+			_separator.RegisterPropertyChangedCallback(ComboBox.TextProperty, (DependencyObject _, DependencyProperty _) =>
+			{
+				if (!_changing)
+				{
+					string text = _separator.Text ?? "";
+					if (_separator.SelectedItem is ComboBoxItem comboBoxItem && object.Equals(comboBoxItem.Content, text))
+					{
+						text = (string)comboBoxItem.Tag;
+					}
+					if (text.Length > 16)
+					{
+						text = text.Substring(0, 16);
+					}
+					if (!(text == _filenameSeparator))
+					{
+						_filenameSeparator = text;
+						Write();
+					}
+				}
+			});
+			_parts = DefaultFilenameFields.ToList();
+			SelectFilenameSeparator();
+			Render();
+			return;
+		}
+		_format.RegisterPropertyChangedCallback(TextBox.TextProperty, (DependencyObject _, DependencyProperty _) =>
+		{
+			if (!_changing)
+			{
+				Read();
+			}
+		});
+		Read();
+	}
+
+	private static Button Command(string title, string tag)
+	{
+		return new Button
+		{
+			Content = title,
+			Tag = tag,
+			Padding = new Thickness(8.0, 3.0, 8.0, 3.0),
+			FontSize = UiTypography.Compact
+		};
+	}
+
+	public void UseDefault()
+	{
+		string[] array = _filenameMode ? DefaultFilenameFields :
+			new[] { "drawingNumber", "revision", "drawingTitle" }.Where(key => _fields.Any(field => field.Key == key)).ToArray();
+		if (array.Length == 0)
+		{
+			array = ["page"];
+		}
+		if (_filenameMode)
+		{
+			_parts = array.ToList();
+			_index = -1;
+			_filenameSeparator = "_";
+			SelectFilenameSeparator();
+			Write();
+		}
+		else
+		{
+			_format.Text = DrawingBookmarkFormat.Compose(array, "-");
+		}
+	}
+
+	public void SetFields(IEnumerable<(string Key, string Name)> fields)
+	{
+		_fields = fields.ToList();
+		_available.Children.Clear();
+		IEnumerable<(string, string)> enumerable;
+		if (!_filenameMode)
+		{
+			enumerable = _fields.Append(("page", UiText.L("页码")));
+		}
+		else
+		{
+			IEnumerable<(string, string)> fields2 = _fields;
+			enumerable = fields2;
+		}
+		foreach (var field in enumerable)
+		{
+			string tag = "drawingAddToken:" + field.Item1;
+			Button button = _filenameMode
+				? DialogTheme.Load<Button>("<Button xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Background='{ThemeResource DrawingFilenameTokenBg}' Foreground='{ThemeResource DrawingFilenameTokenFg}'/>", this)
+				: Command("＋ " + field.Item2, tag);
+			if (_filenameMode)
+			{
+				button.Content = "＋ " + field.Item2;
+				button.Tag = tag;
+				button.Padding = new Thickness(8.0, 3.0, 8.0, 3.0);
+				button.FontSize = UiTypography.Compact;
+			}
+			button.Click += (object _, RoutedEventArgs _) =>
+			{
+				if (!_simple)
+				{
+					TextBox format = _format;
+					format.Text = format.Text + SeparatorValue() + "{" + field.Item1 + "}";
+					return;
+				}
+				bool isPageField = field.Item1 == "page";
+				if (_filenameMode ? _parts.Count >= 32 :
+					_parts.Count >= 33 || (isPageField ? _parts.Contains("page") : _parts.Count(part => part != "page") >= 32))
+				{
+					return;
+				}
+				_parts.Add(field.Item1);
+				_index = _parts.Count - 1;
+				Write();
+			};
+			_available.Children.Add(button);
+		}
+		Render();
+	}
+
+	public void RemoveField(string key)
+	{
+		if (_simple)
+		{
+			_parts.RemoveAll((string p) => p == key);
+			_index = Math.Min(_index, _parts.Count - 1);
+			Write();
+		}
+		else
+		{
+			_format.Text = _format.Text.Replace("{" + key + "}", "");
+		}
+	}
+
+	private string Label(string key)
+	{
+		string text;
+		if (!(key == "page"))
+		{
+			text = _fields.FirstOrDefault(((string Key, string Name) f) => f.Key == key).Name;
+			if (text == null)
+			{
+				return key;
+			}
+		}
+		else
+		{
+			text = UiText.L("页码");
+		}
+		return text;
+	}
+
+	private string SeparatorValue()
+	{
+		string text;
+		if (!_filenameMode)
+		{
+			text = (_separator.SelectedItem as Separator)?.Value;
+			if (text == null)
+			{
+				return "-";
+			}
+		}
+		else
+		{
+			text = _filenameSeparator;
+		}
+		return text;
+	}
+
+	private void SelectFilenameSeparator()
+	{
+		_changing = true;
+		try
+		{
+			ComboBoxItem[] array = new string[5] { "-", "_", " ", ".", "" }.Select((string value) => new ComboBoxItem
+			{
+				Content = ((value == " ") ? UiText.L("空格") : ((value.Length == 0) ? UiText.L("无分隔符") : value)),
+				Tag = value
+			}).ToArray();
+			_separator.ItemsSource = array;
+			_separator.SelectedItem = array.FirstOrDefault((ComboBoxItem item) => object.Equals(item.Tag, _filenameSeparator));
+			_separator.Text = ((_separator.SelectedItem is ComboBoxItem comboBoxItem) ? ((string)comboBoxItem.Content) : _filenameSeparator);
+		}
+		finally
+		{
+			_changing = false;
+		}
+	}
+
+	private void Read()
+	{
+		_changing = true;
+		try
+		{
+			_simple = DrawingBookmarkFormat.TryDecompose(_format.Text, out string[] keys, out string separator);
+			_parts = keys.ToList();
+			_index = Math.Min(_index, _parts.Count - 1);
+			List<Separator> list = new List<Separator>
+			{
+				new Separator(UiText.L("长横线"), " — "),
+				new Separator(UiText.L("空格"), " "),
+				new Separator(UiText.L("下划线"), "_"),
+				new Separator(UiText.L("短横线"), "-"),
+				new Separator(UiText.L("无分隔符"), "")
+			};
+			if (!list.Any((Separator s) => s.Value == separator))
+			{
+				list.Add(new Separator(UiText.L("自定义"), separator));
+			}
+			_separator.ItemsSource = list;
+			_separator.SelectedItem = list.First((Separator s) => s.Value == separator);
+		}
+		finally
+		{
+			_changing = false;
+		}
+		Render();
+		FormatChanged?.Invoke();
+	}
+
+	private void Write()
+	{
+		if (_filenameMode)
+		{
+			Render();
+			FormatChanged?.Invoke();
+			return;
+		}
+		try
+		{
+			string text = DrawingBookmarkFormat.Compose(_parts, SeparatorValue());
+			_changing = true;
+			if (_format.Text != text)
+			{
+				_format.Text = text;
+			}
+			_simple = true;
+		}
+		catch (ArgumentException)
+		{
+			Read();
+			return;
+		}
+		finally
+		{
+			_changing = false;
+		}
+		Render();
+		FormatChanged?.Invoke();
+	}
+
+	private void Move(int direction)
+	{
+		int num = _index + direction;
+		if (_index >= 0 && num >= 0 && num < _parts.Count)
+		{
+			List<string> parts = _parts;
+			int index = _index;
+			List<string> parts2 = _parts;
+			int index2 = num;
+			string value = _parts[num];
+			string value2 = _parts[_index];
+			parts[index] = value;
+			parts2[index2] = value2;
+			_index = num;
+			Write();
+		}
+	}
+
+	private void Render()
+	{
+		_selected.Children.Clear();
+		foreach (Button item in _available.Children.OfType<Button>())
+		{
+			string text = ((string)item.Tag).Substring("drawingAddToken:".Length);
+			item.IsEnabled = _enabled && (_filenameMode ? (_parts.Count < 32) : ((_simple && !(text == "page")) ? (Enumerable.Count(_parts, (string p) => p != "page") < 32 && _parts.Count < 33) : (!_simple || (!_parts.Contains("page") && _parts.Count < 33))));
+		}
+		for (int num = 0; num < _parts.Count; num++)
+		{
+			int index = num;
+			ToggleButton toggleButton = new ToggleButton
+			{
+				Content = Label(_parts[num]),
+				IsChecked = (num == _index),
+				Padding = new Thickness(10.0, 3.0, 10.0, 3.0),
+				FontSize = UiTypography.Compact,
+				Tag = "drawingPart:" + num,
+				IsEnabled = _enabled
+			};
+			toggleButton.Click += (object _, RoutedEventArgs _) =>
+			{
+				_index = index;
+				Render();
+			};
+			_selected.Children.Add(toggleButton);
+		}
+		_separator.IsEnabled = _enabled && _simple;
+		_left.IsEnabled = _enabled && _simple && _index > 0;
+		_right.IsEnabled = _enabled && _simple && _index >= 0 && _index < _parts.Count - 1;
+		_delete.IsEnabled = _enabled && _simple && _index >= 0;
+		_mode.Text = (_simple ? UiText.L("点击上方字段添加；选中组合项后可移动或移除。") : UiText.L("已保留原有复杂格式，可展开高级格式修改或清空后重新组合。"));
+	}
+}

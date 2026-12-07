@@ -1,0 +1,82 @@
+{
+  "Packages": [
+    {
+      "Id": "rapidocrnet",
+      "Version": "4.2.0",
+      "License": "Apache-2.0",
+      "PackageSha256": "df7424e3b613bf356c5cf53e546aaacdfd000181a49840bc05ee49c7e35e4574",
+      "Source": "https://www.nuget.org/packages/rapidocrnet/4.2.0"
+    },
+    {
+      "Id": "microsoft.ml.onnxruntime",
+      "Version": "1.29.0",
+      "License": "MIT",
+      "PackageSha256": "4557021fec4da3924e2e12ff44b1cc50b176de0d2c5c7daa89ab11c208b3a454",
+      "Source": "https://www.nuget.org/packages/microsoft.ml.onnxruntime/1.29.0"
+    },
+    {
+      "Id": "microsoft.ml.onnxruntime.managed",
+      "Version": "1.29.0",
+      "License": "MIT",
+      "PackageSha256": "81484c028e827d90028f4a4229c4a5bdc444952d02da8463d819139b13aa7e27",
+      "Source": "https://www.nuget.org/packages/microsoft.ml.onnxruntime.managed/1.29.0"
+    },
+    {
+      "Id": "skiasharp",
+      "Version": "3.119.1",
+      "License": "MIT",
+      "PackageSha256": "4c856be7636943d71a6f978909c1ff3981e334e4ca8700aaa4294ad9cf12e133",
+      "Source": "https://www.nuget.org/packages/skiasharp/3.119.1"
+    },
+    {
+      "Id": "skiasharp.nativeassets.win32",
+      "Version": "3.119.1",
+      "License": "MIT and bundled notices",
+      "PackageSha256": "c923e49fc4ab4a13aa862842df7109e0726df5d7ac0c8482e20008e054018b65",
+      "Source": "https://www.nuget.org/packages/skiasharp.nativeassets.win32/3.119.1"
+    },
+    {
+      "Id": "clipper2",
+      "Version": "2.0.0",
+      "License": "BSL-1.0",
+      "PackageSha256": "f07dfcf6adccd035fde042f0ff6fd6d746b989e9bb361cda38216f185304172b",
+      "Source": "https://www.nuget.org/packages/clipper2/2.0.0"
+    }
+  ],
+  "Licenses": [
+    {
+      "File": "Clipper2-LICENSE.txt",
+      "Sha256": "36266a8fd073568394cb81cdb2b124f7fdae2c64c1a7ed09db34b4d22efa2951"
+    },
+    {
+      "File": "ONNX-Runtime-LICENSE.txt",
+      "Sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+    },
+    {
+      "File": "ONNX-Runtime-NOTICE.txt",
+      "Sha256": "4c5b864d8974c94b37461f38163facef79a1bb5dea461667ee9e5be6a8e73f83"
+    },
+    {
+      "File": "PaddleOCR-LICENSE.txt",
+      "Sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"
+    },
+    {
+      "File": "RapidOcrNet-LICENSE.txt",
+      "Sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "File": "RapidOcrNet-NOTICE.txt",
+      "Sha256": "fe492bb607c388e448b9fd64fea0c115d6b4511632aecef7f0d35f519e64d590"
+    },
+    {
+      "File": "SkiaSharp-LICENSE.txt",
+      "Sha256": "89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938"
+    },
+    {
+      "File": "SkiaSharp-Native-NOTICE.txt",
+      "Sha256": "21504c46c4c58aa64c1055bd2dcbc5f9a136b4b8c412ed3cc6740e22c5b127f5"
+    }
+  ],
+  "ModelLock": "ocr-model-lock.json",
+  "Notes": "CPU win-x64 runtime assets only. Development Python reference and Linux native assets are not distributed."
+}

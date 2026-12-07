@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using PdfViewer.Annotations;
+using PdfViewer.Localization;
+using PdfViewer.UndoRedo;
+
+namespace PdfViewer.WinUI.Sessions;
+
+public sealed class TabSession
+{
+	private AnnotationSaveState _savedAnnotations = AnnotationSaveState.Empty;
+	private WeakReference<PdfDocument>? _annotationSource;
+	private int _annotationSourceVersion;
+	private long _annotationPreviewRevision;
+
+	public TabSession()
+	{
+		Undo.StateChanged += (_, _) => Interlocked.Increment(ref _annotationPreviewRevision);
+	}
+
+	public PdfDocument? Doc { get; set; }
+
+	public string? FilePath { get; set; }
+
+	public bool RequiresSaveAs => Doc is { IsDisposed: false } && string.IsNullOrEmpty(FilePath);
+
+	public bool HasUnsavedChanges => RequiresSaveAs || HasUnsavedAnnotations;
+
+	public string DisplayName
+	{
+		get
+		{
+			if (!string.IsNullOrEmpty(FilePath))
+			{
+				return Path.GetFileName(FilePath);
+			}
+			return UiText.L("未命名");
+		}
+	}
+
+	public string TabTooltip
+	{
+		get
+		{
+			if (!string.IsNullOrEmpty(FilePath))
+			{
+				return FilePath + ((PageCount > 0) ? UiText.LF($"\n{PageCount} 页") : "");
+			}
+			return UiText.L("未命名");
+		}
+	}
+
+	public int PageCount { get; set; }
+
+	internal bool WaitingForFirstPage { get; set; }
+
+	public int CurrentPage { get; set; }
+
+	public double Zoom { get; set; } = 1.0;
+
+	public int Rotation { get; set; }
+
+	public bool ContinuousReading { get; set; }
+
+	public bool FacingPages { get; set; }
+
+	public bool UseHandCursor { get; set; } = true;
+
+	public Dictionary<int, List<AnnotSpec>> AnnotsByPage { get; } = new Dictionary<int, List<AnnotSpec>>();
+
+	public UndoRedoManager Undo { get; } = new UndoRedoManager();
+	// Managed edits participate in undo history. Loads and page edits also change the
+	// native document identity or content version checked by the preview.
+	internal long AnnotationPreviewRevision => Interlocked.Read(ref _annotationPreviewRevision);
+
+	public bool HasManagedAnnotationChanges => !_savedAnnotations.Matches(AnnotsByPage);
+
+	public List<OutlineItem>? PendingBookmarks { get; set; }
+
+	public string? BookmarkLoadError { get; set; }
+
+	public int BookmarkReadOperations { get; set; }
+
+	public string? SavedBookmarks { get; set; }
+
+	public bool HasUnsavedAnnotations
+	{
+		get
+		{
+			if ((PendingBookmarks == null || !(JsonSerializer.Serialize(PendingBookmarks) != SavedBookmarks)) && !Undo.IsDirty)
+			{
+				return HasManagedAnnotationChanges;
+			}
+			return true;
+		}
+	}
+
+	public Dictionary<int, (int Start, int Length)> TextSelections { get; } = new Dictionary<int, (int, int)>();
+
+	public PdfTextSnapshot? TextSnap { get; set; }
+
+	public double ScrollX { get; set; }
+
+	public double ScrollY { get; set; }
+
+	public bool HasViewState { get; set; }
+
+	public double ViewCenterX { get; set; }
+
+	public double ViewCenterY { get; set; }
+
+	public double ViewportWidth { get; set; }
+
+	public double ViewportHeight { get; set; }
+
+	public bool AutoFit { get; set; } = true;
+
+	public bool FitWholePage { get; set; } = true;
+
+	public bool TextNoLayerHinted { get; set; }
+
+	public void MarkAnnotationsSaved(Dictionary<int, List<AnnotSpec>>? persisted = null)
+	{
+		MarkAnnotationsSaved(AnnotationSaveState.Capture(persisted ?? AnnotsByPage));
+	}
+
+	internal void MarkAnnotationsSaved(AnnotationSaveState persisted)
+	{
+		_savedAnnotations = persisted;
+		_annotationSource = Doc == null ? null : new(Doc);
+		_annotationSourceVersion = Doc?.ContentVersion ?? 0;
+		if (PendingBookmarks != null)
+		{
+			SavedBookmarks = JsonSerializer.Serialize(PendingBookmarks);
+		}
+		Undo.MarkSavePoint();
+	}
+
+	internal AnnotationSaveState? SavedAnnotationsFor(PdfDocument source) =>
+		source.ContentVersion == _annotationSourceVersion &&
+		_annotationSource?.TryGetTarget(out var known) == true && ReferenceEquals(source, known)
+			? _savedAnnotations : null;
+
+	internal (string? Annotations, string? Bookmarks) CaptureRecoveryChanges()
+	{
+		string? annotations = HasManagedAnnotationChanges ? AnnotationSnapshot() : null;
+		string? bookmarks = PendingBookmarks == null ? null : JsonSerializer.Serialize(PendingBookmarks);
+		return (annotations, bookmarks != SavedBookmarks ? bookmarks : null);
+	}
+
+	private string AnnotationSnapshot()
+	{
+		return AnnotationSnapshot(AnnotsByPage);
+	}
+
+	private static string AnnotationSnapshot(Dictionary<int, List<AnnotSpec>> annotations)
+	{
+		return JsonSerializer.Serialize((from p in annotations
+			where p.Value.Count > 0
+			orderby p.Key
+			select p).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => p.Value), AnnotPdfReader.JsonOptions);
+	}
+}

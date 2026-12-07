@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "acceptedOn": "2026-10-22",
+  "usage": "drawing toolbar only; menus remain text-only",
+  "bindings": [
+    {
+      "key": "DrawingDirectory",
+      "svg": "approved/drawing-directory-ex.svg",
+      "sha256": "70dd2ac77d0202bd10dc4ad6e505531ee520407927fa759f8265e96eb8de05f5",
+      "displayDip": 24
+    },
+    {
+      "key": "DrawingRename",
+      "svg": "approved/drawing-rename-rm.svg",
+      "sha256": "2a6a4e8e6c0de30fa6be906b7b8bbe919cd32632de24231098fad4be25be1d0c",
+      "displayDip": 24
+    }
+  ],
+  "preservedOriginals": [
+    "original/user-files.svg",
+    "original/user-file.svg"
+  ],
+  "license": "ISC and retained Feather MIT; licenses/Lucide-LICENSE.txt",
+  "files": {
+    "approved/drawing-directory-ex.svg": "70dd2ac77d0202bd10dc4ad6e505531ee520407927fa759f8265e96eb8de05f5",
+    "approved/drawing-rename-rm.svg": "2a6a4e8e6c0de30fa6be906b7b8bbe919cd32632de24231098fad4be25be1d0c",
+    "licenses/Lucide-LICENSE.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+    "original/user-file.svg": "15b69ee0ae8508da0e1d1ba1dbc1900ee27892a3ea91f91cb6664e1339c89ff4",
+    "original/user-files.svg": "9a52e812240bde5a89f911f5983a1bcce767c7c7b97990177b8e0ea43a6c5d77",
+    "README.md": "570b68d62a242304bd6b807fbf0a0d3689933579b1a22328d4d96082a1623efb"
+  }
+}

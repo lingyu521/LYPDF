@@ -1,0 +1,59 @@
+{
+  "schema": "LYPDF.SidebarIconLibrary/v1",
+  "date": "2026-10-22",
+  "source": "User supplied Lucide SVG paths, retained unchanged; stroke width adjusted from 2 to 1.5.",
+  "sourceUrl": "https://github.com/lucide-icons/lucide",
+  "license": "ISC; Feather-derived upstream material also retains MIT; see ../licenses/Lucide-LICENSE.txt",
+  "bindings": [
+    {
+      "key": "PanelPages",
+      "lucide": "square-text",
+      "svg": "variants/1.5/PanelPages.svg",
+      "sha256": "1ddabe425463a7c0486b8416beffd5a041f193eb7e3d79214f8898d56b7671e7"
+    },
+    {
+      "key": "PanelAnnotations",
+      "lucide": "pencil-line",
+      "svg": "variants/1.5/PanelAnnotations.svg",
+      "sha256": "12b96b0a5ef78596625aa02b70cf749d3ce8b8d019de3be666c87242b017991c"
+    },
+    {
+      "key": "PanelProperties",
+      "lucide": "settings",
+      "svg": "variants/1.5/PanelProperties.svg",
+      "sha256": "02959845b539cabf5b253baf341b6c93efeaf4a29063e77124880cf90cc79bb5"
+    },
+    {
+      "key": "PanelLayers",
+      "lucide": "layers",
+      "svg": "variants/1.5/PanelLayers.svg",
+      "sha256": "9e4d7fefaabe9c14bd942fa763b3fbbd926e32d96f99a078a3796ab246d32811"
+    }
+  ],
+  "files": {
+    "original/PanelPages.svg": "5acd9c3621e32dea38b880bb8a29420e70e0ef7084a4f713677101862a389f5a",
+    "variants/1/PanelPages.svg": "abdc90a784072e1e5b0903477f39f0856db3d3aa9b977d841c500d1249193a65",
+    "variants/1.25/PanelPages.svg": "29456d189362578f7e4dcdb448b1aa28485a1b5fb869335a6f19ec969c06fc77",
+    "variants/1.5/PanelPages.svg": "1ddabe425463a7c0486b8416beffd5a041f193eb7e3d79214f8898d56b7671e7",
+    "variants/1.75/PanelPages.svg": "ce909b6e64b3f6d8aa7885b1e4dbc0027d43566ca04868143f3ea1b8c2deb1a5",
+    "variants/2/PanelPages.svg": "5acd9c3621e32dea38b880bb8a29420e70e0ef7084a4f713677101862a389f5a",
+    "original/PanelAnnotations.svg": "9a926b4f62b2b2365af4be765860fe5aff1a36202e880e2bf9690a1b3526ccf7",
+    "variants/1/PanelAnnotations.svg": "ae2d75aa155577e9b296ea18726f215aba70c2adbdb850c4588a925055408bb2",
+    "variants/1.25/PanelAnnotations.svg": "4070ef5ccb44bae8f5f9cb70c4b11cf2e494cb389ea6a6e922170341512bf7c7",
+    "variants/1.5/PanelAnnotations.svg": "12b96b0a5ef78596625aa02b70cf749d3ce8b8d019de3be666c87242b017991c",
+    "variants/1.75/PanelAnnotations.svg": "6070fee1774f0d518eaa395c9dd7b45778a9efcbaf1c913d6b1e3463f173068c",
+    "variants/2/PanelAnnotations.svg": "9a926b4f62b2b2365af4be765860fe5aff1a36202e880e2bf9690a1b3526ccf7",
+    "original/PanelProperties.svg": "020f4ac44d12cc7af861250ca447388ea9402423ec0a1fd2c51001aadce198c3",
+    "variants/1/PanelProperties.svg": "df7d8290a07edd2f664a749ba59a35bc7508627f49ada8d98443abbfb201f046",
+    "variants/1.25/PanelProperties.svg": "88fea651ea82977651e58c828ff44003b3db592a4fdd980408bb4ff48f1eee1d",
+    "variants/1.5/PanelProperties.svg": "02959845b539cabf5b253baf341b6c93efeaf4a29063e77124880cf90cc79bb5",
+    "variants/1.75/PanelProperties.svg": "8a4529589141dec216b68a9ae4941c0f2ec05619aa6529344ce33614339ae642",
+    "variants/2/PanelProperties.svg": "020f4ac44d12cc7af861250ca447388ea9402423ec0a1fd2c51001aadce198c3",
+    "original/PanelLayers.svg": "eada60b2c7932eec15f591efa98a9eb95ab53134ae18dc1d3150d25a132ef5c4",
+    "variants/1/PanelLayers.svg": "2b702c9e03957189202339eb9e84ef3a5563f56d2659cd42661b0821bd6ce9a9",
+    "variants/1.25/PanelLayers.svg": "9d89ce4cea80629f0064b4b732e2760db3184fc02530a25e79d23b41ec093279",
+    "variants/1.5/PanelLayers.svg": "9e4d7fefaabe9c14bd942fa763b3fbbd926e32d96f99a078a3796ab246d32811",
+    "variants/1.75/PanelLayers.svg": "b8922b10201563e2165a95d8de005174f0d632650259b8698e585180dd6ac447",
+    "variants/2/PanelLayers.svg": "eada60b2c7932eec15f591efa98a9eb95ab53134ae18dc1d3150d25a132ef5c4"
+  }
+}

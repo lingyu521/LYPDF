@@ -1,0 +1,10 @@
+{
+  "schema": "LYPDF.IconLibraryAddition/v1",
+  "command": "ViewContinuous",
+  "source": "view-continuous-original.svg",
+  "sourceSha256": "255098abd44ec6e2262be9b59d26520f2112a327dfe4581122d46e54c8bcebf4",
+  "runtimeSvg": "Resources/Icons/ViewContinuous.svg",
+  "runtimeSha256": "6f35f842c0a2e3a035f0929a1dde1f37a54151c518b6729232b5ed9b75976529",
+  "change": "Replace fixed white fill with currentColor for theme support; preserve path geometry.",
+  "provenance": "User-supplied SVG, 2026-10-31; specific upstream source not identified."
+}

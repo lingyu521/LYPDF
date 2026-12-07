@@ -1,0 +1,104 @@
+<ContentDialog
+    x:Class="PdfViewer.WinUI.Dialogs.ExportSettingsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:PdfViewer.WinUI.Localization"
+    DefaultButton="Primary">
+    <ContentDialog.Title>
+        <loc:TextExtension Key="S_2447451a21e2" />
+    </ContentDialog.Title>
+    <ContentDialog.PrimaryButtonText>
+        <loc:TextExtension Key="S_fac2a67ad878" />
+    </ContentDialog.PrimaryButtonText>
+    <ContentDialog.CloseButtonText>
+        <loc:TextExtension Key="S_2cd0f3be8738" />
+    </ContentDialog.CloseButtonText>
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+    <StackPanel MinWidth="360" Spacing="12">
+        <InfoBar
+            x:Name="VectorExportNotice"
+            IsClosable="False"
+            Severity="Warning"
+            Visibility="Collapsed">
+            <InfoBar.Message>
+                <loc:TextExtension Key="S_808eedafe1f3" />
+            </InfoBar.Message>
+        </InfoBar>
+        <Grid ColumnSpacing="10" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="DpiLabel"
+                Grid.Row="0"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                >
+                <TextBlock.Text>
+                    <loc:TextExtension Key="S_b92421822c21" />
+                </TextBlock.Text>
+            </TextBlock>
+            <ComboBox
+                x:Name="CmbDpi"
+                Grid.Row="0"
+                Grid.Column="1"
+                HorizontalAlignment="Stretch"
+                SelectionChanged="Cmb_SelectionChanged">
+                <ComboBoxItem Tag="150">
+                    <loc:TextExtension Key="S_e2f8d4029c42" />
+                </ComboBoxItem>
+                <ComboBoxItem Tag="300">
+                    <loc:TextExtension Key="S_c5b28e25154a" />
+                </ComboBoxItem>
+                <ComboBoxItem Tag="600">
+                    <loc:TextExtension Key="S_3e07ebe5d9c9" />
+                </ComboBoxItem>
+                <ComboBoxItem Tag="1200">
+                    <loc:TextExtension Key="S_a72848d4fc14" />
+                </ComboBoxItem>
+            </ComboBox>
+            <TextBlock
+                Grid.Row="1"
+                Grid.Column="0"
+                VerticalAlignment="Center">
+                <TextBlock.Text>
+                    <loc:TextExtension Key="S_8b91a131263f" />
+                </TextBlock.Text>
+            </TextBlock>
+            <ComboBox
+                x:Name="CmbMode"
+                Grid.Row="1"
+                Grid.Column="1"
+                HorizontalAlignment="Stretch"
+                SelectionChanged="Cmb_SelectionChanged">
+                <ComboBoxItem Tag="0">
+                    <loc:TextExtension Key="S_29b81751af64" />
+                </ComboBoxItem>
+                <ComboBoxItem Tag="2">
+                    <loc:TextExtension Key="S_e9fec455f1e4" />
+                </ComboBoxItem>
+            </ComboBox>
+        </Grid>
+        <TextBlock
+            x:Name="TxtEstimate"
+            Foreground="{ThemeResource HintFg}"
+            Style="{StaticResource UiCaptionTextBlockStyle}"
+            TextWrapping="Wrap" />
+        <TextBlock
+            x:Name="TxtFormat"
+            Foreground="{ThemeResource HintFg}"
+            Style="{StaticResource UiCaptionTextBlockStyle}"
+            TextWrapping="Wrap">
+            <TextBlock.Text>
+                <loc:TextExtension Key="S_2c5e6ca8affd" />
+            </TextBlock.Text>
+        </TextBlock>
+    </StackPanel>
+</ContentDialog>

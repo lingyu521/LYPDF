@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+/artifacts/
+/archive/
+/vendor/runtime/
+/*.exe
+/.vs/
+/native/LYpdfium/
+/native/dist/
+/native/logs/
+/native/validation/

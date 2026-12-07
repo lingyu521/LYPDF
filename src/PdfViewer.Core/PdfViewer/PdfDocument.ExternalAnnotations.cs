@@ -1,0 +1,502 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+using PdfViewer.Annotations;
+
+namespace PdfViewer;
+
+public sealed record ExternalPdfAnnotation(int Page, int Index, int Subtype, PdfRect Area,
+	string Subject, string Contents, string Author, uint Color)
+{
+	internal const int ReadOnlyFlag = 1 << 6;
+	internal const int LockedFlag = 1 << 7;
+	internal const int LockFlags = ReadOnlyFlag | LockedFlag;
+
+	public int Flags { get; init; }
+	public DateTime? Created { get; init; }
+	public DateTime? Modified { get; init; }
+	public int GroupParentIndex { get; init; } = -1;
+	public bool IsReply { get; init; }
+	public bool HasInvisibleCadShxAppearance { get; init; }
+	public uint? StrokeColor { get; init; }
+	public uint? FillColor { get; init; }
+	public double? LineWidth { get; init; }
+	public double? StrokeOpacity { get; init; }
+	public double? FillOpacity { get; init; }
+	public PdfMarkupLineStyle LineStyle { get; init; }
+	public bool CanEditContents { get; init; }
+	public bool IsLocked => (Flags & LockFlags) != 0;
+	public bool IsCadShxText => Subtype == PdfiumNative.FPDF_ANNOT_SQUARE &&
+		Author.Equals("AutoCAD SHX Text", StringComparison.OrdinalIgnoreCase);
+}
+
+public enum PdfMarkupLineStyle
+{
+	Unknown, Solid, Dashed, Cloudy, Other
+}
+
+public sealed partial class PdfDocument
+{
+	private const int HiddenAnnotation = 1 << 1;
+	private const int NoViewAnnotation = 1 << 5;
+	private static readonly Regex CadShxEmptyAppearance = new(
+		@"\A\s*/GS\s+gs\s+0\s+0\s+0\s+RG\s+(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s+){4}re\s+n\s*\z",
+		RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+	private sealed record ReaderAnnotationPage(List<ExternalPdfAnnotation> External, List<int> Managed);
+	private sealed record ExternalAnnotationInventory(int Version, IReadOnlyList<ExternalPdfAnnotation> Items);
+
+	private readonly Dictionary<int, ReaderAnnotationPage> _readerAnnotationPages = new();
+	private readonly Dictionary<int, HashSet<int>> _nativeAnnotationAppearances = new();
+	private volatile ExternalAnnotationInventory? _externalAnnotationInventory;
+	private int _annotationPageCacheVersion = -1;
+
+	public IReadOnlyList<ExternalPdfAnnotation>? LoadedExternalAnnotations =>
+		_externalAnnotationInventory is { } current && current.Version == ContentVersion ? current.Items : null;
+
+	// This writer uses the unencrypted, unsigned document history path.
+	public bool CanReorderExternalAnnotations => !IsDisposed && AllowsEditRecovery;
+
+	public bool CanChangeExternalAnnotationLocks => !IsDisposed && AllowsEditRecovery;
+
+	public IReadOnlyList<ExternalPdfAnnotation> ReadExternalAnnotationsOnPage(int index)
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		if ((uint)index >= (uint)PageCount)
+			return Array.Empty<ExternalPdfAnnotation>();
+		if (_annotationPageCacheVersion == ContentVersion && _readerAnnotationPages.TryGetValue(index, out var cached))
+			return cached.External.AsReadOnly();
+
+		nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, index);
+		if (page == 0)
+			return Array.Empty<ExternalPdfAnnotation>();
+		try
+		{
+			return GetReaderAnnotations(index, page).External.AsReadOnly();
+		}
+		finally
+		{
+			PdfiumNative.FPDF_ClosePage(page);
+		}
+	}
+
+	// Apply to a private document snapshot with PdfiumGate held. Slots for page
+	// links, widgets, popups, replies and the desktop overlay are kept in place.
+	public void ReorderExternalAnnotations(int index, IReadOnlyList<int> order, IReadOnlySet<int> selected)
+	{
+		if (!CanReorderExternalAnnotations || (uint)index >= (uint)PageCount)
+			throw new InvalidOperationException("External annotation order is not editable in this document.");
+		nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, index);
+		if (page == 0)
+			throw new IOException("Could not load the page to reorder annotations.");
+		try
+		{
+			var external = GetReaderAnnotations(index, page).External.Where(annotation => !annotation.IsReply).ToArray();
+			var movableSlots = external.Select(annotation => annotation.Index).ToHashSet();
+			if (order.Count != external.Length || !movableSlots.SetEquals(order) ||
+				selected.Count == 0 || !selected.IsSubsetOf(movableSlots) ||
+				external.Any(annotation => selected.Contains(annotation.Index) && annotation.IsLocked))
+				throw new InvalidOperationException("The annotation selection or its edit permissions have changed.");
+
+			int[] permutation = Enumerable.Range(0, PdfiumNative.FPDFPage_GetAnnotCount(page)).ToArray();
+			for (int i = 0; i < external.Length; i++)
+				permutation[external[i].Index] = order[i];
+			if (PdfiumNative.FPDFPage_SetAnnotationOrder(page, permutation, (nuint)permutation.Length) == 0)
+				throw new IOException("Could not write the new PDF annotation order.");
+			_readerAnnotationPages.Remove(index);
+			_externalAnnotationInventory = null;
+		}
+		finally
+		{
+			PdfiumNative.FPDF_ClosePage(page);
+		}
+	}
+
+	// Call on a private snapshot with the PDFium gate held. Update only the
+	// annotation flags so its appearance, contents and links remain intact.
+	public void SetExternalAnnotationLocks(IReadOnlyCollection<ExternalPdfAnnotation> selection, bool locked)
+	{
+		if (!CanChangeExternalAnnotationLocks || selection.Count == 0 || selection.Any(item => item.IsReply))
+			throw new InvalidOperationException("External annotation locks are not editable in this document.");
+		foreach (var group in selection.GroupBy(item => item.Page))
+		{
+			int index = group.Key;
+			var current = ReadExternalAnnotationsOnPage(index).ToDictionary(item => item.Index);
+			if (group.Any(item => !current.TryGetValue(item.Index, out var original) || original != item))
+				throw new InvalidOperationException("The annotation selection or its edit permissions have changed.");
+			nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, index);
+			if (page == 0)
+				throw new IOException("Could not load the page to change annotation locks.");
+			try
+			{
+				foreach (var item in group)
+				{
+					nint annot = PdfiumNative.FPDFPage_GetAnnot(page, item.Index);
+					if (annot == 0)
+						throw new IOException("Could not open the identified annotation.");
+					try
+					{
+						int flags = locked ? item.Flags | ExternalPdfAnnotation.LockedFlag :
+							item.Flags & ~ExternalPdfAnnotation.LockFlags;
+						if (flags != item.Flags && PdfiumNative.FPDFAnnot_SetFlags(annot, flags) == 0)
+							throw new IOException("Could not write the PDF annotation lock.");
+					}
+					finally
+					{
+						PdfiumNative.FPDFPage_CloseAnnot(annot);
+					}
+				}
+			}
+			finally
+			{
+				PdfiumNative.FPDF_ClosePage(page);
+			}
+			_readerAnnotationPages.Remove(index);
+			_externalAnnotationInventory = null;
+		}
+	}
+
+	public (bool Stroke, bool Fill) ReadExternalAnnotationColorOptions(ExternalPdfAnnotation item)
+	{
+		if (!CanChangeExternalAnnotationLocks || (uint)item.Page >= (uint)PageCount)
+			return default;
+		nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, item.Page);
+		if (page == 0)
+			return default;
+		try
+		{
+			nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, item.Index);
+			if (annotation == 0)
+				return default;
+			try
+			{
+				var colors = ExternalMarkupColors.Read(annotation, item);
+				return (colors != null, colors?.CanChangeFill == true);
+			}
+			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
+		}
+		finally { PdfiumNative.FPDF_ClosePage(page); }
+	}
+
+	// Update selected fields on a private snapshot. Keep geometry, authorship,
+	// resources and unrelated appearance operators from the source document.
+	public void SetExternalAnnotationDetails(ExternalPdfAnnotation item, string subject, string? contents,
+		uint? stroke = null, uint? fill = null)
+	{
+		if (!CanChangeExternalAnnotationLocks || item.IsReply || item.IsLocked ||
+			(contents != null && !item.CanEditContents) ||
+			!ReadExternalAnnotationsOnPage(item.Page).Contains(item))
+			throw new InvalidOperationException("This PDF annotation's details are not editable.");
+		nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, item.Page);
+		if (page == 0)
+			throw new IOException("Could not open the page containing the annotation.");
+		try
+		{
+			nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, item.Index);
+			if (annotation == 0)
+				throw new IOException("Could not open the identified annotation.");
+			try
+			{
+				if ((stroke.HasValue || fill.HasValue) && ExternalMarkupColors.Read(annotation, item)?.Write(annotation, stroke, fill) != true)
+					throw new IOException("Could not safely change the PDF annotation colors.");
+				if ((subject != item.Subject && PdfiumNative.FPDFAnnot_SetStringValue(annotation, "Subj", subject) == 0) ||
+					(contents != null && contents != item.Contents && PdfiumNative.FPDFAnnot_SetStringValue(annotation, "Contents", contents) == 0) ||
+					PdfiumNative.FPDFAnnot_SetStringValue(annotation, "M", DateTime.UtcNow.ToString("'D:'yyyyMMddHHmmss'Z'", CultureInfo.InvariantCulture)) == 0)
+					throw new IOException("Could not update the PDF annotation details.");
+			}
+			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
+		}
+		finally { PdfiumNative.FPDF_ClosePage(page); }
+		_readerAnnotationPages.Remove(item.Page);
+		_externalAnnotationInventory = null;
+	}
+
+	private static DateTime? ReadAnnotationCreationDate(string raw)
+	{
+		var value = raw.AsSpan().Trim();
+		if (value.StartsWith("D:", StringComparison.Ordinal))
+			value = value[2..];
+		int digits = value.IndexOfAny('Z', '+', '-');
+		if (digits < 0)
+			digits = value.Length;
+		if (digits is < 4 or > 14 || digits % 2 != 0 ||
+			!DateTime.TryParseExact(string.Concat(value[..digits], "00000101000000".AsSpan(digits)),
+				"yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var created))
+			return null;
+		var zone = value[digits..];
+		if (zone.IsEmpty)
+			return created;
+		if (zone.SequenceEqual("Z"))
+			return DateTime.SpecifyKind(created, DateTimeKind.Utc).ToLocalTime();
+		if (zone[0] is not ('+' or '-'))
+			return null;
+		string offset = zone.ToString().Replace("'", "");
+		if (offset.Length is not (3 or 5) ||
+			!int.TryParse(offset.AsSpan(1, 2), NumberStyles.None, CultureInfo.InvariantCulture, out int hour) || hour > 23)
+			return null;
+		int minutes = 0;
+		if (offset.Length == 5 &&
+			(!int.TryParse(offset.AsSpan(3, 2), NumberStyles.None, CultureInfo.InvariantCulture, out minutes) || minutes > 59))
+			return null;
+		long utcTicks = created.Ticks + (zone[0] == '+' ? -1L : 1L) * (60L * hour + minutes) * TimeSpan.TicksPerMinute;
+		return utcTicks >= DateTime.MinValue.Ticks && utcTicks <= DateTime.MaxValue.Ticks
+			? new DateTime(utcTicks, DateTimeKind.Utc).ToLocalTime() : null;
+	}
+
+	// Native entry points, page cache and the rendering mask are scoped to PdfiumGate.
+	public IReadOnlyList<ExternalPdfAnnotation> ReadExternalAnnotations(CancellationToken cancellation = default)
+	{
+		ObjectDisposedException.ThrowIf(IsDisposed, this);
+		if (LoadedExternalAnnotations is { } cached)
+			return cached;
+		var annotations = new List<ExternalPdfAnnotation>();
+		for (int index = 0; index < PageCount; index++)
+		{
+			cancellation.ThrowIfCancellationRequested();
+			if (_annotationPageCacheVersion == ContentVersion && _readerAnnotationPages.TryGetValue(index, out var pageInfo))
+			{
+				annotations.AddRange(pageInfo.External);
+				continue;
+			}
+			nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, index);
+			if (page == 0)
+				continue;
+			try
+			{
+				annotations.AddRange(GetReaderAnnotations(index, page).External);
+			}
+			finally
+			{
+				PdfiumNative.FPDF_ClosePage(page);
+			}
+		}
+		_externalAnnotationInventory = new(ContentVersion, annotations.AsReadOnly());
+		return _externalAnnotationInventory.Items;
+	}
+
+	private ReaderAnnotationPage GetReaderAnnotations(int index, nint page)
+	{
+		var native = NativeAnnotationAppearances(index, page);
+		if (_readerAnnotationPages.TryGetValue(index, out var cached))
+			return cached;
+		var info = new ReaderAnnotationPage(new(), new());
+		var linkedParents = new HashSet<int>();
+		var managedCloudParts = new List<(int Part, int Parent)>();
+		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+		if (count > 0)
+		{
+			bool hasBounds = PdfiumNative.FPDF_GetPageBoundingBox(page, out var pageBounds);
+			for (int i = 0; i < count; i++)
+			{
+				nint annot = PdfiumNative.FPDFPage_GetAnnot(page, i);
+				if (annot == 0)
+					continue;
+				try
+				{
+					bool hasParent = PdfiumNative.FPDFAnnot_HasKey(annot, "IRT") != 0;
+					int parent = hasParent ? GetGroupParentIndex(page, annot) : -1;
+					if (parent >= 0)
+						linkedParents.Add(parent);
+					int flags = PdfiumNative.FPDFAnnot_GetFlags(annot);
+					if ((flags & (HiddenAnnotation | NoViewAnnotation)) != 0)
+						continue;
+					int subtype = PdfiumNative.FPDFAnnot_GetSubtype(annot);
+					if (!IsMarkup(subtype))
+						continue;
+					if (!native.Contains(i) && AnnotPdfReader.HasOwnedMetadata(annot) &&
+						AnnotPdfReader.ReadOwnedAnnotation(annot, AnnotationAssetStorage.For(this)) != null)
+					{
+						info.Managed.Add(i);
+						if (AnnotPdfReader.HasCloudPart(annot))
+						{
+							nint cloud = PdfiumNative.FPDFAnnot_GetLinkedAnnot(annot, "PV_CloudPart");
+							if (cloud != 0)
+							{
+								try
+								{
+									int slot = PdfiumNative.FPDFPage_GetAnnotIndex(page, cloud);
+									if (slot >= 0)
+										managedCloudParts.Add((slot, i));
+								}
+								finally { PdfiumNative.FPDFPage_CloseAnnot(cloud); }
+							}
+						}
+						continue;
+					}
+					PdfRect area = default;
+					if (hasBounds && PdfiumNative.FPDFAnnot_GetRect(annot, out var rect) != 0)
+						area = new(Math.Min(rect.left, rect.right) - pageBounds.left, pageBounds.top - Math.Max(rect.top, rect.bottom),
+							Math.Abs(rect.right - rect.left), Math.Abs(rect.top - rect.bottom));
+					PdfiumNative.FPDFAnnot_GetLypdfMarkupStyle(annot, out var style);
+					uint color = style.Stroke == 0 ? 0xff808080 : style.Stroke;
+					bool isGroupMember = hasParent && AnnotPdfReader.StringValue(annot, "RT", 32) == "Group";
+					int groupParent = isGroupMember ? parent : -1;
+					string author = AnnotPdfReader.StringValue(annot, "T", 8192);
+					info.External.Add(new(index, i, subtype, area, AnnotPdfReader.StringValue(annot, "Subj", 8192),
+						AnnotPdfReader.StringValue(annot, "Contents", 65536), author, color)
+					{
+						Flags = flags,
+						Created = ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annot, "CreationDate", 64)),
+						Modified = ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annot, "M", 64)),
+						GroupParentIndex = groupParent,
+						IsReply = hasParent && groupParent < 0,
+						StrokeColor = style.Stroke == 0 ? null : style.Stroke,
+						FillColor = style.Fill == 0 ? null : style.Fill,
+						LineWidth = style.Width >= 0 ? style.Width : null,
+						StrokeOpacity = style.StrokeOpacity is >= 0 and <= 1 ? style.StrokeOpacity : null,
+						FillOpacity = style.FillOpacity is >= 0 and <= 1 ? style.FillOpacity : null,
+						LineStyle = (PdfMarkupLineStyle)style.LineStyle,
+						CanEditContents = (subtype is PdfiumNative.FPDF_ANNOT_TEXT or PdfiumNative.FPDF_ANNOT_SQUARE
+							or PdfiumNative.FPDF_ANNOT_CIRCLE or PdfiumNative.FPDF_ANNOT_POLYGON or PdfiumNative.FPDF_ANNOT_INK
+							or PdfiumNative.FPDF_ANNOT_HIGHLIGHT or PdfiumNative.FPDF_ANNOT_UNDERLINE
+							or PdfiumNative.FPDF_ANNOT_STRIKEOUT or PdfiumNative.FPDF_ANNOT_SQUIGGLY) &&
+							PdfiumNative.FPDFAnnot_HasKey(annot, "Measure") == 0 &&
+							PdfiumNative.FPDFAnnot_HasKey(annot, "RC") == 0,
+						HasInvisibleCadShxAppearance = !hasParent && subtype == PdfiumNative.FPDF_ANNOT_SQUARE &&
+							author.Equals("AutoCAD SHX Text", StringComparison.OrdinalIgnoreCase) && IsInvisibleCadShx(annot)
+					});
+				}
+				finally
+				{
+					PdfiumNative.FPDFPage_CloseAnnot(annot);
+				}
+			}
+		}
+		foreach (var (part, parent) in managedCloudParts)
+		{
+			int row = info.External.FindIndex(item => item.Index == part && item.GroupParentIndex == parent);
+			if (row >= 0)
+			{
+				info.External.RemoveAt(row);
+				info.Managed.Add(part);
+			}
+		}
+		if (linkedParents.Count != 0)
+			for (int i = 0; i < info.External.Count; i++)
+				if (info.External[i] is { HasInvisibleCadShxAppearance: true } item && linkedParents.Contains(item.Index))
+					info.External[i] = item with { HasInvisibleCadShxAppearance = false };
+		_readerAnnotationPages[index] = info;
+		return info;
+
+		// Links, widgets and subordinate popup windows have their own reader paths.
+		static bool IsMarkup(int subtype) => subtype is PdfiumNative.FPDF_ANNOT_TEXT or
+			(>= PdfiumNative.FPDF_ANNOT_FREETEXT and <= PdfiumNative.FPDF_ANNOT_INK) or 17 or 24 or 28;
+	}
+
+	internal HashSet<int> NativeAnnotationAppearances(int index, nint page)
+	{
+		if (_annotationPageCacheVersion != ContentVersion)
+		{
+			_readerAnnotationPages.Clear();
+			_nativeAnnotationAppearances.Clear();
+			_annotationPageCacheVersion = ContentVersion;
+		}
+		if (!_nativeAnnotationAppearances.TryGetValue(index, out var native))
+		{
+			native = AnnotationAppearanceInterop.UseNativeAppearance(page);
+			_nativeAnnotationAppearances.Add(index, native);
+		}
+		return native;
+	}
+
+	private static bool IsInvisibleCadShx(nint annotation)
+	{
+		if (PdfiumNative.FPDFAnnot_GetBorder(annotation, out _, out _, out float width) == 0 || width != 0 ||
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "IC") != 0 || PdfiumNative.FPDFAnnot_HasKey(annotation, "Popup") != 0 ||
+			PdfiumNative.FPDFAnnot_GetAP(annotation, 1, 0, 0) > 2 || PdfiumNative.FPDFAnnot_GetAP(annotation, 2, 0, 0) > 2)
+			return false;
+		uint bytes = PdfiumNative.FPDFAnnot_GetAP(annotation, 0, 0, 0);
+		if (bytes == 2 || (bytes == 0 && PdfiumNative.FPDFAnnot_HasKey(annotation, "AP") == 0))
+			return true;
+		if (bytes < 2 || bytes > 1024 || bytes % 2 != 0)
+			return false;
+		nint buffer = Marshal.AllocHGlobal((int)bytes);
+		try
+		{
+			return PdfiumNative.FPDFAnnot_GetAP(annotation, 0, buffer, bytes) == bytes &&
+				CadShxEmptyAppearance.IsMatch(Marshal.PtrToStringUni(buffer, (int)bytes / 2 - 1)!);
+		}
+		finally
+		{
+			Marshal.FreeHGlobal(buffer);
+		}
+	}
+
+	private static int GetGroupParentIndex(nint page, nint annot)
+	{
+		nint parent = PdfiumNative.FPDFAnnot_GetLinkedAnnot(annot, "IRT");
+		if (parent == 0)
+			return -1;
+		try
+		{
+			return PdfiumNative.FPDFPage_GetAnnotIndex(page, parent);
+		}
+		finally
+		{
+			PdfiumNative.FPDFPage_CloseAnnot(parent);
+		}
+	}
+
+	private IDisposable? BeginReaderAnnotationRender(int index, nint page, bool showExternalAnnotations, out int flags)
+	{
+		flags = PdfiumNative.RenderFlags;
+		if (!showExternalAnnotations)
+			return null;
+		var info = GetReaderAnnotations(index, page);
+		if (info.External.Count == 0)
+			return null;
+		flags |= PdfiumNative.FPDF_RENDER_ANNOT;
+		return info.Managed.Count == 0 ? null : new ManagedAnnotationMask(page, info.Managed);
+	}
+
+	private sealed class ManagedAnnotationMask : IDisposable
+	{
+		private readonly List<(nint Handle, int Flags)> _masked = new();
+
+		internal ManagedAnnotationMask(nint page, List<int> indices)
+		{
+			try
+			{
+				foreach (int index in indices)
+				{
+					nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, index);
+					if (annotation == 0)
+						throw new IOException("Could not access a managed annotation for rendering.");
+					int flags = PdfiumNative.FPDFAnnot_GetFlags(annotation);
+					_masked.Add((annotation, flags));
+					if (PdfiumNative.FPDFAnnot_SetFlags(annotation, flags | HiddenAnnotation) == 0)
+						throw new IOException("Could not mask a managed annotation during rendering.");
+				}
+			}
+			catch
+			{
+				Dispose();
+				throw;
+			}
+		}
+
+		public void Dispose()
+		{
+			bool restored = true;
+			foreach (var (annotation, flags) in _masked)
+			{
+				try
+				{
+					restored &= PdfiumNative.FPDFAnnot_SetFlags(annotation, flags) != 0;
+				}
+				finally
+				{
+					PdfiumNative.FPDFPage_CloseAnnot(annotation);
+				}
+			}
+			_masked.Clear();
+			if (!restored)
+				throw new IOException("Could not restore a managed annotation after rendering.");
+		}
+	}
+}

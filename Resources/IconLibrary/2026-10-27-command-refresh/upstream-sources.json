@@ -1,0 +1,132 @@
+{
+  "lucide": {
+    "repository": "https://github.com/lucide-icons/lucide",
+    "revision": "20aef31db93fe4d9f398dbb15b120d99c48eef95",
+    "license": "ISC; retained Feather MIT",
+    "licenseFile": "licenses/Lucide-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/LICENSE",
+    "licenseSha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+    "files": [
+      {
+        "file": "upstream/lucide-trash.svg",
+        "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/trash.svg",
+        "sha256": "27299f69ad7c6272be64b1b8e2d48cbd6dcf0ef0d4f92827a1affa945c91700e"
+      },
+      {
+        "file": "upstream/lucide-pipette.svg",
+        "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/pipette.svg",
+        "sha256": "dad18ee11312000529dbfaa6c60fa8da00773eebe91e23633d8f4baca8421cdc"
+      },
+      {
+        "file": "upstream/lucide-drafting-compass.svg",
+        "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/drafting-compass.svg",
+        "sha256": "6eb85643b215ced765ea3f7d7f115d6bf278f3f6328342e4d2af91cc3a4c3040"
+      },
+      {
+        "file": "upstream/lucide-image-upscale.svg",
+        "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/image-upscale.svg",
+        "sha256": "9cefe8b29c8a0c010dd66a3004dc1bc8b2c3ba2ea639155572a2cbbaf0fa0212"
+      }
+    ]
+  },
+  "ionicons": {
+    "repository": "https://github.com/ionic-team/ionicons",
+    "revision": "d1e2c48641fd5f4910ee42a144dc1c84b1a9a4ee",
+    "license": "MIT",
+    "licenseFile": "licenses/Ionicons-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/ionic-team/ionicons/d1e2c48641fd5f4910ee42a144dc1c84b1a9a4ee/LICENSE",
+    "licenseSha256": "c89dabc60b2e4e1a04b33bd7010b5a56bb4725ffe8c00d793a5ae009fbbfebd8",
+    "files": [
+      {
+        "file": "upstream/ionicons-color-filter.svg",
+        "url": "https://raw.githubusercontent.com/ionic-team/ionicons/d1e2c48641fd5f4910ee42a144dc1c84b1a9a4ee/src/svg/color-filter.svg",
+        "sha256": "aa436586a0a78dfee34764246fced541d13359f7293325c78e5e3290723891e0"
+      }
+    ]
+  },
+  "iconoir": {
+    "repository": "https://github.com/iconoir-icons/iconoir",
+    "revision": "285be69c1972e7df06e5342a616ac72241a56e71",
+    "license": "MIT",
+    "licenseFile": "licenses/Iconoir-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/iconoir-icons/iconoir/285be69c1972e7df06e5342a616ac72241a56e71/LICENSE",
+    "licenseSha256": "869b60da1ada5b896d1f285c3c24ca193d612e308d1710a77a58f2f572eb4fa2",
+    "files": [
+      {
+        "file": "upstream/iconoir-screenshot.svg",
+        "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/285be69c1972e7df06e5342a616ac72241a56e71/icons/regular/screenshot.svg",
+        "sha256": "bb315364622a91bfc850802b900f8c09b6c186910c99b5eb97fa691b2e00a081"
+      }
+    ]
+  },
+  "fluent-system": {
+    "repository": "https://github.com/microsoft/fluentui-system-icons",
+    "revision": "82ecf7cbdb43684403c7125efa160be04a33dca5",
+    "license": "MIT",
+    "licenseFile": "licenses/FluentUI-System-Icons-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/82ecf7cbdb43684403c7125efa160be04a33dca5/LICENSE",
+    "licenseSha256": "69bc45dc42b9acb96a69823adbc6ae538374e3c0bde169b855b32c48eaaef52f",
+    "files": [
+      {
+        "file": "upstream/fluent-document-one-page-20-regular.svg",
+        "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/82ecf7cbdb43684403c7125efa160be04a33dca5/assets/Document%20One%20Page/SVG/ic_fluent_document_one_page_20_regular.svg",
+        "sha256": "895b62823b4802eb10ce859754fbe43e4e21c66b2cc5606ddb520374f64afd9d"
+      }
+    ]
+  },
+  "fluent-mdl2": {
+    "repository": "https://github.com/microsoft/fluentui",
+    "revision": "6e43e2e9a8bdf3114f7e90ba0fdcb94a763577b6",
+    "license": "MIT",
+    "licenseFile": "licenses/FluentUI-MDL2-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui/6e43e2e9a8bdf3114f7e90ba0fdcb94a763577b6/packages/react-icons-mdl2/LICENSE",
+    "licenseSha256": "4d0c29b5ff7917695e6ed0c1f358624faf4340da1232bb1d684ccc12b5afeffd",
+    "files": [
+      {
+        "file": "upstream/fluent-mdl2-EraseToolIcon.tsx",
+        "url": "https://raw.githubusercontent.com/microsoft/fluentui/6e43e2e9a8bdf3114f7e90ba0fdcb94a763577b6/packages/react-icons-mdl2/src/components/EraseToolIcon.tsx",
+        "sha256": "e23ed9029234d90cb9a87237c17cb9a3cec14681c6a8c46fe22e25ec63a884f4"
+      }
+    ]
+  },
+  "material-symbols": {
+    "repository": "https://github.com/google/material-design-icons",
+    "revision": "10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7",
+    "license": "Apache-2.0",
+    "licenseFile": "licenses/Material-Design-Icons-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/LICENSE",
+    "licenseSha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+    "files": [
+      {
+        "file": "upstream/material-two-pager-wght200.svg",
+        "url": "https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/two_pager/materialsymbolsoutlined/two_pager_wght200_24px.svg",
+        "sha256": "acfb3b973edf59afb76a4d374cc4251fabb0f609b88476aef385f788d779dede"
+      }
+    ]
+  },
+  "ant-design": {
+    "repository": "https://github.com/ant-design/ant-design-icons",
+    "revision": "7f2516ac91226d2b41f93b35cb5197c8d94f7189",
+    "license": "MIT",
+    "licenseFile": "licenses/Ant-Design-Icons-LICENSE.txt",
+    "licenseSourceUrl": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/LICENSE",
+    "licenseSha256": "5d367fb0a07340571542eb4ee8eb1add62d37b71bad6786a57c2e9a86bf76c70",
+    "files": [
+      {
+        "file": "upstream/ant-rotate-left.svg",
+        "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-left.svg",
+        "sha256": "cfc00441751e1cbbb1f60d0100a283363407846ed2f49f4d00565a2e0a69456d"
+      },
+      {
+        "file": "upstream/ant-rotate-right.svg",
+        "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-right.svg",
+        "sha256": "f9365be0395958ff7dee5d7816495cc0de4cffd25367feabbcfd194f5ee35f3d"
+      },
+      {
+        "file": "upstream/ant-search.svg",
+        "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/search.svg",
+        "sha256": "4af97789e6efa0077555d5148288cf2263399e6ff67dec8b74a657e034b5e20b"
+      }
+    ]
+  }
+}

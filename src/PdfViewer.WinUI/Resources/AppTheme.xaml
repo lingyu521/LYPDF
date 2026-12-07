@@ -1,0 +1,133 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="DrawingRenameTableBg" Color="#FFE8EAEE" />
+            <Color x:Key="DrawingValidationForegroundColor">#FFC42B1C</Color>
+            <Color x:Key="DrawingValidationSelectedForegroundColor">#FF801A1A</Color>
+            <Color x:Key="DrawingReviewBackgroundColor">#FFFFEDB0</Color>
+            <Color x:Key="DrawingReviewForegroundColor">#FF332A13</Color>
+            <Color x:Key="DrawingNamePreviewBackgroundColor">#FFE4EFFF</Color>
+            <Color x:Key="DrawingNamePreviewForegroundColor">#FF163553</Color>
+            <Color x:Key="DrawingSelectionBackgroundColor">#FFADD0FF</Color>
+            <Color x:Key="DrawingSelectionForegroundColor">#FF102D50</Color>
+            <Color x:Key="DrawingSelectionBorderColor">#FF1763BA</Color>
+            <SolidColorBrush x:Key="AccentHover" Color="{ThemeResource SystemAccentColorDark1}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="DrawingRenameTableBg" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+            <Color x:Key="DrawingValidationForegroundColor">#FFFF9A9A</Color>
+            <Color x:Key="DrawingValidationSelectedForegroundColor">#FFFFC4BE</Color>
+            <Color x:Key="DrawingReviewBackgroundColor">#FFE4BC68</Color>
+            <Color x:Key="DrawingReviewForegroundColor">#FF2B2111</Color>
+            <Color x:Key="DrawingNamePreviewBackgroundColor">#FF25465F</Color>
+            <Color x:Key="DrawingNamePreviewForegroundColor">#FFE4F2FF</Color>
+            <Color x:Key="DrawingSelectionBackgroundColor">#FF254F7C</Color>
+            <Color x:Key="DrawingSelectionForegroundColor">#FFF2F6FC</Color>
+            <Color x:Key="DrawingSelectionBorderColor">#FF8CB8EB</Color>
+            <SolidColorBrush x:Key="AccentHover" Color="{ThemeResource SystemAccentColorLight2}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="DrawingRenameTableBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DrawingFilenameTokenBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DrawingFilenameTokenFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DrawingValidationFg" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="DrawingValidationSelectedFg" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="DrawingReviewBg" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DrawingReviewFg" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="DrawingNamePreviewBg" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DrawingNamePreviewFg" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="DrawingSelectionBg" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DrawingSelectionFg" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="DrawingSelectionBorder" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="CompareCommandBg" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="CompareCommandFg" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AppBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PanelBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="HeaderBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="StatusBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="SubtleBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MenuBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PageAreaBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CardBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ControlBg" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="InputBg" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="TextControlBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PanelFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="HeaderFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MenuFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ListFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="InputFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MutedFg" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="HintFg" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="OnAccentFg" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="BorderKey" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="CardBorder" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DividerColor" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ControlHoverBg" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="ControlPressedBg" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="DangerFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DangerBg" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="WarnFg" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="WarnBg" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="Accent" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="CompareFrame" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentHover" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="DangerHoverBg" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="WarnBorder" Color="{ThemeResource SystemColorWindowTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    <SolidColorBrush x:Key="AppBg" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+    <SolidColorBrush x:Key="PanelBg" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+    <SolidColorBrush x:Key="HeaderBg" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+    <SolidColorBrush x:Key="StatusBg" Color="{ThemeResource SolidBackgroundFillColorBase}" />
+    <SolidColorBrush x:Key="SubtleBg" Color="{ThemeResource SolidBackgroundFillColorTertiary}" />
+    <SolidColorBrush x:Key="MenuBg" Color="{ThemeResource SolidBackgroundFillColorBaseAlt}" />
+    <SolidColorBrush x:Key="PageAreaBg" Color="{ThemeResource SolidBackgroundFillColorSecondary}" />
+    <SolidColorBrush x:Key="CardBg" Color="{ThemeResource CardBackgroundFillColorDefault}" />
+    <SolidColorBrush x:Key="ControlBg" Color="{ThemeResource ControlFillColorDefault}" />
+    <SolidColorBrush x:Key="InputBg" Color="{ThemeResource ControlFillColorDefault}" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{ThemeResource ControlFillColorDefault}" />
+    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{ThemeResource ControlFillColorDefault}" />
+    <SolidColorBrush x:Key="PanelFg" Color="{ThemeResource TextFillColorPrimary}" />
+    <SolidColorBrush x:Key="HeaderFg" Color="{ThemeResource TextFillColorPrimary}" />
+    <SolidColorBrush x:Key="MenuFg" Color="{ThemeResource TextFillColorPrimary}" />
+    <SolidColorBrush x:Key="ListFg" Color="{ThemeResource TextFillColorPrimary}" />
+    <SolidColorBrush x:Key="InputFg" Color="{ThemeResource TextFillColorPrimary}" />
+    <SolidColorBrush x:Key="MutedFg" Color="{ThemeResource TextFillColorSecondary}" />
+    <SolidColorBrush x:Key="HintFg" Color="{ThemeResource TextFillColorTertiary}" />
+    <SolidColorBrush x:Key="OnAccentFg" Color="{ThemeResource TextOnAccentFillColorPrimary}" />
+    <SolidColorBrush x:Key="BorderKey" Color="{ThemeResource ControlStrokeColorDefault}" />
+    <SolidColorBrush x:Key="CardBorder" Color="{ThemeResource CardStrokeColorDefault}" />
+    <SolidColorBrush x:Key="DividerColor" Color="{ThemeResource DividerStrokeColorDefault}" />
+    <SolidColorBrush x:Key="ControlHoverBg" Color="{ThemeResource ControlFillColorSecondary}" />
+    <SolidColorBrush x:Key="ControlPressedBg" Color="{ThemeResource ControlFillColorTertiary}" />
+    <SolidColorBrush x:Key="DangerFg" Color="{ThemeResource SystemFillColorCritical}" />
+    <SolidColorBrush x:Key="DangerBg" Color="{ThemeResource SystemFillColorCriticalBackground}" />
+    <SolidColorBrush x:Key="WarnFg" Color="{ThemeResource SystemFillColorCaution}" />
+    <SolidColorBrush x:Key="WarnBg" Color="{ThemeResource SystemFillColorCautionBackground}" />
+    <SolidColorBrush x:Key="DrawingReviewBg" Color="{ThemeResource DrawingReviewBackgroundColor}" />
+    <SolidColorBrush x:Key="DrawingReviewFg" Color="{ThemeResource DrawingReviewForegroundColor}" />
+    <SolidColorBrush x:Key="DrawingFilenameTokenBg" Color="#FF555555" />
+    <SolidColorBrush x:Key="DrawingFilenameTokenFg" Color="#FFF8F8F8" />
+    <SolidColorBrush x:Key="DrawingValidationFg" Color="{ThemeResource DrawingValidationForegroundColor}" />
+    <SolidColorBrush x:Key="DrawingValidationSelectedFg" Color="{ThemeResource DrawingValidationSelectedForegroundColor}" />
+    <SolidColorBrush x:Key="DrawingNamePreviewBg" Color="{ThemeResource DrawingNamePreviewBackgroundColor}" />
+    <SolidColorBrush x:Key="DrawingNamePreviewFg" Color="{ThemeResource DrawingNamePreviewForegroundColor}" />
+    <SolidColorBrush x:Key="DrawingSelectionBg" Color="{ThemeResource DrawingSelectionBackgroundColor}" />
+    <SolidColorBrush x:Key="DrawingSelectionFg" Color="{ThemeResource DrawingSelectionForegroundColor}" />
+    <SolidColorBrush x:Key="DrawingSelectionBorder" Color="{ThemeResource DrawingSelectionBorderColor}" />
+    <SolidColorBrush x:Key="Accent" Color="{ThemeResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="CompareFrame" Color="{ThemeResource SystemAccentColor}" />
+    <Color x:Key="CompareCommandColor">#FF7C3AED</Color>
+    <Color x:Key="CompareCommandHoverColor">#FF6D28D9</Color>
+    <Color x:Key="CompareCommandPressedColor">#FF5B21B6</Color>
+    <Color x:Key="CompareCommandTextColor">#FFFFFFFF</Color>
+    <SolidColorBrush x:Key="CompareCommandBg" Color="{ThemeResource CompareCommandColor}" />
+    <SolidColorBrush x:Key="CompareCommandFg" Color="{ThemeResource CompareCommandTextColor}" />
+    <SolidColorBrush x:Key="AccentHover" Color="{ThemeResource SystemAccentColorDark1}" />
+    <SolidColorBrush x:Key="DangerHoverBg" Color="{ThemeResource SystemFillColorCriticalBackground}" />
+    <SolidColorBrush x:Key="WarnBorder" Color="{ThemeResource SystemFillColorCaution}" />
+</ResourceDictionary>

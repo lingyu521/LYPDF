@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="15" height="15" rx="1.5"/></g>
+  <path transform="translate(11.5 .5) scale(.0056)" fill="currentColor" d="M1115 1792h421v128H453L50 1516q-24-24-37-56t-13-68q0-35 13-67t38-58L1248 69l794 795zm133-1542L538 960l614 613l709-709zM933 1792l128-128l-613-614l-306 307q-14 14-14 35t14 35l364 365z"/>
+</svg>

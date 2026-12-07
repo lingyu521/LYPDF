@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<Project>
+  <PropertyGroup>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <Nullable>annotations</Nullable>
+    <Deterministic>true</Deterministic>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts\build</ArtifactsPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/Properties/AssemblyInfo.cs')">
+    <Compile Include="$(MSBuildThisFileDirectory)build/LYPDF.AssemblyVersion.cs" Link="Properties/LYPDF.AssemblyVersion.cs" />
+  </ItemGroup>
+</Project>

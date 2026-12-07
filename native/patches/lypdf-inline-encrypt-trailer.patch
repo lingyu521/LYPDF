@@ -1,0 +1,14 @@
+diff --git a/core/fpdfapi/edit/cpdf_creator.cpp b/core/fpdfapi/edit/cpdf_creator.cpp
+--- a/core/fpdfapi/edit/cpdf_creator.cpp
++++ b/core/fpdfapi/edit/cpdf_creator.cpp
+@@ -508,6 +508,9 @@ CPDF_Creator::Stage CPDF_Creator::WriteDoc_Stage4() {
+     uint32_t dwObjNum = encrypt_dict_->GetObjNum();
+     if (dwObjNum == 0) {
+-      dwObjNum = document_->GetLastObjNum() + 1;
++      // Stage kWriteEncryptDict27 writes an originally inline encryption
++      // dictionary after the objects retained by this rewrite. Their highest
++      // object number can be lower than the source document's.
++      dwObjNum = last_obj_num_;
+     }
+     if (!archive_->WriteString(" ") || !archive_->WriteDWord(dwObjNum) ||
+         !archive_->WriteString(" 0 R ")) {
