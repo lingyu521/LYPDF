@@ -764,6 +764,20 @@ public static class PdfiumNative
 	internal static extern int FPDFAnnot_SetLypdfShapeInset(nint annot, float left, float top, float right, float bottom);
 
 	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfHatchInfo(nint annot,
+		[MarshalAs(UnmanagedType.LPStr)] string name, [MarshalAs(UnmanagedType.LPStr)] string cell,
+		float width, float height, float scale, uint color, float opacity, int multiply);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_GetLypdfHatchInfo(nint annot, out NativeSharedHatchInfo info);
+
+	[DllImport("pdfium")]
+	internal static extern uint FPDFAnnot_GetLypdfHatchData(nint annot, [Out] byte[]? buffer, uint capacity, out int flate);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_CopyLypdfHatchTile(nint from, nint to, int keepAppearance);
+
+	[DllImport("pdfium")]
 	internal static extern int FPDFAnnot_SetLypdfLineEnds(nint annot, in FS_POINTF start, in FS_POINTF end,
 		[MarshalAs(UnmanagedType.LPStr)] string startStyle, [MarshalAs(UnmanagedType.LPStr)] string endStyle,
 		float startScale, float endScale);
@@ -792,6 +806,17 @@ public static class PdfiumNative
 		internal float StrokeOpacity;
 		internal float FillOpacity;
 		internal int LineStyle;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct NativeSharedHatchInfo
+	{
+		internal FS_RECTF Shape;
+		internal uint Color;
+		internal float TileWidth;
+		internal float TileHeight;
+		internal float Scale;
+		internal int Multiply;
 	}
 
 	[DllImport("pdfium")]

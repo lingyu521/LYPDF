@@ -3845,6 +3845,26 @@
     "enUS": "Sand"
   },
   {
+    "key": "S_6b46a2a06778",
+    "zhCN": "砖墙（标准）",
+    "enUS": "Brick (Standard)"
+  },
+  {
+    "key": "S_69fd1f659358",
+    "zhCN": "10% 点阵",
+    "enUS": "10% Dots"
+  },
+  {
+    "key": "S_5b25eca4a128",
+    "zhCN": "20% 点阵",
+    "enUS": "20% Dots"
+  },
+  {
+    "key": "S_231d7962398b",
+    "zhCN": "30% 点阵",
+    "enUS": "30% Dots"
+  },
+  {
     "key": "S_e5800dfe0218",
     "zhCN": "点阵",
     "enUS": "Dots"
@@ -16239,5 +16259,35 @@
     "key": "S_bef989ad1193",
     "zhCN": "无法打开 GitHub 发布页。",
     "enUS": "Unable to open the GitHub releases page."
+  },
+  {
+    "key": "S_7e20a59170e8",
+    "zhCN": "导出 Revu 填充图案集…",
+    "enUS": "Export Revu Hatch Pattern Set…"
+  },
+  {
+    "key": "S_13a923734002",
+    "zhCN": "Revu 填充图案集",
+    "enUS": "Revu Hatch Pattern Set"
+  },
+  {
+    "key": "S_046d095371b1",
+    "zhCN": "此图案随 PDF 保存。",
+    "enUS": "This pattern is embedded in the PDF."
+  },
+  {
+    "key": "S_36c1eeb1fd0a",
+    "zhCN": "图案集已导出，可在 Revu 中导入。",
+    "enUS": "The pattern set is ready to import into Revu."
+  },
+  {
+    "key": "S_426fd9c1ea6d",
+    "zhCN": "图案集已导出。{0} 个同名或复杂图案仍保留在 PDF 中。",
+    "enUS": "Pattern set exported. {0} patterns with conflicting names or complex geometry remain in the PDF."
+  },
+  {
+    "key": "S_7b5c08ab1c34",
+    "zhCN": "图案集导出失败：{0}",
+    "enUS": "Could not export the pattern set. {0}"
   }
 ]

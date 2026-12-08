@@ -41,6 +41,6 @@ LYPDF 是面向工程图纸和日常文档的 Windows PDF 阅读器。可在同�
 
 官方桌面版对个人、单位和组织免费，允许商用。LYPDF 有权授权的原创桌面代码采用 GPL-3.0-only。分发受 GPL 覆盖的二进制时，应按 GPLv3 提供对应源码或符合条款的获取方式。第三方材料及历史授权适用各自条款。
 
-[GPLv3 原文](LICENSE) · [对应源码与校验](docs/legal/SOURCE-AVAILABILITY.md) · [项目许可](docs/legal/PROJECT-LICENSING.md) · [第三方许可](docs/legal/THIRD-PARTY-NOTICES.md) · [隐私说明](licenses/PRIVACY-NOTICE.md) · [源码构建](docs/development/publishing.md) · [版本记录](docs/releases/1.0.0-beta.1.md) · [架构决策](docs/adr/README.md)
+[GPLv3 原文](LICENSE) · [对应源码与校验](docs/legal/SOURCE-AVAILABILITY.md) · [项目许可](docs/legal/PROJECT-LICENSING.md) · [第三方许可](docs/legal/THIRD-PARTY-NOTICES.md) · [隐私说明](licenses/PRIVACY-NOTICE.md) · [源码构建](docs/development/publishing.md) · [版本记录](docs/releases/1.0.0-beta.2.md) · [架构决策](docs/adr/README.md)
 
 作者　王凌宇Lucian · 270350257@qq.com

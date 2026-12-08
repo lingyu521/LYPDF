@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace PdfViewer;
 
@@ -23,4 +24,7 @@ public sealed class HatchPattern
 	public uint? BackgroundArgb { get; set; }
 
 	public uint? ForegroundArgb { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string? PdfCell { get; set; }
 }

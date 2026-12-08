@@ -5,6 +5,8 @@ using System.Linq;
 
 namespace PdfViewer.Annotations;
 
+internal sealed record AnnotationAppearanceUsage(HashSet<int> Native, HashSet<int> SharedHatches);
+
 internal static class AnnotationAppearanceInterop
 {
 	private const string AppearanceDigestKey = "PV_APDigest";
@@ -48,24 +50,33 @@ internal static class AnnotationAppearanceInterop
 			: null;
 	}
 
-	internal static HashSet<int> UseNativeAppearance(nint page)
+	internal static AnnotationAppearanceUsage Classify(nint page, double? pageHeight = null)
 	{
 		var result = new HashSet<int>();
+		var sharedHatches = new HashSet<int>();
 		var upperAppearances = new List<PdfiumNative.FS_RECTF>();
-		for (int index = PdfiumNative.FPDFPage_GetAnnotCount(page) - 1; index >= 0; index--)
+		(HashSet<string> DuplicateIds, List<(int Index, PdfiumNative.FS_RECTF Rect)> Foreign)? sharedConstraints = null;
+		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+		for (int index = count - 1; index >= 0; index--)
 		{
 			nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, index);
 			if (annotation == 0)
 				continue;
 			try
 			{
-				if (!AnnotPdfReader.HasOwnedMetadata(annotation))
+				bool owned = AnnotPdfReader.HasOwnedMetadata(annotation);
+				bool namedHatch = pageHeight != null && PdfiumNative.FPDFAnnot_HasKey(annotation, "PatternName") != 0;
+				if (!owned && !namedHatch)
 					continue;
 				bool visible = (PdfiumNative.FPDFAnnot_GetFlags(annotation) & VisibleMask) == 0;
-				string saved = AnnotPdfReader.StringValue(annotation, AppearanceDigestKey, DigestLength * 4 + 2);
-				bool revised = saved.Length != 0
-					? !visible || AppearanceChangedOutsideLypdf(annotation, saved)
-					: visible && LegacyModifiedOutsideLypdf(annotation);
+				bool revised = false;
+				if (owned)
+				{
+					string saved = AnnotPdfReader.StringValue(annotation, AppearanceDigestKey, DigestLength * 4 + 2);
+					revised = saved.Length != 0
+						? !visible || AppearanceChangedOutsideLypdf(annotation, saved)
+						: visible && LegacyModifiedOutsideLypdf(annotation);
+				}
 
 				bool hasRect = PdfiumNative.FPDFAnnot_GetRect(annotation, out var rect) != 0;
 				if (AnnotPdfReader.HasCloudPart(annotation))
@@ -84,7 +95,20 @@ internal static class AnnotationAppearanceInterop
 					}
 					finally { if (part != 0) PdfiumNative.FPDFPage_CloseAnnot(part); }
 				}
-				if (!revised && (!visible || !hasRect || !upperAppearances.Any(upper => Intersect(rect, upper))))
+				bool overlapsNative = visible && hasRect && upperAppearances.Any(upper => Intersect(rect, upper));
+				if (namedHatch && (!owned || revised) && visible && hasRect && !overlapsNative &&
+					BluebeamHatchInterop.Read(annotation, pageHeight!.Value) is { } hatch)
+				{
+					sharedConstraints ??= CollectSharedHatchConstraints(page, count);
+					var constraints = sharedConstraints.Value;
+					if (!constraints.DuplicateIds.Contains(hatch.Id) && !constraints.Foreign.Any(upper =>
+						upper.Index > index && !sharedHatches.Contains(upper.Index) && Intersect(rect, upper.Rect)))
+					{
+						sharedHatches.Add(index);
+						continue;
+					}
+				}
+				if (!owned || (!revised && !overlapsNative))
 					continue;
 				result.Add(index);
 				// If a native mark is above a local mark they must render in the
@@ -94,7 +118,36 @@ internal static class AnnotationAppearanceInterop
 			}
 			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
 		}
-		return result;
+		return new(result, sharedHatches);
+	}
+
+	private static (HashSet<string> DuplicateIds, List<(int Index, PdfiumNative.FS_RECTF Rect)> Foreign)
+		CollectSharedHatchConstraints(nint page, int count)
+	{
+		var ids = new HashSet<string>(StringComparer.Ordinal);
+		var duplicates = new HashSet<string>(StringComparer.Ordinal);
+		var foreign = new List<(int, PdfiumNative.FS_RECTF)>();
+		for (int slot = 0; slot < count; slot++)
+		{
+			nint other = PdfiumNative.FPDFPage_GetAnnot(page, slot);
+			if (other == 0)
+				continue;
+			try
+			{
+				string id = AnnotPdfReader.StringValue(other, "NM", 512);
+				if (id.Length > 0 && !ids.Add(id))
+					duplicates.Add(id);
+				// Keep geometry in the native pass if a foreign appearance must
+				// remain above it. The PDF metadata is scanned once for the page.
+				if (!AnnotPdfReader.HasOwnedMetadata(other) &&
+					(PdfiumNative.FPDFAnnot_GetFlags(other) & VisibleMask) == 0 &&
+					PdfiumNative.FPDFAnnot_HasKey(other, "AP") != 0 &&
+					PdfiumNative.FPDFAnnot_GetRect(other, out var bounds) != 0)
+					foreign.Add((slot, bounds));
+			}
+			finally { PdfiumNative.FPDFPage_CloseAnnot(other); }
+		}
+		return (duplicates, foreign);
 	}
 
 	private static bool IntactCloudPart(nint page, int parentIndex, nint part)

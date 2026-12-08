@@ -27,6 +27,24 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
+			if (Environment.GetEnvironmentVariable("LYPDF_CUSTOM_HATCH_MATRIX") == "1")
+			{
+				await VerifyCustomHatchMatrixAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_STANDARD_HATCH_MATRIX") == "1")
+			{
+				await VerifyStandardHatchMatrixAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_HATCH_FIXTURE") == "1")
+			{
+				await VerifyHatchResizeRoundTripAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_LINE_FIXTURE") == "1")
 			{
 				await VerifyStandardLineAnnotationsAsync(directory, log);
@@ -210,6 +228,60 @@ public sealed partial class MainWindow
 				"read the subject back from LYPDF's saved copy");
 		}
 		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, File = path, RevuAppearances = true }));
+	}
+
+	private async Task VerifyHatchResizeRoundTripAsync(string directory, string log)
+	{
+		string input = Path.Combine(directory, "hatch-input.pdf");
+		FillStyles[] styles = [FillStyles.Horizontal, FillStyles.Grid, FillStyles.Brick, FillStyles.Dots];
+		var evidence = new List<object>();
+		for (int round = 1; round <= 2; round++)
+		{
+			string copy = Path.Combine(directory, $"hatch-round-{round}.pdf");
+			File.Copy(input, copy);
+			RegionCheck(await OpenPdfAsync(copy), $"open hatch resize round {round}");
+			SetContinuousReading(false);
+			SetCursorMode(CursorMode.Select);
+			SetAnnotTool(null);
+			GoToFitPage(0);
+			await SetContentSnapEnabledAsync(enabled: false);
+			_gridSnapEnabled = false;
+			RegionCheck(AnnotsHere.Count == styles.Length, "load the four shared rectangles as editable markups");
+			var expected = new Dictionary<string, (FillStyles Style, PdfPoint Start, PdfPoint End)>();
+			foreach (var fill in styles)
+			{
+				var mark = AnnotsHere.Single(item => item.FillStyle == fill ||
+					fill == FillStyles.Dots && item.FillStyle == FillStyles.StandardDots10 ||
+					fill == FillStyles.Brick && item.FillStyle == FillStyles.StandardBrick);
+				var originalStyle = mark.FillStyle;
+				RegionCheck(mark is { Type: "rect", FillColor: 0, Locked: false } && mark.HatchColor == 0xffff0000,
+					$"recognize {fill}, its hatch color and transparent background");
+				await RegionWaitAsync(() => InContentBox(ToDip(mark.Pts[1])) && RenderedHighlightBands(mark.Id).Count > 0,
+					$"show the {fill} appearance in the document viewport");
+				SelectAnnot(mark);
+				var start = mark.Pts[0];
+				var target = mark.Pts[1].Offset(round == 1 ? 12 : -17, round == 1 ? 8 : -15);
+				RegionCheck(TryBeginGeomDrag(ToDip(mark.Pts[1])) && _geomDrag == GeomDrag.Resize && _geomHandle == 4,
+					$"resize the {fill} rectangle by its lower-right control point");
+				RegionCheck(UpdateGeomDrag(ToDip(target)), $"update the {fill} rectangle during the drag");
+				EndGeomDrag(ToDip(target));
+				RegionCheck(Distance(mark.Pts[0], start) < 0.01 && Distance(mark.Pts[1], target) < 0.01 && mark.FillStyle == originalStyle,
+					$"keep the opposite corner and the {fill} pattern");
+				expected.Add(mark.Id, (originalStyle, start, target));
+			}
+			SelectAnnot(null);
+			RegionCheck(await SaveCurrentPdfAsync(), $"save hatch resize round {round}");
+			await CloseCurrentFileAsync();
+			RegionCheck(await OpenPdfAsync(copy), $"reopen hatch resize round {round}");
+			RegionCheck(AnnotsHere.Count == styles.Length && AnnotsHere.All(item =>
+				expected.TryGetValue(item.Id, out var saved) && item.FillStyle == saved.Style && item.FillColor == 0 &&
+				Distance(item.Pts[0], saved.Start) < 0.01 && Distance(item.Pts[1], saved.End) < 0.01),
+				"reopen the same four IDs, geometry and editable pattern styles");
+			evidence.Add(new { Round = round, File = copy, Markups = expected.Keys.ToArray() });
+			await CloseCurrentFileAsync();
+			input = copy;
+		}
+		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, ProductInfo.Version, Rounds = evidence }));
 	}
 
 	private async Task VerifyStandardLineAnnotationsAsync(string directory, string log)

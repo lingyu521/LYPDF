@@ -87,7 +87,7 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 
 ## 内部测试安装包
 
-1.0 系列测试包使用带 beta 后缀的桌面产品版本。产品和 Windows 文件版本由 `build/LYPDF.AssemblyVersion.cs` 为各宿主统一提供，打包时与许可记录核对。冻结的载荷和安装收据记录版本、渠道、构建号、Git 标签及对应源码身份。最终验收记录随交付件归档。[1.0.0-beta.1 版本记录](../releases/1.0.0-beta.1.md)
+1.0 系列测试包使用带 beta 后缀的桌面产品版本。产品和 Windows 文件版本由 `build/LYPDF.AssemblyVersion.cs` 为各宿主统一提供，打包时与许可记录核对。冻结的载荷和安装收据记录版本、渠道、构建号、Git 标签及对应源码身份。最终验收记录随交付件归档。[1.0.0-beta.2 版本记录](../releases/1.0.0-beta.2.md)
 
 0.3.0-alpha.56 的 GPLv3 候选使用发行版 `gpl-desktop` 和许可标识 `LYPDF-GPL-3.0-only-2026-12-06`。安装器由同批源码构建的冻结 Release 制作，使用 Inno Setup 7 x64。中英文安装说明、未改动的 GPLv3 原文、COPYRIGHT、NOTICE、第三方许可和源码校验信息随载荷安装。[项目许可](../legal/PROJECT-LICENSING.md)
 

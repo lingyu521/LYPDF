@@ -52,7 +52,7 @@ public sealed partial class PdfDocument
 	private sealed record ExternalAnnotationInventory(int Version, IReadOnlyList<ExternalPdfAnnotation> Items);
 
 	private readonly Dictionary<int, ReaderAnnotationPage> _readerAnnotationPages = new();
-	private readonly Dictionary<int, HashSet<int>> _nativeAnnotationAppearances = new();
+	private readonly Dictionary<int, AnnotationAppearanceUsage> _annotationAppearanceUsage = new();
 	private volatile ExternalAnnotationInventory? _externalAnnotationInventory;
 	private int _annotationPageCacheVersion = -1;
 
@@ -216,7 +216,7 @@ public sealed partial class PdfDocument
 		_externalAnnotationInventory = null;
 	}
 
-	private static DateTime? ReadAnnotationCreationDate(string raw)
+	internal static DateTime? ReadAnnotationCreationDate(string raw)
 	{
 		var value = raw.AsSpan().Trim();
 		if (value.StartsWith("D:", StringComparison.Ordinal))
@@ -281,7 +281,7 @@ public sealed partial class PdfDocument
 
 	private ReaderAnnotationPage GetReaderAnnotations(int index, nint page)
 	{
-		var native = NativeAnnotationAppearances(index, page);
+		var appearance = GetAnnotationAppearanceUsage(index, page);
 		if (_readerAnnotationPages.TryGetValue(index, out var cached))
 			return cached;
 		var info = new ReaderAnnotationPage(new(), new());
@@ -308,7 +308,12 @@ public sealed partial class PdfDocument
 					int subtype = PdfiumNative.FPDFAnnot_GetSubtype(annot);
 					if (!IsMarkup(subtype))
 						continue;
-					if (!native.Contains(i) && AnnotPdfReader.HasOwnedMetadata(annot) &&
+					if (appearance.SharedHatches.Contains(i))
+					{
+						info.Managed.Add(i);
+						continue;
+					}
+					if (!appearance.Native.Contains(i) && AnnotPdfReader.HasOwnedMetadata(annot) &&
 						AnnotPdfReader.ReadOwnedAnnotation(annot, AnnotationAssetStorage.For(this)) != null)
 					{
 						info.Managed.Add(i);
@@ -388,20 +393,23 @@ public sealed partial class PdfDocument
 			(>= PdfiumNative.FPDF_ANNOT_FREETEXT and <= PdfiumNative.FPDF_ANNOT_INK) or 17 or 24 or 28;
 	}
 
-	internal HashSet<int> NativeAnnotationAppearances(int index, nint page)
+	internal AnnotationAppearanceUsage GetAnnotationAppearanceUsage(int index, nint page)
 	{
 		if (_annotationPageCacheVersion != ContentVersion)
 		{
 			_readerAnnotationPages.Clear();
-			_nativeAnnotationAppearances.Clear();
+			_annotationAppearanceUsage.Clear();
 			_annotationPageCacheVersion = ContentVersion;
 		}
-		if (!_nativeAnnotationAppearances.TryGetValue(index, out var native))
+		if (!_annotationAppearanceUsage.TryGetValue(index, out var appearance))
 		{
-			native = AnnotationAppearanceInterop.UseNativeAppearance(page);
-			_nativeAnnotationAppearances.Add(index, native);
+			// Managed annotation points use the zero-origin media box convention.
+			double? height = PdfiumNative.FPDFPage_GetMediaBox(page, out var left, out var bottom, out _, out var top) &&
+				left == 0 && bottom == 0 ? top : null;
+			appearance = AnnotationAppearanceInterop.Classify(page, height);
+			_annotationAppearanceUsage.Add(index, appearance);
 		}
-		return native;
+		return appearance;
 	}
 
 	private static bool IsInvisibleCadShx(nint annotation)

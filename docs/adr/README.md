@@ -7,7 +7,7 @@ ADR 记录项目为什么采用某个方案、比较过什么，以及什么情�
 | 编号 | 决策 | 当前适用范围 |
 | --- | --- | --- |
 | [0001](0001-winui-host-and-layering.md) | WinUI 3、模块职责、独立窗口与输入法兼容 | 主线与内测，内测覆盖批注原位编辑和资源管理器用标签页打开 PDF |
-| [0002](0002-lypdfium-native-engine.md) | LYpdfium 原生引擎维护与加载 | 主线与内测，含冷页路径解析、批注互通、矢量对比导出和未签名副本原生接口 |
+| [0002](0002-lypdfium-native-engine.md) | LYpdfium 原生引擎维护与加载 | 主线与内测，含冷页路径解析、批注及填充互通、矢量对比导出和未签名副本原生接口 |
 | [0003](0003-serial-rendering-and-tiles.md) | 原生串行、瓦片缓存、渲染取消与连续阅读 | 主线与内测，覆盖混合图幅定位、相邻页预览、缩略图调度和按页读取矢量 DPI |
 | [0004](0004-document-transactions-and-recovery.md) | 文档事务、批注几何持久化、原子保存与崩溃恢复 | 主线与内测，含页面标签事务及另存未签名副本 |
 | [0005](0005-mcp-service-boundary.md) | MCP 协议、授权和业务边界 | 主线与内测，内测覆盖单张图纸复制重命名 |
@@ -17,7 +17,7 @@ ADR 记录项目为什么采用某个方案、比较过什么，以及什么情�
 | [0009](0009-consent-based-diagnostics.md) | 本地诊断与用户确认上报 | 内测验收 |
 | [0010](0010-shared-drawing-frame-contract.md) | 阅读器与草签工具共享图框契约 | 图框字段支持跨图幅复制读取区域，书签与目录共用图框读取 |
 | [0011](0011-apache-desktop-release.md) | Apache 桌面版和可核对的本地发行 | 历史候选，已由 ADR-0013 替代 |
-| [0012](0012-annotation-preview-and-assets.md) | 批注预览、差量保存、资源复用与互通 | 测试发布分支，含套索、多段线端点、文本框与云线引注互通 |
+| [0012](0012-annotation-preview-and-assets.md) | 批注预览、差量保存、资源复用与互通 | 测试发布分支，含套索、引注和三种形状的标准及自定义填充互通 |
 | [0013](0013-gpl-desktop-release.md) | GPLv3 桌面候选与对应源码交付 | gpl-desktop 本地首发候选 |
 | [0014](0014-framework-dependent-setup.md) | Windows 共享运行库与联网安装引导 | GPLv3 桌面内测候选 |
 | [0015](0015-github-private-update-check.md) | 私有 GitHub 更新检查与同版本构建号 | Windows 内测版 |

@@ -190,6 +190,7 @@ public static partial class AnnotPdfWriter
 					SetColor(num3, (a.Type == "highlight") ? a.FillColor : a.Color, 0);
 				}
 				WriteSharedShapeStyle(num3, a);
+				BluebeamHatchInterop.Write(num3, a);
 				AnnotationAppearanceInterop.RecordAppearance(num3, a);
 				if (packed != null)
 					assets!.Complete(num3, packed);
@@ -390,7 +391,7 @@ public static partial class AnnotPdfWriter
 		bool flag = PdfContentOps.A(a.FillColor) > 0;
 		bool flag2 = a.FillStyle != FillStyles.None;
 		bool flag3 = (flag | flag2) || a.ExternalPattern != null;
-		if (flag3)
+		if (flag)
 		{
 			SetColor(an, a.FillColor, 1);
 		}
@@ -755,7 +756,7 @@ public static partial class AnnotPdfWriter
 
 		bool hasFill = closed && spec.HasFillContent;
 		SetColor(annotation, spec.Color, 0);
-		if (hasFill)
+		if (hasFill && PdfContentOps.A(spec.FillColor) > 0)
 			SetColor(annotation, PdfContentOps.Pack(PdfContentOps.R(spec.FillColor), PdfContentOps.G(spec.FillColor), PdfContentOps.B(spec.FillColor)), 1);
 		if (PdfiumNative.FPDFAnnot_SetVertices(annotation, vertices, (ulong)vertices.Length) == 0)
 			throw new IOException("Cannot write the PDF annotation vertices.");
@@ -1393,7 +1394,15 @@ public static partial class AnnotPdfWriter
 		double num4 = (Math.Ceiling((double)(r - l) / num2) + 3.0) * (Math.Ceiling((double)(t - b) / num3) + 3.0) * (double)hatchPattern.Elements.Count;
 		uint num5 = (uint)Math.Round(Math.Clamp(a.FillOpacity, 0.0, 1.0) * (double)(int)PdfContentOps.A(a.HatchColor));
 		nint num6;
-		if (num4 <= 25000.0)
+		if (hatchPattern.PdfCell is { } externalCell &&
+			PdfHatchCell.Parse(externalCell, hatchPattern.TileW, hatchPattern.TileH) is { } validatedCell)
+		{
+			string cellOps = PdfHatchCell.Paint(validatedCell.Operators, a.HatchColor, a.EffectiveFillScale);
+			num6 = PdfiumNative.FPDFPageObj_NewTilingPatternFill(doc, polygon ? 2 : (ellipse ? 1 : 0),
+				points, points.Length, cellOps, (float)num2, (float)num3, (float)num5 / 255f,
+				a.IsFillHighlight ? "Multiply" : "Normal");
+		}
+		else if (num4 <= 25000.0)
 		{
 			string draw_ops = HatchPatternOps.RenderAlignedExpandedOps(hatchPattern, a.HatchColor, a.EffectiveFillScale, a.FillLineWidth, a.FillDotSize, r - l, t - b);
 			num6 = PdfiumNative.FPDFPageObj_NewPatternFill(doc, polygon ? 2 : (ellipse ? 1 : 0), points, points.Length, draw_ops, 1f);

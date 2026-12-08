@@ -1912,7 +1912,7 @@ public sealed partial class MainWindow : Window
 
 	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null);
 
-	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity);
+	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity, HatchPattern? ExternalPattern);
 
 	private sealed record BookmarkRegionCaption(string Label, bool Active);
 
@@ -9855,6 +9855,10 @@ public sealed partial class MainWindow : Window
 		Tool("下划线", TglAnnotUnderline);
 		Tool("删除线", TglAnnotStrikeout);
 		Tool("波浪线", TglAnnotSquiggly);
+		var exportHatches = new MenuFlyoutItem { Text = UiText.L("导出 Revu 填充图案集…") };
+		exportHatches.Click += ExportRevuHatches_Click;
+		menu.Items.Add(new MenuFlyoutSeparator());
+		menu.Items.Add(exportHatches);
 
 		void Tool(string label, ToggleButton button)
 		{
@@ -27425,6 +27429,10 @@ public sealed partial class MainWindow : Window
 			FillStyles.Weave => UiText.L("编织"), 
 			FillStyles.Dots20 => UiText.L("点阵（旧 20%）"), 
 			FillStyles.Dots30 => UiText.L("点阵（旧 30%）"), 
+			FillStyles.StandardDots10 => UiText.L("10% 点阵"),
+			FillStyles.StandardDots20 => UiText.L("20% 点阵"),
+			FillStyles.StandardDots30 => UiText.L("30% 点阵"),
+			FillStyles.StandardBrick => UiText.L("砖墙（标准）"),
 			_ => f.ToString(), 
 		};
 	}
@@ -27799,12 +27807,25 @@ public sealed partial class MainWindow : Window
 			PropFillHighlight.IsChecked = fillSpec.IsFillHighlight;
 			PropFillOpacity.Value = Math.Clamp(selSpec.FillOpacity * 100.0, 0.0, 100.0);
 			PropFillOpacityLabel.Text = UiText.LF($"不透明度 {selSpec.FillOpacity * 100.0:F0}%");
-			PropHatch.SelectedItem = PropHatch.Items.OfType<ComboBoxItem>().FirstOrDefault((ComboBoxItem item) => object.Equals(item.Tag, (int)fillSpec.FillStyle));
+			if (PropHatch.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag is HatchPattern) is { } oldEmbedded)
+				PropHatch.Items.Remove(oldEmbedded);
+			if (fillSpec.ExternalPattern is { } embedded)
+			{
+				var item = new ComboBoxItem { Content = embedded.Name, Tag = embedded };
+				PropHatch.Items.Add(item);
+				PropHatch.SelectedItem = item;
+			}
+			else
+				PropHatch.SelectedItem = PropHatch.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, (int)fillSpec.FillStyle));
 			bool flag7 = PdfContentOps.A(fillSpec.FillColor) == 0;
 			bool flag8 = fillSpec.FillStyle == FillStyles.None;
 			TextBlock propHatchHint = PropHatchHint;
 			string text;
-			if (flag8)
+			if (fillSpec.ExternalPattern?.PdfCell != null)
+			{
+				text = UiText.L("此图案随 PDF 保存。");
+			}
+			else if (flag8)
 			{
 				text = (flag7 ? UiText.L("未设填充背景，也未设图案（前景）") : "");
 			}
@@ -27815,6 +27836,7 @@ public sealed partial class MainWindow : Window
 			propHatchHint.Text = text;
 			PopulateFillScales(fillSpec);
 			PropFillLineWidth.SelectedIndex = NearestDoubleIndex(PropFillLineWidth, fillSpec.FillLineWidth);
+			PropFillLineWidth.IsEnabled = fillSpec.ExternalPattern?.PdfCell == null && !fillSpec.Locked;
 			UpdateGeometry(selSpec);
 			bool flag9 = IsImageAnnotation(selSpec);
 			PropImageOutline.Visibility = ((!flag9) ? Visibility.Collapsed : Visibility.Visible);
@@ -27946,7 +27968,7 @@ public sealed partial class MainWindow : Window
 
 	private static StyleSnapshot CaptureStyle(AnnotSpec s)
 	{
-		return new StyleSnapshot(s.Color, s.FillColor, s.HatchColor, s.FillOpacity, LineWidthPt(s), s.Arrow, s.ArrowTail, s.LineStyle, s.FillStyle, s.IsFillHighlight, s.Locked, s.Note ?? "", s.FillScaleOverride, s.FillLineWidth, s.FillDotSize, s.ImageOutline, s.TextFrameColor, s.CloudIntensity);
+		return new StyleSnapshot(s.Color, s.FillColor, s.HatchColor, s.FillOpacity, LineWidthPt(s), s.Arrow, s.ArrowTail, s.LineStyle, s.FillStyle, s.IsFillHighlight, s.Locked, s.Note ?? "", s.FillScaleOverride, s.FillLineWidth, s.FillDotSize, s.ImageOutline, s.TextFrameColor, s.CloudIntensity, s.ExternalPattern);
 	}
 
 	private static void ApplyStyle(AnnotSpec s, StyleSnapshot v)
@@ -27964,6 +27986,7 @@ public sealed partial class MainWindow : Window
 		s.LineStyle = v.LineStyle;
 		s.CloudIntensity = v.CloudIntensity;
 		s.FillStyle = v.FillStyle;
+		s.ExternalPattern = v.ExternalPattern;
 		s.IsFillHighlight = v.IsFillHighlight;
 		s.Locked = v.Locked;
 		s.Note = v.Note;
@@ -28110,6 +28133,8 @@ public sealed partial class MainWindow : Window
 					FillStyle = after.FillStyle
 				};
 			}
+			if (before.ExternalPattern != after.ExternalPattern)
+				styleSnapshot = styleSnapshot with { ExternalPattern = after.ExternalPattern };
 			if (before.HatchColor != after.HatchColor)
 			{
 				styleSnapshot = styleSnapshot with
@@ -28442,10 +28467,13 @@ public sealed partial class MainWindow : Window
 	{
 		if (!_propUpdating && _selSpec != null && PropHatch.SelectedItem is ComboBoxItem { Tag: var tag } && tag is int)
 		{
-			int v = (int)tag;
 			ApplyStyleEdit((StyleSnapshot s) => s with
 			{
-				FillStyle = (FillStyles)v
+				FillStyle = (FillStyles)(int)tag,
+				ExternalPattern = null,
+				FillScaleOverride = s.ExternalPattern == null ? s.FillScaleOverride : null,
+				FillLineWidth = s.ExternalPattern == null ? s.FillLineWidth : 0.8,
+				FillDotSize = s.ExternalPattern == null ? s.FillDotSize : 1
 			}, UiText.L("填充图案"));
 		}
 	}
@@ -28494,6 +28522,13 @@ public sealed partial class MainWindow : Window
 	{
 		HatchPattern hatchPattern = spec.ExternalPattern ?? ((spec.FillStyle == FillStyles.None) ? null : HatchLibrary.Find(spec.FillStyle.ToString()));
 		string text = ((hatchPattern == null) ? "none" : (hatchPattern.Id + ":" + hatchPattern.TileW + ":" + hatchPattern.TileH));
+		bool embedded = hatchPattern?.PdfCell != null;
+		bool standardScalePresets = embedded || hatchPattern != null && HatchLibrary.HasStandardScalePresets(hatchPattern.Id);
+		bool customStandardScale = embedded
+			? spec.EffectiveFillScale is not (0.5 or 1 or 1.5 or 2)
+			: standardScalePresets && !HatchLibrary.IsRecommendedScale(hatchPattern!.Id, spec.EffectiveFillScale);
+		if (customStandardScale)
+			text += ":" + HatchLibrary.ScaleTag(spec.EffectiveFillScale);
 		bool flag = _fillScaleItemsKey != text;
 		if (flag)
 		{
@@ -28508,6 +28543,19 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		PropFillScale.IsEnabled = true;
+		if (standardScalePresets)
+		{
+			if (flag)
+			{
+				foreach (double scale in new[] { 0.5, 1, 1.5, 2 })
+					PropFillScale.Items.Add(MakeDoubleItem(scale.ToString("0%"), scale));
+				if (customStandardScale)
+					PropFillScale.Items.Add(MakeDoubleItem(spec.EffectiveFillScale.ToString("0.##%"), spec.EffectiveFillScale));
+			}
+			PropFillScale.SelectedIndex = NearestDoubleIndex(PropFillScale, spec.EffectiveFillScale);
+			PopulateDotDensity(isDot: false, null);
+			return;
+		}
 		if (HatchLibrary.IsDotPattern(hatchPattern.Id))
 		{
 			PropFillScale.IsEnabled = false;

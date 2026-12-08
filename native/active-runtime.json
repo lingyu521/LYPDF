@@ -1,6 +1,6 @@
 {
   "product": "LYpdfium",
   "version": "1.0.0",
-  "directory": "dist/LYpdfium-1.0.0-polyline-callout/windows-x64",
-  "sha256": "83C1A259044EFFBB778618460F74ADB47392657778EC2B7073545B1DCC8F340C"
+  "directory": "dist/LYpdfium-1.0.0-custom-hatch/windows-x64",
+  "sha256": "5D504C2F2B4CAE19B8F7F93B0590D57163E18E838EBF444A29D38ED73C5E5998"
 }

@@ -19,7 +19,7 @@ public static class AnnotPdfReader
 	public static void SynchronizePage(nint page, IReadOnlyCollection<AnnotSpec> desired)
 	{
 		HashSet<string> hashSet = desired.Select((AnnotSpec a) => a.Id).ToHashSet(StringComparer.Ordinal);
-		var native = AnnotationAppearanceInterop.UseNativeAppearance(page);
+		var native = AnnotationAppearanceInterop.Classify(page).Native;
 		bool syncClouds = false;
 		for (int num = PdfiumNative.FPDFPage_GetAnnotCount(page) - 1; num >= 0; num--)
 		{
@@ -176,7 +176,8 @@ public static class AnnotPdfReader
 			spec.Type == "text" && spec.Pts.Count != 0 && PdfiumNative.FPDFAnnot_HasKey(annot, "RC") == 0 ||
 			spec.Type == "polyline" && spec.Measurement == null && spec.Pts.Count >= 2 &&
 			(spec.Arrow != ArrowStyles.None || spec.ArrowTail != ArrowStyles.None || spec.LineStyle == LineStyles.Wavy) &&
-			PdfiumNative.FPDFAnnot_HasKey(annot, "LE") == 0;
+			PdfiumNative.FPDFAnnot_HasKey(annot, "LE") == 0 ||
+			BluebeamHatchInterop.Supports(spec) && PdfiumNative.FPDFAnnot_HasKey(annot, "PatternName") == 0;
 		spec.Author = PdfiumNative.FPDFAnnot_HasKey(annot, "T") != 0 ? StringValue(annot, "T", 8192) : spec.Author ?? "";
 		if (PdfiumNative.FPDFAnnot_HasKey(annot, "Subj") != 0)
 		{
@@ -290,12 +291,13 @@ public static class AnnotPdfReader
 			}
 			try
 			{
-				var native = doc.NativeAnnotationAppearances(i, num);
+				var appearance = doc.GetAnnotationAppearanceUsage(i, num);
+				double pageHeight = doc.GetMediaBox(i).Height;
 				List<AnnotSpec> list = new List<AnnotSpec>();
 				var ids = new HashSet<string>(StringComparer.Ordinal);
 				for (int j = 0; j < PdfiumNative.FPDFPage_GetAnnotCount(num); j++)
 				{
-					if (native.Contains(j))
+					if (appearance.Native.Contains(j))
 						continue;
 					nint num2 = PdfiumNative.FPDFPage_GetAnnot(num, j);
 					if (num2 == IntPtr.Zero)
@@ -304,7 +306,9 @@ public static class AnnotPdfReader
 					}
 					try
 					{
-						AnnotSpec spec = ReadOwnedAnnotation(num2, assets);
+						AnnotSpec? spec = ReadOwnedAnnotation(num2, assets);
+						if (appearance.SharedHatches.Contains(j))
+							spec = BluebeamHatchInterop.Read(num2, pageHeight, spec);
 						if (spec != null && ids.Add(spec.Id))
 						{
 							list.Add(spec);

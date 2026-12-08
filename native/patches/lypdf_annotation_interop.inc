@@ -208,6 +208,12 @@ FPDFAnnot_GetLypdfAppearanceDigest(FPDF_ANNOTATION handle,
         return false;
     }
   }
+  if (dictionary->KeyExist("PatternName")) {
+    for (const char* key : {"PatternName", "PatternColor", "PatternScale"}) {
+      if (!hash.Add(dictionary->GetObjectFor(key).Get()))
+        return false;
+    }
+  }
   // SAFETY: caller provides a writable 64-byte buffer.
   auto output = UNSAFE_BUFFERS(pdfium::span(digest, size)).first<64u>();
   hash.Finish(output.first<32u>(), output.last<32u>());

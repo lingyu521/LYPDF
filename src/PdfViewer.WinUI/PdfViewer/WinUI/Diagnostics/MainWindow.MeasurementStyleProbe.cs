@@ -23,6 +23,7 @@ public sealed partial class MainWindow
 		string pdf = Path.Combine(directory, "measurement-styles.pdf");
 		try
 		{
+			bool hatchSmoke = Environment.GetEnvironmentVariable("LYPDF_STANDARD_HATCH_MEASUREMENT_SMOKE") == "1";
 			PdfBlankDocument.WriteNew(pdf, 600, 700, 2);
 			RegionCheck(await OpenPdfAsync(pdf), "open the measurement appearance fixture");
 			SetContinuousReading(false);
@@ -69,23 +70,33 @@ public sealed partial class MainWindow
 			PropFillHighlight.IsChecked = false;
 			SelectFillColorItem(PropFillColor, 0xff00ffff);
 			SelectAciItem(PropHatchColor, 0xff0000ff);
-			SelectTag(PropHatch, (int)FillStyles.Hatch);
+			SelectTag(PropHatch, (int)(hatchSmoke ? FillStyles.StandardDots30 : FillStyles.Hatch));
 			PropFillOpacity.Value = 70;
 			await RegionWaitAsync(() => Visuals(hatch).OfType<Image>().Any() && HasCaption(hatch),
 				"the clipped hatch and measurement label coexist");
+			if (hatchSmoke)
+			{
+				SelectAnnot(null);
+				await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "prepare the hatched area for saving");
+				RegionCheck(await SaveCurrentPdfAsync(), "save the standard dots and measurement label");
+				await CloseCurrentFileAsync();
+				RegionCheck(await OpenPdfAsync(pdf), "reopen the hatched measurement");
+				RegionCheck(AnnotsHere.Any(mark => mark.Id == hatch.Id && mark.Measurement is { HasStyledPathAppearance: true } &&
+					mark.FillStyle == FillStyles.StandardDots30), "the standard dots and editable area survive");
+				File.WriteAllText(result, JsonSerializer.Serialize(new { Passed = true, Style = hatch.FillStyle.ToString(), File = pdf }));
+				Environment.Exit(0);
+				return;
+			}
 			RegionCheck(OpenAnnotationPropertiesAt(ToDip(new PdfPoint(405, 100))), "the page double-click route reaches measurement properties");
-			await RegionWaitAsync(() => FindMeasurementDialog("measurementProperties") != null, "the measurement dialog still opens");
-			var dialog = FindMeasurementDialog("measurementProperties")!;
+			var dialogName = await WaitForNameFieldAsync();
 			RegionCheck(_selSpec == hatch, "the double-click selects the area under the pointer");
-			var dialogName = MeasurementSettingsFields(dialog).Children.OfType<TextBox>().First();
 			dialogName.Text = "Cancel this change";
 			await RegionWaitAsync(() => hatch.Measurement!.Name == "Cancel this change", "the dialog still previews edited fields");
 			await ClickDocumentProbeDialogAsync(() => FindMeasurementDialog("measurementProperties"), "CloseButton");
 			await RegionWaitAsync(() => FindMeasurementDialog("measurementProperties") == null && hatch.Measurement!.Name == "",
 				"cancel rolls back the dialog preview");
 			RegionCheck(OpenAnnotationPropertiesAt(ToDip(new PdfPoint(405, 100))), "reopen the dialog through the double-click route");
-			await RegionWaitAsync(() => FindMeasurementDialog("measurementProperties") != null, "reopen the measurement dialog");
-			MeasurementSettingsFields(FindMeasurementDialog("measurementProperties")!).Children.OfType<TextBox>().First().Text = "Hatched area";
+			(await WaitForNameFieldAsync()).Text = "Hatched area";
 			await ClickDocumentProbeDialogAsync(() => FindMeasurementDialog("measurementProperties"), "PrimaryButton");
 			await RegionWaitAsync(() => FindMeasurementDialog("measurementProperties") == null &&
 				PropMeasurementName.Text == "Hatched area", "confirm writes the dialog change back to the panel");
@@ -158,6 +169,20 @@ public sealed partial class MainWindow
 		bool HasCaption(AnnotSpec spec) => Visuals(spec).OfType<XamlPath>().Any(path => path.Fill != null);
 		static void SelectTag(ComboBox box, int tag) => box.SelectedItem = box.Items.OfType<ComboBoxItem>()
 			.Single(option => Equals(option.Tag, tag));
+
+		async Task<TextBox> WaitForNameFieldAsync()
+		{
+			TextBox? field = null;
+			await RegionWaitAsync(() =>
+			{
+				if (FindMeasurementDialog("measurementProperties") is not { } dialog)
+					return false;
+				field = MeasurementSettingsFields(dialog).Children.OfType<TextBox>()
+					.Single(box => Equals(box.Header, UiText.L("名称")));
+				return field.IsLoaded && field.ActualWidth > 0;
+			}, "load the measurement name field before editing");
+			return field!;
+		}
 	}
 
 	private void VerifyThicknessPresets(AnnotSpec spec)
@@ -248,6 +273,10 @@ public sealed partial class MainWindow
 					string plain = AnnotationStrokeGeometry.PdfPath(points, closed: i == 0);
 					RegionCheck(PdfiumNative.FPDFAnnot_SetAP(annotation, 0, $"q 0 0 0 RG 1 w {plain}S Q") != 0,
 						"create the old appearance with styles stored only in the model");
+					// Legacy measurements predate the appearance digest. A digest for
+					// the replaced stream would imitate an edit by another reader.
+					RegionCheck(PdfiumNative.FPDFAnnot_SetStringValue(annotation, "PV_APDigest", "") != 0,
+						"create a legacy measurement without an appearance digest");
 				}
 				finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
 			}

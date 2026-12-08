@@ -142,6 +142,7 @@ public sealed class AnnotationSaveState
 		try
 		{
 			int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+			HashSet<int>? sharedHatches = null;
 			var positions = new Dictionary<string, int>(StringComparer.Ordinal);
 			var pageOrder = new string?[count];
 			bool syncClouds = !combineCloudAppearance && edit.Writes.Any(spec => spec.Callout == AnnotationCallout.Cloud);
@@ -154,7 +155,10 @@ public sealed class AnnotationSaveState
 				try
 				{
 					string id = AnnotPdfReader.StringValue(handle, "NM", idLimit);
-					if (!existing.ContainsKey(id) || !AnnotPdfReader.HasOwnedMetadata(handle))
+					if (!existing.ContainsKey(id))
+						continue;
+					if (!AnnotPdfReader.HasOwnedMetadata(handle) &&
+						!(sharedHatches ??= snapshot.GetAnnotationAppearanceUsage(index, page).SharedHatches).Contains(i))
 						continue;
 					if (!positions.TryAdd(id, i))
 						throw new IOException("An editable annotation ID is ambiguous on this PDF page.");
@@ -171,8 +175,15 @@ public sealed class AnnotationSaveState
 			{
 				if (!changed.Contains(spec.Id))
 					continue;
+				int slot = positions[spec.Id];
+				bool sharedHatch = BluebeamHatchInterop.Supports(spec);
+				bool recoverHatch = sharedHatch &&
+					(sharedHatches ??= snapshot.GetAnnotationAppearanceUsage(index, page).SharedHatches).Contains(slot);
 				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance);
-				if (PdfiumNative.FPDFAnnot_CommitReplacement(page, positions[spec.Id]) == 0)
+				if (sharedHatch)
+					BluebeamHatchInterop.PreserveUnchangedTile(page, slot, PdfiumNative.FPDFPage_GetAnnotCount(page) - 1,
+						pageH, recoverHatch, spec, AnnotationAssetStorage.For(snapshot));
+				if (PdfiumNative.FPDFAnnot_CommitReplacement(page, slot) == 0)
 					throw new IOException("Unable to replace an editable annotation in place.");
 			}
 			for (int i = count - 1; i >= 0; i--)

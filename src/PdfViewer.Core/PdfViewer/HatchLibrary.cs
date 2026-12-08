@@ -453,6 +453,25 @@ public static class HatchLibrary
 			DefaultDotSize = 0.6f,
 			Elements = DotGrid(18f, 18, 0.6f)
 		});
+		list.Add(StandardDots(FillStyles.StandardDots10, 10));
+		list.Add(StandardDots(FillStyles.StandardDots20, 20));
+		list.Add(StandardDots(FillStyles.StandardDots30, 30));
+		list.Add(new HatchPattern
+		{
+			Id = nameof(FillStyles.StandardBrick),
+			Name = "砖墙（标准）",
+			TileW = 18f,
+			TileH = 18f,
+			DefaultScale = 1f,
+			Elements =
+			{
+				new HatchLine { X1 = 0f, Y1 = 4.5f, X2 = 18f, Y2 = 4.5f },
+				new HatchLine { X1 = 0f, Y1 = 13.5f, X2 = 18f, Y2 = 13.5f },
+				new HatchLine { X1 = 4.5f, Y1 = 4.5f, X2 = 4.5f, Y2 = 13.5f },
+				new HatchLine { X1 = 13.5f, Y1 = 0f, X2 = 13.5f, Y2 = 4.5f },
+				new HatchLine { X1 = 13.5f, Y1 = 13.5f, X2 = 13.5f, Y2 = 18f }
+			}
+		});
 		HatchPattern hatchPattern = FromPat("Earth", "素土 / 夯实土", "*EARTH,地面\n0, 0, 0, 6.35, 6.35, 6.35, -6.35\n0, 0, 2.38125, 6.35, 6.35, 6.35, -6.35\n0, 0, 4.7625, 6.35, 6.35, 6.35, -6.35\n90, 0.79375, 5.55625, 6.35, 6.35, 6.35, -6.35\n90, 3.175, 5.55625, 6.35, 6.35, 6.35, -6.35\n90, 5.55625, 5.55625, 6.35, 6.35, 6.35, -6.35");
 		if (hatchPattern != null)
 		{
@@ -461,6 +480,18 @@ public static class HatchLibrary
 		list.Add(ConcretePattern());
 		list.Add(ReinforcedPattern());
 		return list;
+	}
+
+	private static HatchPattern StandardDots(FillStyles style, int percentage)
+	{
+		const float radius = 0.5f;
+		float step = (float)Math.Sqrt(Math.PI * radius * radius * 100 / percentage);
+		return new HatchPattern
+		{
+			Id = style.ToString(), Name = percentage.ToString(CultureInfo.InvariantCulture) + "% 点阵",
+			TileW = step, TileH = step, DefaultScale = 1, DefaultDotSize = 1,
+			Elements = { new HatchCircle { Cx = step / 2, Cy = step / 2, R = radius } }
+		};
 	}
 
 	private static HatchPattern ConcretePattern()
@@ -610,6 +641,10 @@ public static class HatchLibrary
 		case "Sand":
 		case "Dots20":
 		case "Dots30":
+		case nameof(FillStyles.StandardDots10):
+		case nameof(FillStyles.StandardDots20):
+		case nameof(FillStyles.StandardDots30):
+		case nameof(FillStyles.StandardBrick):
 		case "Diag135":
 		case "Horizontal":
 		case "Vertical":
@@ -624,17 +659,9 @@ public static class HatchLibrary
 	{
 		return fillStyleId switch
 		{
-			"Hatch" => "Diagonal Up", 
-			"Diag135" => "Diagonal Down", 
-			"Dots" => "10% Dots", 
-			"Horizontal" => "Horizontal", 
-			"Vertical" => "Vertical", 
-			"DiagonalBrick" => "Diagonal Brick", 
-			"Grid" => "Grid", 
-			"Weave" => "Weave", 
-			"Dots20" => "20% Dots", 
-			"Dots30" => "30% Dots", 
-			_ => null, 
+			"Dots20" => "20% Dots",
+			"Dots30" => "30% Dots",
+			_ => Enum.TryParse<FillStyles>(fillStyleId, out var style) ? BluebeamHatchInterop.Name(style) : null
 		};
 	}
 
@@ -740,6 +767,8 @@ public static class HatchLibrary
 			return false;
 		}
 		string text = ScaleTag(scale);
+		if (HasStandardScalePresets(fillStyleId))
+			return text is "0.5" or "1" or "1.5" or "2";
 		if (IsDotPattern(fillStyleId))
 		{
 			if (!(text == ScaleTag(DotDensityScale(DotDensity.Sparse))))
@@ -769,8 +798,16 @@ public static class HatchLibrary
 		}
 	}
 
+	public static bool IsStandardDotPattern(string fillStyleId) => fillStyleId is
+		nameof(FillStyles.StandardDots10) or nameof(FillStyles.StandardDots20) or nameof(FillStyles.StandardDots30);
+
+	public static bool HasStandardScalePresets(string fillStyleId) =>
+		fillStyleId == nameof(FillStyles.StandardBrick) || IsStandardDotPattern(fillStyleId);
+
 	public static double DefaultScaleFor(string fillStyleId)
 	{
+		if (HasStandardScalePresets(fillStyleId))
+			return 1.0;
 		if (IsDotPattern(fillStyleId))
 		{
 			return DotDensityScale(DotDensity.Sparse);

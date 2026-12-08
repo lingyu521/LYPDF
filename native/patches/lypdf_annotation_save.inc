@@ -26,7 +26,10 @@ FPDFAnnot_CommitReplacement(FPDF_PAGE handle, int index) {
       "IC", "InkList", "IT", "L", "LE", "LES", "LL", "LLE", "Measure", "QuadPoints",
       "Q", "RC", "RD", "Rotation", "Subj", "T", "Vertices",
       "PV_CloudPart", "PV_CloudPending", "PV_Ext", "PV_Spec", "PV_SpecV2",
-      "PV_Assets", "PV_ParentId", "PV_APDigest", "PatternColor", "FillOpacity"};
+      "PV_Assets", "PV_ParentId", "PV_APDigest", "Pattern", "PatternName",
+      "PatternColor", "PatternScale", "FillOpacity"};
+  if (original->KeyExist("PatternName") || replacement->KeyExist("PatternName"))
+    original->RemoveFor("BM");
   if (original->KeyExist("PV_CloudPart")) {
     original->RemoveFor("ITEx");
     original->RemoveFor("GroupNesting");
