@@ -8,7 +8,7 @@ Reading, markups, measurements and offline OCR run locally. These tools are avai
 
 [简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
-[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · [Drawing markups](#drawing-markups) · [Markup management](#markup-management) · [PDF comparison](#compare-pdf-pages) · [Tinting and flattening](#tinting-and-flattening)
+[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · **[Drawing markup gallery](#drawing-markups)** · [Markup management](#markup-management) · [PDF comparison](#compare-pdf-pages) · [Tinting and flattening](#tinting-and-flattening)
 
 ## PaddleOCR LY Fine-Tuned Edition
 
@@ -34,6 +34,8 @@ Run OCR on an entire scanned page or a selected area. For title blocks, LYPDF us
 
 Choose a tool from **Markups** or the markup toolbar and mark up the drawing directly. Select a markup to adjust its available styles in the left properties pane or drag its control points on the sheet. The examples below use original architectural details and a door schedule with annotations saved through LYPDF's PDF writer.
 
+[Revision clouds and notes](#revision-clouds-and-notes) · [Text review](#text-review) · [Shapes and fills](#shapes-and-fills) · [Lines and curves](#lines-and-curves) · [References and stamps](#references-and-stamps) · [Measurements](#measuring-drawings)
+
 ##### Revision clouds and notes
 
 | Tool | Architectural review use |
@@ -55,12 +57,28 @@ Mark selectable PDF text with **Highlight** for key items, **Underline** for tex
 
 *Track swing direction, clear opening, finish revisions and threshold details by door mark.*
 
-##### Geometry, fills and reference images
+##### Shapes and fills
 
-- **Lines and curves.** Use the pen for freehand notes and lines, polylines and arrows for routes or directions. Adjust line width, style and endings. Circular arcs, elliptical arcs and filled sectors show curved edges or angular ranges. Add or remove vertices on polylines and polygons. Edit curved segments on supported polylines, polygons and cloud callouts.
-- **Enclosed areas.** Use rectangles, ellipses and polygons to outline floor finishes, paint or review areas. Choose a translucent fill or a pattern such as diagonal hatch, grid, brick or dots. Set the pattern color, scale and opacity.
-- **Text lines.** Repeat a custom label along a line or polyline to identify a boundary. Set the label, spacing, and the width and style of the strokes between labels, including solid and dashed strokes.
-- **Images, snapshots and stamps.** Insert a site photo, add an image leader, or use a vector snapshot to reference part of another sheet. Import a PDF or image as a custom stamp to mark a review purpose or status.
+- **Rectangle, ellipse and polygon.** Frame a straight wall segment or floor finish area with a rectangle, circle a window jamb with an ellipse, or trace an irregular finish boundary vertex by vertex with a polygon. Adjust the border and fill. Choose a pattern such as diagonal hatch, grid, brick or dots, then set its color, scale and opacity.
+- **Revision cloud, freehand pen and text box.** Use a cloud to enclose a doorway revision, a pen stroke for a quick mark on a detail, and a text box to specify a finish alignment or edge condition.
+
+![Six architectural markup examples. The top row shows a rectangle, an ellipse and a hatched polygon. The bottom row shows a doorway revision cloud, a freehand stroke and a text box.](docs/assets/lypdf-markup-shapes.png)
+
+##### Lines and curves
+
+- **Line with arrow, polyline and text line.** Show the direction of travel with an arrow and draw a route with turns as a polyline. Adjust line width, dash style and endpoints. A text line repeats a custom label along a line or polyline, with settings for label spacing and the style and width of the connecting strokes.
+- **Circular arc, elliptical arc and filled sector.** Trace a curved wall, mark an elliptical opening head, or show the area swept by a door. Drag control points to adjust the geometry. Add or remove vertices on polylines and polygons, and edit curved segments on supported polylines, polygons and cloud callouts.
+
+![Six line and curve examples. The top row shows an arrow, a dashed route polyline and a text line. The bottom row shows a circular arc, an elliptical arc and a filled door-swing sector.](docs/assets/lypdf-markup-lines.png)
+
+##### References and stamps
+
+- **Image and leader.** Insert a site photo, material sample or detail image, and use a leader to point to its location on the sheet.
+- **Vector snapshot.** Paste a selected PDF region onto another page to review a plan alongside an enlarged detail. The snapshot retains supported vector content from the selection.
+- **Custom stamp.** Use a PDF or image to create a stamp such as “For Review.” Save frequently used stamps in your local stamp library.
+- **Link annotation.** Make a detail reference clickable and link it to another page in the same PDF or a web address.
+
+![Four reference examples: a threshold section image with a leader, a vector snapshot of the same section, a For Review stamp and a clickable drawing detail reference.](docs/assets/lypdf-markup-reference.png)
 
 ##### Measuring drawings
 
@@ -71,6 +89,10 @@ Use **length, horizontal projection or vertical projection** to check dimensions
 ![A hatched floor review area and dashed directional arrow appear on the left. The right panel shows two dimension annotations and a measured room area.](docs/assets/lypdf-markup-measurements.png)
 
 *Hatching marks the finish area on the left. On the right, the inside wall faces give clear dimensions of 3000 mm and 2400 mm and an area of 7.20 m².*
+
+![Four drawing measurement types: a diagonal two-point length, a polyline length through a corridor turn, a closed perimeter and a three-point angle.](docs/assets/lypdf-markup-distance.png)
+
+*A two-point length is the straight distance between picks. A polyline adds the segment lengths. A perimeter includes the closing edge. A three-point angle uses the middle pick as its vertex.*
 
 #### Markup management
 
