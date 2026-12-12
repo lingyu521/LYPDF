@@ -34,7 +34,7 @@ Run OCR on an entire scanned page or a selected area. For title blocks, LYPDF us
 
 Choose a tool from **Markups** or the markup toolbar and mark up the drawing directly. Select a markup to adjust its styling in the properties pane or drag its control points on the sheet.
 
-The examples use one original set of review drawings for a community reading room. Sheet **A-101** locates the issues, **A-601** checks door openings, and **A-501** details the flush entry threshold. The markups were saved and read back through LYPDF.
+These detail views come from an original community reading room drawing set. Each view includes the wall lines, door IDs, dimensions, or detail references needed to understand the markup. The markups were saved and read back through LYPDF.
 
 [Revision clouds and notes](#revision-clouds-and-notes) · [Text review](#text-review) · [Shapes and fills](#shapes-and-fills) · [Lines and curves](#lines-and-curves) · [References and stamps](#references-and-stamps) · [Measurements](#measuring-drawings)
 
@@ -47,7 +47,7 @@ The examples use one original set of review drawings for a community reading roo
 | **Text callout** | Point to a threshold, a wall corner or a specific control point. Move the text box independently of the arrow tip. The landing can attach to any of the four sides and stays horizontal or vertical. |
 | **Text box** | Add notes in open space on the sheet. Set the font, size, color, border, background, and horizontal and vertical alignment. Double-click to edit the text. |
 
-![Ground-floor plan A-101 with grids, a scale bar, and keyed doors. A cloud callout identifies the D-02 seminar door and a blue arrow identifies the D-01 entrance.](docs/assets/lypdf-architect-plan-review.png)
+![Two doorway details. A cloud callout encloses the D-02 seminar door and swing, and a leader points to the D-01 entrance transition.](docs/assets/lypdf-architect-plan-review.png)
 
 *The cloud on A-101 encloses the D-02 opening and swing. The D-01 leader identifies the entrance transition and references detail 4/A-501.*
 
@@ -64,18 +64,18 @@ Mark selectable PDF text with **Highlight** for key items, **Underline** for tex
 - **Rectangle, ellipse and polygon.** Frame a straight wall segment or floor finish area with a rectangle, circle a window jamb with an ellipse, or trace an irregular finish boundary vertex by vertex with a polygon. Adjust the border and fill. Choose a pattern such as diagonal hatch, grid, brick or dots, then set its color, scale and opacity.
 - **Revision cloud, freehand pen and text box.** Use a cloud to enclose a doorway revision, a pen stroke for a quick mark on a detail, and a text box to specify a finish alignment or edge condition.
 
-![Floor-finish coordination plan A-102. A blue ellipse locates the window jamb, a red rectangle marks the seminar threshold, and a teal hatched polygon follows the entrance mat.](docs/assets/lypdf-architect-floor-finishes.png)
+![Exterior corner and entry finish details. An ellipse locates the window jamb, a rectangle marks the D-01 threshold, and a hatched polygon follows the entrance mat.](docs/assets/lypdf-architect-floor-finishes.png)
 
-*A-102 uses separate borders for the jamb check, the threshold, and the mat. The fill leaves the wall lines and door swings visible.*
+*A-102 shows the window jamb at left and the entry threshold and mat at right. The door swings remain legible through the fill.*
 
 ##### Lines and curves
 
 - **Line with arrow, polyline and text line.** Show the direction of travel with an arrow and draw a route with turns as a polyline. Adjust line width, dash style and endpoints. A text line repeats a custom label along a line or polyline, with settings for label spacing and the style and width of the connecting strokes.
 - **Circular arc, elliptical arc and filled sector.** Trace a curved wall, mark an elliptical opening head, or show the area swept by a door. Drag control points to adjust the geometry. Add or remove vertices on polylines and polygons, and edit curved segments on supported polylines, polygons and cloud callouts.
 
-![Furniture and circulation plan A-103. Circular and elliptical arcs track furniture edges, a dashed polyline turns toward the seminar, and a filled sector shows the D-02 swing.](docs/assets/lypdf-architect-circulation.png)
+![Furniture edges and door approach details. Circular and elliptical arcs track furniture edges, a dashed polyline traces the approach to D-02, and a sector shows its swing.](docs/assets/lypdf-architect-circulation.png)
 
-*A-103 checks the path of travel, the furniture edges, and the door swing on the same plan. It also shows a directional arrow and a repeated text boundary.*
+*A-103 checks furniture edges at left and the D-02 approach and door swing at right. It also shows a direction arrow and a text line pattern.*
 
 ##### References and stamps
 
