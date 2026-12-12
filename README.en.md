@@ -32,7 +32,9 @@ Run OCR on an entire scanned page or a selected area. For title blocks, LYPDF us
 
 #### Drawing markups
 
-Choose a tool from **Markups** or the markup toolbar and mark up the drawing directly. Select a markup to adjust its available styles in the left properties pane or drag its control points on the sheet. The examples below use original architectural details and a door schedule with annotations saved through LYPDF's PDF writer.
+Choose a tool from **Markups** or the markup toolbar and mark up the drawing directly. Select a markup to adjust its styling in the properties pane or drag its control points on the sheet.
+
+The examples use one original set of review drawings for a community reading room. Sheet **A-101** locates the issues, **A-601** checks door openings, and **A-501** details the flush entry threshold. The markups were saved and read back through LYPDF.
 
 [Revision clouds and notes](#revision-clouds-and-notes) · [Text review](#text-review) · [Shapes and fills](#shapes-and-fills) · [Lines and curves](#lines-and-curves) · [References and stamps](#references-and-stamps) · [Measurements](#measuring-drawings)
 
@@ -45,31 +47,35 @@ Choose a tool from **Markups** or the markup toolbar and mark up the drawing dir
 | **Text callout** | Point to a threshold, a wall corner or a specific control point. Move the text box independently of the arrow tip. The landing can attach to any of the four sides and stays horizontal or vertical. |
 | **Text box** | Add notes in open space on the sheet. Set the font, size, color, border, background, and horizontal and vertical alignment. Double-click to edit the text. |
 
-![Two architectural door details. A cloud callout at left asks the reviewer to confirm the door swing, and an arrow callout at right points to the opening to check its clear width.](docs/assets/lypdf-markup-callouts.png)
+![Ground-floor plan A-101 with grids, a scale bar, and keyed doors. A cloud callout identifies the D-02 seminar door and a blue arrow identifies the D-01 entrance.](docs/assets/lypdf-architect-plan-review.png)
 
-*The D-01 callout encloses the door swing. The D-02 leader points to the inside face of the jamb for a clear opening check.*
+*The cloud on A-101 encloses the D-02 opening and swing. The D-01 leader identifies the entrance transition and references detail 4/A-501.*
 
 ##### Text review
 
 Mark selectable PDF text with **Highlight** for key items, **Underline** for text to check, **Strikethrough** for proposed deletions, and **Squiggly** for questions or items to confirm. The mark follows the selected text's direction, which is useful in door and window schedules, finish schedules and drawing notes.
 
-![An original door schedule showing highlight, underline, strikethrough and squiggly in separate rows.](docs/assets/lypdf-markup-text.png)
+![Door schedule A-601 as marked for review. The notes use strikethrough, highlighting, underlining, and a squiggly line. The D-02 inset distinguishes the opening width from the clear width.](docs/assets/lypdf-architect-door-schedule.png)
 
-*Track swing direction, clear opening, finish revisions and threshold details by door mark.*
+*A-601 uses the door marks from the plan. D-02 has a 1000 mm opening and an 870 mm effective clear width at the illustrated frame and open leaf.*
 
 ##### Shapes and fills
 
 - **Rectangle, ellipse and polygon.** Frame a straight wall segment or floor finish area with a rectangle, circle a window jamb with an ellipse, or trace an irregular finish boundary vertex by vertex with a polygon. Adjust the border and fill. Choose a pattern such as diagonal hatch, grid, brick or dots, then set its color, scale and opacity.
 - **Revision cloud, freehand pen and text box.** Use a cloud to enclose a doorway revision, a pen stroke for a quick mark on a detail, and a text box to specify a finish alignment or edge condition.
 
-![Six architectural markup examples. The top row shows a rectangle, an ellipse and a hatched polygon. The bottom row shows a doorway revision cloud, a freehand stroke and a text box.](docs/assets/lypdf-markup-shapes.png)
+![Floor-finish coordination plan A-102. A blue ellipse locates the window jamb, a red rectangle marks the seminar threshold, and a teal hatched polygon follows the entrance mat.](docs/assets/lypdf-architect-floor-finishes.png)
+
+*A-102 uses separate borders for the jamb check, the threshold, and the mat. The fill leaves the wall lines and door swings visible.*
 
 ##### Lines and curves
 
 - **Line with arrow, polyline and text line.** Show the direction of travel with an arrow and draw a route with turns as a polyline. Adjust line width, dash style and endpoints. A text line repeats a custom label along a line or polyline, with settings for label spacing and the style and width of the connecting strokes.
 - **Circular arc, elliptical arc and filled sector.** Trace a curved wall, mark an elliptical opening head, or show the area swept by a door. Drag control points to adjust the geometry. Add or remove vertices on polylines and polygons, and edit curved segments on supported polylines, polygons and cloud callouts.
 
-![Six line and curve examples. The top row shows an arrow, a dashed route polyline and a text line. The bottom row shows a circular arc, an elliptical arc and a filled door-swing sector.](docs/assets/lypdf-markup-lines.png)
+![Furniture and circulation plan A-103. Circular and elliptical arcs track furniture edges, a dashed polyline turns toward the seminar, and a filled sector shows the D-02 swing.](docs/assets/lypdf-architect-circulation.png)
+
+*A-103 checks the path of travel, the furniture edges, and the door swing on the same plan. It also shows a directional arrow and a repeated text boundary.*
 
 ##### References and stamps
 
@@ -78,7 +84,9 @@ Mark selectable PDF text with **Highlight** for key items, **Underline** for tex
 - **Custom stamp.** Use a PDF or image to create a stamp such as “For Review.” Save frequently used stamps in your local stamp library.
 - **Link annotation.** Make a detail reference clickable and link it to another page in the same PDF or a web address.
 
-![Four reference examples: a threshold section image with a leader, a vector snapshot of the same section, a For Review stamp and a clickable drawing detail reference.](docs/assets/lypdf-markup-reference.png)
+![Entry threshold section A-501 with both finish levels aligned, a vector snapshot, an inserted detail image with a leader, and a coordination stamp.](docs/assets/lypdf-architect-threshold.png)
+
+*Detail 4/A-501 shows the D-01 floor transition. The right column shows a vector snapshot and an image of that same section.*
 
 ##### Measuring drawings
 
@@ -86,13 +94,9 @@ Calibrate with two points and a known dimension, or set a scale in **Measurement
 
 Use **length, horizontal projection or vertical projection** to check dimensions, **polyline length** for a route, **closed perimeter or polygon area** for a closed boundary, and **three-point angle** for a turn. Each result is an editable markup with measurement properties in the properties pane.
 
-![A hatched floor review area and dashed directional arrow appear on the left. The right panel shows two dimension annotations and a measured room area.](docs/assets/lypdf-markup-measurements.png)
+![Enlarged seminar plan A-104 with clear dimensions at the inside wall faces and a measured room area. The right column includes a closed perimeter, a polyline length, and a three-point angle.](docs/assets/lypdf-architect-room-measurements.png)
 
-*Hatching marks the finish area on the left. On the right, the inside wall faces give clear dimensions of 3000 mm and 2400 mm and an area of 7.20 m².*
-
-![Four drawing measurement types: a diagonal two-point length, a polyline length through a corridor turn, a closed perimeter and a three-point angle.](docs/assets/lypdf-markup-distance.png)
-
-*A two-point length is the straight distance between picks. A polyline adds the segment lengths. A perimeter includes the closing edge. A three-point angle uses the middle pick as its vertex.*
+*The clear dimensions on A-104 are 3415 × 3415 mm, giving a displayed area of 11.66 m². The perimeter uses the same closed boundary. The polyline and three-point angle are separate calibrated examples.*
 
 #### Markup management
 
@@ -122,9 +126,9 @@ Check fixed references such as the drawing border or grid lines before reading t
 | **Multiply** | Darker | Light blue / light orange, light red / light green, light violet / yellow-green |
 | **Screen** | Lighter | Deep blue / ochre, burgundy / deep green, deep violet / olive green |
 
-![An original architectural plan detail. A shows the original doorway, B shows it after relocation, and the overlay shows the old door and swing in violet, the new door and swing in yellow-green, and the overlapping wall lines in gray.](docs/assets/lypdf-pdf-comparison.png)
+![A-101 seminar door D-02 in Rev 01, Rev 02, and the Multiply overlay. Violet marks the original door position and yellow-green marks the revised position.](docs/assets/lypdf-architect-door-comparison.png)
 
-*The doorway shifts right along the same partition, with the same width and swing direction. The right panel comes from an actual LYPDF Multiply export using the Light violet / yellow-green preset and a 0 mm difference threshold.*
+*D-02 moves 510 mm along the partition on a common plan reference, with its width and swing direction unchanged. The right panel was exported from LYPDF with the Light violet / yellow-green preset and a 0 mm difference threshold.*
 
 **Difference threshold.** `0 mm` shows all differences. Increasing the threshold slightly can help nearby edges overlap when small differences in plot precision cause doubled lines. Return to `0 mm` to inspect fine changes closely.
 
