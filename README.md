@@ -4,7 +4,7 @@
 
 用有仓库访问权限的 GitHub 账号登录后下载。
 
-**面向建筑、工程与施工（AEC）的 Windows PDF 审图工作台。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
+**面向建筑、工程与施工（AEC）的 Windows PDF 阅读器。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
 
 [English](README.en.md) · [所有版本](https://github.com/lingyu521/LYPDF/releases) · [问题反馈](https://github.com/lingyu521/LYPDF/issues)
 
