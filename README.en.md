@@ -8,7 +8,7 @@ Reading, markups, measurements and offline OCR run locally. These tools are avai
 
 [简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
-[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · [Markup management](#markup-management) · [PDF comparison](#compare-pdf-pages) · [Tinting and flattening](#tinting-and-flattening)
+[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · [Drawing markups](#drawing-markups) · [Markup management](#markup-management) · [PDF comparison](#compare-pdf-pages) · [Tinting and flattening](#tinting-and-flattening)
 
 ## PaddleOCR LY Fine-Tuned Edition
 
@@ -29,14 +29,55 @@ Run OCR on an entire scanned page or a selected area. For title blocks, LYPDF us
 ### Review drawings
 
 - **Navigate large, multidisciplinary drawings.** Use tabs to switch between architectural, structural and building services sheets. Navigate with continuous scrolling, thumbnails and bookmarks, then adjust PDF layer visibility or show page line weights as needed. LYpdfium is based on Google PDFium. It renders the visible area in tiles at the requested zoom and caches rendered areas to reduce repeat work.
-- **Leave review comments on the sheet.** Use revision clouds to identify a change, callouts to explain it, and fill patterns to distinguish areas.
-- **Check dimensions and quantities at drawing scale.** Calibrate against a known dimension and set the scale for the document or for individual pages. Snap to page geometry or markup control points. Measure straight and polyline lengths, horizontal and vertical projections, perimeters, areas and angles. Set metric or imperial units and display precision independently for lengths and areas.
+
+#### Drawing markups
+
+Choose a tool from **Markups** or the markup toolbar and mark up the drawing directly. Select a markup to adjust its available styles in the left properties pane or drag its control points on the sheet. The examples below use original architectural details and a door schedule with annotations saved through LYPDF's PDF writer.
+
+##### Revision clouds and notes
+
+| Tool | Architectural review use |
+| --- | --- |
+| **Revision cloud** | Circle a changed doorway, partition or detail. Draw a polygon and press `Enter` to close it, or hold `Ctrl` and drag a rectangle. Adjust the cloud intensity as needed. The original drawing stays visible inside the cloud. |
+| **Cloud callout** | Combine a revision outline and a comment in one markup. For example, circle a door and add “Confirm door swing.” Move the text box to arrange the note while the cloud stays in place. |
+| **Text callout** | Point to a threshold, a wall corner or a specific control point. Move the text box independently of the arrow tip. The landing can attach to any of the four sides and stays horizontal or vertical. |
+| **Text box** | Add notes in open space on the sheet. Set the font, size, color, border, background, and horizontal and vertical alignment. Double-click to edit the text. |
+
+![Two architectural door details. A cloud callout at left asks the reviewer to confirm the door swing, and an arrow callout at right points to the opening to check its clear width.](docs/assets/lypdf-markup-callouts.png)
+
+*The D-01 callout encloses the door swing. The D-02 leader points to the inside face of the jamb for a clear opening check.*
+
+##### Text review
+
+Mark selectable PDF text with **Highlight** for key items, **Underline** for text to check, **Strikethrough** for proposed deletions, and **Squiggly** for questions or items to confirm. The mark follows the selected text's direction, which is useful in door and window schedules, finish schedules and drawing notes.
+
+![An original door schedule showing highlight, underline, strikethrough and squiggly in separate rows.](docs/assets/lypdf-markup-text.png)
+
+*Track swing direction, clear opening, finish revisions and threshold details by door mark.*
+
+##### Geometry, fills and reference images
+
+- **Lines and curves.** Use the pen for freehand notes and lines, polylines and arrows for routes or directions. Adjust line width, style and endings. Circular arcs, elliptical arcs and filled sectors show curved edges or angular ranges. Add or remove vertices on polylines and polygons. Edit curved segments on supported polylines, polygons and cloud callouts.
+- **Enclosed areas.** Use rectangles, ellipses and polygons to outline floor finishes, paint or review areas. Choose a translucent fill or a pattern such as diagonal hatch, grid, brick or dots. Set the pattern color, scale and opacity.
+- **Text lines.** Repeat a custom label along a line or polyline to identify a boundary. Set the label, spacing, and the width and style of the strokes between labels, including solid and dashed strokes.
+- **Images, snapshots and stamps.** Insert a site photo, add an image leader, or use a vector snapshot to reference part of another sheet. Import a PDF or image as a custom stamp to mark a review purpose or status.
+
+##### Measuring drawings
+
+Calibrate with two points and a known dimension, or set a scale in **Measurement settings**. Set it for an entire document or page by page. Snapping helps pick points on drawing geometry and markup control points. Set metric or imperial units and display precision separately for lengths and areas. Lengths can round to `1`, `5` or `10 mm` for display while retaining the raw measurement.
+
+Use **length, horizontal projection or vertical projection** to check dimensions, **polyline length** for a route, **closed perimeter or polygon area** for a closed boundary, and **three-point angle** for a turn. Each result is an editable markup with measurement properties in the properties pane.
+
+![A hatched floor review area and dashed directional arrow appear on the left. The right panel shows two dimension annotations and a measured room area.](docs/assets/lypdf-markup-measurements.png)
+
+*Hatching marks the finish area on the left. On the right, the inside wall faces give clear dimensions of 3000 mm and 2400 mm and an area of 7.20 m².*
 
 #### Markup management
 
-Search, filter and sort the markup list at the bottom of the window. Select a row to locate the markup on the sheet. The list shows the type, author, creation time and page. You can edit measurement categories and units directly in the list.
-
-Add or delete replies, and group, lock or reorder supported markups. New markups and replies use your Windows username by default. You can set a different author name in Settings.
+- **Select and arrange.** Use a selection rectangle or the lasso to select multiple markups. Group, align, lock and reorder supported objects. Use Format Painter to reuse styling or paste a markup in place. Eligible markups can be applied to selected pages from the context menu.
+- **Track review comments.** Search, filter and sort the markup list at the bottom of the window. Select a row to locate its markup on the sheet. The list shows the type, author, creation time and page. Edit measurement categories and units directly in the list.
+- **Record notes and replies.** Attach a note to a markup and add or delete replies under it. New markups and replies use your Windows username by default. Set an alternative author name in Settings. For issue sets, choose how to package the markups for the recipient. [Flattening](#tinting-and-flattening)
+- **Link to a detail.** Use **Document → Links** to draw a link over a detail reference and jump to a page in the same PDF or to a web address. Use **Manage Links** to review, edit or delete link annotations.
 
 ### Compare revisions and re-review
 
