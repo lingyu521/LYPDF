@@ -8,7 +8,7 @@ Reading, markups, measurements and offline OCR run locally. These tools are avai
 
 [简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
-[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · [Markup management](#markup-management) · [Tinting and flattening](#tinting-and-flattening)
+[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · [Markup management](#markup-management) · [PDF comparison](#compare-pdf-pages) · [Tinting and flattening](#tinting-and-flattening)
 
 ## PaddleOCR LY Fine-Tuned Edition
 
@@ -40,7 +40,35 @@ Add or delete replies, and group, lock or reorder supported markups. New markups
 
 ### Compare revisions and re-review
 
-When changes are requested, revise the source in CAD or BIM and export a new PDF for review. Match the drawing number and align the revised sheet with the previous review copy in the single-page comparison tool. Use multiply or screen blending and a color preset or custom colors to locate changes in walls, openings or service routes. Check each review comment before submitting the new sheet for review. Export the comparison as a raster PDF or retain vector content in supported export modes.
+When changes are requested, export a new PDF from CAD or BIM. Overlay the revised sheet with the previous review copy, verify each requested change, then submit the sheet for re-review.
+
+#### Compare PDF pages
+
+Open **Document → Compare PDF Pages**. Set the older version as **A · Reference Document** and the revised version as **B · Comparison Document**. Each side can use an open document with its current edits or an external PDF. Match the drawing number and enter its page number on each side. Choose the alignment and colors, then select **Compare**. Use the controls at the top right to switch modes or revisit the settings.
+
+| Page alignment | When to use it |
+| --- | --- |
+| **Center · Actual Size 1:1** | Centers both pages at their physical sizes. Use when the sheets share a drawing scale and a centered print layout. |
+| **Scale to Fit · Fit B to A** | Scales B proportionally to fit within A's page. Use when the same drawing was output on different paper sizes. |
+| **Top Left · Actual Size 1:1** | Keeps both physical page sizes and aligns their upper-left corners. Use when the two sheets share an upper-left print reference. |
+
+Check fixed references such as the drawing border or grid lines before reading the colors. **The A color marks content only in the reference, the B color marks content only in the revision, and the blended color marks overlaps.** Choose a preset or set each color individually.
+
+| Display mode | Overlap | Color presets (A / B) |
+| --- | --- | --- |
+| **Multiply** | Darker | Light blue / light orange, light red / light green, light violet / yellow-green |
+| **Screen** | Lighter | Deep blue / ochre, burgundy / deep green, deep violet / olive green |
+
+![An original architectural plan detail. A shows the original doorway, B shows it after relocation, and the overlay shows the old door and swing in violet, the new door and swing in yellow-green, and the overlapping wall lines in gray.](docs/assets/lypdf-pdf-comparison.png)
+
+*The doorway shifts right along the same partition, with the same width and swing direction. The right panel comes from an actual LYPDF Multiply export using the Light violet / yellow-green preset and a 0 mm difference threshold.*
+
+**Difference threshold.** `0 mm` shows all differences. Increasing the threshold slightly can help nearby edges overlap when small differences in plot precision cause doubled lines. Return to `0 mm` to inspect fine changes closely.
+
+**Export the comparison.** Use the **Document** menu to save the current comparison page as a separate PDF for review or archiving.
+
+- **Raster PDF** uses the selected DPI and captures the color overlay with the current difference threshold. Use it to share a result for viewing.
+- **Vector PDF** retains supported vector geometry for close inspection at high zoom and uses the chosen page alignment. The pixel-based threshold applies to the preview and raster export. Dense drawings can produce larger files that take longer to open, so a raster PDF can be more practical for recipients who only need to view the result.
 
 ### Prepare the issue set and archive
 
