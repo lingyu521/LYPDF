@@ -2,38 +2,35 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**A Windows PDF reader for architecture, engineering and construction (AEC).** Use it to work with CAD and BIM exports and scanned drawings, from assembling a drawing set to reviewing designs, checking dimensions and issuing revisions.
+**A Windows PDF workspace for architecture, engineering and construction (AEC).** LYPDF aims to match the quality of Bluebeam Revu in drawing review, calibrated measurement and markup collaboration. Work with CAD and BIM exports and scanned drawings to prepare review sets, verify revisions and assemble drawings for issue.
 
 Reading, markups, measurements and offline OCR run locally. These tools are available without an account or activation.
 
 [简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
-## From incoming drawings to an issued set
+## AEC drawing delivery workflow
 
-```mermaid
-flowchart LR
-    A["Organize sheets"] --> B["Review and measure"]
-    B --> C["Compare revisions"]
-    C --> D["Issue deliverables"]
-```
+![Export PDFs from CAD or BIM, prepare a review set and review the drawings. Approved drawings are issued, distributed and archived. If changes are requested, revise the source, export a new PDF, compare the revisions and return to review.](docs/assets/lypdf-aec-workflow.en.svg)
 
-### Organize sheets
+### Prepare the review set
 
 - **Rename single-sheet PDFs in batches.** Define the locations of the drawing number, title, revision and discipline for each sheet size. Select your own title-block scheme before extraction, then build filenames in `Discipline_Number_Revision_Title` order. Preview rotated sheets, run recognition in parallel and review the extracted fields row by row.
 - **Index a compiled drawing set.** Extract title-block fields into a CSV drawing register or combine selected fields into bookmarks and page labels. A bookmark named with the drawing number and title helps a reviewer jump directly to the right sheet.
 - **Read text in engineering drawings.** Search existing PDF text. For a scan or a CAD drawing without extractable text, use local OCR on the whole page or a selection. The bundled model was trained for SHX lettering commonly found in CAD drawings.
 
-### Review and measure
+### Review drawings
 
 - **Navigate large, multidisciplinary drawings.** Use tabs to switch between architectural, structural and building services sheets. Navigate with continuous scrolling, thumbnails and bookmarks, then adjust PDF layer visibility or show page line weights as needed. LYpdfium is based on Google PDFium. It renders the visible area in tiles at the requested zoom and caches rendered areas to reduce repeat work.
 - **Leave review comments on the sheet.** Use revision clouds to identify a change, callouts to explain it, and fill patterns to distinguish areas. The markup list lets reviewers find and filter comments. Markups can carry an author and replies.
 - **Check dimensions and quantities at drawing scale.** Calibrate against a known dimension and set the scale for the document or for individual pages. Snap to page geometry or markup control points. Measure straight and polyline lengths, horizontal and vertical projections, perimeters, areas and angles. Set metric or imperial units and display precision independently for lengths and areas.
 
-### Compare revisions
+### Compare revisions and re-review
 
-Use the single-page PDF comparison tool to align the previous and current sheets, then distinguish the versions with multiply or screen blending. Pick a color preset or set the colors yourself. For example, find a changed wall, opening or service route in the overlay, then mark the new sheet with a revision cloud and callout. Export the comparison as a raster PDF or retain vector content in supported export modes.
+When changes are requested, revise the source in CAD or BIM and export a new PDF for review. Match the drawing number and align the revised sheet with the previous review copy in the single-page comparison tool. Use multiply or screen blending and a color preset or custom colors to locate changes in walls, openings or service routes. Check each review comment before submitting the new sheet for review. Export the comparison as a raster PDF or retain vector content in supported export modes.
 
-### Issue deliverables
+### Prepare the issue set and archive
+
+Once the review is complete, check the sheet revisions, page order and drawing register before the authorized project team issues the set. Record the issue date, revisions and recipients. Keep the issued set and review records in the project archive.
 
 - **Assemble and split drawing sets.** Insert, replace and rotate pages, merge PDFs or split a set into single sheets named from page labels. Keep editable markups or flatten them in a delivery copy according to the recipient's needs.
 - **Prepare drawing areas for issue.** Recolor selected layers or areas to identify the scope. To reference a detail on another sheet, paste a vector snapshot as a PDF markup.
@@ -43,6 +40,23 @@ Use the single-page PDF comparison tool to align the previous and current sheets
 ## Local batch processing and MCP
 
 A connected agent can call the PDF tools you authorize through local MCP. For example, supply a folder and your own title-block scheme, review the proposed names, then copy the renamed PDFs to an authorized output folder. An external agent's handling of tool results depends on that agent and service's settings. [MCP guide in Simplified Chinese](docs/mcp/LYPDF-MCP使用说明书.md) · [Privacy notice](licenses/PRIVACY-NOTICE.md)
+
+## Themes and icon styles
+
+Choose a theme in **File → Settings → Appearance and Fonts** or use **Theme** in the title bar. **System** follows the Windows light or dark setting.
+
+| Interface theme | Palette |
+| --- | --- |
+| **Light** | Dark text on light surfaces for well-lit workspaces. |
+| **Dark** | Light text on dark surfaces for reviewing drawings in low light. |
+| **Cool Gray** | Blue-gray window and panel surfaces (`#323B41`, `#3F4951`) with pale blue selection and focus indicators (`#8AB4F8`). The window uses a solid backdrop. |
+
+**Icon scheme** previews both the app icon and the PDF file icon. **Violet is the default. Coral, Ice Blue and Green are the three alternatives.** Saving applies the scheme to the LYPDF window and to PDF file icons associated with LYPDF.
+
+|  | Violet (default) | Coral | Ice Blue | Green |
+| --- | :---: | :---: | :---: | :---: |
+| App icon | <img src="Resources/IconLibrary/schemes/violet/app-preview.png" width="54" height="54" alt="Violet App icon"> | <img src="Resources/IconLibrary/schemes/coral/app-preview.png" width="54" height="54" alt="Coral App icon"> | <img src="Resources/IconLibrary/schemes/ice-blue/app-preview.png" width="54" height="54" alt="Ice Blue App icon"> | <img src="Resources/IconLibrary/schemes/green/app-preview.png" width="54" height="54" alt="Green App icon"> |
+| PDF file icon | <img src="Resources/IconLibrary/schemes/violet/pdf-preview.png" width="54" height="54" alt="Violet PDF file icon"> | <img src="Resources/IconLibrary/schemes/coral/pdf-preview.png" width="54" height="54" alt="Coral PDF file icon"> | <img src="Resources/IconLibrary/schemes/ice-blue/pdf-preview.png" width="54" height="54" alt="Ice Blue PDF file icon"> | <img src="Resources/IconLibrary/schemes/green/pdf-preview.png" width="54" height="54" alt="Green PDF file icon"> |
 
 ## Installation and updates
 
