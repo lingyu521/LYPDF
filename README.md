@@ -1,6 +1,4 @@
-# LYPDF
-
-<img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF 图标">
+<h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
 **[直接下载 LYPDF 1.0.0-beta.2 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.2-build.1797056814636/LYPDF-1.0.0-beta.2-TextLineInterop-win-x64-gplv3-internal-setup.exe)**
 
