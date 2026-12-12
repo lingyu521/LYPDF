@@ -16,7 +16,7 @@ Reading, markups, measurements and offline OCR run locally. These tools are avai
 
 - **Rename single-sheet PDFs in batches.** Define the locations of the drawing number, title, revision and discipline for each sheet size. Select your own title-block scheme before extraction, then build filenames in `Discipline_Number_Revision_Title` order. Preview rotated sheets, run recognition in parallel and review the extracted fields row by row.
 - **Index a compiled drawing set.** Extract title-block fields into a CSV drawing register or combine selected fields into bookmarks and page labels. A bookmark named with the drawing number and title helps a reviewer jump directly to the right sheet.
-- **Read text in engineering drawings.** Search existing PDF text. For a scan or a CAD drawing without extractable text, use local OCR on the whole page or a selection. The bundled model was trained for SHX lettering commonly found in CAD drawings.
+- **Read text in engineering drawings.** Search text already present in the PDF. For scanned sheets or CAD PDFs without extractable text, the bundled **PaddleOCR LY Fine-Tuned Edition** reads the whole page or a selection offline. It was trained for SHX lettering commonly found on engineering drawings and also assists title-block extraction. Review recognized drawing numbers, titles and revisions in the drawing list.
 
 ### Review drawings
 
@@ -50,6 +50,16 @@ Choose a theme in **File → Settings → Appearance and Fonts** or use **Theme*
 | **Light** | Dark text on light surfaces for well-lit workspaces. |
 | **Dark** | Light text on dark surfaces for reviewing drawings in low light. |
 | **Cool Gray** | Blue-gray window and panel surfaces (`#323B41`, `#3F4951`) with pale blue selection and focus indicators (`#8AB4F8`). The window uses a solid backdrop. |
+
+### Windows 11 screenshots
+
+Screenshots from LYPDF 1.0.0-beta.2 on Windows 11. Each shows the same original A3 demo drawing at 75% zoom with the same Layers panel open. Click an image to view it at full size.
+
+| Light | Dark | Cool Gray |
+| :---: | :---: | :---: |
+| [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF in Light theme showing the original AEC demo drawing and the Layers panel">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF in Dark theme showing the original AEC demo drawing and the Layers panel">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF in Cool Gray theme showing the original AEC demo drawing and the Layers panel">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
+
+### Icon schemes
 
 **Icon scheme** previews both the app icon and the PDF file icon. **Violet is the default. Coral, Ice Blue and Green are the three alternatives.** Saving applies the scheme to the LYPDF window and to PDF file icons associated with LYPDF.
 

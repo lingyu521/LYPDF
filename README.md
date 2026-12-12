@@ -16,7 +16,7 @@
 
 - **成批命名单张图纸。** 在「图框样板定义」为各图幅设置图号、图名、版本和专业的读取区域。打开「单张图纸重命名」，选定自己的图框方案后批量读取，按 `专业_图号_版本_图名` 组织文件。可预览旋转后的图纸、并行识别并逐行校对。
 - **给合订图册建立索引。** 在「导出图纸集目录」中按图框读取字段，导出 CSV，或将选定字段组合成书签和页面标签。例如，把书签命名为「图号 · 图名」，方便审阅者直接定位。
-- **读取图纸文字。** 可搜索 PDF 已有文字。遇到扫描件或缺少可提取文字的 CAD 图纸，可用本地 OCR 识别整页或选区。随包模型针对 CAD 常见的 SHX 字形训练。
+- **读取图纸文字。** PDF 有文字层时可直接查找。遇到扫描件或缺少可提取文字的 CAD 图纸，可用随包的 **PaddleOCR LY 特训版**离线识别整页或选区。模型针对工程图常见的 SHX 字形训练，也用于辅助读取图框。识别出的图号、图名和版次可在清单内校对。
 
 ### 专业校审
 
@@ -50,6 +50,16 @@
 | **浅色** | 浅色背景配深色文字，适合明亮的使用环境。 |
 | **深色** | 深色背景配浅色文字，适合在较暗的环境中看图。 |
 | **冷灰色** | 窗口与面板使用蓝灰色（`#323B41`、`#3F4951`），选中与焦点用浅蓝色（`#8AB4F8`）。窗口采用纯色背景。 |
+
+### 界面实机截图
+
+下方为 LYPDF 1.0.0-beta.2 在 Windows 11 的实机截图。三张图均使用同一张自制 A3 测试图纸、75% 缩放和相同的图层面板。点击图片查看原尺寸。
+
+| 浅色 | 深色 | 冷灰色 |
+| :---: | :---: | :---: |
+| [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF 浅色主题，显示自制 AEC 平面图和图层面板">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF 深色主题，显示自制 AEC 平面图和图层面板">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF 冷灰色主题，显示自制 AEC 平面图和图层面板">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
+
+### 图标方案
 
 「图标方案」中可分别预览程序图标与 PDF 文件图标。**紫蓝为默认方案，另外三套为珊瑚红、冰蓝和青绿。** 保存后应用到 LYPDF 窗口及由 LYPDF 关联的 PDF 文件图标。
 
