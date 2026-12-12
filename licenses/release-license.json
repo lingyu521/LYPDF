@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "effectiveFromVersion": "0.3.0-alpha.56",
+  "edition": "gpl-desktop",
+  "licenseId": "GPL-3.0-only",
+  "spdx": "GPL-3.0-only",
+  "licenseSha256": "3972DC9744F6499F0F9B2DBF76696F2AE7AD8AF9B23DDE66D6AF86C9DFB36986",
+  "agreementId": "LYPDF-GPL-3.0-only-2026-12-06",
+  "sourceDistribution": true,
+  "personalUseFree": true,
+  "organizationUseFree": true,
+  "commercialUseFree": true,
+  "organizationUseRequiresPaidLicense": false,
+  "commercialUseRequiresPaidLicense": false,
+  "worldwide": true,
+  "version": "1.0.0-beta.2",
+  "fileVersion": "1.0.0.2",
+  "releaseChannel": "internal-beta",
+  "stage": "internal-test"
+}

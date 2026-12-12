@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-28",
+  "bindings": [
+    {
+      "key": "DrawingOrtho",
+      "svg": "DrawingOrtho.svg",
+      "runtimeSvg": "Resources/Icons/DrawingOrtho.svg",
+      "sha256": "059c7ec7ead78517b2c0651b81f623097098940653e5a0bdfe605d0bc900c6a0",
+      "origin": "Original LYPDF status-aid artwork"
+    },
+    {
+      "key": "DrawingGrid",
+      "svg": "DrawingGrid.svg",
+      "runtimeSvg": "Resources/Icons/DrawingGrid.svg",
+      "sha256": "8b7a8be4af9d28900bec36b7100a6be7f5661ec1fe4613d46ffab0347b319c85",
+      "origin": "Original LYPDF status-aid artwork"
+    },
+    {
+      "key": "DrawingGridSnap",
+      "svg": "DrawingGridSnap.svg",
+      "runtimeSvg": "Resources/Icons/DrawingGridSnap.svg",
+      "sha256": "68792b42d69e4b7e5222b4a73e5eb44d24c12a69a71f3cecdec89862d3aa6239",
+      "origin": "Original LYPDF status-aid artwork"
+    }
+  ]
+}

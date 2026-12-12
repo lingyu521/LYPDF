@@ -1,0 +1,123 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
+using PdfViewer.Annotations;
+using PdfViewer.Localization;
+using Windows.UI;
+
+namespace PdfViewer.WinUI;
+
+public sealed class AnnoRow : INotifyPropertyChanged
+{
+	public string Key { get; set; } = "";
+
+	public AnnotSpec Spec { get; set; } = new AnnotSpec();
+
+	public ExternalPdfAnnotation? External { get; init; }
+
+	public List<AnnotSpec> Members { get; set; } = new List<AnnotSpec>();
+
+	public int Page { get; set; }
+
+	public string Text { get; set; } = "";
+
+	public string NameText { get; set; } = "";
+
+	public string KindText { get; set; } = "";
+
+	public string AuthorText { get; set; } = "";
+
+	public string CategoryText { get; set; } = "";
+
+	public string ValueText { get; set; } = "";
+
+	public string UnitText { get; set; } = "";
+
+	public string ContentsText { get; set; } = "";
+
+	public System.DateTime? Created { get; set; }
+
+	public string CreatedText => Created?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "—";
+
+	public string PageText => (Page + 1).ToString(CultureInfo.InvariantCulture);
+
+	public bool Locked { get; set; }
+
+	public bool IsGroup { get; set; }
+
+	public bool Expanded { get; set; }
+
+	public int Depth { get; set; }
+
+	public int ReplyCount { get; set; }
+
+	public Thickness Indent => new Thickness(Depth * 18, 0.0, 0.0, 0.0);
+
+	public Visibility GroupVisibility
+	{
+		get
+		{
+			if (!IsGroup)
+			{
+				return Visibility.Collapsed;
+			}
+			return Visibility.Visible;
+		}
+	}
+
+	public Visibility ReplyVisibility
+	{
+		get
+		{
+			if (ReplyCount <= 0)
+			{
+				return Visibility.Collapsed;
+			}
+			return Visibility.Visible;
+		}
+	}
+
+	public string ReplyLabel => UiText.LF($"回复 {ReplyCount}");
+
+	public string ExpandGlyph
+	{
+		get
+		{
+			if (!Expanded)
+			{
+				return "▸";
+			}
+			return "▾";
+		}
+	}
+
+	public string LockCaption
+	{
+		get
+		{
+			if (External != null)
+			{
+			return Locked ? UiText.L("外部批注已锁定") : UiText.L("外部批注属性只读");
+			}
+			if (!Locked)
+			{
+				return UiText.L("锁定批注");
+			}
+			return UiText.L("解锁批注");
+		}
+	}
+
+	public Geometry LockGeometry => (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), MainWindow.AnnotationLockPath(Locked));
+
+	public Brush Swatch { get; set; } = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 128, 128, 128));
+
+	public event PropertyChangedEventHandler? PropertyChanged;
+
+	public void Refresh()
+	{
+		PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(""));
+	}
+}

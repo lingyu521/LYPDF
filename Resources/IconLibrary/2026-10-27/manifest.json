@@ -1,0 +1,12 @@
+{
+  "schema": "LYPDF.IconLibraryAddition/v1",
+  "date": "2026-10-27",
+  "command": "FormatPainter",
+  "origin": "User-provided Lucide brush-cleaning SVG",
+  "sourceUrl": "https://lucide.dev/icons/brush-cleaning",
+  "license": "ISC; see retained Lucide and Feather notices",
+  "strokeWidth": 2,
+  "geometryModified": false,
+  "runtimeSvg": "Resources/Icons/FormatPainter.svg",
+  "sha256": "af2a705f71309f679360947ef9766471ef09f162daeea3b0b59221a7e243338f"
+}

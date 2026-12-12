@@ -1,0 +1,269 @@
+<ContentDialog
+    x:Class="PdfViewer.WinUI.Dialogs.ColorProcessDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:PdfViewer.WinUI.Localization"
+    xmlns:local="using:PdfViewer.WinUI.Dialogs"
+    DefaultButton="Primary">
+    <ContentDialog.Title>
+        <loc:TextExtension Key="S_0e694eeb2769" />
+    </ContentDialog.Title>
+    <ContentDialog.PrimaryButtonText>
+        <loc:TextExtension Key="S_63c73c4730f4" />
+    </ContentDialog.PrimaryButtonText>
+    <ContentDialog.CloseButtonText>
+        <loc:TextExtension Key="S_2cd0f3be8738" />
+    </ContentDialog.CloseButtonText>
+    <ScrollViewer MaxHeight="520" ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <StackPanel MinWidth="420" Spacing="10">
+            <TextBlock Foreground="{ThemeResource HintFg}" TextWrapping="Wrap">
+                <TextBlock.Text>
+                    <loc:TextExtension Key="S_0a2f39b523b6" />
+                </TextBlock.Text>
+            </TextBlock>
+            <Grid ColumnSpacing="16" RowSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <RadioButton
+                    x:Name="RdoGray"
+                    GroupName="mode"
+                    IsChecked="True">
+                    <loc:TextExtension Key="S_71b7f9dc68ea" />
+                </RadioButton>
+                <RadioButton
+                    x:Name="RdoBw"
+                    Grid.Column="1"
+                    GroupName="mode">
+                    <loc:TextExtension Key="S_47d88357c5ea" />
+                </RadioButton>
+                <RadioButton
+                    x:Name="RdoModify"
+                    Grid.Row="1"
+                    GroupName="mode">
+                    <loc:TextExtension Key="S_0e3e51c57654" />
+                </RadioButton>
+                <RadioButton
+                    x:Name="RdoUnified"
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    GroupName="mode">
+                    <loc:TextExtension Key="S_9659c8120726" />
+                </RadioButton>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock VerticalAlignment="Center">
+                    <TextBlock.Text>
+                        <loc:TextExtension Key="S_65696f6a7470" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <ComboBox
+                    x:Name="CmbRange"
+                    Width="130"
+                    SelectedIndex="1">
+                    <ComboBoxItem Tag="all">
+                        <loc:TextExtension Key="S_c5bed289c541" />
+                    </ComboBoxItem>
+                    <ComboBoxItem Tag="current">
+                        <loc:TextExtension Key="S_c71a069dc59b" />
+                    </ComboBoxItem>
+                    <ComboBoxItem Tag="custom">
+                        <loc:TextExtension Key="S_4eafa9e925b3" />
+                    </ComboBoxItem>
+                </ComboBox>
+                <TextBox
+                    x:Name="TxtRange"
+                    Width="180"
+                    IsEnabled="False">
+                    <TextBox.PlaceholderText>
+                        <loc:TextExtension Key="S_789525344238" />
+                    </TextBox.PlaceholderText>
+                </TextBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <CheckBox
+                    x:Name="ChkText"
+                    IsChecked="True">
+                    <loc:TextExtension Key="S_14b69bd6eeb0" />
+                </CheckBox>
+                <CheckBox
+                    x:Name="ChkPaths"
+                    IsChecked="True">
+                    <loc:TextExtension Key="S_ef95535f8229" />
+                </CheckBox>
+                <CheckBox x:Name="ChkImages" >
+                    <loc:TextExtension Key="S_d24c10d37db0" />
+                </CheckBox>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock VerticalAlignment="Center">
+                    <TextBlock.Text>
+                        <loc:TextExtension Key="S_0e685644145e" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <ComboBox
+                    x:Name="CmbTargetKind"
+                    Width="150"
+                    SelectedIndex="2">
+                    <ComboBoxItem Tag="1">
+                        <loc:TextExtension Key="S_299b01eb7c0c" />
+                    </ComboBoxItem>
+                    <ComboBoxItem Tag="2">
+                        <loc:TextExtension Key="S_98929a40cc84" />
+                    </ComboBoxItem>
+                    <ComboBoxItem Tag="3">
+                        <loc:TextExtension Key="S_8758cf239381" />
+                    </ComboBoxItem>
+                </ComboBox>
+            </StackPanel>
+            <TextBlock Foreground="{ThemeResource HintFg}" TextWrapping="Wrap">
+                <TextBlock.Text>
+                    <loc:TextExtension Key="S_d57836a4e7b8" />
+                </TextBlock.Text>
+            </TextBlock>
+            <StackPanel
+                x:Name="PnlBw"
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="Collapsed">
+                <TextBlock VerticalAlignment="Center">
+                    <TextBlock.Text>
+                        <loc:TextExtension Key="S_9dc3a1669261" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <Slider
+                    x:Name="SldBw"
+                    Width="180"
+                    Maximum="255"
+                    Minimum="0"
+                    StepFrequency="1"
+                    Value="128" />
+                <TextBlock
+                    x:Name="TxtBw"
+                    VerticalAlignment="Center"
+                    Text="128" />
+            </StackPanel>
+            <Border
+                x:Name="GrpColorSettings"
+                Padding="10,10,10,10"
+                Background="{ThemeResource CardBg}"
+                CornerRadius="4"
+                Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="TxtColorSettingsHeader" >
+                        <TextBlock.Text>
+                            <loc:TextExtension Key="S_b75877e8b9df" />
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <StackPanel
+                        x:Name="RowSourceColor"
+                        Spacing="6"
+                        Visibility="Collapsed">
+                        <TextBlock>
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_46276488fc90" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ComboBox
+                                x:Name="CmbSource"
+                                Width="250"
+                                 />
+                            <Button x:Name="BtnPickSource" Click="BtnPickSource_Click">
+                                <loc:TextExtension Key="S_95a6e7469e42" />
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel
+                        x:Name="RowTolerance"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Visibility="Collapsed">
+                        <TextBlock VerticalAlignment="Center">
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_4249c8e935d2" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <Slider
+                            x:Name="SldTol"
+                            Width="180"
+                            Maximum="100"
+                            Minimum="0"
+                            StepFrequency="1"
+                            Value="8" />
+                        <TextBlock
+                            x:Name="TxtTol"
+                            VerticalAlignment="Center"
+                            Text="8" />
+                    </StackPanel>
+                    <TextBlock>
+                        <TextBlock.Text>
+                            <loc:TextExtension Key="S_af0d53230cad" />
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <local:ColorEditor x:Name="TargetEditor"  />
+                    <CheckBox x:Name="ChkNoColor" >
+                        <loc:TextExtension Key="S_73f370cb7d8c" />
+                    </CheckBox>
+                    <CheckBox
+                        x:Name="ChkWhite"
+                        IsChecked="True"
+                        Visibility="Collapsed">
+                        <loc:TextExtension Key="S_6708de5b243e" />
+                    </CheckBox>
+                    <CheckBox
+                        x:Name="ChkAlpha"
+                        IsChecked="True">
+                        <loc:TextExtension Key="S_7df5334e18c9" />
+                    </CheckBox>
+                </StackPanel>
+            </Border>
+            <TextBlock
+                x:Name="TxtError"
+                Foreground="{ThemeResource WarnFg}"
+                TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock VerticalAlignment="Center">
+                    <TextBlock.Text>
+                        <loc:TextExtension Key="S_3e19bf294d70" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <ComboBox
+                    x:Name="CmbPreviewPage"
+                    Width="110"
+                     />
+            </StackPanel>
+            <Border
+                Padding="4,4,4,4"
+                Background="{ThemeResource CardBg}"
+                BorderBrush="{ThemeResource CardBorder}"
+                BorderThickness="1,1,1,1">
+                <Image
+                    x:Name="PreviewImage"
+                    Height="210"
+                    Stretch="Uniform" />
+            </Border>
+            <TextBlock
+                x:Name="TxtPreview"
+                Foreground="{ThemeResource HintFg}"
+                TextWrapping="Wrap">
+                <TextBlock.Text>
+                    <loc:TextExtension Key="S_9cbeebf62a6d" />
+                </TextBlock.Text>
+            </TextBlock>
+            <TextBlock
+                x:Name="TxtScope"
+                Foreground="{ThemeResource HintFg}"
+                TextWrapping="Wrap">
+                <TextBlock.Text>
+                    <loc:TextExtension Key="S_0f9717d7ec3a" />
+                </TextBlock.Text>
+            </TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

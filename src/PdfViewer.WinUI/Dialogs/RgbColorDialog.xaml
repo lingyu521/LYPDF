@@ -1,0 +1,23 @@
+<ContentDialog
+    x:Class="PdfViewer.WinUI.Dialogs.RgbColorDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:PdfViewer.WinUI.Localization"
+    xmlns:local="using:PdfViewer.WinUI.Dialogs"
+    DefaultButton="Primary">
+    <ContentDialog.Title>
+        <loc:TextExtension Key="S_369b82fa0700" />
+    </ContentDialog.Title>
+    <ContentDialog.PrimaryButtonText>
+        <loc:TextExtension Key="S_fac2a67ad878" />
+    </ContentDialog.PrimaryButtonText>
+    <ContentDialog.CloseButtonText>
+        <loc:TextExtension Key="S_2cd0f3be8738" />
+    </ContentDialog.CloseButtonText>
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
+    </ContentDialog.Resources>
+    <ScrollViewer ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <local:ColorEditor x:Name="Editor"  />
+    </ScrollViewer>
+</ContentDialog>

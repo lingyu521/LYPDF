@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
+
+namespace PdfViewer.WinUI.Dialogs;
+
+internal static class AssemblyMergeDestination
+{
+	internal sealed record Approval(string Path, string? Identity, string? Sha256);
+
+	internal sealed class RecoveryException(string backupPath, Exception inner) : IOException("输出位置发生冲突，未覆盖新文件。原文件已保留在：", inner)
+	{
+		internal string BackupPath { get; } = backupPath;
+	}
+
+	private sealed class FileLease : IDisposable
+	{
+		internal FileStream Stream { get; }
+
+		internal string Identity { get; }
+
+		private FileLease(SafeFileHandle handle, bool write)
+		{
+			try
+			{
+				if (!GetFileInformationByHandle(handle, out var information))
+				{
+					throw new IOException("无法核验输出文件身份。", new Win32Exception(Marshal.GetLastWin32Error()));
+				}
+				if (information.NumberOfLinks != 1 || (information.Attributes & 0x400) != 0)
+				{
+					throw new IOException("合并输出不能替换硬链接或重解析文件，请选择普通文件路径。");
+				}
+				if (!write && (information.Attributes & 1) != 0)
+				{
+					throw new IOException("输出文件为只读，请修改权限或更改输出位置。");
+				}
+				Identity = $"{information.VolumeSerialNumber:x8}:{information.FileIndexHigh:x8}{information.FileIndexLow:x8}";
+				Stream = new FileStream(handle, (!write) ? FileAccess.Read : FileAccess.ReadWrite, 4096, isAsync: false);
+			}
+			catch
+			{
+				handle.Dispose();
+				throw;
+			}
+		}
+
+		internal static FileLease Open(string path)
+		{
+			return Create(path, create: false);
+		}
+
+		internal static FileLease Create(string path, bool create = true)
+		{
+			SafeFileHandle safeFileHandle = CreateFile(path, (uint)(-2147418112 | (create ? 1073741824 : 0)), 1u, IntPtr.Zero, create ? 1u : 3u, 136314880u, IntPtr.Zero);
+			if (safeFileHandle.IsInvalid)
+			{
+				safeFileHandle.Dispose();
+				throw new IOException("输出文件被占用、只读或不可写，请关闭占用后重试或更改输出位置。", new Win32Exception(Marshal.GetLastWin32Error()));
+			}
+			return new FileLease(safeFileHandle, create);
+		}
+
+		internal string Hash()
+		{
+			Stream.Position = 0L;
+			return Convert.ToHexString(SHA256.HashData(Stream));
+		}
+
+		internal void Rename(string target)
+		{
+			byte[] bytes = Encoding.Unicode.GetBytes(Path.GetFullPath(target));
+			int num = ((IntPtr.Size == 8) ? 8 : 4);
+			int num2 = num + IntPtr.Size;
+			int num3 = num2 + 4;
+			nint num4 = Marshal.AllocHGlobal(num3 + bytes.Length + 2);
+			try
+			{
+				Marshal.Copy(new byte[num3 + bytes.Length + 2], 0, num4, num3 + bytes.Length + 2);
+				Marshal.WriteIntPtr(num4, num, IntPtr.Zero);
+				Marshal.WriteInt32(num4, num2, bytes.Length);
+				Marshal.Copy(bytes, 0, num4 + num3, bytes.Length);
+				if (!SetFileInformationByHandle(Stream.SafeFileHandle, 3, num4, (uint)(num3 + bytes.Length + 2)))
+				{
+					throw new IOException("输出位置发生冲突或不可写，本次未覆盖其他文件。", new Win32Exception(Marshal.GetLastWin32Error()));
+				}
+			}
+			finally
+			{
+				Marshal.FreeHGlobal(num4);
+			}
+		}
+
+		internal void Delete()
+		{
+			nint num = Marshal.AllocHGlobal(1);
+			try
+			{
+				Marshal.WriteByte(num, 1);
+				if (!SetFileInformationByHandle(Stream.SafeFileHandle, 4, num, 1u))
+				{
+					throw new IOException("无法清理本次输出临时文件。", new Win32Exception(Marshal.GetLastWin32Error()));
+				}
+			}
+			finally
+			{
+				Marshal.FreeHGlobal(num);
+			}
+		}
+
+		public void Dispose()
+		{
+			Stream.Dispose();
+		}
+	}
+
+	private struct FileInformation
+	{
+		public uint Attributes;
+
+		public FILETIME CreationTime;
+
+		public FILETIME AccessTime;
+
+		public FILETIME WriteTime;
+
+		public uint VolumeSerialNumber;
+
+		public uint SizeHigh;
+
+		public uint SizeLow;
+
+		public uint NumberOfLinks;
+
+		public uint FileIndexHigh;
+
+		public uint FileIndexLow;
+	}
+
+	internal static string OutputPath(string folder, string name)
+	{
+		string name2;
+		if (!name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+		{
+			name2 = name;
+		}
+		else
+		{
+			name2 = name.Substring(0, name.Length - 4);
+		}
+		string text = PdfAssembly.SafeFileName(name2);
+		return Path.GetFullPath(Path.Combine(folder, text + ".pdf"));
+	}
+
+	internal static Approval Capture(string path, IEnumerable<string> protectedPaths)
+	{
+		path = Path.GetFullPath(path);
+		string[] source = protectedPaths.Select(Path.GetFullPath).ToArray();
+		if (source.Any((string a) => string.Equals(a, path, StringComparison.OrdinalIgnoreCase)))
+		{
+			throw new IOException("合并输出不能覆盖来源文件或已打开的文档。请选择其他文件名或目录。");
+		}
+		if (Directory.Exists(path))
+		{
+			throw new IOException("输出位置已存在同名文件夹，请更改文件名。");
+		}
+		if (!File.Exists(path))
+		{
+			return new Approval(path, null, null);
+		}
+		FileLease lease = FileLease.Open(path);
+		try
+		{
+			if (source.Any((string path2) => ExistingIdentity(path2) == lease.Identity))
+			{
+				throw new IOException("合并输出不能覆盖来源文件或已打开的文档。请选择其他文件名或目录。");
+			}
+			return new Approval(path, lease.Identity, lease.Hash());
+		}
+		finally
+		{
+			if (lease != null)
+			{
+				((IDisposable)lease).Dispose();
+			}
+		}
+	}
+
+	private static string? ExistingIdentity(string path)
+	{
+		using SafeFileHandle safeFileHandle = CreateFile(path, 128u, 7u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
+		if (safeFileHandle.IsInvalid)
+		{
+			return null;
+		}
+		if (!GetFileInformationByHandle(safeFileHandle, out var information))
+		{
+			throw new IOException("无法核验输出文件身份。");
+		}
+		return $"{information.VolumeSerialNumber:x8}:{information.FileIndexHigh:x8}{information.FileIndexLow:x8}";
+	}
+
+	internal static List<string> Publish(Approval approval, byte[] bytes, CancellationToken cancellation, Action<int, int>? progress = null, Action? beforeCommit = null, Action? afterBackup = null, Action<string>? retainedBackup = null)
+	{
+		string directoryName = Path.GetDirectoryName(approval.Path);
+		Directory.CreateDirectory(directoryName);
+		using (HoldDirectory(directoryName))
+		{
+			string path = Path.Combine(directoryName, ".lypdf-" + Guid.NewGuid().ToString("N") + ".tmp");
+			string text = Path.Combine(directoryName, ".lypdf-replaced-" + Guid.NewGuid().ToString("N") + ".pdf");
+			using FileLease fileLease = FileLease.Create(path);
+			FileLease fileLease2 = null;
+			bool flag = false;
+			bool flag2 = false;
+			Exception ex = null;
+			try
+			{
+				for (int i = 0; i < bytes.Length; i += 1048576)
+				{
+					cancellation.ThrowIfCancellationRequested();
+					fileLease.Stream.Write(bytes, i, Math.Min(1048576, bytes.Length - i));
+				}
+				fileLease.Stream.Flush(flushToDisk: true);
+				beforeCommit?.Invoke();
+				cancellation.ThrowIfCancellationRequested();
+				if (approval.Identity != null)
+				{
+					fileLease2 = FileLease.Open(approval.Path);
+					if (fileLease2.Identity != approval.Identity || fileLease2.Hash() != approval.Sha256)
+					{
+						throw new IOException("输出文件在确认后已改变；本次未替换。请重新确认后重试。");
+					}
+				}
+				else if (File.Exists(approval.Path) || Directory.Exists(approval.Path))
+				{
+					throw new IOException("输出文件在确认后已出现；本次未替换。请重新确认后重试。");
+				}
+				cancellation.ThrowIfCancellationRequested();
+				if (fileLease2 != null)
+				{
+					fileLease2.Rename(text);
+					flag = true;
+					afterBackup?.Invoke();
+				}
+				cancellation.ThrowIfCancellationRequested();
+				fileLease.Rename(approval.Path);
+				flag2 = true;
+				if (fileLease2 != null)
+				{
+					try
+					{
+						fileLease2.Delete();
+					}
+					catch
+					{
+						retainedBackup?.Invoke(text);
+					}
+				}
+				progress?.Invoke(1, 1);
+				List<string> list = [approval.Path];
+				return list;
+			}
+			catch (Exception ex2)
+			{
+				ex = ex2;
+				if (flag && !flag2 && fileLease2 != null)
+				{
+					try
+					{
+						fileLease2.Rename(approval.Path);
+					}
+					catch (Exception ex3)
+					{
+						ex = new RecoveryException(text, new AggregateException(ex2, ex3));
+						throw ex;
+					}
+				}
+				throw;
+			}
+			finally
+			{
+				try
+				{
+					if (!flag2)
+					{
+						try
+						{
+							fileLease.Delete();
+						}
+						catch (Exception ex4)
+						{
+							if (ex == null)
+							{
+								throw;
+							}
+							ex.Data["StagingCleanupError"] = ex4.Message;
+						}
+					}
+				}
+				finally
+				{
+					fileLease2?.Dispose();
+				}
+			}
+		}
+	}
+
+	private static SafeFileHandle HoldDirectory(string path)
+	{
+		SafeFileHandle safeFileHandle = CreateFile(path, 128u, 3u, IntPtr.Zero, 3u, 33554432u, IntPtr.Zero);
+		if (safeFileHandle.IsInvalid)
+		{
+			safeFileHandle.Dispose();
+			throw new IOException("无法保持输出目录稳定，请检查目录是否可用。", new Win32Exception(Marshal.GetLastWin32Error()));
+		}
+		return safeFileHandle;
+	}
+
+	[DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateFileW", SetLastError = true)]
+	private static extern SafeFileHandle CreateFile(string fileName, uint access, uint share, nint security, uint creation, uint flags, nint template);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, nint information, uint size);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInformation information);
+}

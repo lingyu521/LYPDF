@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+namespace PdfViewer.Annotations;
+
+// A value snapshot of the editable annotations represented by a PDF revision.
+// Asset digests keep large bitmap and PDF payloads out of the comparison JSON.
+public sealed class AnnotationSaveState
+{
+	private sealed record Entry(string Id, byte[] Metadata, byte[]? Raster, byte[]? Vector)
+	{
+		internal static Entry Capture(AnnotSpec spec, Dictionary<byte[], byte[]> hashes) => new(spec.Id,
+			SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(spec, MetadataOptions)),
+			Digest(spec.RasterBgra, hashes), Digest(spec.VectorPdf, hashes));
+
+		private static byte[]? Digest(byte[]? asset, Dictionary<byte[], byte[]> hashes)
+		{
+			if (asset == null)
+				return null;
+			if (!hashes.TryGetValue(asset, out var digest))
+			{
+				digest = SHA256.HashData(asset);
+				hashes.Add(asset, digest);
+			}
+			return digest;
+		}
+
+		internal bool Matches(Entry other) => Id == other.Id &&
+			Metadata.AsSpan().SequenceEqual(other.Metadata) &&
+			EqualAsset(Raster, other.Raster) && EqualAsset(Vector, other.Vector);
+
+		private static bool EqualAsset(byte[]? left, byte[]? right) =>
+			left == null ? right == null : right != null && left.AsSpan().SequenceEqual(right);
+	}
+
+	internal static readonly JsonSerializerOptions MetadataOptions = new(AnnotPdfReader.JsonOptions)
+	{
+		TypeInfoResolver = new DefaultJsonTypeInfoResolver
+		{
+			Modifiers =
+			{
+				info =>
+				{
+					if (info.Type != typeof(AnnotSpec))
+						return;
+					foreach (var property in info.Properties)
+						if (property.Name is nameof(AnnotSpec.RasterBgra) or nameof(AnnotSpec.VectorPdf))
+							property.ShouldSerialize = (_, _) => false;
+				}
+			}
+		}
+	};
+
+	private readonly Dictionary<int, Entry[]> _pages;
+	private AnnotationSaveState(Dictionary<int, Entry[]> pages) => _pages = pages;
+
+	public static AnnotationSaveState Empty { get; } = new(new());
+
+	public static AnnotationSaveState Capture(IReadOnlyDictionary<int, List<AnnotSpec>> pages)
+	{
+		var hashes = new Dictionary<byte[], byte[]>(ReferenceEqualityComparer.Instance);
+		return new(pages.Where(page => page.Value.Count != 0).ToDictionary(page => page.Key,
+			page => page.Value.Select(spec => Entry.Capture(spec, hashes)).ToArray()));
+	}
+
+	public bool Matches(IReadOnlyDictionary<int, List<AnnotSpec>> pages)
+	{
+		int count = 0;
+		var hashes = new Dictionary<byte[], byte[]>(ReferenceEqualityComparer.Instance);
+		foreach (var (index, annotations) in pages)
+		{
+			if (annotations.Count == 0)
+				continue;
+			if (!_pages.TryGetValue(index, out var entries) || entries.Length != annotations.Count)
+				return false;
+			for (int i = 0; i < entries.Length; i++)
+				if (entries[i].Id != annotations[i].Id || !entries[i].Matches(Entry.Capture(annotations[i], hashes)))
+					return false;
+			count++;
+		}
+		return count == _pages.Count;
+	}
+
+	public readonly record struct Delta(int Added, int Modified, int Removed, int Pages);
+
+	private sealed record PageEdit(int Index, Dictionary<string, Entry> Existing, HashSet<string> Deleted,
+		HashSet<string> Changed, List<AnnotSpec> Desired, AnnotSpec[] Fresh)
+	{
+		public IEnumerable<AnnotSpec> Writes => Desired.Where(spec => Changed.Contains(spec.Id)).Concat(Fresh);
+	}
+
+	// Call on a private edit snapshot while holding the native gate. The source
+	// state must describe this snapshot, even during document-level undo.
+	public Delta Apply(PdfDocument snapshot, AnnotationSaveState desired,
+		IReadOnlyDictionary<int, List<AnnotSpec>> annotations, AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets,
+		Func<AnnotSpec, AnnotSpec>? prepareWrite = null)
+	{
+		var edits = new List<PageEdit>();
+		foreach (int index in _pages.Keys.Union(desired._pages.Keys))
+		{
+			if ((uint)index >= (uint)snapshot.PageCount)
+				throw new IOException("Annotation changes refer to a missing PDF page.");
+			Entry[] before = _pages.GetValueOrDefault(index) ?? [];
+			Entry[] after = desired._pages.GetValueOrDefault(index) ?? [];
+			var specs = annotations.GetValueOrDefault(index) ?? [];
+			var reencode = storage == AnnotationStorageMode.PackEditedAssets ? null :
+				specs.Where(spec => AnnotationAssetStorage.HasAssets(spec) ||
+					storage == AnnotationStorageMode.LegacyEditableCopy && spec.Callout == AnnotationCallout.Cloud)
+					.Select(spec => spec.Id).ToHashSet(StringComparer.Ordinal);
+			if (reencode is not { Count: > 0 } && before.Length == after.Length &&
+				before.Zip(after).All(pair => pair.First.Matches(pair.Second)))
+				continue;
+
+			var existing = before.ToDictionary(item => item.Id, StringComparer.Ordinal);
+			var pending = after.ToDictionary(item => item.Id, StringComparer.Ordinal);
+			var deleted = existing.Keys.Where(id => !pending.ContainsKey(id)).ToHashSet(StringComparer.Ordinal);
+			var changed = pending.Values.Where(item => existing.TryGetValue(item.Id, out var original) &&
+				(!original.Matches(item) || reencode?.Contains(item.Id) == true))
+				.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+			if (prepareWrite != null)
+				specs = specs.Select(spec => changed.Contains(spec.Id) || !existing.ContainsKey(spec.Id)
+					? prepareWrite(spec) : spec).ToList();
+			var fresh = specs.Where(item => !existing.ContainsKey(item.Id)).ToArray();
+			edits.Add(new(index, existing, deleted, changed, specs, fresh));
+		}
+		var assets = storage == AnnotationStorageMode.LegacyEditableCopy ? null :
+			new AnnotationAssetStorage.WriteSession(snapshot, edits.SelectMany(edit => edit.Writes));
+		foreach (var edit in edits)
+			ApplyPage(snapshot, edit, assets, storage == AnnotationStorageMode.LegacyEditableCopy);
+		return new(edits.Sum(edit => edit.Fresh.Length), edits.Sum(edit => edit.Changed.Count),
+			edits.Sum(edit => edit.Deleted.Count), edits.Count);
+	}
+
+	private static void ApplyPage(PdfDocument snapshot, PageEdit edit, AnnotationAssetStorage.WriteSession? assets,
+		bool combineCloudAppearance)
+	{
+		var (index, existing, deleted, changed, desired, fresh) = edit;
+		nint page = PdfiumNative.FPDF_LoadPage(snapshot.DocPtr, index);
+		if (page == IntPtr.Zero)
+			throw new IOException("Unable to load the page with annotation changes.");
+		try
+		{
+			int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+			AnnotationAppearanceUsage? appearance = null;
+			var replacedParts = new HashSet<int>();
+			var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+			var pageOrder = new string?[count];
+			bool syncClouds = !combineCloudAppearance && edit.Writes.Any(spec => spec.Callout == AnnotationCallout.Cloud);
+			uint idLimit = checked((uint)(existing.Keys.Select(id => (id.Length + 1L) * 2).DefaultIfEmpty(2).Max()));
+			for (int i = 0; existing.Count != 0 && i < count; i++)
+			{
+				nint handle = PdfiumNative.FPDFPage_GetAnnot(page, i);
+				if (handle == IntPtr.Zero)
+					continue;
+				try
+				{
+					string id = AnnotPdfReader.StringValue(handle, "NM", idLimit);
+					if (!existing.ContainsKey(id))
+						continue;
+					bool owned = AnnotPdfReader.HasOwnedMetadata(handle);
+					bool hasCloudPart = AnnotPdfReader.HasCloudPart(handle);
+					bool editing = changed.Contains(id) || deleted.Contains(id);
+					if (!owned || (hasCloudPart || PdfiumNative.FPDFAnnot_HasKey(handle, "ITEx") != 0) && editing)
+						appearance ??= snapshot.GetAnnotationAppearanceUsage(index, page);
+					int partIndex = -1;
+					bool sharedShape = appearance != null && appearance.SharedShapes.TryGetValue(i, out partIndex);
+					if (!owned && !sharedShape && appearance?.SharedHatches.Contains(i) != true)
+						continue;
+					if (!positions.TryAdd(id, i))
+						throw new IOException("An editable annotation ID is ambiguous on this PDF page.");
+					pageOrder[i] = id;
+					if (editing && sharedShape && partIndex >= 0)
+						replacedParts.Add(partIndex);
+					syncClouds |= hasCloudPart;
+				}
+				finally { PdfiumNative.FPDFPage_CloseAnnot(handle); }
+			}
+			if (positions.Count != existing.Count)
+				throw new IOException("An editable annotation could not be found on its original PDF page.");
+
+			var (pageW, pageH) = snapshot.GetMediaBox(index);
+			foreach (var spec in desired)
+			{
+				if (!changed.Contains(spec.Id))
+					continue;
+				int slot = positions[spec.Id];
+				bool sharedHatch = BluebeamHatchInterop.Supports(spec);
+				bool recoverHatch = sharedHatch &&
+					(appearance ??= snapshot.GetAnnotationAppearanceUsage(index, page)).SharedHatches.Contains(slot);
+				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance);
+				if (sharedHatch)
+					BluebeamHatchInterop.PreserveUnchangedTile(page, slot, PdfiumNative.FPDFPage_GetAnnotCount(page) - 1,
+						pageH, recoverHatch, spec, AnnotationAssetStorage.For(snapshot));
+				if (PdfiumNative.FPDFAnnot_CommitReplacement(page, slot) == 0)
+					throw new IOException("Unable to replace an editable annotation in place.");
+			}
+			for (int i = count - 1; i >= 0; i--)
+				if ((replacedParts.Contains(i) || pageOrder[i] is { } id && deleted.Contains(id)) &&
+					PdfiumNative.FPDFPage_RemoveAnnot(page, i) == 0)
+					throw new IOException("Unable to remove a deleted editable annotation.");
+			foreach (var spec in fresh)
+				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance);
+			if (replacedParts.Count != 0)
+				pageOrder = pageOrder.Where((_, slot) => !replacedParts.Contains(slot)).ToArray();
+			RestorePageOrder(page, desired, pageOrder, deleted, fresh);
+			if (syncClouds)
+				AnnotPdfWriter.SyncCloudParts(page);
+			if (fresh.Any(item => item.ParentId != null) ||
+				desired.Any(item => item.ParentId is { } parent && (changed.Contains(item.Id) || deleted.Contains(parent))))
+				AnnotPdfWriter.LinkReplies(page);
+		}
+		finally { PdfiumNative.FPDF_ClosePage(page); }
+	}
+
+	private static void RestorePageOrder(nint page, List<AnnotSpec> desired, string?[] original,
+		HashSet<string> deleted, AnnotSpec[] fresh)
+	{
+		var remaining = original.Where(id => id == null || !deleted.Contains(id)).ToArray();
+		if (remaining.OfType<string>().Concat(fresh.Select(spec => spec.Id))
+			.SequenceEqual(desired.Select(spec => spec.Id), StringComparer.Ordinal))
+			return;
+
+		var slots = new Dictionary<string, int>(StringComparer.Ordinal);
+		for (int i = 0; i < remaining.Length; i++)
+			if (remaining[i] is { } id)
+				slots.Add(id, i);
+		for (int i = 0; i < fresh.Length; i++)
+			slots.Add(fresh[i].Id, remaining.Length + i);
+
+		var order = new List<int>(remaining.Length + fresh.Length);
+		int next = 0;
+		for (int i = 0; i < remaining.Length; i++)
+		{
+			if (remaining[i] == null)
+			{
+				order.Add(i);
+				continue;
+			}
+			while (next < desired.Count)
+			{
+				int slot = slots[desired[next++].Id];
+				order.Add(slot);
+				if (slot < remaining.Length)
+					break;
+			}
+		}
+		for (; next < desired.Count; next++)
+			order.Add(slots[desired[next].Id]);
+		if (PdfiumNative.FPDFPage_SetAnnotationOrder(page, order.ToArray(), (nuint)order.Count) == 0)
+			throw new IOException("Unable to preserve PDF annotation order.");
+	}
+}

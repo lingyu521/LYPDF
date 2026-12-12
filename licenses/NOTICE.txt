@@ -1,0 +1,14 @@
+LYPDF Desktop
+Copyright 2026 王凌宇 (Lingyu Wang)
+Contact: 270350257@qq.com
+
+Original LYPDF Desktop code identified with this edition is licensed under
+the GNU General Public License version 3 only (GPL-3.0-only). See LICENSE and
+COPYRIGHT. The corresponding source location and verification information
+are described in licenses/SOURCE-AVAILABILITY.md and SOURCE-BUILD.json when present.
+
+Keep the applicable notices accompanying PDFium and LYpdfium, platform
+runtimes, fonts, models, icons, and other third-party material.
+See licenses/THIRD-PARTY-NOTICES.md, licenses/texts/, and the notices shipped
+with the components. Names and marks identify their respective projects
+and rights holders.

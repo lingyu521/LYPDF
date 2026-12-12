@@ -1,0 +1,225 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using PdfViewer.Localization;
+using PdfViewer.WinUI.Sessions;
+
+namespace PdfViewer.WinUI;
+
+public sealed partial class MainWindow
+{
+	private async Task RunRenderLifecycleProbeAsync(string directory)
+	{
+		try
+		{
+			RegionCheck(PageSizePresets.RecognizePoints(594 * 72 / 25.4, 841 * 72 / 25.4) == "A1", "ISO paper presets initialize before status refresh");
+			string[] drawings = Directory.GetFiles(directory, "*.pdf").OrderBy(path => path, StringComparer.Ordinal).ToArray();
+			RegionCheck(drawings.Length == 4, "four engineering drawing fixtures");
+			await VerifyPdfLoadingFeedbackAsync(drawings[1], Path.Combine(directory, "missing-from-recent.pdf"));
+			await VerifyComparisonLoadingFeedbackAsync(drawings[2], drawings[3]);
+			await OpenForwardedFilesAsync([.. drawings, Path.Combine(directory, "missing.pdf")]);
+			RegionCheck(_book.Sessions.Select(session => session.FilePath).SequenceEqual(drawings),
+				"forwarded files finish in request order");
+			RegionCheck(TxtStatus.Text == UiText.LF($"已打开 {drawings.Length} 个文件 · {1} 个未能打开（不存在或已达 {20} 个上限）"),
+				"forwarded results count finished opens and a missing file");
+
+			TabSession first = _book.FindByPath(drawings[0])!;
+			TabSession second = _book.FindByPath(drawings[1])!;
+			RegionCheck(_book.Count == drawings.Length && first != null && second != null, "distinct tabs");
+			int switches = 0;
+			for (int iteration = 0; iteration < 4; iteration++)
+			{
+				await ActivateSessionAsync(first);
+				RegionCheck(await _gate.WaitAsync(TimeSpan.FromSeconds(20)), "obtain serial gate for queued test");
+				try
+				{
+					SetZoom(0.73 + iteration * 0.09);
+					ScheduleRender(0);
+					Task queued = _pageRenderTask;
+					var queuedToken = PageRenderToken;
+					RegionCheck(!queued.IsCompleted, "render queued behind the native gate");
+
+					await ActivateSessionAsync(second);
+					RegionCheck(_book.Active == second && _viewSession == second, "switch active and visible tab");
+					RegionCheck(queuedToken.IsCancellationRequested, "switch cancels the old token");
+					await queued.WaitAsync(TimeSpan.FromSeconds(4));
+					RegionCheck(queued.IsCompletedSuccessfully, "old render drains while the gate is still held");
+					switches++;
+				}
+				finally
+				{
+					_gate.Release();
+				}
+			}
+			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(25));
+			RegionCheck(PageImage.Source != null && _ownedBaseRaster?.Key.Document == second.Doc, "new tab receives its own bitmap");
+
+			TabSession inactive = _book.FindByPath(drawings[2])!;
+			PdfDocument inactiveDocument = inactive.Doc!;
+			RegionCheck(_recoverable.TryGetValue(inactive, out var recovery), "inactive drawing has recovery tracking");
+			var releaseCheckpoint = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			recovery!.Write = releaseCheckpoint.Task;
+			Task closingInactive = CloseSessionAsync(inactive, activateAfter: true);
+			Task repeatedClose = CloseSessionAsync(inactive, activateAfter: true);
+			try
+			{
+				RegionCheck(!closingInactive.IsCompleted && !repeatedClose.IsCompleted, "a repeated close joins the pending cleanup");
+				RegionCheck(!_book.Sessions.Contains(inactive), "closing tab detaches before its recovery flush finishes");
+				int generationBeforeStaleClick = _tabActivationGeneration;
+				await ActivateSessionAsync(inactive);
+				RegionCheck(_book.Active == second && _viewSession == second && _tabActivationGeneration == generationBeforeStaleClick,
+					"detached tab cannot steal focus or supersede a real tab activation");
+				RegionCheck(!inactiveDocument.IsDisposed, "recovery writer retains the document until flushed");
+			}
+			finally
+			{
+				releaseCheckpoint.SetResult();
+			}
+			await Task.WhenAll(closingInactive, repeatedClose).WaitAsync(TimeSpan.FromSeconds(12));
+			RegionCheck(inactiveDocument.IsDisposed && _book.Active == second && _viewSession == second, "close inactive tab without moving focus");
+
+			await ActivateSessionAsync(first);
+			SetZoom(1.2);
+			long sharpCalls = _sharpRegionCalls;
+			ScheduleRender(0);
+			Task busy = _pageRenderTask;
+			var busyToken = PageRenderToken;
+			DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+			while (_sharpRegionCalls == sharpCalls && !busy.IsCompleted && DateTime.UtcNow < deadline)
+			{
+				await Task.Delay(5);
+			}
+			RegionCheck(_sharpRegionCalls > sharpCalls, "real native draw started");
+			RegionCheck(!busy.IsCompleted && !_sharpRenderTask.IsCompleted && _gate.CurrentCount == 0, "close overlaps an in-flight drawing request");
+			PdfDocument firstDocument = first.Doc!;
+			await CloseCurrentFileAsync().WaitAsync(TimeSpan.FromSeconds(25));
+			await busy.WaitAsync(TimeSpan.FromSeconds(12));
+			RegionCheck(busyToken.IsCancellationRequested && busy.IsCompletedSuccessfully && firstDocument.IsDisposed, "active close cancels, drains and disposes");
+			TabSession surviving = _book.Active!;
+			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(25));
+			RegionCheck(surviving != null && _viewSession == surviving && PageImage.Source != null && _ownedBaseRaster?.Key.Document == surviving.Doc, "closing the active document shows the surviving tab's bitmap");
+			RegionCheck(_sharpPresentedKey?.Document != firstDocument, "closed document cannot present a sharp layer");
+
+			PdfDocument[] remaining = _book.Sessions.Select(session => session.Doc!).ToArray();
+			await CloseAllAsync().WaitAsync(TimeSpan.FromSeconds(25));
+			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(15));
+			RegionCheck(_book.Count == 0 && remaining.All(doc => doc.IsDisposed), "all document handles released");
+			RegionCheck(_doc == null && _viewSession == null && !_pendingRender && PageImage.Source == null && SharpPageLayer.Children.Count == 0 && _tileRasterReservations.Count == 0, "empty canvas and no pending render reservations");
+			RegionCheck(PdfLoadingNotice.Visibility == Visibility.Collapsed && !PdfLoadingRing.IsActive,
+				"closing tabs removes the loading notice");
+			await ShutdownDocumentsAsync().WaitAsync(TimeSpan.FromSeconds(20));
+			RegionCheck(_gate.CurrentCount == 1, "native serial gate released after shutdown");
+
+			File.WriteAllText(Path.Combine(directory, "render-lifecycle.json"), JsonSerializer.Serialize(new
+			{
+				Passed = true,
+				Drawings = drawings.Select(Path.GetFileName).ToArray(),
+				CancelledQueuedSwitches = switches,
+				ForwardedOpenCountsAndOrder = true,
+				OpenFeedbackVisibleWhileWaiting = true,
+				OpenFeedbackClearsOnFirstPageAndFailure = true,
+				OpenFeedbackClearsOnFirstComparison = true,
+				DuplicateCloseAwaitsRecoveryFlush = true,
+				InactiveClose = true,
+				ActiveCloseDuringNativeDraw = true,
+				AllDocumentsDisposed = true,
+				StaleRasterRejected = true,
+				GateReleased = true
+			}));
+			Environment.Exit(0);
+		}
+		catch (Exception exception)
+		{
+			File.WriteAllText(Path.Combine(directory, "render-lifecycle.json"), JsonSerializer.Serialize(new { Passed = false, Error = exception.ToString() }));
+			Environment.Exit(1);
+		}
+	}
+
+	private async Task VerifyPdfLoadingFeedbackAsync(string path, string missing)
+	{
+		await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(25));
+		RegionCheck(PdfLoadingNotice.Visibility == Visibility.Collapsed, "initial startup render finished");
+		foreach (bool valid in new[] { true, false })
+		{
+			RegionCheck(await _gate.WaitAsync(TimeSpan.FromSeconds(20)), "hold the gate before opening");
+			Task<bool> opening;
+			try
+			{
+				opening = valid ? OpenPdfAsync(path) : OpenRecentFileAsync(missing);
+				await RegionWaitAsync(() => !opening.IsCompleted && PdfLoadingNotice.Visibility == Visibility.Visible &&
+					PdfLoadingRing.IsActive && PdfLoadingNotice.ActualHeight > 0, "opening shows a visible loading notice");
+				RegionCheck(PdfLoadingText.Text == UiText.L("正在加载 PDF…") && !PdfLoadingNotice.IsHitTestVisible,
+					"the document loading notice is localized and leaves input available");
+			}
+			finally
+			{
+				_gate.Release();
+			}
+
+			RegionCheck(await opening.WaitAsync(TimeSpan.FromSeconds(25)) == valid, "opening reports correct success or failure");
+			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(25));
+			RegionCheck(PdfLoadingNotice.Visibility == Visibility.Collapsed && !PdfLoadingRing.IsActive &&
+				_viewSession is { WaitingForFirstPage: false }, "loading notice clears after initial page or open failure");
+			if (valid)
+				RegionCheck(_viewSession?.FilePath == path && PageImage.Source != null, "the opened PDF has a visible first page");
+			else
+				RegionCheck(TxtStatus.Text == UiText.LF($"文件不存在或当前无法访问：{missing}。最近记录已保留。"),
+					"opening an unavailable recent file retains its actionable message");
+		}
+	}
+
+	private async Task VerifyComparisonLoadingFeedbackAsync(string baseline, string comparison)
+	{
+		RegionCheck(await _gate.WaitAsync(TimeSpan.FromSeconds(20)), "hold open while preparing the comparison baseline");
+		Task<bool> opening;
+		try
+		{
+			opening = OpenPdfAsync(baseline);
+			await RegionWaitAsync(() => !opening.IsCompleted && PdfLoadingNotice.Visibility == Visibility.Visible &&
+				PdfLoadingRing.IsActive, "opening an external comparison baseline shows the loading notice");
+		}
+		finally
+		{
+			_gate.Release();
+		}
+		RegionCheck(await opening.WaitAsync(TimeSpan.FromSeconds(25)), "new comparison baseline opens");
+		// The comparison can replace the ordinary first frame when the user starts it from an external baseline.
+		CancelPageRenderWork();
+		TabSession session = _s;
+		RegionCheck(session.WaitingForFirstPage && PdfLoadingRing.IsActive, "baseline still awaits a first frame on entering comparison");
+		_ovlKeepPixels = true;
+		try
+		{
+			await EnterOverlayAsync(comparison).WaitAsync(TimeSpan.FromSeconds(25));
+			RegionCheck(_overlayOn && _overlaySession == session, "comparison starts on the new external baseline");
+			RegionCheck(await _gate.WaitAsync(TimeSpan.FromSeconds(20)), "hold rendering until the comparison is the first eligible view");
+			try
+			{
+				// Recreate the pending first-view state after any incidental ordinary rendering during source loading.
+				_ovlLastPixels = null;
+				session.WaitingForFirstPage = true;
+				UpdatePdfLoadingNotice();
+				RequestRender("CompareFirstViewProbe");
+				await RegionWaitAsync(() => PdfLoadingRing.IsActive && _ovlLastPixels == null,
+					"comparison still shows loading while the render is queued");
+			}
+			finally
+			{
+				_gate.Release();
+			}
+			await RegionWaitAsync(() => _overlayOn && _overlaySession == session && _ovlLastPixels is { Length: > 0 } &&
+				PageImage.Source != null, "comparison publishes real pixels as the baseline's first view");
+			RegionCheck(!session.WaitingForFirstPage && PdfLoadingNotice.Visibility == Visibility.Collapsed &&
+				!PdfLoadingRing.IsActive, "the first rendered comparison clears the loading notice");
+		}
+		finally
+		{
+			_ovlKeepPixels = false;
+			await ExitOverlayAsync().WaitAsync(TimeSpan.FromSeconds(25));
+			await CloseSessionAsync(session, activateAfter: true).WaitAsync(TimeSpan.FromSeconds(25));
+		}
+	}
+}

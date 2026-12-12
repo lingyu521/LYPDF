@@ -1,0 +1,52 @@
+{
+  "sourceImage": "Resources/IconLibrary/pdf-document/association-schemes-20261206.png",
+  "sourceSha256": "9696C833512B1B9300E033F1EE03A1655C898C0734A41FC9108209904CE8DACE",
+  "provenance": "User-supplied artwork, 2026-12-06. Public redistribution permission is to be recorded separately.",
+  "production": "Original painted pixels. The transparency reference was used to isolate each paper silhouette.",
+  "icoFramePixels": [
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64,
+    96,
+    128,
+    256
+  ],
+  "schemes": {
+    "violet": {
+      "color": "紫色",
+      "files": {
+        "Resources/IconLibrary/pdf-document/LYPDF-PDF-transparent.png": "96098EF17329857F8F7D80EEC635DE5F3B294855760319838E694830B042E0B3",
+        "Resources/IconLibrary/pdf-document/LYPDF-PDF.ico": "9D796B3CF60681469A2AFC75BC7684964032882C96B7F4A170603FA507C76E7C",
+        "Resources/IconLibrary/schemes/violet/pdf-preview.png": "B292E13DCA57C34D4725B1562B403CB7D25E1652C4C7991C201FCD16A20A6F5D"
+      }
+    },
+    "ice-blue": {
+      "color": "蓝色",
+      "files": {
+        "Resources/IconLibrary/schemes/ice-blue/pdf.png": "CEBEEE3FB5B7F012AAC56AD21C330D5658218865E4130422A0581DF6B946939F",
+        "Resources/IconLibrary/schemes/ice-blue/pdf.ico": "D271765484F595211616DC2D506DE5CE8209E5F4F3EA0B7846ACFBCCE7099903",
+        "Resources/IconLibrary/schemes/ice-blue/pdf-preview.png": "A5DCE18120DAEA8A46BA3D6CF8A23E57F4F670E0066BB299D1EA538E351F7902"
+      }
+    },
+    "green": {
+      "color": "绿色",
+      "files": {
+        "Resources/IconLibrary/schemes/green/pdf.png": "FB0EACD3DB254A12BA62DBB9932DD7D643AFF0CE867CAB4A01D2839179FD858A",
+        "Resources/IconLibrary/schemes/green/pdf.ico": "4F0635E295BC180D221EDEDB6C39C3E2527DED7E3D01C1408315C2DC4F17BC4B",
+        "Resources/IconLibrary/schemes/green/pdf-preview.png": "E1C7375B9E574EC89F1B5B1CFF0F9D905DCE76106068D8E4E667D9570B9B814F"
+      }
+    },
+    "coral": {
+      "color": "橙色",
+      "files": {
+        "Resources/IconLibrary/schemes/coral/pdf.png": "A289CA1E0B56D4295957AE4C4BD5F2FC7EA20A0E349DB1C530E79F346C454B5A",
+        "Resources/IconLibrary/schemes/coral/pdf.ico": "2C4EB8B8AEBEAAF985CAC06710EB6C4934776651BD2A4EF4320EC1A40235B6CE",
+        "Resources/IconLibrary/schemes/coral/pdf-preview.png": "3DF93C6838BFD27A780DD5E6734DBBECA0FF149BE9F97CC46C21EBC7E9E999AC"
+      }
+    }
+  }
+}

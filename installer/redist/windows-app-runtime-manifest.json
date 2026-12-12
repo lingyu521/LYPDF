@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "architecture": "x64",
+  "filename": "WindowsAppRuntimeInstall-x64.exe",
+  "version": "1.8.12",
+  "frameworkName": "Microsoft.WindowsAppRuntime.1.8",
+  "minimumFrameworkVersion": "8000.616.304.0",
+  "publisherId": "8wekyb3d8bbwe",
+  "sha256": "7c092e85fc1e3e7cb2bd7d549aaab03caf924131f15d9b20b1855457a98205aa",
+  "bytes": 106879800,
+  "downloadUrl": "https://download.microsoft.com/download/8eb5473d-5663-4337-a1ca-aa5030b9b194/WindowsAppRuntimeInstall-x64.exe",
+  "sourcePage": "https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/downloads-archive",
+  "publisherSubject": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+}

@@ -1,0 +1,10 @@
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            Spacing="10" MinWidth="380">
+    <TextBox x:Name="ReplacementTargetPages" />
+    <TextBox x:Name="ReplacementSourcePath" />
+    <Button x:Name="BrowseReplacementSource" />
+    <TextBox x:Name="ReplacementSourcePages" Text="1" />
+    <TextBlock x:Name="ReplacementInstructions" TextWrapping="Wrap" />
+    <TextBlock x:Name="ReplacementError" TextWrapping="Wrap" Foreground="{ThemeResource DangerFg}" />
+</StackPanel>

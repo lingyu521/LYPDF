@@ -1,0 +1,5 @@
+# Preserve recovered source bytes across checkouts, regardless of local autocrlf.
+* -text
+/.agents export-ignore
+/RECOVERY.md export-ignore
+/docs/handoff/** export-ignore

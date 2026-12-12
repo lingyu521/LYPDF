@@ -1,0 +1,20 @@
+{
+  "Version": "1.0.42",
+  "File": "SarasaFixedSC.ttc",
+  "Family": "Sarasa Fixed SC",
+  "Sha256": "5b1389ecbc1aa97d8c418f352d8790dfa865d9ac74b2f1cce16fe425dc834a4f",
+  "SourceUrl": "https://github.com/be5invis/Sarasa-Gothic/releases/download/v1.0.42/SarasaFixedSC-TTF-1.0.42.7z",
+  "SourceArchiveSha256": "e9246d9549e30d978fb046c9ea4506a9cb7c72d3e640f146e645b99f75098f79",
+  "Packaging": "Regular and Bold combined into TTC; outlines and names unchanged; no subsetting",
+  "FontToolsVersion": "4.60.1",
+  "Faces": [
+    {
+      "File": "SarasaFixedSC-Regular.ttf",
+      "Sha256": "eca2c4618d27c83059e80d34000c41a48e14e578904a733f318732cb6924c2f6"
+    },
+    {
+      "File": "SarasaFixedSC-Bold.ttf",
+      "Sha256": "349a5527d091776b714b63003628b327c04c2fa1e7e8985781ce0c75e232f7c7"
+    }
+  ]
+}

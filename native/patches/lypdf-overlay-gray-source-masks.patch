@@ -1,0 +1,247 @@
+--- a/fpdfsdk/lypdf_overlay.inc
++++ b/fpdfsdk/lypdf_overlay.inc
+@@ -4,6 +4,30 @@
+ #include "core/fpdfapi/parser/cpdf_number.h"
+ #include <string>
+ #include <utility>
++
++namespace {
++
++void SetInkCoverageMask(CPDF_Document* doc,
++                        CPDF_Dictionary* state,
++                        const CPDF_Stream* luminosity) {
++  auto mask = state->SetNewFor<CPDF_Dictionary>("SMask");
++  mask->SetNewFor<CPDF_Name>("S", "Luminosity");
++  mask->SetNewFor<CPDF_Reference>("G", doc, luminosity->GetObjNum());
++  auto backdrop = mask->SetNewFor<CPDF_Array>("BC");
++  for (int component = 0; component < 3; ++component) {
++    backdrop->AppendNew<CPDF_Number>(1);
++  }
++  auto transfer = mask->SetNewFor<CPDF_Dictionary>("TR");
++  transfer->SetNewFor<CPDF_Number>("FunctionType", 2);
++  auto domain = transfer->SetNewFor<CPDF_Array>("Domain");
++  domain->AppendNew<CPDF_Number>(0);
++  domain->AppendNew<CPDF_Number>(1);
++  transfer->SetNewFor<CPDF_Array>("C0")->AppendNew<CPDF_Number>(1);
++  transfer->SetNewFor<CPDF_Array>("C1")->AppendNew<CPDF_Number>(0);
++  transfer->SetNewFor<CPDF_Number>("N", 1);
++}
++
++}  // namespace
+ 
+ extern "C" FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+ FPDFXObject_ApplyInkTint(FPDF_XOBJECT xobject,
+@@ -53,18 +77,7 @@
+   hidden->SetNewFor<CPDF_Number>("ca", 0);
+   hidden->SetNewFor<CPDF_Number>("CA", 0);
+   auto ink = states->SetNewFor<CPDF_Dictionary>("Ink");
+-  auto smask = ink->SetNewFor<CPDF_Dictionary>("SMask");
+-  smask->SetNewFor<CPDF_Name>("S", "Luminosity");
+-  smask->SetNewFor<CPDF_Reference>("G", doc, mask->GetObjNum());
+-  auto backdrop = smask->SetNewFor<CPDF_Array>("BC");
+-  for (int i = 0; i < 3; ++i) backdrop->AppendNew<CPDF_Number>(1);
+-  auto transfer = smask->SetNewFor<CPDF_Dictionary>("TR");
+-  transfer->SetNewFor<CPDF_Number>("FunctionType", 2);
+-  auto domain = transfer->SetNewFor<CPDF_Array>("Domain");
+-  domain->AppendNew<CPDF_Number>(0); domain->AppendNew<CPDF_Number>(1);
+-  transfer->SetNewFor<CPDF_Array>("C0")->AppendNew<CPDF_Number>(1);
+-  transfer->SetNewFor<CPDF_Array>("C1")->AppendNew<CPDF_Number>(0);
+-  transfer->SetNewFor<CPDF_Number>("N", 1);
++  SetInkCoverageMask(doc, ink.Get(), mask.Get());
+   fxcrt::ostringstream data;
+   // Keep an invisible original for text extraction/selection. The same Source
+   // resource is shared with the mask: there is no rasterization or duplicated PDF.
+@@ -77,13 +90,19 @@
+   return true;
+ }
+ 
+-// Exact min-ink overlap coloring, expressed using vector soft masks. All input
+-// Forms must be white ink on transparent background in the same canvas space.
+-extern "C" FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+-FPDFXObject_ComposeOverlapGray(FPDF_XOBJECT first, FPDF_XOBJECT second,
+-                             unsigned int ar,unsigned int ag,unsigned int ab,
+-                             unsigned int br,unsigned int bg,unsigned int bb,
+-                             unsigned int gray) {
++namespace {
++
++// Compute exact min-ink overlap using Forms in the same canvas space.
++bool ComposeOverlapGray(FPDF_XOBJECT first,
++                        FPDF_XOBJECT second,
++                        unsigned int ar,
++                        unsigned int ag,
++                        unsigned int ab,
++                        unsigned int br,
++                        unsigned int bg,
++                        unsigned int bb,
++                        unsigned int gray,
++                        bool from_source_pages) {
+   auto* a=XObjectContextFromFPDFXObject(first);
+   auto* b=XObjectContextFromFPDFXObject(second);
+   if(!a||!b||!a->xobject||!b->xobject||!a->dest_doc||
+@@ -91,6 +110,13 @@
+   auto* doc=a->dest_doc.get();auto source_a=a->xobject,source_b=b->xobject;
+   auto bounds=source_a->GetDict()->GetMatrixFor("Matrix").TransformRect(source_a->GetDict()->GetRectFor("BBox"));
+   if(bounds.IsEmpty())return false;
++  // A generated placement stream can reset the alpha used by its caller.
++  // Isolate the complete placed originals so their searchable draws stay invisible.
++  if (from_source_pages &&
++      (!FPDFXObject_SetTransparencyGroup(first) ||
++       !FPDFXObject_SetTransparencyGroup(second))) {
++    return false;
++  }
+   fxcrt::ostringstream rectangle;
+   rectangle<<bounds.left<<" "<<bounds.bottom<<" "<<bounds.Width()<<" "<<bounds.Height()<<" re f ";
+   std::string rect(rectangle.str().c_str());
+@@ -105,8 +131,23 @@
+     for(const char* mode:{"Normal","Lighten","Darken","Difference","ColorDodge"})states->SetNewFor<CPDF_Dictionary>(mode)->SetNewFor<CPDF_Name>("BM",mode);
+     auto stream=doc->NewIndirect<CPDF_Stream>(dict);stream->SetData(ByteString(data.c_str()).unsigned_span());return stream;
+   };
+-  auto alpha_a=make("q 0 g "+rect+"/A Do Q",{{"A",source_a}});
+-  auto alpha_b=make("q 0 g "+rect+"/B Do Q",{{"B",source_b}});
++  auto coverage = [&](RetainPtr<CPDF_Stream> source) {
++    if (from_source_pages) {
++      // Match the legacy RGB tint before measuring coverage in DeviceGray.
++      // White paper, knockouts and original opacity stay part of the mask.
++      auto luminosity = make("q 1 1 1 rg " + rect + "/Source Do Q",
++                             {{"Source", source}}, false);
++      auto ink = make("q /Ink gs 1 1 1 rg " + rect + "Q", {}, false);
++      auto states = ink->GetMutableDict()->GetMutableDictFor("Resources")
++                        ->GetMutableDictFor("ExtGState");
++      auto state = states->SetNewFor<CPDF_Dictionary>("Ink");
++      SetInkCoverageMask(doc, state.Get(), luminosity.Get());
++      source = std::move(ink);
++    }
++    return make("q 0 g " + rect + "/Source Do Q", {{"Source", source}});
++  };
++  auto alpha_a = coverage(source_a);
++  auto alpha_b = coverage(source_b);
+   auto maximum=make("q /A Do /Lighten gs /B Do Q",{{"A",alpha_a},{"B",alpha_b}});
+   auto minimum=make("q /A Do /Darken gs /B Do Q",{{"A",alpha_a},{"B",alpha_b}});
+   auto difference=make("q /A Do /Difference gs /B Do Q",{{"A",alpha_a},{"B",alpha_b}});
+@@ -127,9 +168,43 @@
+         <<"q /Select gs "<<ar/255.0<<" "<<ag/255.0<<" "<<ab/255.0<<" rg "<<rect<<"Q "
+         <<"q /Gray gs "<<gray/255.0<<" g "<<rect<<"Q Q";
+   auto color=make(colors.str().c_str(),{},false);mask(color,"Select",select_a);mask(color,"Gray",fraction);
++  // Searchable originals are drawn only here, outside all coverage masks.
+   auto result=make("q /Hidden gs /A Do /B Do Q q /Weight gs /Color Do Q",{{"A",source_a},{"B",source_b},{"Color",color}},false);
+   mask(result,"Weight",maximum);
+   auto hidden=result->GetMutableDict()->GetMutableDictFor("Resources")->GetMutableDictFor("ExtGState")->SetNewFor<CPDF_Dictionary>("Hidden");
+   hidden->SetNewFor<CPDF_Number>("ca",0);hidden->SetNewFor<CPDF_Number>("CA",0);
+   a->xobject=result;return true;
+ }
++
++}  // namespace
++
++// The legacy entry point accepts white ink Forms over transparent backgrounds.
++extern "C" FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
++FPDFXObject_ComposeOverlapGray(FPDF_XOBJECT first,
++                              FPDF_XOBJECT second,
++                              unsigned int ar,
++                              unsigned int ag,
++                              unsigned int ab,
++                              unsigned int br,
++                              unsigned int bg,
++                              unsigned int bb,
++                              unsigned int gray) {
++  return ComposeOverlapGray(first, second, ar, ag, ab, br, bg, bb, gray,
++                            false);
++}
++
++// The source-page entry point accepts original page content, already positioned
++// on canvases of equal size. Coverage masks contain no searchable duplicate.
++extern "C" FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
++FPDFXObject_ComposeOverlapGraySources(FPDF_XOBJECT first,
++                                     FPDF_XOBJECT second,
++                                     unsigned int ar,
++                                     unsigned int ag,
++                                     unsigned int ab,
++                                     unsigned int br,
++                                     unsigned int bg,
++                                     unsigned int bb,
++                                     unsigned int gray) {
++  return ComposeOverlapGray(first, second, ar, ag, ab, br, bg, bb, gray,
++                            true);
++}
+--- a/fpdfsdk/fpdf_editpattern_embeddertest.cpp
++++ b/fpdfsdk/fpdf_editpattern_embeddertest.cpp
+@@ -59,6 +59,80 @@
+   auto bytes=UNSAFE_BUFFERS(pdfium::span(pixels,static_cast<size_t>(FPDFBitmap_GetStride(bitmap.get())*100)));
+   auto check=[&](int x,int y,int r,int g,int blue){int n=(99-y)*FPDFBitmap_GetStride(bitmap.get())+x*4;EXPECT_NEAR(r,bytes[n+2],3);EXPECT_NEAR(g,bytes[n+1],3);EXPECT_NEAR(blue,bytes[n],3);};
+   check(5,5,255,255,255);check(20,20,219,141,141);check(50,50,99,132,101);check(80,80,27,94,32);
++}
++
++extern "C" FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
++FPDFXObject_ComposeOverlapGraySources(FPDF_XOBJECT first,
++                                     FPDF_XOBJECT second,
++                                     unsigned int ar,
++                                     unsigned int ag,
++                                     unsigned int ab,
++                                     unsigned int br,
++                                     unsigned int bg,
++                                     unsigned int bb,
++                                     unsigned int gray);
++
++TEST_F(PDFEditPatternTest, VectorOverlapGrayRawPages) {
++  ScopedFPDFDocument source(FPDF_CreateNewDocument());
++  ASSERT_TRUE(source);
++  for (int i = 0; i < 2; ++i) {
++    ScopedFPDFPage page(FPDFPage_New(source.get(), i, 100, 100));
++    ASSERT_TRUE(page);
++    auto add = [&](float start, float width, unsigned int color,
++                   unsigned int opacity) {
++      auto rect = FPDFPageObj_CreateNewRect(start, start, width, width);
++      ASSERT_TRUE(rect);
++      ASSERT_TRUE(FPDFPageObj_SetFillColor(rect, color, color, color, opacity));
++      ASSERT_TRUE(FPDFPath_SetDrawMode(rect, FPDF_FILLMODE_WINDING, false));
++      FPDFPage_InsertObject(page.get(), rect);
++    };
++    if (i == 0) {
++      add(10, 60, 0, 128);
++      add(45, 10, 255, 255);
++    } else {
++      add(40, 50, 0, 255);
++    }
++    ASSERT_TRUE(FPDFPage_GenerateContent(page.get()));
++  }
++  ScopedFPDFDocument output(FPDF_CreateNewDocument());
++  ASSERT_TRUE(output);
++  ScopedFPDFPage page(FPDFPage_New(output.get(), 0, 100, 100));
++  ASSERT_TRUE(page);
++  auto a = FPDF_NewXObjectFromPage(output.get(), source.get(), 0);
++  auto b = FPDF_NewXObjectFromPage(output.get(), source.get(), 1);
++  ASSERT_TRUE(a);
++  ASSERT_TRUE(b);
++  // The generated page stream sets opacity for its own objects. The
++  // compositor must isolate it before using it as an invisible text source.
++  ASSERT_TRUE(FPDFXObject_ComposeOverlapGraySources(
++      a, b, 183, 28, 28, 27, 94, 32, 170));
++  auto form = FPDF_NewFormObjectFromXObject(a);
++  ASSERT_TRUE(form);
++  FPDF_CloseXObject(a);
++  FPDF_CloseXObject(b);
++  FPDFPage_InsertObject(page.get(), form);
++  ASSERT_TRUE(FPDFPage_GenerateContent(page.get()));
++
++  ScopedFPDFBitmap bitmap(
++      FPDFBitmap_CreateEx(100, 100, FPDFBitmap_BGRA, nullptr, 0));
++  ASSERT_TRUE(bitmap);
++  FPDFBitmap_FillRect(bitmap.get(), 0, 0, 100, 100, 0xFFFFFFFF);
++  FPDF_RenderPageBitmap(bitmap.get(), page.get(), 0, 0, 100, 100, 0, 0);
++  auto* pixels = static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get()));
++  const int stride = FPDFBitmap_GetStride(bitmap.get());
++  auto bytes = UNSAFE_BUFFERS(
++      pdfium::span(pixels, static_cast<size_t>(stride * 100)));
++  auto check = [&](int x, int y, int r, int g, int blue) {
++    int n = (99 - y) * stride + x * 4;
++    EXPECT_NEAR(r, bytes[n + 2], 3);
++    EXPECT_NEAR(g, bytes[n + 1], 3);
++    EXPECT_NEAR(blue, bytes[n], 3);
++  };
++  check(5, 5, 255, 255, 255);
++  check(20, 20, 219, 141, 141);
++  check(60, 60, 99, 132, 101);
++  check(50, 50, 27, 94, 32);
++  check(80, 80, 27, 94, 32);
+ }
+ 
+ TEST_F(PDFEditPatternTest, VectorInkTintPreservesWhiteKnockouts) {

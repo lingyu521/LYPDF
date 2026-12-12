@@ -1,0 +1,475 @@
+<ContentDialog
+    x:Class="PdfViewer.WinUI.Dialogs.GeneralSettingsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:PdfViewer.WinUI.Localization"
+    DefaultButton="Primary">
+    <ContentDialog.Title>
+        <loc:TextExtension Key="S_df3d58c7d84b" />
+    </ContentDialog.Title>
+    <ContentDialog.PrimaryButtonText>
+        <loc:TextExtension Key="S_a3030bf8f16d" />
+    </ContentDialog.PrimaryButtonText>
+    <ContentDialog.CloseButtonText>
+        <loc:TextExtension Key="S_2cd0f3be8738" />
+    </ContentDialog.CloseButtonText>
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">960</x:Double>
+    </ContentDialog.Resources>
+    <Grid
+        x:Name="SettingsLayout"
+        Width="840"
+        Height="500"
+        RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid
+            x:Name="SettingsBody"
+            ColumnSpacing="20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition
+                    x:Name="SettingsCategoryColumn"
+                    Width="176"
+                     />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border
+                Padding="8,8,8,8"
+                Background="{ThemeResource SubtleBg}"
+                BorderBrush="{ThemeResource CardBorder}"
+                BorderThickness="1,1,1,1"
+                CornerRadius="8">
+                <Grid RowSpacing="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBox
+                        x:Name="SettingsSearch"
+                        TextChanged="Search_TextChanged"
+                        FontSize="{StaticResource UiCompactFontSize}">
+                        <TextBox.PlaceholderText>
+                            <loc:TextExtension Key="S_2874151bd36b" />
+                        </TextBox.PlaceholderText>
+                        <AutomationProperties.Name>
+                            <loc:TextExtension Key="S_100530944b68" />
+                        </AutomationProperties.Name>
+                    </TextBox>
+                    <ListView
+                        x:Name="SettingsCategories"
+                        Grid.Row="1"
+                        HorizontalContentAlignment="Stretch"
+                        SelectionChanged="Category_SelectionChanged"
+                        IsItemClickEnabled="False"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        SelectionMode="Single">
+                        <AutomationProperties.Name>
+                            <loc:TextExtension Key="S_dfb699c54378" />
+                        </AutomationProperties.Name>
+                        <ListViewItem
+                            x:Name="SettingsAppearanceCategory"
+                            Padding="8,10,8,10"
+                            HorizontalContentAlignment="Stretch"
+                            Tag="appearance">
+                            <TextBlock FontSize="{StaticResource UiCompactFontSize}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_20f69bab702e" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </ListViewItem>
+                        <ListViewItem
+                            x:Name="SettingsWorkspaceCategory"
+                            Padding="8,10,8,10"
+                            HorizontalContentAlignment="Stretch"
+                            Tag="workspace">
+                            <TextBlock FontSize="{StaticResource UiCompactFontSize}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_37979829426b" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </ListViewItem>
+                        <ListViewItem
+                            x:Name="SettingsAutomationCategory"
+                            Padding="8,10,8,10"
+                            HorizontalContentAlignment="Stretch"
+                            Tag="automation">
+                            <StackPanel Spacing="2">
+                                <TextBlock FontSize="{StaticResource UiCompactFontSize}" TextWrapping="Wrap">
+                                    <TextBlock.Text>
+                                        <loc:TextExtension Key="S_57daa3c4a047" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <TextBlock
+                                    Foreground="{ThemeResource MutedFg}"
+                                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                                    Text="MCP" />
+                            </StackPanel>
+                        </ListViewItem>
+                        <ListViewItem
+                            x:Name="SettingsOcrCategory"
+                            Padding="8,10,8,10"
+                            HorizontalContentAlignment="Stretch"
+                            Tag="ocr">
+                            <TextBlock FontSize="{StaticResource UiCompactFontSize}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_cce5382b23bf" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </ListViewItem>
+                    </ListView>
+                </Grid>
+            </Border>
+            <Grid Grid.Column="1">
+                <ScrollViewer
+                    x:Name="SettingsAppearancePage"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <StackPanel Padding="0,0,24,8" Spacing="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource UiBodyStrongTextBlockStyle}">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_20f69bab702e" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock Foreground="{ThemeResource MutedFg}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_7a42d48bbe17" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                        <ComboBox
+                            x:Name="SettingsLanguage"
+                            HorizontalAlignment="Stretch"
+                            >
+                            <ComboBox.Header>
+                                <loc:TextExtension Key="S_6545af163bb5" />
+                            </ComboBox.Header>
+                            <x:String>简体中文</x:String>
+                            <x:String>English</x:String>
+                        </ComboBox>
+                        <TextBlock
+                            Foreground="{ThemeResource MutedFg}"
+                            Style="{StaticResource UiCaptionTextBlockStyle}"
+                            TextWrapping="Wrap">
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_88383871d8a1" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <ComboBox
+                            x:Name="SettingsTheme"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="Theme_SelectionChanged">
+                            <ComboBox.Header>
+                                <loc:TextExtension Key="S_788db1cfec2a" />
+                            </ComboBox.Header>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_217cfe7db1e3" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_aa0819dfc4d8" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_a6b75d068032" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_4e7e05c77262" />
+                            </ComboBoxItem>
+                        </ComboBox>
+                        <Grid ColumnSpacing="18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                x:Name="SettingsIconScheme"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Center"
+                                SelectedValuePath="Tag"
+                                SelectionChanged="IconScheme_SelectionChanged">
+                                <ComboBox.Header>
+                                    <loc:TextExtension Key="S_2bc50a567ef9" />
+                                </ComboBox.Header>
+                            </ComboBox>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="18">
+                                <StackPanel Spacing="4">
+                                    <Image x:Name="SettingsApplicationIcon" Width="42" Height="42" />
+                                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}">
+                                        <TextBlock.Text>
+                                            <loc:TextExtension Key="S_798618dd3be0" />
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <Image x:Name="SettingsPdfIcon" Width="42" Height="42" />
+                                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}">
+                                        <TextBlock.Text>
+                                            <loc:TextExtension Key="S_adea262fc4e2" />
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                        <ComboBox
+                            x:Name="SettingsBackdrop"
+                            HorizontalAlignment="Stretch"
+                            >
+                            <ComboBox.Header>
+                                <loc:TextExtension Key="S_1090cc501bbc" />
+                            </ComboBox.Header>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_76ddc7e5407e" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_07830b2f9067" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_692bd3baef9e" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_3e96eccbd9e4" />
+                            </ComboBoxItem>
+                        </ComboBox>
+                        <TextBlock
+                            x:Name="SettingsBackdropHint"
+                            Foreground="{ThemeResource MutedFg}"
+                            Style="{StaticResource UiCaptionTextBlockStyle}"
+                            TextWrapping="Wrap"
+                            Visibility="Collapsed">
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_a38b47d91b32" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <Border Height="1" Background="{ThemeResource DividerColor}" />
+                        <ComboBox
+                            x:Name="SettingsFont"
+                            HorizontalAlignment="Stretch"
+                            >
+                            <ComboBox.Header>
+                                <loc:TextExtension Key="S_52a039f438fd" />
+                            </ComboBox.Header>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_a1201905a654" />
+                            </ComboBoxItem>
+                            <ComboBoxItem>
+                                <loc:TextExtension Key="S_d48681b27d23" />
+                            </ComboBoxItem>
+                        </ComboBox>
+                        <TextBlock
+                            Foreground="{ThemeResource MutedFg}"
+                            Style="{StaticResource UiCaptionTextBlockStyle}"
+                            TextWrapping="Wrap">
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_057d294156f9" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="SettingsWorkspacePage"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    Visibility="Collapsed">
+                    <StackPanel Padding="0,0,24,8" Spacing="16">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource UiBodyStrongTextBlockStyle}">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_37979829426b" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock Foreground="{ThemeResource MutedFg}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_0cf165f6c9b9" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                        <TextBox x:Name="SettingsAnnotationAuthor" HorizontalAlignment="Stretch" />
+                        <NumberBox
+                            x:Name="SettingsPanelWidth"
+                            Maximum="3000"
+                            Minimum="260"
+                            SmallChange="20"
+                            SpinButtonPlacementMode="Compact">
+                            <NumberBox.Header>
+                                <loc:TextExtension Key="S_c2c5d5a9f510" />
+                            </NumberBox.Header>
+                        </NumberBox>
+                        <NumberBox
+                            x:Name="SettingsThumbSize"
+                            Maximum="400"
+                            Minimum="80"
+                            SmallChange="20"
+                            SpinButtonPlacementMode="Compact">
+                            <NumberBox.Header>
+                                <loc:TextExtension Key="S_f0775064c564" />
+                            </NumberBox.Header>
+                        </NumberBox>
+                        <TextBlock
+                            Foreground="{ThemeResource MutedFg}"
+                            Style="{StaticResource UiCaptionTextBlockStyle}"
+                            TextWrapping="Wrap">
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_172320a7f2b4" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="SettingsAutomationPage"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    Visibility="Collapsed">
+                    <StackPanel Padding="0,0,24,8" Spacing="14">
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource UiBodyStrongTextBlockStyle}">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_2c5f3884fcc9" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock Foreground="{ThemeResource MutedFg}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_44feed878e17" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                        <Border
+                            Padding="12,12,12,12"
+                            Background="{ThemeResource CardBg}"
+                            BorderBrush="{ThemeResource CardBorder}"
+                            BorderThickness="1,1,1,1"
+                            CornerRadius="8">
+                            <StackPanel Spacing="6">
+                                <ToggleSwitch x:Name="AutomationEnabled" Toggled="AutomationEnabled_Toggled">
+                                    <ToggleSwitch.Header>
+                                        <loc:TextExtension Key="S_db0ac0d42d14" />
+                                    </ToggleSwitch.Header>
+                                    <ToggleSwitch.OnContent>
+                                        <loc:TextExtension Key="S_8da97ddda990" />
+                                    </ToggleSwitch.OnContent>
+                                    <ToggleSwitch.OffContent>
+                                        <loc:TextExtension Key="S_3fd47edce45b" />
+                                    </ToggleSwitch.OffContent>
+                                </ToggleSwitch>
+                                <TextBlock
+                                    x:Name="AutomationState"
+                                    Foreground="{ThemeResource MutedFg}"
+                                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Spacing="6">
+                            <TextBox
+                                x:Name="AutomationWorkspaceRoots"
+                                MinHeight="72"
+                                MaxHeight="120"
+                                AcceptsReturn="True"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                TextWrapping="Wrap">
+                                <TextBox.Header>
+                                    <loc:TextExtension Key="S_1c762108079e" />
+                                </TextBox.Header>
+                            </TextBox>
+                            <Button x:Name="AutomationAddWorkspace" Click="AddWorkspace_Click">
+                                <loc:TextExtension Key="S_e6735b2ddeae" />
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Spacing="6">
+                            <TextBox
+                                x:Name="AutomationOutputRoots"
+                                MinHeight="72"
+                                MaxHeight="120"
+                                AcceptsReturn="True"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                TextWrapping="Wrap">
+                                <TextBox.Header>
+                                    <loc:TextExtension Key="S_6eab8abd34b9" />
+                                </TextBox.Header>
+                            </TextBox>
+                            <Button x:Name="AutomationAddOutput" Click="AddOutput_Click">
+                                <loc:TextExtension Key="S_fe26c900a908" />
+                            </Button>
+                        </StackPanel>
+                        <CheckBox x:Name="AutomationAllowCreate" >
+                            <TextBlock FontSize="{StaticResource UiCompactFontSize}" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_08196ba43c8f" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </CheckBox>
+                        <TextBlock
+                            Foreground="{ThemeResource MutedFg}"
+                            Style="{StaticResource UiCaptionTextBlockStyle}"
+                            TextWrapping="Wrap">
+                            <TextBlock.Text>
+                                <loc:TextExtension Key="S_6fae817d71b3" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <Border Height="1" Background="{ThemeResource DividerColor}" />
+                        <TextBox
+                            x:Name="AutomationEndpoint"
+                            MinHeight="60"
+                            MaxHeight="110"
+                            IsReadOnly="True"
+                            TextWrapping="Wrap">
+                            <TextBox.Header>
+                                <loc:TextExtension Key="S_6b87dfa635b8" />
+                            </TextBox.Header>
+                        </TextBox>
+                        <Button x:Name="AutomationCopyEndpoint" Click="CopyEndpoint_Click">
+                            <loc:TextExtension Key="S_ddc04cca1741" />
+                        </Button>
+                        <TextBlock
+                            x:Name="AutomationFeedback"
+                            Foreground="{ThemeResource MutedFg}"
+                            Style="{StaticResource UiCaptionTextBlockStyle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer
+                    x:Name="SettingsOcrPage"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.HorizontalScrollMode="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    Visibility="Collapsed">
+                    <ContentControl
+                        x:Name="SettingsOcrHost"
+                        Padding="0,0,24,8"
+                        HorizontalContentAlignment="Stretch"
+                         />
+                </ScrollViewer>
+                <TextBlock
+                    x:Name="SettingsNoResults"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource MutedFg}"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed">
+                    <TextBlock.Text>
+                        <loc:TextExtension Key="S_fb26168e8584" />
+                    </TextBlock.Text>
+                </TextBlock>
+            </Grid>
+        </Grid>
+        <TextBlock
+            x:Name="SettingsError"
+            Grid.Row="1"
+            Foreground="{ThemeResource DangerFg}"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+        <StackPanel Grid.Row="2" Spacing="6">
+            <Border Height="1" Background="{ThemeResource DividerColor}" />
+            <Button x:Name="SettingsDefaults" Click="Defaults_Click">
+                <ToolTipService.ToolTip>
+                    <loc:TextExtension Key="S_330453f88ced" />
+                </ToolTipService.ToolTip>
+                <loc:TextExtension Key="S_16d0c218788b" />
+            </Button>
+        </StackPanel>
+    </Grid>
+</ContentDialog>

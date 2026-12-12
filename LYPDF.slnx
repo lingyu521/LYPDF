@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/Core/">
+    <Project Path="src/PdfViewer.Core/PdfViewer.Core.csproj" />
+    <Project Path="src/PdfViewer.Services/PdfViewer.Services.csproj" />
+  </Folder>
+  <Folder Name="/Desktop/">
+    <Project Path="src/LYPDF.Cursors/LYPDF.Cursors.csproj" />
+    <Project Path="src/PdfViewer.Localization/PdfViewer.Localization.csproj" />
+    <Project Path="src/PdfViewer.WinUI/LYPDF.WinUI.csproj" />
+  </Folder>
+  <Folder Name="/Automation/">
+    <Project Path="src/PdfViewer.Automation/PdfViewer.Automation.csproj" />
+    <Project Path="src/PdfViewer.Automation.Worker/LYPDF.Automation.Worker.csproj" />
+    <Project Path="src/PdfViewer.Cad.Worker/LYPDF.Cad.Worker.csproj" />
+    <Project Path="src/PdfViewer.Mcp/LYPDF.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="src/PdfViewer.Tests/PdfViewer.Tests.csproj" />
+  </Folder>
+</Solution>

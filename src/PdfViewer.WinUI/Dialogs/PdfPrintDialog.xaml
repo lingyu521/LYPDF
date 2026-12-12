@@ -1,0 +1,225 @@
+<ContentDialog
+    x:Class="PdfViewer.WinUI.Dialogs.PdfPrintDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:PdfViewer.WinUI.Localization"
+    DefaultButton="Primary">
+    <ContentDialog.Title>
+        <loc:TextExtension Key="S_230698262cef" />
+    </ContentDialog.Title>
+    <ContentDialog.PrimaryButtonText>
+        <loc:TextExtension Key="S_d7bfe7b5055c" />
+    </ContentDialog.PrimaryButtonText>
+    <ContentDialog.CloseButtonText>
+        <loc:TextExtension Key="S_2cd0f3be8738" />
+    </ContentDialog.CloseButtonText>
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
+    </ContentDialog.Resources>
+    <ScrollViewer ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <Grid MinWidth="620" ColumnSpacing="20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Padding="0,0,8,0" Spacing="10">
+                <ComboBox
+                    x:Name="PrinterList"
+                    HorizontalAlignment="Stretch"
+                    SelectionChanged="Printer_Changed">
+                    <ComboBox.Header>
+                        <loc:TextExtension Key="S_7d6376ef9fb5" />
+                    </ComboBox.Header>
+                </ComboBox>
+                <Button Click="Properties_Click">
+                    <loc:TextExtension Key="S_86a5748454f2" />
+                </Button>
+                <TextBlock
+                    x:Name="PaperInfo"
+                    Foreground="{ThemeResource MutedFg}"
+                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                    TextWrapping="Wrap" />
+                <ComboBox
+                    x:Name="RangeMode"
+                    HorizontalAlignment="Stretch"
+                    SelectionChanged="Option_Changed"
+                    SelectedIndex="0">
+                    <ComboBox.Header>
+                        <loc:TextExtension Key="S_6da336b57a22" />
+                    </ComboBox.Header>
+                    <ComboBoxItem>
+                        <loc:TextExtension Key="S_393a2482464f" />
+                    </ComboBoxItem>
+                    <ComboBoxItem>
+                        <loc:TextExtension Key="S_9e3af30a80b7" />
+                    </ComboBoxItem>
+                    <ComboBoxItem>
+                        <loc:TextExtension Key="S_4515c77c7937" />
+                    </ComboBoxItem>
+                </ComboBox>
+                <TextBox
+                    x:Name="PageRange"
+                    TextChanged="Text_Changed"
+                    Text="1">
+                    <TextBox.PlaceholderText>
+                        <loc:TextExtension Key="S_626c806bc1b7" />
+                    </TextBox.PlaceholderText>
+                </TextBox>
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox
+                        x:Name="Parity"
+                        HorizontalAlignment="Stretch"
+                        SelectionChanged="Option_Changed"
+                        SelectedIndex="0">
+                        <ComboBox.Header>
+                            <loc:TextExtension Key="S_8444a0eaefdd" />
+                        </ComboBox.Header>
+                        <ComboBoxItem>
+                            <loc:TextExtension Key="S_5c55a67935af" />
+                        </ComboBoxItem>
+                        <ComboBoxItem>
+                            <loc:TextExtension Key="S_e9d50149157c" />
+                        </ComboBoxItem>
+                        <ComboBoxItem>
+                            <loc:TextExtension Key="S_3d5121938e60" />
+                        </ComboBoxItem>
+                    </ComboBox>
+                    <NumberBox
+                        x:Name="Copies"
+                        Grid.Column="1"
+                        ValueChanged="Number_Changed"
+                        Maximum="99"
+                        Minimum="1"
+                        SpinButtonPlacementMode="Compact"
+                        Value="1">
+                        <NumberBox.Header>
+                            <loc:TextExtension Key="S_db9aa2283cc2" />
+                        </NumberBox.Header>
+                    </NumberBox>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <CheckBox
+                        x:Name="Collate"
+                        IsChecked="True">
+                        <loc:TextExtension Key="S_e81ba32889d9" />
+                    </CheckBox>
+                    <CheckBox x:Name="Reverse" Checked="Check_Changed" Unchecked="Check_Changed">
+                        <loc:TextExtension Key="S_94310581af11" />
+                    </CheckBox>
+                </StackPanel>
+                <ComboBox
+                    x:Name="ScaleMode"
+                    HorizontalAlignment="Stretch"
+                    SelectionChanged="Option_Changed"
+                    SelectedIndex="0">
+                    <ComboBox.Header>
+                        <loc:TextExtension Key="S_6a359f8a09a3" />
+                    </ComboBox.Header>
+                    <ComboBoxItem>
+                        <loc:TextExtension Key="S_c4af145e5408" />
+                    </ComboBoxItem>
+                    <ComboBoxItem>
+                        <loc:TextExtension Key="S_b9a97e5ffb7f" />
+                    </ComboBoxItem>
+                    <ComboBoxItem>
+                        <loc:TextExtension Key="S_b49d6bdf6e80" />
+                    </ComboBoxItem>
+                </ComboBox>
+                <NumberBox
+                    x:Name="Percent"
+                    ValueChanged="Number_Changed"
+                    Maximum="1000"
+                    Minimum="1"
+                    SpinButtonPlacementMode="Compact"
+                    Value="100">
+                    <NumberBox.Header>
+                        <loc:TextExtension Key="S_28af9eb7d92a" />
+                    </NumberBox.Header>
+                </NumberBox>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <CheckBox
+                        x:Name="AutoRotate"
+                        Checked="Check_Changed" Unchecked="Check_Changed"
+                        IsChecked="True">
+                        <loc:TextExtension Key="S_c2a68d18ee20" />
+                    </CheckBox>
+                    <CheckBox
+                        x:Name="Center"
+                        Checked="Check_Changed" Unchecked="Check_Changed"
+                        IsChecked="True">
+                        <loc:TextExtension Key="S_4cc3885c182e" />
+                    </CheckBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <CheckBox
+                        x:Name="Annotations"
+                        Checked="Check_Changed" Unchecked="Check_Changed"
+                        IsChecked="True">
+                        <loc:TextExtension Key="S_7bc6ea25665d" />
+                    </CheckBox>
+                    <CheckBox x:Name="Gray" Checked="Check_Changed" Unchecked="Check_Changed">
+                        <loc:TextExtension Key="S_71b7f9dc68ea" />
+                    </CheckBox>
+                </StackPanel>
+                <TextBlock
+                    x:Name="ErrorText"
+                    Foreground="{ThemeResource Accent}"
+                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel
+                Grid.Column="1"
+                HorizontalAlignment="Center"
+                Spacing="10">
+                <TextBlock Style="{StaticResource UiBodyStrongTextBlockStyle}">
+                    <TextBlock.Text>
+                        <loc:TextExtension Key="S_1e30d8bad45e" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <Border
+                    Padding="12,12,12,12"
+                    Background="{ThemeResource SubtleBg}"
+                    CornerRadius="6">
+                    <Canvas
+                        x:Name="PaperCanvas"
+                        Width="270"
+                        Height="380"
+                        Background="#FFFFFFFF">
+                        <Canvas x:Name="PrintableCanvas" >
+                            <Image
+                                x:Name="PagePreview"
+                                Stretch="Fill" />
+                        </Canvas>
+                        <Rectangle
+                            x:Name="PrintableBorder"
+                            IsHitTestVisible="False"
+                            Stroke="#FF808080"
+                            StrokeDashArray="3,3"
+                            StrokeThickness="1" />
+                    </Canvas>
+                </Border>
+                <StackPanel
+                    HorizontalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Button Click="Previous_Click" Content="‹" />
+                    <TextBlock
+                        x:Name="PreviewPage"
+                        VerticalAlignment="Center"
+                         />
+                    <Button Click="Next_Click" Content="›" />
+                </StackPanel>
+                <TextBlock
+                    x:Name="PreviewInfo"
+                    MaxWidth="300"
+                    Foreground="{ThemeResource MutedFg}"
+                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</ContentDialog>

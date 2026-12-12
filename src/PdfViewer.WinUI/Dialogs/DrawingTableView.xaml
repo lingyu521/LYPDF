@@ -1,0 +1,59 @@
+<tv:TableView
+    x:Class="PdfViewer.WinUI.Dialogs.DrawingTableView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tv="using:WinUI.TableView"
+    Background="{ThemeResource PanelBg}"
+    BorderBrush="{ThemeResource BorderKey}"
+    Foreground="{ThemeResource ListFg}">
+    <tv:TableView.ItemsPanel>
+        <ItemsPanelTemplate>
+            <ItemsStackPanel ItemsUpdatingScrollMode="KeepScrollOffset" Orientation="Vertical" />
+        </ItemsPanelTemplate>
+    </tv:TableView.ItemsPanel>
+    <tv:TableView.Resources>
+        <ControlTemplate x:Key="WideScrollPageButton" TargetType="RepeatButton">
+            <Grid Background="Transparent" />
+        </ControlTemplate>
+        <ControlTemplate x:Key="WideScrollThumb" TargetType="Thumb">
+            <Grid Background="Transparent">
+                <Border x:Name="WideScrollGrip" Margin="3" CornerRadius="5" Background="{TemplateBinding Background}" />
+            </Grid>
+        </ControlTemplate>
+        <ControlTemplate x:Key="WideScrollBar" TargetType="ScrollBar">
+            <Grid Background="{ThemeResource SubtleBg}">
+                <Grid x:Name="VerticalRoot" RowDefinitions="Auto,Auto,*">
+                    <RepeatButton x:Name="VerticalLargeDecrease" Height="0"
+                                  Template="{StaticResource WideScrollPageButton}" HorizontalAlignment="Stretch"
+                                  AllowFocusOnInteraction="False" IsTabStop="False" />
+                    <Thumb x:Name="VerticalThumb" Grid.Row="1" MinHeight="30" HorizontalAlignment="Stretch"
+                           Background="{ThemeResource MutedFg}" Template="{StaticResource WideScrollThumb}" />
+                    <RepeatButton x:Name="VerticalLargeIncrease" Grid.Row="2"
+                                  Template="{StaticResource WideScrollPageButton}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                  AllowFocusOnInteraction="False" IsTabStop="False" />
+                </Grid>
+                <Grid x:Name="HorizontalRoot" ColumnDefinitions="Auto,Auto,*" Visibility="Collapsed">
+                    <RepeatButton x:Name="HorizontalLargeDecrease" Width="0"
+                                  Template="{StaticResource WideScrollPageButton}" VerticalAlignment="Stretch"
+                                  AllowFocusOnInteraction="False" IsTabStop="False" />
+                    <Thumb x:Name="HorizontalThumb" Grid.Column="1" MinWidth="30" VerticalAlignment="Stretch"
+                           Background="{ThemeResource MutedFg}" Template="{StaticResource WideScrollThumb}" />
+                    <RepeatButton x:Name="HorizontalLargeIncrease" Grid.Column="2"
+                                  Template="{StaticResource WideScrollPageButton}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                  AllowFocusOnInteraction="False" IsTabStop="False" />
+                </Grid>
+            </Grid>
+        </ControlTemplate>
+        <StaticResource x:Key="TableViewHeaderRowBackground" ResourceKey="SubtleBg" />
+        <StaticResource x:Key="TableViewHeaderForeground" ResourceKey="ListFg" />
+        <StaticResource x:Key="TableViewRowForeground" ResourceKey="ListFg" />
+        <StaticResource x:Key="TableViewRowForegroundSelected" ResourceKey="DrawingSelectionFg" />
+        <SolidColorBrush x:Key="TableViewRowBackgroundSelected" Color="#00FFFFFF" />
+        <SolidColorBrush x:Key="TableViewRowBackgroundSelectedPointerOver" Color="#00FFFFFF" />
+        <SolidColorBrush x:Key="TableViewRowBackgroundSelectedPressed" Color="#00FFFFFF" />
+        <SolidColorBrush x:Key="TableViewRowBackgroundPointerOver" Color="#00FFFFFF" />
+        <SolidColorBrush x:Key="TableViewRowBackgroundPressed" Color="#00FFFFFF" />
+        <StaticResource x:Key="TableViewCellSelectionBrush" ResourceKey="DrawingSelectionBorder" />
+        <StaticResource x:Key="TableViewCellBackgroundSelected" ResourceKey="DrawingSelectionBg" />
+    </tv:TableView.Resources>
+</tv:TableView>
