@@ -349,7 +349,7 @@ public sealed partial class MainWindow
 		}
 		if (_vectorSnapshotPending.Add(spec.Id))
 		{
-			RefreshVectorSnapshotPreviewAsync(spec, tuple.Item1, tuple.Item2, coarse);
+			_ = ObserveReaderWorkAsync(RefreshVectorSnapshotPreviewAsync(spec, tuple.Item1, tuple.Item2, coarse), "VECTOR-SNAPSHOT-PREVIEW");
 		}
 		if (value.Item1 != spec.VectorPdf)
 		{
@@ -586,7 +586,7 @@ public sealed partial class MainWindow
 
 	private void StartPageOpen_Click(object sender, RoutedEventArgs e)
 	{
-		PickAndOpenAsync();
+		RunWindowCommand(() => PickAndOpenAsync());
 	}
 
 	private void RecentList_ItemClick(object sender, ItemClickEventArgs e)

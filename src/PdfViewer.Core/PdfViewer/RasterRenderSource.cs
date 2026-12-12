@@ -21,12 +21,7 @@ public sealed class RasterRenderSource : IDisposable
 			Document = source;
 			return;
 		}
-		using MemoryStream memoryStream = new MemoryStream();
-		if (!PdfiumSave.SaveTo(source.DocPtr, memoryStream).ok)
-		{
-			throw new IOException("RASTER_LINE_WEIGHT_COPY_FAILED");
-		}
-		Document = new PdfDocument(memoryStream.ToArray());
+		Document = source.CreateSavedSnapshot("", "RASTER_LINE_WEIGHT_COPY_FAILED");
 	}
 
 	public nint OpenPage(int index, CancellationToken cancellation = default(CancellationToken))

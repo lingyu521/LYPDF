@@ -194,7 +194,7 @@ internal static class AssemblyMergeDestination
 		}
 	}
 
-	private static string? ExistingIdentity(string path)
+	internal static string? ExistingIdentity(string path)
 	{
 		using SafeFileHandle safeFileHandle = CreateFile(path, 128u, 7u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
 		if (safeFileHandle.IsInvalid)
@@ -208,10 +208,48 @@ internal static class AssemblyMergeDestination
 		return $"{information.VolumeSerialNumber:x8}:{information.FileIndexHigh:x8}{information.FileIndexLow:x8}";
 	}
 
-	internal static List<string> Publish(Approval approval, byte[] bytes, CancellationToken cancellation, Action<int, int>? progress = null, Action? beforeCommit = null, Action? afterBackup = null, Action<string>? retainedBackup = null)
+	internal sealed class VersionConflictException(Exception? cause = null)
+		: IOException("输出文件在确认后已改变；本次未替换。请重新确认后重试。", cause);
+
+	// Never approve an existing target by reading it again at save time. Only the
+	// opened version (or the previous staged file we published) may be replaced.
+	internal static Approval SaveDocument(Approval? opened, string target, bool createNew,
+		PdfDocument snapshot, Action<string>? retainedBackup = null)
+	{
+		string path = Path.GetFullPath(target);
+		var approval = createNew ? new Approval(path, null, null) : opened;
+		if (approval == null || (!createNew && (approval.Identity == null || approval.Sha256 == null ||
+			!string.Equals(approval.Path, path, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))))
+			throw new VersionConflictException();
+
+		Approval? next = null;
+		string sha256 = snapshot.GetOriginalSha256();
+		PublishCore(approval, snapshot.WriteOriginalTo, CancellationToken.None, retainedBackup: retainedBackup,
+			stagedIdentity: id => next = new Approval(path, id, sha256));
+		return next!;
+	}
+
+	internal static List<string> Publish(Approval approval, byte[] bytes, CancellationToken cancellation, Action<int, int>? progress = null, Action? beforeCommit = null, Action? afterBackup = null, Action<string>? retainedBackup = null, Action<string>? stagedIdentity = null)
+	{
+		return PublishCore(approval, stream =>
+		{
+			int offset = 0;
+			while (offset < bytes.Length)
+			{
+				cancellation.ThrowIfCancellationRequested();
+				int count = Math.Min(1048576, bytes.Length - offset);
+				stream.Write(bytes, offset, count);
+				offset += count;
+			}
+		}, cancellation, progress, beforeCommit, afterBackup, retainedBackup, stagedIdentity);
+	}
+
+	private static List<string> PublishCore(Approval approval, Action<Stream> write, CancellationToken cancellation,
+		Action<int, int>? progress = null, Action? beforeCommit = null, Action? afterBackup = null,
+		Action<string>? retainedBackup = null, Action<string>? stagedIdentity = null)
 	{
 		string directoryName = Path.GetDirectoryName(approval.Path);
-		Directory.CreateDirectory(directoryName);
+		if (approval.Identity == null) Directory.CreateDirectory(directoryName);
 		using (HoldDirectory(directoryName))
 		{
 			string path = Path.Combine(directoryName, ".lypdf-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -223,25 +261,26 @@ internal static class AssemblyMergeDestination
 			Exception ex = null;
 			try
 			{
-				for (int i = 0; i < bytes.Length; i += 1048576)
-				{
-					cancellation.ThrowIfCancellationRequested();
-					fileLease.Stream.Write(bytes, i, Math.Min(1048576, bytes.Length - i));
-				}
+				write(fileLease.Stream);
 				fileLease.Stream.Flush(flushToDisk: true);
+				stagedIdentity?.Invoke(fileLease.Identity);
 				beforeCommit?.Invoke();
 				cancellation.ThrowIfCancellationRequested();
 				if (approval.Identity != null)
 				{
-					fileLease2 = FileLease.Open(approval.Path);
+					try { fileLease2 = FileLease.Open(approval.Path); }
+					catch (IOException error) when (!File.Exists(approval.Path))
+					{
+						throw new VersionConflictException(error);
+					}
 					if (fileLease2.Identity != approval.Identity || fileLease2.Hash() != approval.Sha256)
 					{
-						throw new IOException("输出文件在确认后已改变；本次未替换。请重新确认后重试。");
+						throw new VersionConflictException();
 					}
 				}
 				else if (File.Exists(approval.Path) || Directory.Exists(approval.Path))
 				{
-					throw new IOException("输出文件在确认后已出现；本次未替换。请重新确认后重试。");
+					throw new VersionConflictException();
 				}
 				cancellation.ThrowIfCancellationRequested();
 				if (fileLease2 != null)

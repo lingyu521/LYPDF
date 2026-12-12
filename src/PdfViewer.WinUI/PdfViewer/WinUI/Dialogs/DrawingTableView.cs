@@ -345,7 +345,7 @@ public sealed partial class DrawingTableView : TableView
 		{
 			return false;
 		}
-		ExecuteClipboardAsync(gridClipboardCommand2.Value);
+		UiCommand.Start(() => ExecuteClipboardAsync(gridClipboardCommand2.Value));
 		return true;
 	}
 
@@ -1699,19 +1699,19 @@ public sealed partial class DrawingTableView : TableView
 		}
 		Add("复制", () =>
 		{
-			ExecuteClipboardAsync(GridClipboardCommand.Copy);
+			UiCommand.Start(() => ExecuteClipboardAsync(GridClipboardCommand.Copy));
 		});
 		Add("复制（含标题）", () =>
 		{
-			ExecuteClipboardAsync(GridClipboardCommand.CopyWithHeaders);
+			UiCommand.Start(() => ExecuteClipboardAsync(GridClipboardCommand.CopyWithHeaders));
 		});
 		Add("剪切", () =>
 		{
-			ExecuteClipboardAsync(GridClipboardCommand.Cut);
+			UiCommand.Start(() => ExecuteClipboardAsync(GridClipboardCommand.Cut));
 		});
 		Add("粘贴", () =>
 		{
-			ExecuteClipboardAsync(GridClipboardCommand.Paste);
+			UiCommand.Start(() => ExecuteClipboardAsync(GridClipboardCommand.Paste));
 		});
 		if (column != null)
 		{

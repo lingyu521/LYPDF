@@ -4,118 +4,141 @@
     {
       "component": "PDFium",
       "upstream_file": "LICENSE",
-      "sha256": "1fe9dea718fbd75cf149adaf4d8a22a4335604d964ddb76d1b45383dec8668c9"
+      "sha256": "1fe9dea718fbd75cf149adaf4d8a22a4335604d964ddb76d1b45383dec8668c9",
+      "file": "PDFium.txt"
     },
     {
       "component": "Skia",
       "upstream_file": "third_party/skia/LICENSE",
-      "sha256": "138ca93b23032de20f9ec3838e3bec7120bbb16a791b2bf02e4ba469e0bab558"
+      "sha256": "138ca93b23032de20f9ec3838e3bec7120bbb16a791b2bf02e4ba469e0bab558",
+      "file": "Skia.txt"
     },
     {
       "component": "HarfBuzz",
       "upstream_file": "third_party/harfbuzz/src/COPYING",
-      "sha256": "bd836c0ddca8ea0bab54a03cd32b6ff7256cbb3840fca2edc1249a4ed92c5b02"
+      "sha256": "bd836c0ddca8ea0bab54a03cd32b6ff7256cbb3840fca2edc1249a4ed92c5b02",
+      "file": "HarfBuzz.txt"
     },
     {
       "component": "libpng",
       "upstream_file": "third_party/libpng/LICENSE",
-      "sha256": "452390433ba0f88aa3e2b122c647741b72a0c117cd6ed7a329b49785aecb5511"
+      "sha256": "452390433ba0f88aa3e2b122c647741b72a0c117cd6ed7a329b49785aecb5511",
+      "file": "libpng.txt"
     },
     {
       "component": "zlib",
       "upstream_file": "third_party/zlib/LICENSE",
-      "sha256": "439c75ab12b340c5362b9d4b08ff05ec3a4d0eb7667a6fff49a9b16d8795c78e"
+      "sha256": "439c75ab12b340c5362b9d4b08ff05ec3a4d0eb7667a6fff49a9b16d8795c78e",
+      "file": "zlib.txt"
     },
     {
       "component": "Abseil",
       "upstream_file": "third_party/abseil-cpp/LICENSE",
-      "sha256": "f54fff0b905df5b3464527c652a30e903b172d6dcab4d89b5e6f105d5e4a4603"
+      "sha256": "f54fff0b905df5b3464527c652a30e903b172d6dcab4d89b5e6f105d5e4a4603",
+      "file": "Abseil.txt"
     },
     {
       "component": "libcxx",
       "upstream_file": "third_party/libc++/src/LICENSE.TXT",
-      "sha256": "a7de191338d328257ecec5ba1ea971ebd67633d0b4fce7d6272a39749547ec6b"
+      "sha256": "a7de191338d328257ecec5ba1ea971ebd67633d0b4fce7d6272a39749547ec6b",
+      "file": "libcxx.txt"
     },
     {
       "component": "libcxxabi",
       "upstream_file": "third_party/libc++abi/src/LICENSE.TXT",
-      "sha256": "da1b3a1b8e0a947d934acfbe4e356b864199f65923cc2f89d8330b8b678e3cdd"
+      "sha256": "da1b3a1b8e0a947d934acfbe4e356b864199f65923cc2f89d8330b8b678e3cdd",
+      "file": "libcxxabi.txt"
     },
     {
       "component": "ICU",
       "upstream_file": "third_party/icu/LICENSE",
-      "sha256": "93679f4389d53b6835d89843f251844fb9bc455b35bab036d3c8e7abe497a47a"
+      "sha256": "93679f4389d53b6835d89843f251844fb9bc455b35bab036d3c8e7abe497a47a",
+      "file": "ICU.txt"
     },
     {
       "component": "FreeType",
       "upstream_file": "third_party/freetype/FTL.TXT",
-      "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8"
+      "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8",
+      "file": "FreeType.txt"
     },
     {
       "component": "Brotli",
       "upstream_file": "third_party/brotli/LICENSE",
-      "sha256": "60ae0f13e76cc2eaaa108677eefa4ce16b647f6bbe8cf0a1ac9429d82eca7248"
+      "sha256": "60ae0f13e76cc2eaaa108677eefa4ce16b647f6bbe8cf0a1ac9429d82eca7248",
+      "file": "Brotli.txt"
     },
     {
       "component": "libjpeg-turbo",
       "upstream_file": "third_party/libjpeg_turbo/LICENSE.md",
-      "sha256": "be2b2b5ab168bce87bc3e31f2a5c5adba4b7f6e9e51d618e958d1d46972ebd95"
+      "sha256": "be2b2b5ab168bce87bc3e31f2a5c5adba4b7f6e9e51d618e958d1d46972ebd95",
+      "file": "libjpeg-turbo.txt"
     },
     {
       "component": "OpenJPEG",
       "upstream_file": "third_party/libopenjpeg/LICENSE",
-      "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6"
+      "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6",
+      "file": "OpenJPEG.txt"
     },
     {
       "component": "LCMS",
       "upstream_file": "third_party/lcms/LICENSE",
-      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31"
+      "sha256": "6dbd60437f8ef91d8de1f08ad75882547fd4931bfcc3566a0735f28db1484d31",
+      "file": "LCMS.txt"
     },
     {
       "component": "fast_float",
       "upstream_file": "third_party/fast_float/src/LICENSE-MIT",
-      "sha256": "bf1b57355feca8fce77ee95f48002f8d4789fb71b30ec7599c06cda4901fbb2b"
+      "sha256": "bf1b57355feca8fce77ee95f48002f8d4789fb71b30ec7599c06cda4901fbb2b",
+      "file": "fast_float.txt"
     },
     {
       "component": "WindowsAppSDK",
       "nuget_file": "microsoft.windowsappsdk/1.8.250907003/license.txt",
-      "sha256": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501"
+      "sha256": "5b11e6347756e40fe0274bc08c97f89201b94f0d50181a09a00f1f4740840501",
+      "file": "WindowsAppSDK.txt"
     },
     {
       "component": "WindowsAppSDK-NOTICE",
       "nuget_file": "microsoft.windowsappsdk/1.8.250907003/NOTICE.txt",
-      "sha256": "e25393c0d340a1821827b093fa4dbbfcccd8feb7bf769e7fa773e3955cd5314b"
+      "sha256": "e25393c0d340a1821827b093fa4dbbfcccd8feb7bf769e7fa773e3955cd5314b",
+      "file": "WindowsAppSDK-NOTICE.txt"
     },
     {
       "component": "WinUI",
       "nuget_file": "microsoft.windowsappsdk.winui/1.8.250906003/license.txt",
-      "sha256": "f9ed00147604bdc48c7e62d127d73245781ce53903cef9c3863f8a7ef8120cc2"
+      "sha256": "f9ed00147604bdc48c7e62d127d73245781ce53903cef9c3863f8a7ef8120cc2",
+      "file": "WinUI.txt"
     },
     {
       "component": "System.Drawing.Common",
       "nuget_file": "system.drawing.common/9.0.0/LICENSE.TXT",
-      "sha256": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab"
+      "sha256": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab",
+      "file": "System.Drawing.Common.txt"
     },
     {
       "component": "Lucide",
       "source_url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/LICENSE",
       "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
-      "source_commit": "20aef31db93fe4d9f398dbb15b120d99c48eef95"
+      "source_commit": "20aef31db93fe4d9f398dbb15b120d99c48eef95",
+      "file": "Lucide.txt"
     },
     {
       "component": "dotnet",
       "source_url": "https://raw.githubusercontent.com/dotnet/runtime/v10.0.0/LICENSE.TXT",
-      "sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"
+      "sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+      "file": "dotnet.txt"
     },
     {
       "component": "libtiff",
       "upstream_file": "third_party/libtiff/LICENSE.md",
-      "sha256": "0780558a8bfba0af1160ec1ff11ade4f41c0d7deafd6ecfc796b492a788e380d"
+      "sha256": "0780558a8bfba0af1160ec1ff11ade4f41c0d7deafd6ecfc796b492a788e380d",
+      "file": "libtiff.txt"
     },
     {
       "component": "simdutf",
       "upstream_file": "third_party/simdutf/LICENSE",
-      "sha256": "c172a0ba936ff31230febb5dad869e25cb7c1a07480c7a381be8cf011bb52719"
+      "sha256": "c172a0ba936ff31230febb5dad869e25cb7c1a07480c7a381be8cf011bb52719",
+      "file": "simdutf.txt"
     },
     {
       "sha256": "f38e5ffa23343d10f46369318df1c7aeab46e0c32517cb69f72f26dad1dae5ed",
@@ -193,7 +216,7 @@
       "original_source_file": "Microsoft-Visual-Cpp-V14-2026-REDIST-LICENSE.docx",
       "original_source_sha256": "08651651a7602fc7c0e2763de0fde1ff9f868df2780597cd1775ee9d6441c783",
       "original_source_bytes": 39553,
-      "extraction": "All 49 nonempty body paragraphs preserved verbatim; Word automatic numbering expanded as plain UTF-8. Unmodified DOCX retained in source distribution.",
+      "extraction": "All 49 nonempty body paragraphs preserved verbatim; Word automatic numbering expanded as plain UTF-8. The beta.3 source ZIP includes the readable text. Original document hash recorded for external verification.",
       "redistributable_sha256": "843068991daaa1f73ad9f6239bce4d0f6a07a51f18c37ea2a867e9beca71295c",
       "redistributable_manifest": "installer/vcredist-manifest.json",
       "redistribution_grant": "Microsoft-Visual-Studio-Community-2026-LICENSE.txt: DISTRIBUTABLE CODE, read with Microsoft-Visual-Studio-2026-REDIST-LIST.txt; valid Visual Studio licensing required"
@@ -207,7 +230,7 @@
       "original_source_file": "Microsoft-Visual-Studio-Community-2026-LICENSE.docx",
       "original_source_sha256": "02ac07637f4a513a807cd3721c7620433fc483bc049d25784b0c10c54b05e1fb",
       "original_source_bytes": 69066,
-      "extraction": "All 108 nonempty body paragraphs preserved verbatim; Word automatic numbering expanded as plain UTF-8. Unmodified DOCX retained in source distribution."
+      "extraction": "All 108 nonempty body paragraphs preserved verbatim; Word automatic numbering expanded as plain UTF-8. The beta.3 source ZIP includes the readable text. Original document hash recorded for external verification."
     },
     {
       "component": "Microsoft Visual Studio 2026 REDIST list (redistribution evidence)",
@@ -217,7 +240,7 @@
       "source_snapshot": "Microsoft-Visual-Studio-2026-REDIST-LIST.source.html",
       "source_snapshot_sha256": "d9016045dd3b14190c12c8809382d57a8ea00f62e9ee98229072a0530eab315b",
       "retrieved_date": "2026-10-22",
-      "extraction": "Readable main content extracted from official page. Unmodified HTML snapshot retained in source distribution."
+      "extraction": "Readable main content extracted from official page. The beta.3 source ZIP includes the readable text. Original document hash recorded for external verification."
     },
     {
       "component": "WinUI.TableView 1.4.1",
@@ -269,6 +292,119 @@
       "license": "Third-party notices",
       "source_url": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3179.45",
       "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+    },
+    {
+      "component": "system.drawing.common 9.0.0",
+      "file": "System.Drawing.Common-NOTICES.txt",
+      "license": "Third-party notices",
+      "package_ids": [
+        "system.drawing.common"
+      ],
+      "version": "9.0.0",
+      "upstream_file": "THIRD-PARTY-NOTICES.TXT",
+      "sha256": "2ffe89f325685881e9fb3a64451632abe784db07a193a2633b241ea8d85e7a85"
+    },
+    {
+      "component": "microsoft.win32.systemevents / system.numerics.tensors 9.0.0",
+      "file": "dotnet-9-NOTICES.txt",
+      "license": "Third-party notices",
+      "package_ids": [
+        "microsoft.win32.systemevents",
+        "system.numerics.tensors"
+      ],
+      "version": "9.0.0",
+      "upstream_file": "THIRD-PARTY-NOTICES.TXT",
+      "sha256": "40686c6447a7d5b5d3693068e4571b5f483d7ed335aeee773ef662440de4c5d5"
+    },
+    {
+      "component": "FluentUI",
+      "file": "FluentUI.txt",
+      "sha256": "1434c6b2a8417d41e4db20ff3b772888e66a0069e20d928f83fa1390f44758c7",
+      "notes": "Historical Microsoft Fluent UI terms, retained for reference."
+    },
+    {
+      "component": "Microsoft-dotnet-LICENSE",
+      "file": "mcp/Microsoft-dotnet-LICENSE.txt",
+      "sha256": "ae48df11a335dc1a615f4f938b69cba73bcf4485c4f97af49b38efb0f216353b",
+      "notes": "MCP component attribution. Upstream revisions and package sources in THIRD-PARTY-NOTICES.md."
+    },
+    {
+      "component": "Microsoft-dotnet-THIRD-PARTY-NOTICES",
+      "file": "mcp/Microsoft-dotnet-THIRD-PARTY-NOTICES.txt",
+      "sha256": "6d15e10a101c6bfff2ab4429ed061bf76c456fc4b23ad6b03e0d0f8377148a21",
+      "notes": "MCP component attribution. Upstream revisions and package sources in THIRD-PARTY-NOTICES.md."
+    },
+    {
+      "component": "Microsoft-Extensions-AI-LICENSE",
+      "file": "mcp/Microsoft-Extensions-AI-LICENSE.txt",
+      "sha256": "47f0ad8ba753eae5de6178291cd8f38bbb42d2368b177f8e11714ad17c701275",
+      "notes": "MCP component attribution. Upstream revisions and package sources in THIRD-PARTY-NOTICES.md."
+    },
+    {
+      "component": "Microsoft-Extensions-AI-THIRD-PARTY-NOTICES",
+      "file": "mcp/Microsoft-Extensions-AI-THIRD-PARTY-NOTICES.txt",
+      "sha256": "07f3e74329ed32ac9229a75ae994b98b30aadb1d9947eee926eed3d3fc4cf0c6",
+      "notes": "MCP component attribution. Upstream revisions and package sources in THIRD-PARTY-NOTICES.md."
+    },
+    {
+      "component": "ModelContextProtocol-LICENSE",
+      "file": "mcp/ModelContextProtocol-LICENSE.txt",
+      "sha256": "7c6a686d2b34b86ad8c726e0ac4d76903b525f251d73e617f8db3879fa8f11fc",
+      "notes": "MCP component attribution. Upstream revisions and package sources in THIRD-PARTY-NOTICES.md."
+    },
+    {
+      "component": "ModelContextProtocol-THIRD-PARTY-NOTICES",
+      "file": "mcp/ModelContextProtocol-THIRD-PARTY-NOTICES.txt",
+      "sha256": "b9c35f6ab075077d5c2b644fdc58eb5696b8b70f539947f9e1e57331599fc5ce",
+      "notes": "MCP component attribution. Upstream revisions and package sources in THIRD-PARTY-NOTICES.md."
+    },
+    {
+      "component": "Clipper2-LICENSE",
+      "file": "ocr/Clipper2-LICENSE.txt",
+      "sha256": "36266a8fd073568394cb81cdb2b124f7fdae2c64c1a7ed09db34b4d22efa2951",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "ONNX-Runtime-LICENSE",
+      "file": "ocr/ONNX-Runtime-LICENSE.txt",
+      "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "ONNX-Runtime-NOTICE",
+      "file": "ocr/ONNX-Runtime-NOTICE.txt",
+      "sha256": "4c5b864d8974c94b37461f38163facef79a1bb5dea461667ee9e5be6a8e73f83",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "PaddleOCR-LICENSE",
+      "file": "ocr/PaddleOCR-LICENSE.txt",
+      "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "RapidOcrNet-LICENSE",
+      "file": "ocr/RapidOcrNet-LICENSE.txt",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "RapidOcrNet-NOTICE",
+      "file": "ocr/RapidOcrNet-NOTICE.txt",
+      "sha256": "fe492bb607c388e448b9fd64fea0c115d6b4511632aecef7f0d35f519e64d590",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "SkiaSharp-LICENSE",
+      "file": "ocr/SkiaSharp-LICENSE.txt",
+      "sha256": "89101e35a8c66fd4d6dffc1763259161d35cb564c169714ec227a768c89f2938",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
+    },
+    {
+      "component": "SkiaSharp-Native-NOTICE",
+      "file": "ocr/SkiaSharp-Native-NOTICE.txt",
+      "sha256": "21504c46c4c58aa64c1055bd2dcbc5f9a136b4b8c412ed3cc6740e22c5b127f5",
+      "notes": "OCR component attribution. Package identities in ocr-dependency-manifest.json."
     }
   ]
 }

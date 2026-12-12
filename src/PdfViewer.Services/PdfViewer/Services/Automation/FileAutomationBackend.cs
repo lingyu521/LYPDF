@@ -3697,10 +3697,11 @@ public sealed partial class FileAutomationBackend : IAutomationBackend, IDisposa
 					{
 						job.State = "failed";
 						job.Stage = "失败";
-						job.Error = new
+						job.Error = ex2 switch
 						{
-							code = ((ex2 is AutomationException ex3) ? ex3.Code : "processing_failed"),
-							message = ex2.Message
+							AutomationException failure => new { code = failure.Code, message = failure.Message },
+							UnauthorizedAccessException => new { code = "PATH_ACCESS_DENIED", message = "系统拒绝访问文件或目录，请检查本地权限和已授权范围。" },
+							_ => new { code = "processing_failed", message = ex2.Message }
 						};
 					}
 				}

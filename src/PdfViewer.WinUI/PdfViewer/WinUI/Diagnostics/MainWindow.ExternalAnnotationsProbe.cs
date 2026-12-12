@@ -43,10 +43,15 @@ public sealed partial class MainWindow
 				_annotationRows.Any(row => row.External != null), "external annotations appear in the actual table");
 			var doc = _doc!;
 			var external = doc.LoadedExternalAnnotations!;
-			RegionCheck(_annotationRows.Count == external.Count && AnnotsHere.Count == 0,
-				"the annotation table shows external markups with no managed duplicates");
+			var shared = AnnotsHere.Select(mark => mark.Id).ToHashSet(StringComparer.Ordinal);
+			int initial = external.Count + shared.Count;
+			RegionCheck(AnnotsHere.Count == shared.Count && AnnotsHere.All(mark => mark.Type == "line") &&
+				_annotationRows.Count == initial && _annotationRows.Count(row => row.External != null) == external.Count &&
+				shared.SetEquals(_annotationRows.Where(row => row.External == null).Select(row => row.Spec.Id)),
+				"native markups and editable lines are each shown once");
 			if (int.TryParse(Environment.GetEnvironmentVariable("LYPDF_EXTERNAL_ANNOTATIONS_EXPECTED"), out int expected))
-				RegionCheck(external.Count == expected, "all expected markup rows are present");
+				RegionCheck(initial == expected && (shared.Count == 0 || expected == 209 && shared.Count == 5),
+					"all expected markup rows are present, including shared lines");
 			var rowsByType = external.GroupBy(mark => mark.Subtype).ToDictionary(group => group.Key, group => group.Count());
 			RegionCheck(rowsByType.ContainsKey(PdfiumNative.FPDF_ANNOT_FREETEXT) &&
 				rowsByType.ContainsKey(PdfiumNative.FPDF_ANNOT_LINE), "native types reach the table");
@@ -62,13 +67,21 @@ public sealed partial class MainWindow
 			LocateExternalAnnotation(first.External!);
 			GoToFitPage(0);
 
-			await RegionWaitAsync(() => PageImage.Source is BitmapSource && doc == _doc, "main raster is displayed");
+			await RegionWaitAsync(() => PageImage.Source is BitmapSource && doc == _doc &&
+				_ownedBaseRaster?.Key.Document == doc, "the current document owns the main raster");
 			RootGrid.UpdateLayout();
-			await Task.Delay(180);
 			var pageImage = new RenderTargetBitmap();
-			await pageImage.RenderAsync(ContentHost);
-			byte[] screen = (await pageImage.GetPixelsAsync()).ToArray();
-			int screenColor = SaturatedMarkupPixels(screen);
+			byte[] screen = [];
+			int screenColor = 0;
+			// The first composition tick can still show the placeholder under heavy load.
+			for (int attempt = 0; attempt < 40 && screenColor <= 20; attempt++)
+			{
+				await Task.Delay(100);
+				RegionCheck(doc == _doc, "the fixture remains active while waiting for the first frame");
+				await pageImage.RenderAsync(ContentHost);
+				screen = (await pageImage.GetPixelsAsync()).ToArray();
+				screenColor = SaturatedMarkupPixels(screen);
+			}
 			RegionCheck(screenColor > 20, "the main reading area shows colored native markups");
 			await WriteScreenAsync(pageImage, screen, Path.Combine(directory, "reading-area.png"));
 
@@ -86,7 +99,9 @@ public sealed partial class MainWindow
 				nint nativePage = doc.AcquirePage(0);
 				allBefore = RasterExport.RenderBlock(nativePage, new RasterPagePlan(0, baseWithMarkup.Width, baseWithMarkup.Height, 0, 0),
 					0, 0, baseWithMarkup.Width, baseWithMarkup.Height, RasterColor.Color, source: doc);
-				RegionCheck(baseWithMarkup.Pixels.SequenceEqual(allBefore), "base raster matches the native renderer with all annotations");
+				// The reading background must exclude shared lines drawn by the editable overlay.
+				RegionCheck(shared.Count == 0 ? baseWithMarkup.Pixels.SequenceEqual(allBefore)
+					: DifferentPixels(baseWithMarkup.Pixels, allBefore) > 0, "native raster and editable overlay stay separate");
 
 				RenderedBitmap linear = ReadMatrix(doc, indexed: false, show: true);
 				RenderedBitmap indexed = ReadMatrix(doc, indexed: true, show: true);
@@ -105,7 +120,7 @@ public sealed partial class MainWindow
 			await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "prepare test fixture for save");
 			RegionCheck(await SaveCurrentPdfAsync(), "save a managed annotation alongside external originals");
 			await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations?.Count == external.Count &&
-				_annotationRows.Count == external.Count + 1, "both native and managed rows survive save");
+				_annotationRows.Count == initial + 1, "both native and managed rows survive save");
 
 			using (await PdfiumGate.EnterAsync())
 			{
@@ -120,13 +135,15 @@ public sealed partial class MainWindow
 			}
 			await CloseSessionAsync(_s, activateAfter: true);
 			RegionCheck(await OpenPdfAsync(working), "reopen the saved mixed PDF");
-			await RegionWaitAsync(() => _annotationRows.Count == external.Count + 1 && _doc?.LoadedExternalAnnotations?.Count == external.Count,
+			await RegionWaitAsync(() => _annotationRows.Count == initial + 1 && _doc?.LoadedExternalAnnotations?.Count == external.Count,
 				"external rows and the editable annotation round-trip");
-			RegionCheck(AnnotsHere.Any(mark => mark.Id == owned.Id) && sourceHash.SequenceEqual(SHA256.HashData(File.ReadAllBytes(sourcePath))),
+			RegionCheck(AnnotsHere.Count == shared.Count + 1 && AnnotsHere.Any(mark => mark.Id == owned.Id) &&
+				shared.SetEquals(AnnotsHere.Where(mark => mark.Id != owned.Id).Select(mark => mark.Id)) &&
+				sourceHash.SequenceEqual(SHA256.HashData(File.ReadAllBytes(sourcePath))),
 				"editable metadata persists and the fixture is byte-for-byte unchanged");
 			File.WriteAllText(proof, JsonSerializer.Serialize(new
 			{
-				Passed = true, External = external.Count, BySubtype = rowsByType, MainViewColorPixels = screenColor,
+				Passed = true, TotalCount = initial, SharedLines = shared.Count, External = external.Count, BySubtype = rowsByType, MainViewColorPixels = screenColor,
 				BaseDifference = baseDifference, RotatedDifference = rotatedDifference, IndexedDifference = indexedDifference,
 				ManagedDisplayedOnce = true, SavedMixedPdf = working
 			}));

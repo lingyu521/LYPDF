@@ -39,7 +39,7 @@ public static class PdfiumSave
 
 	private static readonly PdfiumNative.FPDFWriteBlock s_writeBlock = WriteBlockImpl;
 
-	private static int WriteBlockImpl(nint fileWrite, nint data, uint size)
+	private static unsafe int WriteBlockImpl(nint fileWrite, nint data, uint size)
 	{
 		Stream stream = t_stream;
 		if (stream == null)
@@ -52,9 +52,11 @@ public static class PdfiumSave
 		}
 		try
 		{
-			byte[] array = new byte[checked((int)size)];
-			Marshal.Copy(data, array, 0, array.Length);
-			stream.Write(array, 0, array.Length);
+			// PDFium owns the block only until this synchronous callback returns.
+			// Never store the address or forward it to an asynchronous writer.
+			if (data == IntPtr.Zero && size != 0)
+				throw new IOException("PDFium returned an invalid output block.");
+			stream.Write(new ReadOnlySpan<byte>((void*)data, checked((int)size)));
 			return 1;
 		}
 		catch (Exception ex)

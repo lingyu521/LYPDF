@@ -651,6 +651,18 @@ public sealed partial class MainWindow
 				await ExpectOrder(["05.pdf", "08.pdf", "01.pdf", "02.pdf", "03.pdf", "04.pdf", "06.pdf", "07.pdf"],
 					"problem rows automatically precede healthy rows");
 				SelectDrawing("01.pdf");
+				// Filtering updates Items before the virtualized row presenters are recycled.
+				// Wait for both issue rows and all three cells before retaining UI references.
+				table.ScrollIntoView(table.Items[0]);
+				await RegionWaitAsync(() =>
+				{
+					bool Ready(string name, string field) =>
+						Visuals(table).OfType<TableViewCell>().Any(cell => cell.IsLoaded &&
+							cell.Slot.Row == DrawingIndex(name) &&
+							cell.Column is DrawingValueColumn column && column.ElementTag == field);
+					return Ready("05.pdf", "renameSourceFilename") && Ready("05.pdf", "renameField:drawingNumber")
+						&& Ready("08.pdf", "renameField:drawingNumber");
+				}, "the first two virtualized issue rows are realized after clearing search");
 				var issueCell = DrawingCell("05.pdf", "renameSourceFilename");
 				var numberCell = DrawingCell("05.pdf", "renameField:drawingNumber");
 				var secondIssueCell = DrawingCell("08.pdf", "renameField:drawingNumber");

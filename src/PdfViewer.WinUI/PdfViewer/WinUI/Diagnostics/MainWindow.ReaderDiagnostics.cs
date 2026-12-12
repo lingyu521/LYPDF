@@ -3326,7 +3326,7 @@ public sealed partial class MainWindow
 						AnnotPointerPressed(picked);
 						RootGrid.UpdateLayout();
 						await Task.Delay(25);
-						Check(FocusManager.GetFocusedElement(RootGrid.XamlRoot) == _inlineTextEditor, "原位输入自动获取键盘焦点");
+						Check(ReferenceEquals(FocusManager.GetFocusedElement(RootGrid.XamlRoot), _inlineTextEditor), "原位输入自动获取键盘焦点");
 						Check(_inlineTextEditor?.RenderTransform is RotateTransform rotateTransform && Math.Abs(rotateTransform.Angle + (double)(rotation * 90) + (double)viewport) < 0.01, "输入框旋转补偿");
 						SetInlineText("旋转输入\nText");
 						FinishDrawingAndSelect();
@@ -3365,7 +3365,7 @@ public sealed partial class MainWindow
 							AnnotPointerPressed((X: 100.0, Y: 700.0));
 							RootGrid.UpdateLayout();
 							await Task.Delay(25);
-							Check(FocusManager.GetFocusedElement(RootGrid.XamlRoot) == _inlineTextEditor, "旋转页边缘输入焦点/未旋转图层边界");
+							Check(ReferenceEquals(FocusManager.GetFocusedElement(RootGrid.XamlRoot), _inlineTextEditor), "旋转页边缘输入焦点/未旋转图层边界");
 							FinishDrawingAndSelect();
 						}
 					}

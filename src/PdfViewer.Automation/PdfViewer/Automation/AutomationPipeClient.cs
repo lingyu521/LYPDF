@@ -28,7 +28,15 @@ public sealed class AutomationPipeClient
 		{
 			using CancellationTokenSource handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 			handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(10L));
-			await pipe.ConnectAsync(5000, handshakeTimeout.Token).ConfigureAwait(continueOnCapturedContext: false);
+			try
+			{
+				await pipe.ConnectAsync(5000, handshakeTimeout.Token).ConfigureAwait(continueOnCapturedContext: false);
+			}
+			catch (UnauthorizedAccessException ex)
+			{
+				// No handshake or tool request has been sent. Never retry with weaker pipe options.
+				throw new AutomationException("IPC_ACCESS_DENIED", "系统拒绝连接本机自动化管道，尚未发送工具请求。请检查客户端与阅读器是否位于同一用户会话，且允许本机管道通信。", ex);
+			}
 			await AutomationPipe.WriteAsync(pipe, new AutomationHandshake(_token), handshakeTimeout.Token).ConfigureAwait(continueOnCapturedContext: false);
 			EnsureSuccess(await AutomationPipe.ReadAsync<AutomationResponse>(pipe, handshakeTimeout.Token).ConfigureAwait(continueOnCapturedContext: false));
 			await AutomationPipe.WriteAsync(pipe, new AutomationRequest(toolName, arguments, operationId), cancellationToken).ConfigureAwait(continueOnCapturedContext: false);

@@ -18,6 +18,11 @@ public sealed partial class MainWindow
 {
 	private async Task RunDocumentCommandsProbeAsync(string directory)
 	{
+		if (Environment.GetEnvironmentVariable("LYPDF_SAVE_AS_PROBE") == "1")
+		{
+			await RunSaveAsProbeAsync(directory);
+			return;
+		}
 #if DEBUG
 		if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_INTEROP_PROBE") == "1")
 		{

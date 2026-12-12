@@ -49,5 +49,5 @@ if ((Get-FileHash -LiteralPath $owned).Hash -ne $ownedHash -or
 $proof = Join-Path $evidence 'annotation-order.json'
 if (!(Test-Path -LiteralPath $proof)) { throw "Annotation order check exited with code $code and produced no result." }
 $result = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
-if ($code -ne 0 -or !$result.Passed) { throw "Annotation order check failed. $($result.Error)" }
+if ($code -ne 0 -or !$result.Passed -or !$result.FixtureClosed -or !$result.WindowClosed) { throw "Annotation order check failed with exit code $code. $($result.Error)" }
 Write-Output $proof

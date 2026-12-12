@@ -133,9 +133,13 @@ public sealed partial class MainWindow
 
 	private async Task<bool> CopyAnnotationsAsync(bool fromList = false)
 	{
+		var session = _book.Active;
+		PdfDocument? sourceDocument = session?.Doc;
+		bool Current() => !_shutdownRequested && session == _book.Active && sourceDocument == session?.Doc &&
+			sourceDocument is { IsDisposed: false };
 		try
 		{
-			if (_doc == null)
+			if (sourceDocument == null || !Current())
 			{
 				return false;
 			}
@@ -165,7 +169,6 @@ public sealed partial class MainWindow
 				}
 			}
 			while (flag);
-			PdfDocument sourceDocument = _doc;
 			int sourceVersion = sourceDocument.ContentVersion;
 			AnnotSpec[] items = list.Where(a => ids.Contains(a.Id)).ToArray();
 			Task? previous = _annotationCopyInFlight;
@@ -184,12 +187,14 @@ public sealed partial class MainWindow
 			}
 			_lastPastePayload = null;
 			_pasteCount = 0;
-			TxtStatus.Text = UiText.LF($"已复制 {ids.Count} 个批注，可跨页或跨文件粘贴");
+			if (Current())
+				TxtStatus.Text = UiText.LF($"已复制 {ids.Count} 个批注，可跨页或跨文件粘贴");
 			return true;
 		}
 		catch (Exception ex)
 		{
-			TxtStatus.Text = UiText.L("复制批注失败：") + ex.Message;
+			if (Current())
+				TxtStatus.Text = UiText.L("复制批注失败：") + ex.Message;
 			return false;
 		}
 	}
@@ -282,7 +287,7 @@ public sealed partial class MainWindow
 			}
 			if (!ClipboardHasAnnotations())
 			{
-				if (!(await PasteClipboardImageAsync(session, page, at)))
+				if (!await PasteClipboardImageAsync(session, page, at) && Current())
 				{
 					TxtStatus.Text = UiText.L("剪贴板中没有可粘贴的批注或图片。");
 				}
@@ -388,17 +393,17 @@ public sealed partial class MainWindow
 
 	private void MenuPaste_Click(object sender, RoutedEventArgs e)
 	{
-		PasteAnnotationsAsync();
+		RunWindowCommand(() => PasteAnnotationsAsync());
 	}
 
 	private void MenuPasteOriginal_Click(object sender, RoutedEventArgs e)
 	{
-		PasteAnnotationsAsync(originalPosition: true);
+		RunWindowCommand(() => PasteAnnotationsAsync(originalPosition: true));
 	}
 
 	private void AnnoCopy_Click(object sender, RoutedEventArgs e)
 	{
-		CopyAnnotationsAsync(fromList: true);
+		RunWindowCommand(() => CopyAnnotationsAsync(fromList: true));
 	}
 
 	private static bool IsImageAnnotation(AnnotSpec spec)
@@ -673,7 +678,7 @@ public sealed partial class MainWindow
 			return;
 		}
 		PdfRect pdfRect = AnnotationClipboard.Bounds([selSpec]);
-		bool flag = sender == PropGeoW;
+		bool flag = ReferenceEquals(sender, PropGeoW);
 		TextBox textBox = (flag ? PropGeoW : PropGeoH);
 		if ((!double.TryParse(textBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var result) && !double.TryParse(textBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out result)) || !double.IsFinite(result) || result <= 0.0 || result > 1000000.0)
 		{

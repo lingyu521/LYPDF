@@ -17,7 +17,7 @@ public sealed partial class MainWindow
 	private void InitializeBatchDocumentCommands()
 	{
 		MenuBarItem fileMenu = MainMenu.Items.Single(item => item.Items.Contains(MenuSave));
-		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSave) + 1,
+		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 1,
 			MenuItem(UiText.L("保存全部 PDF"), () => _ = ObserveReaderWorkAsync(SaveAllDocumentsAsync(), "TAB-SAVE-ALL")));
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuCloseFile) + 1,
 			MenuItem(UiText.L("关闭全部 PDF"), () => _ = ObserveReaderWorkAsync(CloseAllAsync(), "TAB-CLOSE-ALL")));

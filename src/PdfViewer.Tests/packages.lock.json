@@ -98,6 +98,9 @@
           "xunit.extensibility.core": "[2.9.2]"
         }
       },
+      "pdfviewer.automation": {
+        "type": "Project"
+      },
       "pdfviewer.core": {
         "type": "Project",
         "dependencies": {

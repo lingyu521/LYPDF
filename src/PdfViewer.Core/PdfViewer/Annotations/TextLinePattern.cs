@@ -62,7 +62,16 @@ public sealed class TextLineLayout
 			double length = Math.Sqrt(dx * dx + dy * dy);
 			if (!double.IsFinite(length)) throw new InvalidDataException("Invalid text line vertex.");
 			if (length < 0.000001) continue;
-			edges.Add(new(path[i - 1], total, total + length, dx / length, dy / length));
+			// Segment boundaries in a straight run should not split a label. Preserve the
+			// editable vertices. Bound drift against the first tangent, even on long curves.
+			double ux = dx / length, uy = dy / length;
+			if (edges.Count > 0 && edges[^1] is var prior &&
+				prior.Ux * ux + prior.Uy * uy > 0 &&
+				Math.Abs(prior.Ux * uy - prior.Uy * ux) <= 1e-10 &&
+				Math.Abs((path[i].X - prior.Start.X) * prior.Uy - (path[i].Y - prior.Start.Y) * prior.Ux) <= 1e-7)
+				edges[^1] = prior with { To = total + length };
+			else
+				edges.Add(new(path[i - 1], total, total + length, ux, uy));
 			total += length;
 		}
 		if (edges.Count == 0) return result;

@@ -8,6 +8,8 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import zipfile
 
+from distribution_scope import PACK, check_inference, check_sources
+
 
 def git(root: Path, *args: str) -> bytes:
     return subprocess.check_output(["git", "-C", str(root), *args])
@@ -24,6 +26,7 @@ def main() -> None:
     parser.add_argument("--native-archive", type=Path, required=True)
     parser.add_argument("--native-build-args", type=Path, required=True)
     parser.add_argument("--nuget-origins", type=Path, required=True)
+    parser.add_argument("--ocr-pack", type=Path, help="Locked SHX model, default artifacts/source-inputs/OcrPacks/ppocrv6-shx-small.lyocr")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     revision = git(root, "rev-parse", "HEAD").decode().strip()
@@ -41,6 +44,14 @@ def main() -> None:
         item["key"] != "S_" + hashlib.sha256(item["zhCN"].encode()).hexdigest()[:12] for item in catalog
     ):
         parser.error("The bilingual catalog contains invalid or duplicate source keys.")
+    models = json.loads((root / "licenses/ocr-model-lock.json").read_text(encoding="utf-8-sig"))
+    if len(models) != 1 or models[0]["Id"] != "ppocrv6-shx-small":
+        parser.error("Expected the shared SHX OCR model lock.")
+    model_path = PACK
+    model = args.ocr_pack or root / "artifacts/source-inputs" / model_path
+    if not model.is_file() or sha256(model) != models[0]["PackageSha256"].upper():
+        parser.error("Supply --ocr-pack with the exact model from licenses/ocr-model-lock.json.")
+    check_inference(model.read_bytes())
     native_commit = lock["native"]["sourceCommit"]
     with zipfile.ZipFile(args.native_archive) as native:
         # ZIP archives produced by git archive embed the full source commit in the ZIP comment.
@@ -53,6 +64,7 @@ def main() -> None:
     output = args.output / name
     source_members = {}
     with zipfile.ZipFile(io.BytesIO(committed)) as managed:
+        check_sources(managed)
         with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as bundle:
             for entry in managed.infolist():
                 if entry.is_dir():
@@ -66,6 +78,7 @@ def main() -> None:
                 f"native/LYpdfium-{native_commit[:12]}.zip": args.native_archive,
                 "native/args.gn": args.native_build_args,
                 "third-party/nuget-source-origins.json": args.nuget_origins,
+                f"third-party/{model_path}": model,
             }
             for target, source in extras.items():
                 bundle.write(source, target)
@@ -83,6 +96,9 @@ def main() -> None:
     with zipfile.ZipFile(output) as bundle:
         if bundle.testzip() is not None:
             raise OSError("A source archive entry failed the CRC check.")
+        with bundle.open(f"third-party/{model_path}") as packed:
+            if hashlib.file_digest(packed, "sha256").hexdigest() != models[0]["PackageSha256"].lower():
+                raise OSError("The model changed during packaging.")
     print(output.resolve())
     print(sha256(output))
 

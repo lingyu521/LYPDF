@@ -196,6 +196,7 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchTask}"; WorkingDir: "{app}"
 
 [Code]
 var
+  VerifiedBeta2Directory: String;
   RuntimeDownloadPage: TDownloadWizardPage;
   RuntimeProgressPage: TOutputProgressWizardPage;
 
@@ -356,6 +357,80 @@ begin
   end;
 end;
 
+{ Capture the old registration and immutable release identity before any overwrite.
+  At ssDone the registration already describes the newly installed release. }
+procedure RememberBeta2Directory();
+var
+  RootKey: Integer;
+  PreviousVersion, Entry, Parent: String;
+begin
+  VerifiedBeta2Directory := '';
+  try
+    if not IsUpgradeInPlace() then Exit;
+    if IsAdminInstallMode then RootKey := HKLM64 else RootKey := HKCU;
+    if not RegQueryStringValue(RootKey, UninstallKey, 'DisplayVersion', PreviousVersion) then Exit;
+    if PreviousVersion <> '1.0.0-beta.2' then Exit;
+    Entry := ExpandConstant('{app}');
+    while True do
+    begin
+      if (GetPathAttributes(Entry) and $400) <> 0 then Exit;
+      Parent := ExtractFileDir(Entry);
+      if (Parent = '') or (Parent = Entry) then Break;
+      Entry := Parent;
+    end;
+    if not IsRetiredBundledFile('artifact.json', '1ad0e284394ac4c3a1bcd94e5495f4c38d9eebc5f838ee6f3285e96d3221763d', '') then Exit;
+    if not IsRetiredBundledFile('LYPDF.WinUI.exe', '93f07ee2e5f488a72a950e9bd576658ff567550226cfe04af20fce1593bfa393', '') then Exit;
+    VerifiedBeta2Directory := ExpandConstant('{app}');
+  except
+    Log('Could not verify beta.2 installation. Existing documents will be retained.');
+  end;
+end;
+
+procedure RetireBeta2File(const RelativePath, ExpectedHash: String);
+begin
+  try
+    if not IsRetiredBundledFile(RelativePath, ExpectedHash, '') then Exit;
+    if not DeleteFile(AddBackslash(VerifiedBeta2Directory) + RelativePath) then
+      Log('Could not retire unchanged beta.2 asset: ' + RelativePath);
+  except
+    Log('Keeping beta.2 asset after a verification or cleanup error: ' + RelativePath);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { Never remove prior release files during preflight, copy or rollback. }
+  if CurStep <> ssDone then Exit;
+  if VerifiedBeta2Directory = '' then Exit;
+  if not SameDirectory(VerifiedBeta2Directory, ExpandConstant('{app}')) then Exit;
+  { Published Windows x64 build 1797056814636. No directory or wildcard removal. }
+  RetireBeta2File('Resources\Icons\RegionOutlineArrow.original.svg', '953bc969975d69ab1d895ff21dbc61f1a786a98bcc2eb292ce4bb52c78c57d65');
+  RetireBeta2File('Resources\Icons\RegionSolidArrow.original.svg', '5d0c85c834b2012bcbc04e8214de6c2c28a842b9e0430c3389f747bea5437dd0');
+  RetireBeta2File('docs\INTERNAL-TEST-README.md', '20d628426e9083eb84cddee28145fb739c9b700ac571ff976fac307b1f31d84d');
+  RetireBeta2File('docs\RELEASE-VERSIONING.md', '90ce537c1c9a8c8bd29ee98ae490ba7bb75bc899b73d0d743144ce8094a8649c');
+  RetireBeta2File('docs\adr\0001-winui-host-and-layering.md', 'a6e3501b15bb2a7c4f9bb58f7dbdad0e1cdea48a5a30f7ba3991a212c19c36eb');
+  RetireBeta2File('docs\adr\0002-lypdfium-native-engine.md', 'bc1eb0ff8784eb9f493217358396ca975854a2c66935b973fc377581f6181ef1');
+  RetireBeta2File('docs\adr\0003-serial-rendering-and-tiles.md', '64b10d3ebd5416f8f760dc93b74b1f833be69b387bcf621bda12875e01c33ce4');
+  RetireBeta2File('docs\adr\0004-document-transactions-and-recovery.md', 'a4353eb75cf37ed9a33088a90221a9a24a2f9526a028028cee5f8cf08dc3b519');
+  RetireBeta2File('docs\adr\0005-mcp-service-boundary.md', '5e61d9b86bfc6eace5d035c903f629a62bbb7576f6f54980e38faee9b01737e1');
+  RetireBeta2File('docs\adr\0006-cad-export-worker.md', '4ece22ddfdcdd465044f8c3e714cd97486ebeb4f195bc88946e9157acc3262bf');
+  RetireBeta2File('docs\adr\0007-offline-ocr-and-model-packs.md', 'f45445ae606a8b23818866f713de1933f4f156ab7135b1c8765e96f10d9e5d32');
+  RetireBeta2File('docs\adr\0008-source-build-and-offline-installer.md', '1115f11e67551ac762c6f16b2c54b26ad53075ba50eb69bc6abb907d3c780f69');
+  RetireBeta2File('docs\adr\0009-consent-based-diagnostics.md', '17fbdbe2ee5d3c1f5a8365e2217a16064da6c2fec1e4a57e28e4baf7a8674afd');
+  RetireBeta2File('docs\adr\0010-shared-drawing-frame-contract.md', 'd11c6d2d3dcbf1ccb267099dd638716c37ddf3f88f576bba9ae77f7728c4166d');
+  RetireBeta2File('docs\adr\0011-apache-desktop-release.md', '730647a84e62f84604bf5e9d5a6b929c255162a9d5e6a0b33c276853be2bbd44');
+  RetireBeta2File('docs\adr\0012-annotation-preview-and-assets.md', 'c207a8bb49f551084d1be42f1a73af430ff5a395f31385051920642bceef56ac');
+  RetireBeta2File('docs\adr\0013-gpl-desktop-release.md', '71b191de379369fe70002076c899696e319d5f62172068efa290d87c65e2b6f2');
+  RetireBeta2File('docs\adr\0014-framework-dependent-setup.md', 'fa312402ef18b7ab7f435d33ca59208484d1f3452eb3144653ba0a2102ad89d7');
+  RetireBeta2File('docs\adr\0015-github-private-update-check.md', 'c86cc297a0178d2e55f8696a938bb89d527aa40c7086c86581c262ee3aea8baf');
+  RetireBeta2File('docs\adr\README.md', 'eaec5d1d068c20d5921bf193ea8bc2446cce2985a939332635a4a82de5360621');
+  RetireBeta2File('docs\architecture.md', 'f7f86fa7d124a44e91e63737687ce620c537d0aa21cd2fca5596d63ae9b38ac8');
+  RetireBeta2File('docs\assets\lypdf-product-icons-preview.png', '1de4088677d2d50c46d765b69ac6f557888f1c1313a214c11ceb1639ac8e627d');
+  RetireBeta2File('docs\releases\1.0.0-beta.1.md', '22257c28d8626602d33820722f5abc417e4badce5eddc2109f8dfeb71d688ffa');
+  RetireBeta2File('docs\releases\1.0.0-beta.2.md', '7d5cc3128a270e6e96054121fef006694ddee64c8e51dc5e9c2ddbe6d49ba88e');
+  RetireBeta2File('docs\sop\65-冷灰色主题与主题切换.md', '8eca5ba126330a50086e4b5de7896b9a04c635e45267ba37e22f8002362c5213');
+end;
+
 function IsRetiredBundledOcrPack(const RelativePath: String; Small: Boolean): Boolean;
 begin
   if Small then
@@ -476,6 +551,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
+  VerifiedBeta2Directory := '';
   Result := DirectoryProblem();
   if Result <> '' then Exit;
   if HasUnrecognizedOldFramework() then
@@ -515,4 +591,5 @@ begin
     else Result := RuntimeProblem('LYPDF .NET startup', Code);
     Exit;
   end;
+  RememberBeta2Directory();
 end;

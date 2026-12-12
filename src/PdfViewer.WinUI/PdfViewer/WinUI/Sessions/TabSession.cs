@@ -26,6 +26,9 @@ public sealed class TabSession
 
 	public string? FilePath { get; set; }
 
+	// Independent of the mutable working document and its undo/redo snapshots.
+	internal Dialogs.AssemblyMergeDestination.Approval? DiskVersion { get; set; }
+
 	public bool RequiresSaveAs => Doc is { IsDisposed: false } && string.IsNullOrEmpty(FilePath);
 
 	public bool HasUnsavedChanges => RequiresSaveAs || HasUnsavedAnnotations;

@@ -147,6 +147,7 @@ public sealed partial class MainWindow
 					SpacingPt = before.SpacingPt == recipe.SpacingPt ? previous.SpacingPt : recipe.SpacingPt,
 					Dashed = before.Dashed == recipe.Dashed ? previous.Dashed : recipe.Dashed }
 			}, UiText.L("文字线型"), a => a.LineStyle == LineStyles.TextLine);
+			CheckTextLineLength(spec);
 			return;
 		}
 		if (owner is not StyledLinePropertyTarget selected) return;
@@ -160,6 +161,13 @@ public sealed partial class MainWindow
 		await edit;
 		_textLineFieldOwner = SelectedTextLine()?.Owner;
 		RefreshTextLineProperties(force: true);
+	}
+
+	private void CheckTextLineLength(AnnotSpec spec)
+	{
+		if (spec.LineStyle == LineStyles.TextLine && spec.TextLine is { } pattern &&
+			TextLineLayout.Create(AnnotationCurveGeometry.Sample(spec), pattern).Labels.Count == 0)
+			TxtStatus.Text = UiText.L("直线段放不下完整文字，请加长直线段或缩短文字。");
 	}
 
 	private void DrawTextLine(AnnotSpec spec, double opacity)

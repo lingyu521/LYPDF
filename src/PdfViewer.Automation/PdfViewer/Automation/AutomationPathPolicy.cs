@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -20,6 +21,11 @@ public sealed class AutomationPathPolicy
 
 		public PinnedFileStream(string path, FileMode mode, FileAccess access, FileShare share, List<SafeFileHandle> pins)
 			: base(path, mode, access, share)
+		{
+			_pins = pins;
+		}
+
+		internal PinnedFileStream(SafeFileHandle handle, List<SafeFileHandle> pins) : base(handle, FileAccess.Write)
 		{
 			_pins = pins;
 		}
@@ -161,7 +167,7 @@ public sealed class AutomationPathPolicy
 	public IDisposable PinInputDirectory(string path)
 	{
 		string directory = ResolveInputDirectory(path);
-		return PinCheckedDirectory(directory, () => ResolveInputDirectory(directory));
+		return PinCheckedDirectory(directory, _inputRoots, () => ResolveInputDirectory(directory));
 	}
 
 	public string ResolveOutputDirectory(string path)
@@ -191,15 +197,18 @@ public sealed class AutomationPathPolicy
 				?? throw new AutomationException("DIRECTORY_NOT_FOUND", "输出目录缺少已授权的上级目录。");
 		}
 		RequireContained(existing, _outputRoots);
-		return PinCheckedDirectory(existing, () => ResolveOutputDirectory(directory));
+		return PinCheckedDirectory(existing, _outputRoots, () => ResolveOutputDirectory(directory));
 	}
 
-	private static IDisposable PinCheckedDirectory(string directory, Action validate)
+	private static IDisposable PinCheckedDirectory(string directory, string[] roots, Action validate)
 	{
-		var lease = new DirectoryLease(PinDirectoryChain(directory));
+		var pins = PinDirectoryChain(directory);
+		var lease = new DirectoryLease(pins);
 		try
 		{
 			validate();
+			if (OperatingSystem.IsWindows())
+				VerifyFinalPath(pins[0], pins[^1], directory, roots);
 			return lease;
 		}
 		catch
@@ -220,7 +229,7 @@ public sealed class AutomationPathPolicy
 			fileStream = new PinnedFileStream(text, FileMode.Open, FileAccess.Read, FileShare.Read, list);
 			if (OperatingSystem.IsWindows())
 			{
-				RequireContained(GetFinalPath(fileStream.SafeFileHandle), _inputRoots);
+				VerifyFinalPath(fileStream.SafeFileHandle, list[^1], text, _inputRoots);
 				RejectHardLinks(fileStream.SafeFileHandle);
 			}
 			return fileStream;
@@ -264,6 +273,8 @@ public sealed class AutomationPathPolicy
 		try
 		{
 			ResolveOutputFile(text);
+			if (OperatingSystem.IsWindows())
+				VerifyFinalPath(list[0], list[^1], Path.GetDirectoryName(text)!, _outputRoots);
 			return new DirectoryLease(list);
 		}
 		catch
@@ -284,10 +295,36 @@ public sealed class AutomationPathPolicy
 		try
 		{
 			ResolveOutputFile(text);
-			fileStream = new PinnedFileStream(text, FileMode.CreateNew, FileAccess.Write, FileShare.None, list);
-			if (OperatingSystem.IsWindows())
+			if (!OperatingSystem.IsWindows())
+				return new PinnedFileStream(text, FileMode.CreateNew, FileAccess.Write, FileShare.None, list);
+
+			// Refuse before creating anything if the pinned parent cannot be verified.
+			VerifyFinalPath(list[0], list[^1], Path.GetDirectoryName(text)!, _outputRoots);
+			const uint writeAndDelete = 0x40000000 | 0x00010000;
+			SafeFileHandle created = CreateFile(text, writeAndDelete, 0, IntPtr.Zero, 1, 0x00200000, IntPtr.Zero);
+			if (created.IsInvalid)
 			{
-				RequireContained(GetFinalPath(fileStream.SafeFileHandle), _outputRoots);
+				int error = Marshal.GetLastWin32Error();
+				created.Dispose();
+				if (error is 80 or 183)
+					throw new AutomationException("OUTPUT_EXISTS", "输出目标已经存在；智能体不会覆盖现有文件。");
+				throw new AutomationException("OUTPUT_CREATE_FAILED", "不能在授权目录新建文件，请检查写入和清理权限。", new Win32Exception(error));
+			}
+			try
+			{
+				VerifyFinalPath(created, list[^1], text, _outputRoots);
+				RejectHardLinks(created);
+				fileStream = new PinnedFileStream(created, list);
+			}
+			catch (Exception failure)
+			{
+				// The exclusive CREATE_NEW handle is the only file this operation owns.
+				// Never delete a pathname after closing it: a different file could have appeared.
+				byte delete = 1;
+				if (!SetFileInformationByHandle(created, 4, ref delete, 1))
+					failure.Data["CleanupWin32Error"] = Marshal.GetLastWin32Error();
+				created.Dispose();
+				throw;
 			}
 			return fileStream;
 		}
@@ -315,16 +352,27 @@ public sealed class AutomationPathPolicy
 		List<SafeFileHandle> list = PinParentDirectories(text);
 		try
 		{
+			if (OperatingSystem.IsWindows())
+				VerifyFinalPath(list[0], list[^1], Path.GetDirectoryName(text)!, _outputRoots);
 			list.AddRange(PinParentDirectories(text2));
 			ResolveOutputFile(text);
 			RejectReparsePoints(text2);
 			if (OperatingSystem.IsWindows())
 			{
-				using SafeFileHandle handle = File.OpenHandle(text2, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.None, 0L);
-				RequireContained(GetFinalPath(handle), _outputRoots);
+				// Keep the source identity locked through the rename. Moving by name after
+				// closing the checked handle would allow a different file to be committed.
+				const uint readAndDelete = 0x80000000 | 0x00010000;
+				using SafeFileHandle handle = CreateFile(text2, readAndDelete, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+				if (handle.IsInvalid)
+					throw CommitError(Marshal.GetLastWin32Error());
+				VerifyFinalPath(handle, list[^1], text2, _outputRoots);
 				RejectHardLinks(handle);
+				RenameWithoutOverwrite(handle, text);
 			}
-			File.Move(text2, text, overwrite: false);
+			else
+			{
+				File.Move(text2, text, overwrite: false);
+			}
 			return text;
 		}
 		catch (IOException) when (File.Exists(text) || Directory.Exists(text))
@@ -339,6 +387,29 @@ public sealed class AutomationPathPolicy
 			}
 		}
 	}
+
+	private static void RenameWithoutOverwrite(SafeFileHandle handle, string destination)
+	{
+		// FILE_RENAME_INFO with ReplaceIfExists = FALSE and RootDirectory = NULL.
+		// The length is in bytes and excludes the trailing UTF-16 null.
+		const int fileRenameInfo = 3;
+		int lengthOffset = 2 * IntPtr.Size;
+		int nameOffset = lengthOffset + sizeof(int);
+		int nameLength = Encoding.Unicode.GetByteCount(destination);
+		byte[] info = new byte[nameOffset + nameLength + sizeof(char)];
+		BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(lengthOffset), nameLength);
+		Encoding.Unicode.GetBytes(destination, info.AsSpan(nameOffset));
+		if (!SetFileInformationByHandle(handle, fileRenameInfo, info, (uint)info.Length))
+			throw CommitError(Marshal.GetLastWin32Error());
+	}
+
+	private static AutomationException CommitError(int error) => error switch
+	{
+		80 or 183 => new AutomationException("OUTPUT_EXISTS", "提交时输出目标已经存在，已停止而未覆盖。"),
+		5 => new AutomationException("OUTPUT_COMMIT_DENIED", "系统拒绝按文件身份提交输出，请检查目录改名权限并确认目标文件状态。", new Win32Exception(error)),
+		32 or 33 => new AutomationException("PATH_BUSY", "暂存输出或目标文件正在使用，无法提交。", new Win32Exception(error)),
+		_ => new AutomationException("OUTPUT_COMMIT_FAILED", "未能按文件身份提交输出，请检查目标状态。", new Win32Exception(error))
+	};
 
 	public static string ValidateRoot(string path)
 	{
@@ -357,7 +428,8 @@ public sealed class AutomationPathPolicy
 		{
 			throw new AutomationException("INVALID_PATH", "路径为空或格式无效。");
 		}
-		if (path.StartsWith("\\\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith("\\??\\", StringComparison.Ordinal) || path.Contains("://", StringComparison.Ordinal))
+		if ((path.Length >= 2 && path[0] is '\\' or '/' && path[1] is '\\' or '/') ||
+			path.StartsWith("\\??\\", StringComparison.Ordinal) || path.Contains("://", StringComparison.Ordinal))
 		{
 			throw new AutomationException("PATH_NOT_LOCAL", "仅允许明确授权的本地文件路径。");
 		}
@@ -460,8 +532,11 @@ public sealed class AutomationPathPolicy
 				SafeFileHandle safeFileHandle = CreateFile(directoryName, 128u, 3u, IntPtr.Zero, 3u, 33554432u, IntPtr.Zero);
 				if (safeFileHandle.IsInvalid)
 				{
+					int error = Marshal.GetLastWin32Error();
 					safeFileHandle.Dispose();
-					throw new AutomationException("PATH_BUSY", "无法固定文件目录，请稍后重试。", new Win32Exception(Marshal.GetLastWin32Error()));
+					if (error == 5)
+						throw new AutomationException("PATH_ACCESS_DENIED", "系统拒绝读取目录属性，请检查本地目录权限。", new Win32Exception(error));
+					throw new AutomationException("PATH_BUSY", "无法固定文件目录，请稍后重试。", new Win32Exception(error));
 				}
 				list.Add(safeFileHandle);
 				if (directoryName == Path.GetPathRoot(directoryName))
@@ -482,21 +557,63 @@ public sealed class AutomationPathPolicy
 		}
 	}
 
-	private static string GetFinalPath(SafeFileHandle handle)
+	// Both names are FILE_NAME_NORMALIZED. Only the volume prefix differs.
+	// Do not substitute FILE_NAME_OPENED or a string-only check for a handle query.
+	private static void VerifyFinalPath(SafeFileHandle handle, SafeFileHandle driveRoot, string expected, string[] roots)
 	{
-		StringBuilder stringBuilder = new StringBuilder(32768);
-		uint finalPathNameByHandle = GetFinalPathNameByHandle(handle, stringBuilder, stringBuilder.Capacity, 0u);
-		if (finalPathNameByHandle == 0 || finalPathNameByHandle >= stringBuilder.Capacity)
+		const uint volumeNameDos = 0;
+		const uint volumeNameNt = 2;
+		string finalPath;
+		try
 		{
-			throw new AutomationException("INVALID_PATH", "无法核验输出文件的最终位置。");
+			finalPath = GetFinalPath(handle, volumeNameDos);
 		}
-		string text = stringBuilder.ToString();
-		if (!text.StartsWith("\\\\?\\", StringComparison.Ordinal))
+		catch (AutomationException ex) when (ex.Code == "PATH_ACCESS_DENIED")
 		{
-			return text;
+			// On a restricted local drive Windows may deny DOS volume-name conversion
+			// even when both normalized handle queries and volume identities are available.
+			string drive = Path.GetPathRoot(expected)!;
+			if (drive.Length != 3 || !char.IsAsciiLetter(drive[0]) || drive[1] != ':' ||
+				new DriveInfo(drive).DriveType is not (DriveType.Fixed or DriveType.Removable) ||
+				!GetFileInformationByHandle(driveRoot, out var rootInfo) ||
+				!GetFileInformationByHandle(handle, out var fileInfo) ||
+				rootInfo.VolumeSerialNumber != fileInfo.VolumeSerialNumber)
+				throw;
+
+			string rootName = GetFinalPath(driveRoot, volumeNameNt);
+			string targetName = GetFinalPath(handle, volumeNameNt);
+			if (!rootName.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase) ||
+				!rootName.EndsWith('\\') || !targetName.StartsWith(rootName, StringComparison.OrdinalIgnoreCase))
+				throw;
+			finalPath = drive + targetName[rootName.Length..];
+			if (!finalPath.Equals(Path.TrimEndingDirectorySeparator(expected), Comparison))
+				throw new AutomationException("PATH_NOT_AUTHORIZED", "文件的最终位置与已授权路径不一致。");
 		}
-		return text.Substring(4);
+		RequireContained(finalPath, roots);
 	}
+
+	private static string GetFinalPath(SafeFileHandle handle, uint volumeFormat)
+	{
+		var buffer = new StringBuilder(32768);
+		uint length = GetFinalPathNameByHandle(handle, buffer, buffer.Capacity, volumeFormat);
+		if (length == 0 || length >= buffer.Capacity)
+		{
+			int error = Marshal.GetLastWin32Error();
+			if (length == 0 && error == 5)
+				throw new AutomationException("PATH_ACCESS_DENIED", "系统拒绝核验最终路径，请选择可访问的本地授权目录。", new Win32Exception(error));
+			throw new AutomationException("INVALID_PATH", "无法核验文件的最终位置。", new Win32Exception(error));
+		}
+		string path = buffer.ToString();
+		return volumeFormat == 0 && path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
+	}
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, ref byte value, uint size);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, byte[] value, uint size);
 
 	private static void RejectHardLinks(SafeFileHandle handle)
 	{
@@ -504,7 +621,9 @@ public sealed class AutomationPathPolicy
 		{
 			throw new AutomationException("INVALID_PATH", "无法核验输入文件身份。");
 		}
-		if (information.NumberOfLinks > 1)
+		if ((information.Attributes & (uint)FileAttributes.ReparsePoint) != 0)
+			throw new AutomationException("REPARSE_POINT_DENIED", "文件句柄不能指向重解析点。");
+		if (information.NumberOfLinks != 1)
 		{
 			throw new AutomationException("HARD_LINK_DENIED", "授权输入和暂存输出不能使用硬链接。");
 		}

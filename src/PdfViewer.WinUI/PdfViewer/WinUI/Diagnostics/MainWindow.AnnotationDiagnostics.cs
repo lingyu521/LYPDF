@@ -1968,7 +1968,7 @@ public sealed partial class MainWindow
 					_stLog.Add($"DOTDENS ✗ 档{num69} 写回={fs.FillScaleOverride?.ToString("F4") ?? "null"}≠{num70:F4}");
 				}
 			}
-			fs.FillScaleOverride = HatchLibrary.DotDensityScale(DotDensity.Dense);
+			fs.FillScaleOverride = HatchLibrary.LegacyDenseScale;
 			RefreshPropPanel();
 			if (PropDotDensity.SelectedIndex != 1)
 			{
@@ -2268,7 +2268,7 @@ public sealed partial class MainWindow
 				return;
 			}
 			_stPhase = 1;
-			RunAnnotSelfTestAsync();
+			StartSelfTestStep(() => RunAnnotSelfTestAsync());
 		}
 	}
 

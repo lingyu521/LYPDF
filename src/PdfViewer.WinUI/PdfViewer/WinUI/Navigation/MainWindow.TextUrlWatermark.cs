@@ -101,11 +101,11 @@ public sealed partial class MainWindow
 		bool saved = false;
 		dialog.Opened += (_, _) => (password as Control ?? target).Focus(FocusState.Programmatic);
 		target.TextChanged += (_, _) => UpdateEnabled();
-		browse.Click += async (_, _) =>
+		browse.Click += (_, _) =>
 		{
 			try
 			{
-				var path = await FilePickers.PickSavePdfAsync(this, sourceDirectory, suggested);
+				var path = Win32FileDialog.SelectNewPdfPath(WinRT.Interop.WindowNative.GetWindowHandle(this), sourceDirectory, suggested + ".pdf", UiText.L("另存为新 PDF"));
 				if (path != null && dialog.IsLoaded)
 				{
 					target.Text = path;

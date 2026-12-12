@@ -41,6 +41,6 @@ Choose **Help → About → Report an issue** to open [GitHub Issues](https://gi
 
 The official desktop edition is free for personal, organizational and commercial use. Original desktop code the rights holder can license is offered under GPL-3.0-only. If you distribute a covered binary, provide its corresponding source or a qualifying way to obtain it under GPLv3. Third-party works and historical copies retain their respective terms.
 
-[GNU GPLv3 text](LICENSE) · [Corresponding source](docs/legal/SOURCE-AVAILABILITY.md) · [Project licensing](docs/legal/PROJECT-LICENSING.md) · [Third-party notices](docs/legal/THIRD-PARTY-NOTICES.md) · [Privacy notice](licenses/PRIVACY-NOTICE.md) · [Build instructions](docs/development/publishing.md) · [Release record](docs/releases/1.0.0-beta.2.md) · [Architecture decisions](docs/adr/README.md)
+[GNU GPLv3 text](LICENSE) · [Corresponding source](docs/legal/SOURCE-AVAILABILITY.md) · [Project licensing](docs/legal/PROJECT-LICENSING.md) · [Third-party notices](docs/legal/THIRD-PARTY-NOTICES.md) · [Privacy notice](licenses/PRIVACY-NOTICE.md) · [Build instructions](docs/development/publishing.md) · [Release record](docs/releases/1.0.0-beta.3.md) · [Architecture decisions](docs/adr/README.md)
 
 Author　王凌宇Lucian · 270350257@qq.com

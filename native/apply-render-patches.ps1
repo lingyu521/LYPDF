@@ -1,0 +1,37 @@
+#Requires -Version 7.4
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$SourceDirectory)
+
+$ErrorActionPreference = 'Stop'
+$source = (Resolve-Path -LiteralPath $SourceDirectory).Path
+$lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../build-inputs.lock.json') -Raw | ConvertFrom-Json -AsHashtable
+# Without an explicit root, git apply silently skips patches inside an enclosing checkout.
+$gitArgs = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source", 'apply')
+foreach ($patchName in 'lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch', 'lypdf-inline-encrypt-trailer.patch') {
+    $patchPath = Join-Path $PSScriptRoot "patches/$patchName"
+    $expected = $lock.native.renderPatchSha256[$patchName] ?? $lock.native.annotationPatchSha256[$patchName]
+    if (!$expected -or (Get-FileHash -LiteralPath $patchPath).Hash -ne $expected) {
+        throw "Unverified native patch: $patchName"
+    }
+    & git @gitArgs --reverse --check $patchPath 2>$null
+    if ($LASTEXITCODE -eq 0) { continue }
+    if ($patchName -eq 'lypdf-overlay-gray-source-masks.patch') {
+        $overlay = Join-Path $source 'fpdfsdk/lypdf_overlay.inc'
+        $original = [IO.File]::ReadAllBytes($overlay)
+        $before = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($original))
+        if ($before -eq 'F7DFF83904E7A22D6D0203856E1A4836C29799BCFF0FB693EBBF174D7647C13B') {
+            # Only the known CRLF member of df80e0ff77a6. Preserve every non-EOL byte.
+            $lf = [Text.Encoding]::Latin1.GetBytes([Text.Encoding]::Latin1.GetString($original).Replace("`r`n", "`n"))
+            if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($lf)) -ne 'BBF0E31A6C37D0FBB7D21596ECEAD7061D46213BF67CB1E6DE5A67BFFA5C019D') {
+                throw 'Unexpected LYpdfium overlay content after EOL normalization.'
+            }
+            [IO.File]::WriteAllBytes($overlay, $lf)
+        }
+    }
+    & git @gitArgs --check $patchPath
+    if ($LASTEXITCODE -ne 0) { throw "$patchName does not match the checked-out LYpdfium source." }
+    & git @gitArgs $patchPath
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply $patchName." }
+    & git @gitArgs --reverse --check $patchPath
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify $patchName after application." }
+}

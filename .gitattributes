@@ -3,3 +3,5 @@
 /.agents export-ignore
 /RECOVERY.md export-ignore
 /docs/handoff/** export-ignore
+# Preserve the upstream notice byte for byte, including trailing whitespace.
+/licenses/texts/System.Drawing.Common-NOTICES.txt whitespace=-blank-at-eol

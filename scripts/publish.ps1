@@ -264,6 +264,10 @@ try {
     $manifest['licenseNoticeId'] = $releaseLicense['agreementId']
     if ($correspondingSource) { $manifest['correspondingSource'] = $correspondingSource }
     $manifest['hostSha256'] = $hostHashes
+    $runtimeCheck = @{ CandidateDirectory = $staging }
+    if ($PackagesDirectory) { $runtimeCheck.PackagesDirectory = $PackagesDirectory }
+    $manifest['runtimeBaseline'] = & (Join-Path $PSScriptRoot 'test-runtime-baseline.ps1') @runtimeCheck
+    foreach ($finding in $manifest.runtimeBaseline.findings) { Write-Warning $finding }
     $manifest['uiResourceSha256'] = $uiResourceHashes
     $manifest['assetSha256'] = [ordered]@{}
     foreach ($asset in $payloadAssets.GetEnumerator()) { $manifest['assetSha256'][$asset.Key] = $asset.Value.sha256 }

@@ -26,6 +26,11 @@ public sealed class OnlineDiagnosticReports : IDisposable
 
 	private const int MaximumLocalBytes = 64 * 1024;
 	private const int MaximumReceiptBytes = 4096;
+	private const int MaximumStoredReports = 256;
+	private const int MaximumMemoryReports = 16;
+	// LogPlatform applies these bounds to occurredAt using its own clock.
+	private const int MaximumEventAgeDays = 7;
+	private const int MaximumFutureMinutes = 5;
 	private const string FailureStep = "wait_cad_worker_result";
 	private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
 	{
@@ -103,11 +108,19 @@ public sealed class OnlineDiagnosticReports : IDisposable
 		if (exitCode == 0) return;
 		var id = Guid.NewGuid();
 		var report = new Report(id, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)),
-			SerializeReport(id, _version, _build, _os, occurredAt.ToUniversalTime(), WindowsExitCode(exitCode)), null);
+			SerializeReport(id, _version, _build, _os, occurredAt.ToUniversalTime(), WindowsExitCode(exitCode)), null) { NeverSubmitted = true };
 		lock (_gate)
 		{
-			try { Store(report); }
-			catch (Exception error) when (IsLocalError(error)) { _unwritten[id] = report; }
+			try
+			{
+				using var lease = new StorageLease();
+				Store(report, creating: true);
+			}
+			catch (Exception error) when (IsLocalError(error))
+			{
+				// Never evict an earlier report or its withdrawal credential for a new crash.
+				if (_unwritten.Count < MaximumMemoryReports) _unwritten[id] = report;
+			}
 		}
 	}
 
@@ -117,28 +130,108 @@ public sealed class OnlineDiagnosticReports : IDisposable
 		{
 			var reports = new Dictionary<Guid, Report>(_unwritten);
 			bool storageIssue = _unwritten.Count > 0;
+			int storedCount = 0;
 			try
 			{
 				foreach (string path in Directory.EnumerateFiles(_folder, "*.report"))
 				{
 					try
 					{
+						storedCount++;
+						using var lease = new StorageLease();
 						Report report = Unseal(path);
-						reports[report.EventId] = report;
+						if (IsExpired(path, report))
+						{
+							File.Delete(path);
+							storedCount--;
+						}
+						else
+							reports[report.EventId] = report;
 					}
 					catch (Exception error) when (IsLocalError(error)) { storageIssue = true; }
 				}
 			}
 			catch (DirectoryNotFoundException) { }
 			catch (Exception error) when (IsLocalError(error)) { storageIssue = true; }
-			return new ReportList(reports.Values.OrderByDescending(report => report.OccurredAt).ToArray(), storageIssue);
+			return new ReportList(reports.Values.OrderByDescending(report => report.OccurredAt).ToArray(), storageIssue)
+			{
+				CapacityReached = storedCount >= MaximumStoredReports || _unwritten.Count >= MaximumMemoryReports
+			};
 		}
+	}
+
+	// Serialize only local state changes, never an HTTP request. A record loses
+	// its expiry flag *before* any transmission, including one with a lost reply.
+	private sealed class StorageLease : IDisposable
+	{
+		private readonly Mutex _mutex = new(false, @"Local\LYPDF.OnlineDiagnosticStorage");
+
+		internal StorageLease()
+		{
+			try
+			{
+				if (!_mutex.WaitOne(TimeSpan.FromSeconds(2))) throw new IOException("Diagnostic storage is busy.");
+			}
+			catch (AbandonedMutexException) { }
+			catch { _mutex.Dispose(); throw; }
+		}
+
+		public void Dispose() { _mutex.ReleaseMutex(); _mutex.Dispose(); }
+	}
+
+	private static bool IsExpired(string path, Report record) =>
+		record.NeverSubmitted && !record.Delivered && File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddDays(-30)
+		&& (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;
+
+	public void PruneExpired()
+	{
+		if (!Directory.Exists(_folder)) return;
+		lock (_gate)
+		{
+			try
+			{
+				foreach (string path in Directory.EnumerateFiles(_folder, "*.report"))
+				{
+					try
+					{
+						if (File.GetLastWriteTimeUtc(path) >= DateTime.UtcNow.AddDays(-30)) continue;
+						using var lease = new StorageLease();
+						if (IsExpired(path, Unseal(path))) File.Delete(path);
+					}
+					catch (Exception error) when (IsLocalError(error)) { }
+				}
+			}
+			catch (Exception error) when (IsLocalError(error)) { }
+		}
+	}
+
+	public bool RemoveLocal(Report preview)
+	{
+		if (!_sending.Wait(0)) return false;
+		try
+		{
+			lock (_gate)
+			{
+				using var lease = new StorageLease();
+				string path = ReportPath(preview.EventId);
+				bool memoryOnly = _unwritten.TryGetValue(preview.EventId, out var report);
+				report ??= Unseal(path);
+				if (report.Body != preview.Body || report.DeletionKey != preview.DeletionKey ||
+					report.Delivered != preview.Delivered || report.NeverSubmitted != preview.NeverSubmitted) return false;
+				if (memoryOnly) return _unwritten.Remove(preview.EventId);
+				File.Delete(path);
+				return true;
+			}
+		}
+		catch (Exception error) when (IsLocalError(error)) { return false; }
+		finally { _sending.Release(); }
 	}
 
 	// Call only after the user has confirmed the exact preview body.
 	public async Task<ReportSendResult> SendConfirmedAsync(Report preview, CancellationToken cancellationToken = default)
 	{
 		await _sending.WaitAsync(cancellationToken).ConfigureAwait(false);
+		FileStream? inFlight = null;
 		try
 		{
 			Report pending;
@@ -146,15 +239,21 @@ public sealed class OnlineDiagnosticReports : IDisposable
 			{
 				try
 				{
+					using var lease = new StorageLease();
 					pending = _unwritten.TryGetValue(preview.EventId, out var unwritten) ? unwritten : Unseal(ReportPath(preview.EventId));
 					if (pending.Body != preview.Body || pending.DeletionKey != preview.DeletionKey)
 						return ReportSendResult.LocalStorageFailed;
 					if (pending.Delivered) return ReportSendResult.Delivered;
-					if (unwritten != null)
+					if (!pending.WithinSubmissionWindow) return ReportSendResult.OutsideSubmissionWindow;
+					if (unwritten != null || pending.NeverSubmitted)
 					{
-						Store(pending);
+						pending = new Report(pending.EventId, pending.DeletionKey, pending.Body, null);
+						Store(pending, creating: unwritten != null);
 						_unwritten.Remove(pending.EventId);
 					}
+					// Protect only this credential during HTTP. Other windows can still
+					// work with unrelated reports. Windows closes the handle on exit.
+					inFlight = new FileStream(ReportPath(pending.EventId), FileMode.Open, FileAccess.Read, FileShare.None);
 				}
 				catch (Exception error) when (IsLocalError(error)) { return ReportSendResult.LocalStorageFailed; }
 			}
@@ -185,12 +284,26 @@ public sealed class OnlineDiagnosticReports : IDisposable
 
 			lock (_gate)
 			{
-				try { Store(new Report(pending.EventId, pending.DeletionKey, pending.Body, receipt)); }
+				try
+				{
+					using var lease = new StorageLease();
+					inFlight.Dispose();
+					inFlight = null;
+					Report current = Unseal(ReportPath(pending.EventId));
+					if (current.Body != pending.Body || current.DeletionKey != pending.DeletionKey || current.NeverSubmitted)
+						return ReportSendResult.ReceiptStorageFailed;
+					if (current.Delivered) return ReportSendResult.Delivered;
+					Store(new Report(pending.EventId, pending.DeletionKey, pending.Body, receipt));
+				}
 				catch (Exception error) when (IsLocalError(error)) { return ReportSendResult.ReceiptStorageFailed; }
 			}
 			return ReportSendResult.Delivered;
 		}
-		finally { _sending.Release(); }
+		finally
+		{
+			try { inFlight?.Dispose(); }
+			finally { _sending.Release(); }
+		}
 	}
 
 	private static bool ValidReceipt(Receipt? receipt, Guid expectedId) =>
@@ -199,12 +312,15 @@ public sealed class OnlineDiagnosticReports : IDisposable
 		&& DateTimeOffset.TryParseExact(received, "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", CultureInfo.InvariantCulture,
 			DateTimeStyles.None, out _);
 
-	private void Store(Report report)
+	private void Store(Report report, bool creating = false)
 	{
 		Directory.CreateDirectory(_folder);
+		if (creating && Directory.EnumerateFiles(_folder, "*.report").Take(MaximumStoredReports).Count() >= MaximumStoredReports)
+			throw new IOException("Local diagnostic report limit reached.");
 		string temporary = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".tmp");
 		byte[] plaintext = JsonSerializer.SerializeToUtf8Bytes(
-			new StoredReport(report.EventId, report.Body, report.DeletionKey, report.ServerReceipt), Json);
+			new StoredReport(report.EventId, report.Body, report.DeletionKey, report.ServerReceipt,
+				report.NeverSubmitted ? true : null), Json);
 		try
 		{
 			byte[] encrypted = CurrentUserReportProtection.Protect(plaintext);
@@ -213,7 +329,7 @@ public sealed class OnlineDiagnosticReports : IDisposable
 				stream.Write(encrypted);
 				stream.Flush(flushToDisk: true);
 			}
-			File.Move(temporary, ReportPath(report.EventId), overwrite: true);
+			File.Move(temporary, ReportPath(report.EventId), overwrite: !creating);
 		}
 		finally
 		{
@@ -239,7 +355,8 @@ public sealed class OnlineDiagnosticReports : IDisposable
 				|| body.OccurredAt == default || body.SystemErrorCode != null && !AllowedExitMarker(body.SystemErrorCode)
 				|| data.Body != SerializeReport(data.EventId, body.Version, body.Build, body.Os, body.OccurredAt, body.SystemErrorCode))
 				throw new InvalidDataException("The protected diagnostic report does not match its schema.");
-			return new Report(data.EventId, data.DeletionKey, data.Body, data.Receipt);
+			return new Report(data.EventId, data.DeletionKey, data.Body, data.Receipt)
+				{ NeverSubmitted = data.NeverSubmitted == true && data.Receipt == null };
 		}
 		finally { CryptographicOperations.ZeroMemory(plaintext); }
 	}
@@ -334,15 +451,28 @@ public sealed class OnlineDiagnosticReports : IDisposable
 		public string Body { get; }
 		public DateTimeOffset OccurredAt { get; }
 		public bool Delivered => ServerReceipt != null;
+		public bool DeliveryUnknown => !NeverSubmitted && !Delivered;
+		public bool WithinSubmissionWindow
+		{
+			get
+			{
+				DateTimeOffset now = DateTimeOffset.UtcNow;
+				return OccurredAt >= now.AddDays(-MaximumEventAgeDays) && OccurredAt <= now.AddMinutes(MaximumFutureMinutes);
+			}
+		}
+		internal bool NeverSubmitted { get; init; }
 		internal string DeletionKey { get; }
 		internal Receipt? ServerReceipt { get; }
 		public string GetDeletionKey() => DeletionKey;
 	}
 
-	public sealed record ReportList(IReadOnlyList<Report> Reports, bool StorageIssue);
+	public sealed record ReportList(IReadOnlyList<Report> Reports, bool StorageIssue)
+	{
+		public bool CapacityReached { get; init; }
+	}
 
 	internal sealed record Receipt(Guid EventId, string? GroupId, string? ReceivedAt);
-	private sealed record StoredReport(Guid EventId, string Body, string DeletionKey, Receipt? Receipt);
+	private sealed record StoredReport(Guid EventId, string Body, string DeletionKey, Receipt? Receipt, bool? NeverSubmitted = null);
 
 	private sealed record EventPayload(int SchemaVersion, string ConsentVersion, Guid EventId, string ProductId,
 		string Environment, string Version, string Build, string Os, string Architecture, DateTimeOffset OccurredAt,
@@ -357,6 +487,7 @@ public enum ReportSendResult
 	NetworkFailed,
 	ServerRejected,
 	InvalidReceipt,
-	ReceiptStorageFailed
+	ReceiptStorageFailed,
+	OutsideSubmissionWindow
 }
 

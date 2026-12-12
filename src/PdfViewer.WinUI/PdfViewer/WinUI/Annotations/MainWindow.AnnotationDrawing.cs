@@ -104,7 +104,7 @@ public sealed partial class MainWindow
 			}
 			SetAnnotTool(_annotTool == text ? null : text);
 			if (_annotTool != null)
-				EnsureTextSnapshotAsync();
+				_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "ANNOT-TEXT-TOOL");
 		}
 		else if (text == "stamp" && _annotTool != "stamp")
 		{
@@ -266,7 +266,7 @@ public sealed partial class MainWindow
 		SyncViewToolbar();
 		if (tool != null && tool != LassoTool && !EraseRangeToolActive && !TextMarkupTools.Contains(tool) && MenuSnapContent.IsChecked)
 		{
-			EnsureContentSnapAsync();
+			UiCommand.Start(() => EnsureContentSnapAsync());
 		}
 		_stampGhost = null;
 		StampGhostLayer.Children.Clear();
@@ -277,7 +277,7 @@ public sealed partial class MainWindow
 		}
 		if (IsCoolGrayTheme)
 		{
-			ApplyAnnotIconsAsync();
+			UiCommand.Start(() => ApplyAnnotIconsAsync());
 		}
 		_polyPts.Clear();
 		_calloutCloudReady = false;
@@ -654,7 +654,7 @@ public sealed partial class MainWindow
 		}
 		else if (annotSpec.Type == "snapshot")
 		{
-			CommitSnapshotAsync(annotSpec);
+			RunWindowCommand(() => CommitSnapshotAsync(annotSpec));
 		}
 		else if (annotSpec.Type == "text")
 		{
@@ -830,6 +830,7 @@ public sealed partial class MainWindow
 		}
 		RefreshPropPanel();
 		TxtStatus.Text = UiText.LF($"已添加{ToolName(spec.Type)}标注（当前页共 {AnnotsHere.Count} 个，可撤销）—— Ctrl+S 保存 PDF");
+		CheckTextLineLength(spec);
 	}
 
 	private AnnotSpec? BuildPenSpec()
@@ -1717,7 +1718,7 @@ public sealed partial class MainWindow
 			double rdpi = MulBackdropRdpi(ptW, ptH, num, out var capped);
 			int gen = ++_mulBdGen;
 			_mulBdPending = true;
-			RenderMulBackdropAsync(gen, tuple.Value.Item1, tuple.Value.Item2, ptW, ptH, rdpi, capped);
+			_ = ObserveReaderWorkAsync(RenderMulBackdropAsync(gen, tuple.Value.Item1, tuple.Value.Item2, ptW, ptH, rdpi, capped), "MULTIPLY-BACKDROP");
 		}
 	}
 
@@ -2158,7 +2159,7 @@ public sealed partial class MainWindow
 			ToolTipService.SetToolTip(button, UiText.L(item));
 			button.Click += (object _, RoutedEventArgs _) =>
 			{
-				AlignSelectedAnnotationsAsync(command);
+				RunWindowCommand(() => AlignSelectedAnnotationsAsync(command));
 			};
 			_annotationAlignmentButtons.Add(command, button);
 			toolbarFlowPanel.Children.Add(button);
@@ -2257,7 +2258,7 @@ public sealed partial class MainWindow
 				Func<bool>? func = current;
 				if (func == null || func())
 				{
-					AlignSelectedAnnotationsAsync(command, fromList);
+					RunWindowCommand(() => AlignSelectedAnnotationsAsync(command, fromList));
 				}
 			};
 			menuFlyoutSubItem.Items.Add(menuFlyoutItem);
@@ -2591,7 +2592,7 @@ public sealed partial class MainWindow
 		SetAnnotTool(_lastAnnotationDrawingCommand);
 		if (_annotTool != null && TextMarkupTools.Contains(_annotTool))
 		{
-			EnsureTextSnapshotAsync();
+			_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "ANNOT-TEXT-ENTER");
 		}
 		Scroller.Focus(FocusState.Programmatic);
 		return true;

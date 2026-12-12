@@ -9,3 +9,4 @@
 /native/dist/
 /native/logs/
 /native/validation/
+/scripts/__pycache__/

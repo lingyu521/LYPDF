@@ -1,0 +1,56 @@
+# beta.3 对应源码复核与备料
+
+适用于附带 OCR 发行模型的 beta.3 修订。旧候选缺少该项时，核验会停止。先从已确认的发行位置取得配对的安装包、源码 ZIP 和校验值。清单与文件一同被替换时，单靠文件摘要无法确认发布者。
+
+## 核对发行件
+
+在解压后的 `LYPDF/` 目录使用 Python 3.11 或更高版本执行。示例中的变量分别指向同批源码 ZIP、冻结版本目录、已完成锁定还原的 NuGet 全局缓存及一个新报告文件。文件路径由调用方指定。
+
+~~~powershell
+python .\scripts\verify-source-companion.py --source-archive $sourceZip --candidate $releaseDirectory --packages-directory $cache --output $newReport
+if ($LASTEXITCODE -ne 0) { throw "Source verification failed" }
+~~~
+
+- 对照源码归档中的文件表、额外输入摘要和软件中的 `licenses/SOURCE-BUILD.json`，再核对 GPLv3 原文、适用版本及源码与安装许可副本。按路径和摘要比对每一份许可文本。只有内容相同但文件名不同也不能通过。
+- 在原生 ZIP 内读取工程基线、上游版本、许可、DEPS 及 Skia 补丁。项目补丁逐一对照 `build-inputs.lock.json`。核对阅读器、PDF Worker、CAD Worker 三处的配套 DLL。
+- 核对特训模型包、非兼容模式的可信清单、全部内部文件、上游来源和修改记录。核对 Sarasa 常规和粗体合并的 TTC 文件摘要和字体数量。
+- 逐一核对四个宿主的包引用、项目锁和 NuGet 来源清单。指定缓存后，比较 nupkg 的 SHA-256、包文件的 SHA-512 及其缓存边车文件、nuspec 内的包和许可信息。项目锁的 contentHash 与还原元数据单独比对。再把冻结目录中的第三方 DLL 按文件名、大小和 SHA-256 映射到实际引用的 NuGet 包。报告中的 `dllOrigins` 保留每个副本的相对路径。
+- 省略 `--packages-directory` 只检查来源记录和锁的覆盖情况，无法证明 NuGet 归档和 DLL 的对应关系。报告中 `cacheChecked` 与 `verifiedDllCopies` 将为零。
+
+## 从旧版提取完全一致的原生模块
+
+若已持有同一套原生模块，用下列方法将已核验的八个 DLL、归档里的字体和发行模型放入新目录。旧版其他文件不会复制。输入目录保持原状。输出目录和报告文件都须事先不存在，且父目录已存在。
+
+~~~powershell
+python .\scripts\verify-source-companion.py --source-archive $sourceZip --native-from $oldReaderDirectory --prepare-directory $inputs --output $newReport
+if ($LASTEXITCODE -ne 0) { throw "Source input preparation failed" }
+.\scripts\verify-source-assets.ps1 -DependencyDirectory $inputs
+.\scripts\verify-build-inputs.ps1 -SkipActiveNative
+.\scripts\publish.ps1 -Configuration Release -SourceArchive $sourceZip -DependencyDirectory $inputs -PdfiumBuildDirectory (Join-Path $inputs 'native') -NuGetSource $feed -PackagesDirectory $cache
+~~~
+
+此模式的 `checkedAgainstRelease` 为 false。它只核对可复用的原生模块，无需旧版程序的收据。没有相同 DLL 时，请按[构建说明](publishing.md)准备独立原生工作区与锁定依赖。在工作区中解包基线，准备 DEPS 指向的源码、GN、Ninja 和匹配的工具链。将所附 `native/args.gn` 放入原生工作区的 `out/Release/`，再运行本项目 `native/build.ps1`。归档不含完整外部 DEPS 检出目录，也没有打包 Visual Studio、Windows SDK 或全套 NuGet 归档。独立重编的原生输出须另行核对，不能沿用旧二进制的验收数据。
+
+## 原生补丁的精确应用
+
+请在独立的原生构建副本中运行 [native/build.ps1](../../native/build.ps1)。源码 ZIP 的原生基线 df80e0ff77a6 中，fpdfsdk/lypdf_overlay.inc 使用 CRLF，重合灰显补丁使用 LF。[补丁助手](../../native/apply-render-patches.ps1)先核对项目补丁摘要，仅对匹配已知 SHA-256 的这份原始文件转换换行，再验证转换后的 SHA-256。随后执行 Git 正向预检、应用和反向验证。已完整应用的补丁可再次验证。未改写原始 ZIP 和补丁，未放宽其他空白匹配。若解包位置嵌套在另一 Git 工作树，脚本显式指定引擎工作目录，避免 Git 跳过补丁。
+
+## 核查范围和仍需的材料
+
+| 对象 | 现有证据 | 仍需核实 |
+| --- | --- | --- |
+| 桌面代码与原生扩展 | GPLv3 原文、可编辑源码、LYpdfium 基线、补丁与编译参数 | 在独立环境取得外部依赖并完成原生复建。按实际链接关系核对静态组件和对应源码范围。 |
+| NuGet 与 Windows 平台 | 版本、包摘要、可用的仓库修订和官方许可链接。报告列出未声明源码提交的包 | 区分运行时依赖与开发工具。核对 Windows App SDK 第 3 条、Windows SDK 许可和实际投影文件的分发条件，明确相应源码及平台组件的边界。 |
+| OCR | 模型中的 `training-provenance.json` 列明更换的权重与字典，保留原文和上游模型修订 | 2026-12-12 项目方明确训练材料不上传，特训模型遵循上游 Apache-2.0。按[模型声明](../../licenses/OCR-MODEL-NOTICE.md)随附修改说明，仅交付推理资产。项目方提供训练样本，相关合同及保密范围需单独保管和核实。 |
+| 字体与图标 | Sarasa 的 OFL、TTC 及输入摘要，SVG 的[逐项证据](icon-evidence.json) | 四套产品及 PDF 图标的项目方分发权已由权利人确认，独立再许可与商标使用另按实际授权核对。 |
+
+2026-12-12，权利人就四套应用与 PDF 文件关联 ICO 和 PNG 确认「是，均由我制作或我有分发权」。对应 [14 份备选图标及预览文件摘要](../../Resources/IconLibrary/schemes/assets.json)、[默认应用图标](../../src/PdfViewer.WinUI/app.ico) 和 [默认 PDF 图标](../../Resources/IconLibrary/pdf-document/LYPDF-PDF.ico)。确认的范围为项目方分发本版，不能从中推定全部素材均为独创或授予下游额外的独立再许可、商标使用权。参见[第三方声明](../legal/THIRD-PARTY-NOTICES.md)。
+
+核查仅验证本批文件及记录之间的一致性。外部依赖的取得、授权主体、许可组合、签名、安装及完整复建仍需分别记录。用下载方式分发时，需按选择的许可交付方式持续提供适用的对应源码，并验证接收者能从发行位置实际取得各项材料。
+
+### 原始资料
+
+- [GPLv3 第 1、6、7、10 条](https://spdx.org/licenses/GPL-3.0-only.html)和项目附带的 [LICENSE](../../LICENSE)
+- [Windows App SDK 随包条款](../../licenses/texts/WindowsAppSDK.txt)和 [Windows SDK for .NET 目标包](https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref/10.0.26100.57)
+- [Apache 2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)、[PaddleOCR 检测基线](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/tree/28fe5895c24fd108c19eb3e8479f4ab385fbfc62)和[识别基线](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/tree/b8f84f0b80c529de40b4fbb3544b84fa7233a513)
+- [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/)和[更纱字体随附声明](../../licenses/texts/Sarasa-Gothic.txt)

@@ -143,6 +143,11 @@
                             <loc:TextExtension Key="S_a3030bf8f16d" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="MenuSaveAsPdf" Click="MenuSaveAsPdf_Click" KeyboardAcceleratorTextOverride="Ctrl+Shift+S">
+                        <MenuFlyoutItem.Text>
+                            <loc:TextExtension Key="S_b4e82539fb8c" />
+                        </MenuFlyoutItem.Text>
+                    </MenuFlyoutItem>
                     <MenuFlyoutSubItem>
                         <MenuFlyoutSubItem.Text>
                             <loc:TextExtension Key="S_a62f24301b78" />

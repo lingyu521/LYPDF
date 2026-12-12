@@ -5,6 +5,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Nullable>annotations</Nullable>
     <Deterministic>true</Deterministic>
+    <!-- The four self-contained win-x64 hosts must move together. -->
+    <LYPdfRuntimePatch>10.0.8</LYPdfRuntimePatch>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts\build</ArtifactsPath>

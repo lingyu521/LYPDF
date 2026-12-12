@@ -266,7 +266,10 @@ public partial class App : Application
 			if (safeStartup) win.ReportSafeStartup();
 			_ = win.ShowDocumentRecoveryAsync();
 			if (!_args.Any(argument => argument.StartsWith("--selftest", StringComparison.Ordinal)))
+			{
+				win.ScheduleDiagnosticCleanup();
 				_ = win.CheckForUpdatesAtStartupAsync();
+			}
 		}
 	}
 

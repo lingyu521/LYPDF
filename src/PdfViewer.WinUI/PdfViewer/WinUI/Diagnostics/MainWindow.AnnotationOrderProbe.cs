@@ -107,8 +107,14 @@ public sealed partial class MainWindow
 			byte[] originalHash = SHA256.HashData(File.ReadAllBytes(externalPath));
 			RegionCheck(await OpenPdfAsync(externalPath), "open disposable Bluebeam copy");
 			GoToFitPage(0);
-			await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations?.Count == 209 &&
-				_annotationRows.Count(row => row.External != null) == 209 && _s.BookmarkReadOperations == 0, "complete external inventory");
+			// StandardLineInterop can expose five of the original 209 marks as editable lines.
+			await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations is { } loaded &&
+				loaded.Count + AnnotsHere.Count == 209 && _annotationRows.Count == 209 &&
+				_annotationRows.Count(row => row.External != null) == loaded.Count &&
+				_s.BookmarkReadOperations == 0, "complete annotation inventory");
+			var sharedIds = AnnotsHere.Select(mark => mark.Id).ToHashSet(StringComparer.Ordinal);
+			RegionCheck(AnnotsHere.Count is 0 or 5 && AnnotsHere.Count == sharedIds.Count &&
+				AnnotsHere.All(mark => mark.Type == "line"), "each shared line is editable exactly once");
 			var original = _doc!.LoadedExternalAnnotations!.ToArray();
 			int locked = original.Count(item => item.IsLocked);
 			int groupMembers = original.Count(item => item.GroupParentIndex >= 0);
@@ -124,7 +130,8 @@ public sealed partial class MainWindow
 			RegionCheck(_externalAnnotationOrder?.Selected.SequenceEqual(expected.NewSelection) == true, "preserve movement selection after publication");
 			await _undo.UndoAsync();
 			await RegionWaitAsync(() => _doc!.LoadedExternalAnnotations?.Count == original.Length, "refresh inventory after undo");
-			RegionCheck(_doc!.LoadedExternalAnnotations!.SequenceEqual(original), "undo restores complete native ordering");
+			RegionCheck(_doc!.LoadedExternalAnnotations!.Zip(original).All(pair => SameMarkup(pair.First, pair.Second)),
+				"undo restores complete native ordering and polyline vertices");
 
 			var editable = _annotationRows.First(row => row.External is { } item &&
 				item.GroupParentIndex < 0 && item.Area.Width > 0 &&
@@ -155,23 +162,40 @@ public sealed partial class MainWindow
 			await RegionWaitAsync(() => _doc!.LoadedExternalAnnotations?.Count == original.Length, "native order after reopen");
 			var reopened = _doc!.LoadedExternalAnnotations!;
 			var top = reopened.Last(item => !item.IsReply);
-			RegionCheck(top with { Index = editableMark.Index } == editableMark &&
-				reopened.Count(item => item.IsLocked) == locked, "native top and flags round trip");
-			File.WriteAllText(proof, JsonSerializer.Serialize(new
+			RegionCheck(SameMarkup(top with { Index = editableMark.Index }, editableMark) &&
+				reopened.Count(item => item.IsLocked) == locked && AnnotsHere.Count == sharedIds.Count &&
+				sharedIds.SetEquals(AnnotsHere.Select(mark => mark.Id)), "native top, flags and shared lines round trip");
+			// Let window shutdown drain the final tab without starting a new home-page refresh.
+			var fixtureSession = _s;
+			int externalCount = reopened.Count;
+			int movedIndex = top.Index;
+			string success = JsonSerializer.Serialize(new
 			{
-				Passed = true, OwnedMenuCommands = 4, ShortcutsRegistered = 4, OwnedVisualHitTest = true,
+				Passed = true, FixtureClosed = true, WindowClosed = true, OwnedMenuCommands = 4, ShortcutsRegistered = 4, OwnedVisualHitTest = true,
 				OwnedGroups = true, NoteDialog = true, NativeGroups = true, NativeMenu = true, NativeSelectionRetained = true,
 				UndoRedo = true, SaveAndReopen = true,
-				ExternalCount = reopened.Count, ExternalLocked = locked, ExternalUnlocked = reopened.Count - locked,
-				ExternalGroupMembers = groupMembers, MovedOriginalIndex = editableMark.Index, MovedSavedIndex = top.Index
-			}));
-			Environment.Exit(0);
+				TotalCount = externalCount + sharedIds.Count, SharedLines = sharedIds.Count,
+				ExternalCount = externalCount, ExternalLocked = locked, ExternalUnlocked = externalCount - locked,
+				ExternalGroupMembers = groupMembers, MovedOriginalIndex = editableMark.Index, MovedSavedIndex = movedIndex
+			});
+			Closed += (_, _) =>
+			{
+				if (_shutdownComplete && _book.Count == 0 && fixtureSession.Doc == null)
+					File.WriteAllText(proof, success);
+			};
+			await RequestWindowCloseAsync().WaitAsync(TimeSpan.FromSeconds(30));
+			RegionCheck(_shutdownComplete, "order test completed an orderly window shutdown");
 		}
 		catch (Exception error)
 		{
 			File.WriteAllText(proof, JsonSerializer.Serialize(new { Passed = false, Error = error.ToString() }));
 			Environment.Exit(1);
 		}
+
+		// Reload allocates a new vertex list. Record equality alone compares the list by reference.
+		static bool SameMarkup(ExternalPdfAnnotation current, ExternalPdfAnnotation snapshot) =>
+			current with { PolylineVertices = snapshot.PolylineVertices } == snapshot &&
+			(current.PolylineVertices ?? []).SequenceEqual(snapshot.PolylineVertices ?? []);
 
 		void VerifyOwned(string order) =>
 			RegionCheck(string.Concat(AnnotsHere.Select(item => item.Note)) == order, "owned stack is " + order);

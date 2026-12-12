@@ -38,32 +38,51 @@ public sealed class AutomationPipeServer : IAsyncDisposable
 		_contextProvider = contextProvider;
 	}
 
-	public Task StartAsync(CancellationToken cancellationToken = default(CancellationToken))
+	public Task StartAsync(CancellationToken cancellationToken = default)
 	{
+		// WinUI publishes the endpoint immediately after this task completes.
+		// Create the first listener synchronously so an unavailable pipe is never advertised.
+		Task running = RunAsync(cancellationToken);
+		return running.IsCompleted ? running : Task.CompletedTask;
+	}
+
+	public Task RunAsync(CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		_stop.Token.ThrowIfCancellationRequested();
 		if (Interlocked.Exchange(ref _started, 1) != 0)
 		{
 			throw new InvalidOperationException("Automation pipe server already started.");
 		}
-		_running = RunCoreAsync(cancellationToken);
-		return Task.CompletedTask;
+		return _running = RunCoreAsync(cancellationToken, CreateListener());
 	}
 
-	public Task RunAsync(CancellationToken cancellationToken = default(CancellationToken))
+	private NamedPipeServerStream CreateListener()
 	{
-		if (Interlocked.Exchange(ref _started, 1) != 0)
+		try
 		{
-			throw new InvalidOperationException("Automation pipe server already started.");
+			return new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+				PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 		}
-		return _running = RunCoreAsync(cancellationToken);
+		catch (UnauthorizedAccessException ex)
+		{
+			throw new AutomationException("IPC_LISTEN_DENIED", "系统拒绝创建本机自动化管道。", ex);
+		}
+		catch (IOException ex)
+		{
+			throw new AutomationException("IPC_LISTEN_FAILED", "无法创建本机自动化管道，请检查实例是否已启动。", ex);
+		}
 	}
 
-	private async Task RunCoreAsync(CancellationToken externalCancellation)
+	private async Task RunCoreAsync(CancellationToken externalCancellation, NamedPipeServerStream? firstListener)
 	{
 		using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(externalCancellation, _stop.Token);
 		CancellationToken cancellation = linked.Token;
-		while (!cancellation.IsCancellationRequested)
+		// Take ownership even if cancellation races the initial listener creation.
+		do
 		{
-			await using NamedPipeServerStream pipe = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+			await using NamedPipeServerStream pipe = firstListener ?? CreateListener();
+			firstListener = null;
 			try
 			{
 				await pipe.WaitForConnectionAsync(cancellation).ConfigureAwait(continueOnCapturedContext: false);
@@ -78,6 +97,7 @@ public sealed class AutomationPipeServer : IAsyncDisposable
 			{
 			}
 		}
+		while (!cancellation.IsCancellationRequested);
 	}
 
 	private async Task ProcessConnectionAsync(NamedPipeServerStream pipe, CancellationToken lifetime)
@@ -127,6 +147,11 @@ public sealed class AutomationPipeServer : IAsyncDisposable
 			{
 				AutomationError error = new AutomationError("CANCELLED", "操作已取消。");
 				response = new AutomationResponse(Success: false, null, error);
+			}
+			catch (UnauthorizedAccessException)
+			{
+				response = new AutomationResponse(Success: false, null, new AutomationError(
+					"PATH_ACCESS_DENIED", "系统拒绝访问文件或目录，请检查本地权限和已授权范围。"));
 			}
 			catch (Exception ex3) when ((ex3 is ArgumentException || ex3 is JsonException))
 			{

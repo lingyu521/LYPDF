@@ -69,7 +69,7 @@ public sealed partial class MainWindow
 			if (!ClipboardTextFocus() && CanCutAnnotations(fromList))
 			{
 				args.Handled = true;
-				_ = CutAnnotationsAsync(fromList);
+				RunWindowCommand(() => CutAnnotationsAsync(fromList));
 			}
 		};
 		RootGrid.KeyboardAccelerators.Add(cut);
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
 			var external = ExternalOrderFromList();
 			if (external == null)
 				return false;
-			_ = ChangeExternalAnnotationOrderAsync(external, command);
+			RunWindowCommand(() => ChangeExternalAnnotationOrderAsync(external, command));
 			return true;
 		}
 		var selection = ContextAnnotations(fromList);
@@ -106,7 +106,7 @@ public sealed partial class MainWindow
 		}
 		if (_externalAnnotationOrder is { } target && target.Matches(_s, _doc) && target.Page == _page)
 		{
-			_ = ChangeExternalAnnotationOrderAsync(target, command);
+			RunWindowCommand(() => ChangeExternalAnnotationOrderAsync(target, command));
 			return true;
 		}
 		return false;
@@ -226,13 +226,26 @@ public sealed partial class MainWindow
 		return !DiscussionReplies(AnnotsHere, roots).Any(item => item.Locked);
 	}
 
+	private bool _annotationCutInFlight;
+
 	private async Task CutAnnotationsAsync(bool fromList)
 	{
-		if (!CanCutAnnotations(fromList))
+		if (_annotationCutInFlight || !CanCutAnnotations(fromList))
 			return;
-		Func<bool> current = CaptureAnnotationMenuGuard(fromList);
-		if (await CopyAnnotationsAsync(fromList) && current() && CanCutAnnotations(fromList))
-			DeleteAnnotationContext(fromList);
+
+		_annotationCutInFlight = true;
+		try
+		{
+			Func<bool> current = CaptureAnnotationMenuGuard(fromList);
+			// A later copy may already be replacing our clipboard payload.
+			if (await CopyAnnotationsAsync(fromList) && _annotationCopyInFlight == null &&
+				current() && CanCutAnnotations(fromList))
+				DeleteAnnotationContext(fromList);
+		}
+		finally
+		{
+			_annotationCutInFlight = false;
+		}
 	}
 
 	private ExternalOrderTarget? ExternalOrderFromList()
@@ -294,7 +307,7 @@ public sealed partial class MainWindow
 				if (Current() && target != null && (fromList
 					? ExternalOrderFromList() is { } latest && latest.Selected.ToHashSet().SetEquals(target.Selected) && latest.Page == target.Page
 					: target.Page == _page))
-					_ = ChangeExternalAnnotationOrderAsync(target, command);
+					RunWindowCommand(() => ChangeExternalAnnotationOrderAsync(target, command));
 			}));
 		if (!item.IsReply)
 		{
@@ -303,7 +316,7 @@ public sealed partial class MainWindow
 			var toggle = Item(locked ? UiText.L("锁定批注") : UiText.L("解锁批注"), "", () =>
 			{
 				if (Current())
-					_ = ChangeExternalAnnotationLocksAsync(selected, locked, fromList);
+					RunWindowCommand(() => ChangeExternalAnnotationLocksAsync(selected, locked, fromList));
 			}, AnnotationOrderAvailable && document?.CanChangeExternalAnnotationLocks == true);
 			AutomationProperties.SetAutomationId(toggle, "ExternalAnnotationLock");
 			menu.Items.Add(toggle);
@@ -312,12 +325,12 @@ public sealed partial class MainWindow
 			menu.Items.Add(MenuItem(UiText.L("打开备注"), () =>
 			{
 				if (Current())
-					_ = ShowAnnotationNoteAsync(item.Contents, null);
+					RunWindowCommand(() => ShowAnnotationNoteAsync(item.Contents, null));
 			}));
 		menu.Items.Add(MenuItem(UiText.L("批注属性"), () =>
 		{
 			if (Current())
-				_ = ShowExternalAnnotationPropertiesAsync(item, Current, fromList);
+				RunWindowCommand(() => ShowExternalAnnotationPropertiesAsync(item, Current, fromList));
 		}));
 		return menu;
 	}

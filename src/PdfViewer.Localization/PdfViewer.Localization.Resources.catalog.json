@@ -1,5 +1,140 @@
 [
   {
+    "key": "S_09629aae5679",
+    "zhCN": "送达状态未知",
+    "enUS": "Delivery unknown"
+  },
+  {
+    "key": "S_05d1f33749a3",
+    "zhCN": "本机报告空间不足，新报告可能无法保留。请先撤回或保存凭证，再清理不需要的记录。",
+    "enUS": "Local report storage is full. New reports may not be kept. Withdraw reports or save the keys before removing unneeded records."
+  },
+  {
+    "key": "S_439fb21787c3",
+    "zhCN": "故障发生时间超出接收范围。请检查系统时间。服务仅接收最近 7 天的报告。",
+    "enUS": "The event time is outside the accepted range. Check your system clock. The service accepts only reports from the last 7 days."
+  },
+  {
+    "key": "S_b80200a66f94",
+    "zhCN": "服务可能已收到报告。重试使用原编号和删除凭证。",
+    "enUS": "The service may have received this report. Retrying uses the same ID and deletion key."
+  },
+  {
+    "key": "S_5141161ce79d",
+    "zhCN": "服务已回执，但本机未能保存。请保留本机记录和删除凭证。",
+    "enUS": "The service acknowledged the report, but its receipt could not be saved locally. Keep the local record and deletion key."
+  },
+  {
+    "key": "S_9b13ef3fa190",
+    "zhCN": "连接失败，无法确认是否送达。请保留本机记录和删除凭证。",
+    "enUS": "Connection failed. Delivery is unknown. Keep the local record and deletion key."
+  },
+  {
+    "key": "S_a8f0211b69a5",
+    "zhCN": "每次只向 LYPDF 维护者发送所选报告及随机删除凭证。报告不含文档、附件、文件名、路径、账号、设备标识或原始异常。",
+    "enUS": "Only the selected report and a random deletion key are sent to the LYPDF maintainer. The report excludes documents, attachments, filenames, paths, accounts, device IDs and raw exceptions."
+  },
+  {
+    "key": "S_d2c034c986e8",
+    "zhCN": "本机记录将无法恢复。此操作不会删除服务器上的报告。如已发送，请先撤回或保存报告编号和删除凭证。",
+    "enUS": "The local record cannot be recovered. This does not remove reports from the server. If sent, withdraw the report first or keep the report ID and deletion key."
+  },
+  {
+    "key": "S_6195108f281f",
+    "zhCN": "删除本机诊断记录和删除凭证？",
+    "enUS": "Delete the local diagnostic record and its deletion key?"
+  },
+  {
+    "key": "S_0d42fc1a7931",
+    "zhCN": "删除本机记录…",
+    "enUS": "Delete local record…"
+  },
+  {
+    "key": "S_adefa4cf89bb",
+    "zhCN": "记录已变化或正在使用，请重新查看。",
+    "enUS": "The record has changed or is busy. Please check again."
+  },
+  {
+    "key": "S_cbb9e009c1c8",
+    "zhCN": "已删除本机记录。",
+    "enUS": "Local record deleted."
+  },
+  {
+    "key": "S_5175eb32ae93",
+    "zhCN": "这份未保存的批注和书签将无法再从此记录恢复。源 PDF 不受影响。",
+    "enUS": "Unsaved annotations and bookmarks will no longer be recoverable from this record. The source PDF will remain unchanged."
+  },
+  {
+    "key": "S_343dff7802db",
+    "zhCN": "删除本机恢复记录？",
+    "enUS": "Delete this local recovery record?"
+  },
+  {
+    "key": "S_8f79ef46db3d",
+    "zhCN": "删除选中记录…",
+    "enUS": "Delete selected record…"
+  },
+  {
+    "key": "S_6c3a1b07d6bd",
+    "zhCN": "直线段放不下完整文字，请加长直线段或缩短文字。",
+    "enUS": "No straight segment fits the full label. Lengthen a segment or shorten the label."
+  },
+  {
+    "key": "S_b4e82539fb8c",
+    "zhCN": "另存为 PDF…",
+    "enUS": "Save PDF As…"
+  },
+  {
+    "key": "S_7fe695dce5b5",
+    "zhCN": "另存为 PDF",
+    "enUS": "Save PDF As"
+  },
+  {
+    "key": "S_5f826f6fba74",
+    "zhCN": "-副本",
+    "enUS": "-copy"
+  },
+  {
+    "key": "S_87b2b05435ea",
+    "zhCN": "文件已在其他位置更改",
+    "enUS": "File changed outside LYPDF"
+  },
+  {
+    "key": "S_344d2a9fd52c",
+    "zhCN": "原文件已更改、移走或无法核对版本。没有覆盖磁盘文件，当前编辑仍然保留。",
+    "enUS": "The original was changed, moved, or could not be verified. The file on disk was not overwritten. Your edits are still open."
+  },
+  {
+    "key": "S_2bfdf4de4710",
+    "zhCN": "请另存为新文件，或取消并继续编辑。",
+    "enUS": "Save to a new file or cancel to continue editing."
+  },
+  {
+    "key": "S_572fe98076de",
+    "zhCN": "文件已写入，但窗口未完成更新。请核对文件并重新打开。",
+    "enUS": "The file was saved but the window could not refresh. Verify the file and reopen it."
+  },
+  {
+    "key": "S_7c8f562c1888",
+    "zhCN": "另存后请在新文件中继续编辑。",
+    "enUS": "Continue editing in the new file."
+  },
+  {
+    "key": "S_43c9740fddbd",
+    "zhCN": "保存时目标文件发生变化。",
+    "enUS": "The destination changed while saving."
+  },
+  {
+    "key": "S_4d11796b4bec",
+    "zhCN": "保留了原文件的备份",
+    "enUS": "A backup of the original was retained"
+  },
+  {
+    "key": "S_c181f291d078",
+    "zhCN": "文件已更改，已停止保存。请另存为新 PDF。",
+    "enUS": "The file changed. Saving stopped. Save as a new PDF instead."
+  },
+  {
     "key": "S_5c7b5879f140",
     "zhCN": "文字线型",
     "enUS": "Text line"
@@ -15069,7 +15204,6 @@
     "zhCN": "源标签已关闭或文档已变更，请关闭此窗口后重新开始导出。",
     "enUS": "The source tab closed or changed. Close this window and start the export again."
   },
-
   {
     "key": "S_01862c92d3ed",
     "zhCN": "在线诊断报告",
@@ -16321,34 +16455,9 @@
     "enUS": "Unable to open the GitHub releases page."
   },
   {
-    "key": "S_7e20a59170e8",
-    "zhCN": "导出 Revu 填充图案集…",
-    "enUS": "Export Revu Hatch Pattern Set…"
-  },
-  {
-    "key": "S_13a923734002",
-    "zhCN": "Revu 填充图案集",
-    "enUS": "Revu Hatch Pattern Set"
-  },
-  {
     "key": "S_046d095371b1",
     "zhCN": "此图案随 PDF 保存。",
     "enUS": "This pattern is embedded in the PDF."
-  },
-  {
-    "key": "S_36c1eeb1fd0a",
-    "zhCN": "图案集已导出，可在 Revu 中导入。",
-    "enUS": "The pattern set is ready to import into Revu."
-  },
-  {
-    "key": "S_426fd9c1ea6d",
-    "zhCN": "图案集已导出。{0} 个同名或复杂图案仍保留在 PDF 中。",
-    "enUS": "Pattern set exported. {0} patterns with conflicting names or complex geometry remain in the PDF."
-  },
-  {
-    "key": "S_7b5c08ab1c34",
-    "zhCN": "图案集导出失败：{0}",
-    "enUS": "Could not export the pattern set. {0}"
   },
   {
     "key": "S_ce48229af08b",

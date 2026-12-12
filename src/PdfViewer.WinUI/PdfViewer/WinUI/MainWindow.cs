@@ -2417,8 +2417,6 @@ public sealed partial class MainWindow : Window
 
 	private bool _cadGridRefreshQueued;
 
-	private bool _cadAssistSuppressPreferenceSave;
-
 	private double _gridSpacingMillimetres = 10.0;
 
 	private PdfPoint? _cadRawDrawingPoint;
@@ -5906,7 +5904,7 @@ public sealed partial class MainWindow : Window
 	{
 		if ((sender as FrameworkElement)?.DataContext is AnnoRow { External: null } annoRow)
 		{
-			ShowAnnotationDiscussionAsync(annoRow.Spec, annoRow.Page);
+			RunWindowCommand(() => ShowAnnotationDiscussionAsync(annoRow.Spec, annoRow.Page));
 		}
 	}
 
@@ -6217,7 +6215,7 @@ public sealed partial class MainWindow : Window
 			long generation = ++_annotationPaneViewportGeneration;
 			if (!collapsed)
 			{
-				RestoreAnnotationPaneViewportAsync(generation);
+				UiCommand.Start(() => RestoreAnnotationPaneViewportAsync(generation));
 			}
 		}
 	}
@@ -6309,7 +6307,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (annotSpec.Measurement != null)
 			{
-				EditMeasurementAsync(annotSpec);
+				RunWindowCommand(() => EditMeasurementAsync(annotSpec));
 			}
 			else if (annotSpec.Type == "text")
 			{
@@ -8160,7 +8158,7 @@ public sealed partial class MainWindow : Window
 		}, flag & flag3);
 		Add(UiText.L("更新为当前视图"), () =>
 		{
-			SetSelectedBookmarkViewAsync();
+			RunWindowCommand(() => SetSelectedBookmarkViewAsync());
 		}, flag & flag3);
 		Add(UiText.L("添加子书签…"), () =>
 		{
@@ -8168,7 +8166,7 @@ public sealed partial class MainWindow : Window
 		}, flag & flag3);
 		Add(UiText.L("成组…"), () =>
 		{
-			GroupSelectedBookmarksAsync();
+			RunWindowCommand(() => GroupSelectedBookmarksAsync());
 		}, (BookmarksList.SelectedItems.Count > 1) & flag3);
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("上移"), () =>
@@ -8183,7 +8181,7 @@ public sealed partial class MainWindow : Window
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("书签更新为页面标签…"), () =>
 		{
-			ShowBookmarkPageLabelsAsync();
+			RunWindowCommand(() => ShowBookmarkPageLabelsAsync());
 		}, flag3 && _bookmarks.Count > 0);
 		return menu;
 		void Add(string text, Action action, bool enabled = true)
@@ -8577,7 +8575,7 @@ public sealed partial class MainWindow : Window
 		ToolTipService.SetToolTip(TglOrtho, _orthoEnabled ? UiText.L("正交限制（F8）：已开启；Shift 临时使用 45° 限制。") : UiText.L("正交限制（F8）：已关闭。"));
 		ToolTipService.SetToolTip(TglGridView, UiText.L("显示图形格栅（F7）；右键设置间距。"));
 		ToolTipService.SetToolTip(TglGridSnap, UiText.L("捕捉格栅（F9）；页面内容捕捉优先，右键设置间距。"));
-		ApplyViewToggleIconsAsync();
+		UiCommand.Start(() => ApplyViewToggleIconsAsync());
 	}
 
 	private void Ortho_Click(object sender, RoutedEventArgs e)
@@ -8643,10 +8641,6 @@ public sealed partial class MainWindow : Window
 
 	private void SaveCadDrawingPreferences()
 	{
-		if (_cadAssistSuppressPreferenceSave)
-		{
-			return;
-		}
 		_viewerPreferences.OrthoEnabled = _orthoEnabled;
 		_viewerPreferences.GridVisible = _gridVisible;
 		_viewerPreferences.GridSnapEnabled = _gridSnapEnabled;
@@ -9010,7 +9004,7 @@ public sealed partial class MainWindow : Window
 
 	private void MenuCopy_Click(object sender, RoutedEventArgs e)
 	{
-		CopyContextAsync();
+		RunWindowCommand(() => CopyContextAsync());
 	}
 
 	private void MenuUndo_Click(object sender, RoutedEventArgs e)
@@ -9040,23 +9034,23 @@ public sealed partial class MainWindow : Window
 
 	private void MenuExportOverlay_Click(object sender, RoutedEventArgs e)
 	{
-		ExportOverlayAsync();
+		RunWindowCommand(() => ExportOverlayAsync());
 	}
 
 	private void MenuExportOverlayVector_Click(object sender, RoutedEventArgs e)
 	{
-		ExportOverlayVectorAsync();
+		RunWindowCommand(() => ExportOverlayVectorAsync());
 	}
 
 	private void MenuColorProcess_Click(object sender, RoutedEventArgs e)
 	{
-		ColorProcessAsync();
+		RunWindowCommand(() => ColorProcessAsync());
 	}
 
 	private void MenuUnifiedColor_Click(object sender, RoutedEventArgs e)
 	{
 		int? initialModeIndex = 3;
-		ColorProcessAsync(null, null, initialModeIndex);
+		RunWindowCommand(() => ColorProcessAsync(null, null, initialModeIndex));
 	}
 
 	private void MenuNewWindow_Click(object sender, RoutedEventArgs e)
@@ -9571,7 +9565,7 @@ public sealed partial class MainWindow : Window
 						_stColorBytesBefore = array;
 						_stColorInkBefore = text2;
 						_stPhase = 1;
-						ColorProcessAsync(0, "1");
+						StartSelfTestStep(() => ColorProcessAsync(0, "1"));
 					}
 				}
 			}
@@ -9946,10 +9940,6 @@ public sealed partial class MainWindow : Window
 		Tool("下划线", TglAnnotUnderline);
 		Tool("删除线", TglAnnotStrikeout);
 		Tool("波浪线", TglAnnotSquiggly);
-		var exportHatches = new MenuFlyoutItem { Text = UiText.L("导出 Revu 填充图案集…") };
-		exportHatches.Click += ExportRevuHatches_Click;
-		menu.Items.Add(new MenuFlyoutSeparator());
-		menu.Items.Add(exportHatches);
 
 		void Tool(string label, ToggleButton button)
 		{
@@ -9957,67 +9947,6 @@ public sealed partial class MainWindow : Window
 			command.Click += (_, args) => AnnotTool_Click(button, args);
 			menu.Items.Insert(position++, command);
 		}
-	}
-
-	private void InitializePasteInPlaceShortcut()
-	{
-		AnnoListPanel.NonGridClipboardKey = (VirtualKey key) =>
-		{
-			if (ClipboardTextFocus() || DialogHost.IsOpen)
-			{
-				return false;
-			}
-			switch (key)
-			{
-			case VirtualKey.X when CanCutAnnotations(fromList: true):
-				_ = CutAnnotationsAsync(fromList: true);
-				return true;
-			case VirtualKey.C:
-				CopyAnnotationsAsync(fromList: true);
-				return true;
-			case VirtualKey.V:
-				PasteAnnotationsAsync();
-				return true;
-			default:
-				return false;
-			}
-		};
-		KeyboardAccelerator keyboardAccelerator = new KeyboardAccelerator
-		{
-			Key = VirtualKey.V,
-			Modifiers = (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift)
-		};
-		keyboardAccelerator.Invoked += (KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-		{
-			if (TryPasteInPlaceShortcut())
-			{
-				args.Handled = true;
-			}
-		};
-		AnnoListPanel.KeyboardAccelerators.Add(keyboardAccelerator);
-		KeyboardAccelerator keyboardAccelerator2 = new KeyboardAccelerator
-		{
-			Key = VirtualKey.V,
-			Modifiers = (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift)
-		};
-		keyboardAccelerator2.Invoked += (KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-		{
-			if (TryPasteInPlaceShortcut())
-			{
-				args.Handled = true;
-			}
-		};
-		RootGrid.KeyboardAccelerators.Add(keyboardAccelerator2);
-	}
-
-	private bool TryPasteInPlaceShortcut()
-	{
-		if (ClipboardTextFocus() || DialogHost.IsOpen)
-		{
-			return false;
-		}
-		PasteAnnotationsAsync(originalPosition: true);
-		return true;
 	}
 
 	private void InitContentEditing()
@@ -10133,11 +10062,11 @@ public sealed partial class MainWindow : Window
 		row.Children.Add(_contentEditSelectionText);
 		_contentEditTextButton = Action(UiText.L("修改文字"), () =>
 		{
-			EditContentTextAsync();
+			RunWindowCommand(() => EditContentTextAsync());
 		});
 		_contentEditImageButton = Action(UiText.L("替换图片"), () =>
 		{
-			ReplaceContentImageAsync();
+			RunWindowCommand(() => ReplaceContentImageAsync());
 		});
 		_contentEditDeleteButton = Action(UiText.L("删除对象"), () =>
 		{
@@ -10145,7 +10074,7 @@ public sealed partial class MainWindow : Window
 		});
 		Action(UiText.L("退出编辑"), () =>
 		{
-			ExitContentEditingWithCommitAsync();
+			RunWindowCommand(() => ExitContentEditingWithCommitAsync());
 		});
 		StackPanel stackPanel = new StackPanel
 		{
@@ -10435,7 +10364,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (_contentTextEditor != null)
 		{
-			CompleteContentTextAsync();
+			RunWindowCommand(() => CompleteContentTextAsync());
 			return true;
 		}
 		(double, double) tuple = ToPagePt(contentPoint);
@@ -10451,7 +10380,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (_clickCount >= 2 && pdfContentObject.Kind == PdfContentKind.Text)
 			{
-				EditContentTextAsync(contentPoint);
+				RunWindowCommand(() => EditContentTextAsync(contentPoint));
 			}
 			else
 			{
@@ -10530,17 +10459,17 @@ public sealed partial class MainWindow : Window
 			double sy = _contentEditScaleY;
 			if (valueOrDefault.Item3 && (Math.Abs(sx - 1.0) > 0.003 || Math.Abs(sy - 1.0) > 0.003))
 			{
-				MutateContentObjectAsync(UiText.L("缩放页面对象"), (PdfDocument doc, int page, PdfContentObject obj) =>
+				RunWindowCommand(() => MutateContentObjectAsync(UiText.L("缩放页面对象"), (PdfDocument doc, int page, PdfContentObject obj) =>
 				{
 					PdfContentEditing.Resize(doc, page, obj, sx, sy);
-				});
+				}));
 			}
 			else if (!valueOrDefault.Item3 && Math.Sqrt(delta.X * delta.X + delta.Y * delta.Y) * _zoom * 1.3333333333333333 >= 2.0)
 			{
-				MutateContentObjectAsync(UiText.L("移动页面对象"), (PdfDocument doc, int page, PdfContentObject obj) =>
+				RunWindowCommand(() => MutateContentObjectAsync(UiText.L("移动页面对象"), (PdfDocument doc, int page, PdfContentObject obj) =>
 				{
 					PdfContentEditing.Move(doc, page, obj, delta.X, delta.Y);
-				});
+				}));
 			}
 			else
 			{
@@ -10682,7 +10611,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (_contentEditSelected != null)
 		{
-			MutateContentObjectAsync(UiText.L("删除页面对象"), PdfContentEditing.Delete);
+			RunWindowCommand(() => MutateContentObjectAsync(UiText.L("删除页面对象"), PdfContentEditing.Delete));
 		}
 		return true;
 	}
@@ -11355,7 +11284,7 @@ public sealed partial class MainWindow : Window
 					_contentTextCanvas.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(ContentTextSelectionReleased), handledEventsToo: true);
 					_contentTextCanvas.PointerCaptureLost += (object _, PointerRoutedEventArgs e) =>
 					{
-						if (e.OriginalSource == _contentTextCanvas)
+						if (ReferenceEquals(e.OriginalSource, _contentTextCanvas))
 						{
 							_contentTextSelectionAnchor = null;
 						}
@@ -12769,7 +12698,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (mode == CursorMode.Select)
 		{
-			EnterSelectModeAsync();
+			RunWindowCommand(() => EnterSelectModeAsync());
 		}
 		else
 		{
@@ -12810,7 +12739,7 @@ public sealed partial class MainWindow : Window
 		TglModeHand.IsChecked = !flag && cursorModeNow == CursorMode.Hand;
 		TglAnnotationLasso.IsChecked = _annotTool == LassoTool;
 		UpdatePageCursor(_lastContentPt);
-		ApplyModeIconsAsync();
+		UiCommand.Start(() => ApplyModeIconsAsync());
 	}
 
 	private void ReportMode()
@@ -14049,7 +13978,7 @@ public sealed partial class MainWindow : Window
 				JumpDocumentBoundary(last: true);
 				break;
 			case VirtualKey.Insert:
-				InsertDocumentByKeyboardAsync();
+				RunWindowCommand(() => InsertDocumentByKeyboardAsync());
 				break;
 			}
 		}
@@ -14818,7 +14747,7 @@ public sealed partial class MainWindow : Window
 			value = (MenuDisableLineWeights.IsChecked ? UiText.L("已忽略页面线宽；点击恢复线宽显示。") : UiText.L("显示页面线宽；点击忽略线宽。保存不改变原线宽。"));
 		}
 		ToolTipService.SetToolTip(tglThinView2, value);
-		ApplyViewToggleIconsAsync();
+		UiCommand.Start(() => ApplyViewToggleIconsAsync());
 	}
 
 	private async Task EnsureContentSnapAsync()
@@ -16060,7 +15989,7 @@ public sealed partial class MainWindow : Window
 	internal void StartPendingEmbeddedGesture(Windows.Foundation.Point contentPt, Windows.Foundation.Point scrollerPt, uint pointerId, Task<IReadOnlyList<PdfEmbeddedImage>> index, bool shift, bool control)
 	{
 		var (x, y) = ToPagePt(contentPt);
-		ResolvePendingEmbeddedGestureAsync(_pendingEmbeddedGesture = new PendingEmbeddedGesture
+		RunWindowCommand(() => ResolvePendingEmbeddedGestureAsync(_pendingEmbeddedGesture = new PendingEmbeddedGesture
 		{
 			Document = _doc,
 			Session = _s,
@@ -16077,7 +16006,7 @@ public sealed partial class MainWindow : Window
 			PagePoint = new PdfPoint(x, y),
 			Shift = shift,
 			Control = control
-		}, index);
+		}, index));
 	}
 
 	internal bool UpdatePendingEmbeddedGesture(uint pointerId, Windows.Foundation.Point scrollerPt)
@@ -16498,30 +16427,9 @@ public sealed partial class MainWindow : Window
 		{
 			if (outputPath == null)
 			{
-				outputPath = (await new Microsoft.Windows.Storage.Pickers.FileSavePicker(Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)))
-				{
-					SuggestedFileName = System.IO.Path.GetFileNameWithoutExtension(_doc.FilePath) + $"-p{_page + 1}-image{image.ObjectPath[0] + 1}",
-					DefaultFileExtension = ".png",
-					FileTypeChoices = 
-					{
-						{
-							"PNG",
-							(IList<string>)new List<string>(1) { ".png" }
-						},
-						{
-							"JPEG",
-							(IList<string>)new List<string>(1) { ".jpg" }
-						},
-						{
-							"BMP",
-							(IList<string>)new List<string>(1) { ".bmp" }
-						},
-						{
-							"TIFF",
-							(IList<string>)new List<string>(1) { ".tif" }
-						}
-					}
-				}.PickSaveFileAsync())?.Path;
+				outputPath = Win32FileDialog.SelectNewPath(WindowNative.GetWindowHandle(this), FilePickers.DirOf(_doc.FilePath),
+					System.IO.Path.GetFileNameWithoutExtension(_doc.FilePath) + $"-p{_page + 1}-image{image.ObjectPath[0] + 1}",
+					UiText.L("保存"), ("PNG", ".png"), ("JPEG", ".jpg"), ("BMP", ".bmp"), ("TIFF", ".tif"));
 			}
 			if (outputPath == null)
 			{
@@ -16577,7 +16485,7 @@ public sealed partial class MainWindow : Window
 			{
 				await Task.Run(() =>
 				{
-					AtomicFile.Write(outputPath, data);
+					AtomicFile.WriteNew(outputPath, data);
 				});
 				TxtStatus.Text = UiText.LF($"已按原始像素导出图片：{outputPath}");
 			}
@@ -16635,7 +16543,7 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
-		DeleteEmbeddedImageAsync();
+		RunWindowCommand(() => DeleteEmbeddedImageAsync());
 		return true;
 	}
 
@@ -16953,7 +16861,7 @@ public sealed partial class MainWindow : Window
 			BtnFacingPages.IsChecked = value;
 		}
 		SyncContinuousModeButtons();
-		ApplyToolbarCommandIconsAsync(force: true);
+		UiCommand.Start(() => ApplyToolbarCommandIconsAsync(force: true));
 		if (value && _overlayOn)
 		{
 			ExitOverlay();
@@ -17037,7 +16945,7 @@ public sealed partial class MainWindow : Window
 			SpreadPageHost.Visibility = Visibility.Collapsed;
 			if (_doc == null)
 			{
-				ReleaseSpreadSnapshotAsync();
+				_ = ObserveReaderWorkAsync(ReleaseSpreadSnapshotAsync(), "SPREAD-CLEANUP");
 			}
 			return;
 		}
@@ -17397,7 +17305,7 @@ public sealed partial class MainWindow : Window
 		TxtFind.CandidateWindowBoundsChanged += (TextBox _, CandidateWindowBoundsChangedEventArgs e) =>
 		{
 			Rect bounds = e.Bounds;
-			Logger.Info($"[FIND-IME] candidate bounds={bounds.X:F1},{bounds.Y:F1},{bounds.Width:F1},{bounds.Height:F1} composing={_findComposing} focused={FocusManager.GetFocusedElement(RootGrid.XamlRoot) == TxtFind}");
+			Logger.Info($"[FIND-IME] candidate bounds={bounds.X:F1},{bounds.Y:F1},{bounds.Width:F1},{bounds.Height:F1} composing={_findComposing} focused={ReferenceEquals(FocusManager.GetFocusedElement(RootGrid.XamlRoot), TxtFind)}");
 		};
 	}
 
@@ -17430,7 +17338,7 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
-		FindOnEnterAsync();
+		RunWindowCommand(() => FindOnEnterAsync());
 		return true;
 	}
 
@@ -18968,11 +18876,11 @@ public sealed partial class MainWindow : Window
 		RootGrid.KeyboardAccelerators.Add(keyboardAccelerator);
 		TglFormatPainter.Checked += (object _, RoutedEventArgs _) =>
 		{
-			ApplyReviewedButtonIconsAsync();
+			UiCommand.Start(() => ApplyReviewedButtonIconsAsync());
 		};
 		TglFormatPainter.Unchecked += (object _, RoutedEventArgs _) =>
 		{
-			ApplyReviewedButtonIconsAsync();
+			UiCommand.Start(() => ApplyReviewedButtonIconsAsync());
 		};
 		RefreshFormatPainterUi();
 	}
@@ -20240,8 +20148,6 @@ public sealed partial class MainWindow : Window
 						num++;
 					}
 					string value2 = "无";
-					double num3 = 0.0;
-					double num4 = 0.0;
 					if (toggleButton.Content is Microsoft.UI.Xaml.Controls.Image { ActualWidth: var actualWidth2, ActualHeight: var actualHeight3 } image)
 					{
 						value2 = $"Image {actualWidth2:F0}x{actualHeight3:F0}" + ((image.Source == null) ? "(Source=null!)" : "");
@@ -20261,7 +20167,7 @@ public sealed partial class MainWindow : Window
 				}
 			}
 			Logger.Info($"[BAR] pid={Environment.ProcessId} 合计 {num2} 个按钮，超出工具条可视区的有 {num} 个");
-			DumpIconBitmapsAsync();
+			_ = ObserveReaderWorkAsync(DumpIconBitmapsAsync(), "ICON-PROBE");
 		}
 		catch (Exception ex)
 		{
@@ -20935,7 +20841,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (_textSnap == null)
 		{
-			EnsureTextSnapshotAsync();
+			_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "TEXT-MARKUP");
 			TxtStatus.Text = UiText.L("正在准备文字层；没有文字层的页面无法高亮文字");
 			return true;
 		}
@@ -22536,7 +22442,7 @@ public sealed partial class MainWindow : Window
 
 	private void EnableMeasurementContentSnap()
 	{
-		SetContentSnapEnabledAsync(enabled: true);
+		RunWindowCommand(() => SetContentSnapEnabledAsync(enabled: true));
 		if (SnapTargets == 0)
 		{
 			SnapIntersections.IsChecked = true;
@@ -22724,7 +22630,7 @@ public sealed partial class MainWindow : Window
 			Scroller.ReleasePointerCaptures();
 			SetCursorMode(CursorMode.Select);
 			RebuildAnnotLayer();
-			ShowMeasurementScaleAsync(list[0], list[1]);
+			RunWindowCommand(() => ShowMeasurementScaleAsync(list[0], list[1]));
 			return true;
 		}
 		MeasurementKind value = _measurementDrawing.Value;
@@ -23041,7 +22947,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (checkedStateChanged && IsCoolGrayTheme)
 		{
-			ApplyMeasurementIconsAsync();
+			UiCommand.Start(() => ApplyMeasurementIconsAsync());
 		}
 		var scale = CurrentMeasurementScale;
 		string text;
@@ -23195,23 +23101,23 @@ public sealed partial class MainWindow : Window
 		bool flag2 = canPasteAnnotations || ClipboardHasImage();
 		menuFlyout.Items.Add(Item(UiText.L("复制批注"), "\ue8c8", () =>
 		{
-			CopyAnnotationsAsync();
+			RunWindowCommand(() => CopyAnnotationsAsync());
 		}, _selSpec != null));
 		menuFlyout.Items.Add(Item(UiText.L("复制文字"), "\ue8c8", () =>
 		{
-			CopySelectionAsync();
+			RunWindowCommand(() => CopySelectionAsync());
 		}, enabled));
 		menuFlyout.Items.Add(Item(UiText.L("粘贴批注"), "\ue77f", () =>
 		{
-			PasteAnnotationsAsync();
+			RunWindowCommand(() => PasteAnnotationsAsync());
 		}, flag2));
 		menuFlyout.Items.Add(Item(UiText.L("粘贴到此处"), "\ue77f", () =>
 		{
-			PasteAnnotationsAsync(originalPosition: false, new PdfPoint(point.X, point.Y));
+			RunWindowCommand(() => PasteAnnotationsAsync(originalPosition: false, new PdfPoint(point.X, point.Y)));
 		}, flag2 && double.IsFinite(point.X) && double.IsFinite(point.Y)));
 		menuFlyout.Items.Add(Item(UiText.L("原位粘贴批注"), "\ue77f", () =>
 		{
-			PasteAnnotationsAsync(originalPosition: true);
+			RunWindowCommand(() => PasteAnnotationsAsync(originalPosition: true));
 		}, canPasteAnnotations));
 		AddAnnotationSelectionCommands(menuFlyout, fromList: false);
 		menuFlyout.Items.Add(Item(UiText.L("高亮选中文字"), "\ue7e6", AddHighlightFromSelection, flag));
@@ -23235,7 +23141,7 @@ public sealed partial class MainWindow : Window
 		menuFlyout.Items.Add(new MenuFlyoutSeparator());
 		menuFlyout.Items.Add(ReviewedMenuItem(UiText.L("扁平化选中标注"), "AnnotationFlattenSelection", "\ue7a8", () =>
 		{
-			FlattenSelectedAsync();
+			RunWindowCommand(() => FlattenSelectedAsync());
 		}, _selSpec != null));
 		return menuFlyout;
 	}
@@ -23262,13 +23168,13 @@ public sealed partial class MainWindow : Window
 		bool flag3 = selected.All(((int Page, AnnotSpec Spec) a) => !a.Spec.Locked);
 		bool flag4 = selected.Select(((int Page, AnnotSpec Spec) a) => a.Page).Distinct().Count() == 1;
 		bool enabled = (flag2 & flag4) && (selected.Count == 1 || (selected.Select(((int Page, AnnotSpec Spec) a) => a.Spec.GroupId).Distinct().Count() == 1 && !string.IsNullOrWhiteSpace(selected[0].Spec.GroupId)));
-		Add(UiText.L("剪切批注"), () => _ = CutAnnotationsAsync(fromList), CanCutAnnotations(fromList), "Ctrl+X");
+		Add(UiText.L("剪切批注"), () => RunWindowCommand(() => CutAnnotationsAsync(fromList)), CanCutAnnotations(fromList), "Ctrl+X");
 		Add(UiText.L("复制批注"), () =>
 		{
-			CopyAnnotationsAsync(fromList);
+			RunWindowCommand(() => CopyAnnotationsAsync(fromList));
 		}, flag2, "Ctrl+C");
 		bool canPasteAnnotations = _annotationCopyInFlight != null || ClipboardHasAnnotations();
-		Add(UiText.L("粘贴批注"), () => _ = PasteAnnotationsAsync(),
+		Add(UiText.L("粘贴批注"), () => RunWindowCommand(() => PasteAnnotationsAsync()),
 			flag && (canPasteAnnotations || ClipboardHasImage()), "Ctrl+V");
 		Add(UiText.L("格式刷"), () =>
 		{
@@ -23283,13 +23189,13 @@ public sealed partial class MainWindow : Window
 		}
 		Add(UiText.L("原位粘贴批注"), () =>
 		{
-			PasteAnnotationsAsync(originalPosition: true);
+			RunWindowCommand(() => PasteAnnotationsAsync(originalPosition: true));
 		}, flag && canPasteAnnotations, "Ctrl+Shift+V");
 		menu.Items.Add(new MenuFlyoutSeparator());
-		Add(UiText.L("打开备注"), () => _ = ShowOwnedAnnotationNoteAsync(selected[0], current), enabled);
+		Add(UiText.L("打开备注"), () => RunWindowCommand(() => ShowOwnedAnnotationNoteAsync(selected[0], current)), enabled);
 		Add(UiText.L("回复 / 查看回复…"), () =>
 		{
-			ShowAnnotationDiscussionAsync(selected[0].Spec, selected[0].Page);
+			RunWindowCommand(() => ShowAnnotationDiscussionAsync(selected[0].Spec, selected[0].Page));
 		}, enabled);
 		(int Page, AnnotSpec Spec)[] images = selected.Where(((int Page, AnnotSpec Spec) a) => a.Spec.IsImageAnnotation && a.Spec.Type == "stamp").ToArray();
 		if (images.Length != 0)
@@ -23332,7 +23238,7 @@ public sealed partial class MainWindow : Window
 		AddAnnotationVertexCommands(menu, fromList);
 		Add(UiText.L("扁平化选中标注"), () =>
 		{
-			FlattenSelectedAsync();
+			RunWindowCommand(() => FlattenSelectedAsync());
 		}, flag & flag2 & flag4 & flag3);
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("设为默认样式"), () => SetAnnotationStyleAsDefault(selected[0].Spec), selected.Count == 1);
@@ -23418,14 +23324,14 @@ public sealed partial class MainWindow : Window
 		{
 			Run(() =>
 			{
-				ShowApplyAnnotationsAsync(allPages: true, fromList);
+				RunWindowCommand(() => ShowApplyAnnotationsAsync(allPages: true, fromList));
 			});
 		}, list.Count > 0));
 		menu.Items.Add(Item(UiText.L("应用到指定页面…"), "\ue8a5", () =>
 		{
 			Run(() =>
 			{
-				ShowApplyAnnotationsAsync(allPages: false, fromList);
+				RunWindowCommand(() => ShowApplyAnnotationsAsync(allPages: false, fromList));
 			});
 		}, list.Count > 0));
 		void Run(Action action)
@@ -23524,77 +23430,6 @@ public sealed partial class MainWindow : Window
 		RebuildAnnotLayer();
 		UpdateStatus();
 		RefreshAnnoPanelList();
-	}
-
-	private async void UndoAnnot()
-	{
-		if (_colorApplyRunning || TryUndoAnnotationDraft() || _contentEditBusy || _documentOutputBusy || _historyRunning || _flattenInFlight || _eraseInFlight || _saveRunning)
-		{
-			return;
-		}
-		if (_geomDrag == GeomDrag.Move)
-			CancelGeomDrag();
-		if (!_undo.CanUndo)
-		{
-			TxtStatus.Text = UiText.L("没有可撤销的操作");
-			return;
-		}
-		string d = _undo.NextUndoDescription ?? "";
-		FinishInlineText();
-		TabSession session = _s;
-		RegionViewport view = CaptureRegionViewport();
-		_historyRunning = true;
-		RootGrid.IsHitTestVisible = false;
-		try
-		{
-			await _undo.UndoAsync();
-			TxtStatus.Text = UiText.LF($"已撤销：{d}");
-		}
-		catch (Exception ex)
-		{
-			TxtStatus.Text = UiText.L("撤销失败，历史已保留：") + ex.Message;
-		}
-		finally
-		{
-			RestoreHistoryViewport(session, view);
-			_historyRunning = false;
-			RootGrid.IsHitTestVisible = true;
-		}
-	}
-
-	private async void RedoAnnot()
-	{
-		if (_colorApplyRunning || _contentEditBusy || _documentOutputBusy || _historyRunning || _flattenInFlight || _eraseInFlight || _saveRunning)
-		{
-			return;
-		}
-		if (_geomDrag == GeomDrag.Move)
-			CancelGeomDrag();
-		if (!_undo.CanRedo)
-		{
-			TxtStatus.Text = UiText.L("没有可重做的操作");
-			return;
-		}
-		string d = _undo.NextRedoDescription ?? "";
-		TabSession session = _s;
-		RegionViewport view = CaptureRegionViewport();
-		_historyRunning = true;
-		RootGrid.IsHitTestVisible = false;
-		try
-		{
-			await _undo.RedoAsync();
-			TxtStatus.Text = UiText.LF($"已重做：{d}");
-		}
-		catch (Exception ex)
-		{
-			TxtStatus.Text = UiText.L("重做失败，历史已保留：") + ex.Message;
-		}
-		finally
-		{
-			RestoreHistoryViewport(session, view);
-			_historyRunning = false;
-			RootGrid.IsHitTestVisible = true;
-		}
 	}
 
 	private void DeleteLastAnnot()
@@ -24510,7 +24345,7 @@ public sealed partial class MainWindow : Window
 
 	private void ExitOverlay()
 	{
-		ExitOverlayAsync();
+		RunWindowCommand(() => ExitOverlayAsync());
 	}
 
 	private async void BtnExitOverlay_Click(object sender, RoutedEventArgs e)
@@ -25172,7 +25007,7 @@ public sealed partial class MainWindow : Window
 				}
 				await Task.Run(() =>
 				{
-					AtomicFile.Write(path, (Stream s) =>
+					AtomicFile.WriteNew(path, (Stream s) =>
 					{
 						cancel.Token.ThrowIfCancellationRequested();
 						using FileStream fileStream = File.OpenRead(output);
@@ -25314,7 +25149,7 @@ public sealed partial class MainWindow : Window
 				throw new IOException(File.Exists(result) ? File.ReadAllText(result) : UiText.LF($"矢量引擎失败（{process.ExitCode}），可改用位图导出。"));
 			}
 			string path = outPath;
-			AtomicFile.Write(path, await File.ReadAllBytesAsync(output));
+			AtomicFile.WriteNew(path, await File.ReadAllBytesAsync(output));
 			LastVectorExportSummary = File.ReadAllText(result);
 			TxtStatus.Text = UiText.L("已导出矢量 PDF：") + System.IO.Path.GetFileName(outPath) + " · " + LastVectorExportSummary;
 		}
@@ -25335,7 +25170,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private async void OverlaySelfTestTick()
+	private async Task OverlaySelfTestTickAsync()
 	{
 		if (_stPhase == 0)
 		{
@@ -25344,7 +25179,7 @@ public sealed partial class MainWindow : Window
 				_ovlKeepPixels = true;
 				NextPhase(1);
 				_ovlSelfTestPdf = _doc.FilePath;
-				EnterOverlayAsync(_doc.FilePath);
+				await EnterOverlayAsync(_doc.FilePath);
 			}
 		}
 		else
@@ -25447,7 +25282,7 @@ public sealed partial class MainWindow : Window
 						return;
 					}
 					NextPhase(5);
-					RunOverlayVectorExportPhaseAsync();
+					await RunOverlayVectorExportPhaseAsync();
 				}
 			}
 			else if (_stPhase == 5)
@@ -25576,7 +25411,7 @@ public sealed partial class MainWindow : Window
 				return;
 			}
 			_stOvlTilePhase = 3;
-			RunOverlayExportPhaseAsync();
+			StartSelfTestStep(() => RunOverlayExportPhaseAsync());
 			NextPhase(4);
 		}
 	}
@@ -26504,182 +26339,6 @@ public sealed partial class MainWindow : Window
 		return true;
 	}
 
-	private async Task<bool> PersistAndReloadAsync(string reason, PdfDocument? expectedDocument = null, string? outputPath = null, Action<Exception>? onError = null)
-	{
-		PdfDocument source = expectedDocument ?? _doc;
-		if (source == null)
-		{
-			return false;
-		}
-		TabSession session = _book.Sessions.FirstOrDefault((TabSession s) => s.Doc == source);
-		if (session == null)
-		{
-			return false;
-		}
-		bool committed = false;
-		bool keptBookmarkTree = false;
-		bool firstSave = session.RequiresSaveAs;
-		bool cacheOnly = firstSave && outputPath == null;
-		string target = outputPath ?? source.FilePath;
-		if (!cacheOnly && string.IsNullOrEmpty(target))
-			return false;
-		await _gate.WaitAsync();
-		try
-		{
-			if (source.IsDisposed || session.Doc != source)
-			{
-				return false;
-			}
-			if (SignedDocumentEditingBlocked(source))
-			{
-				return false;
-			}
-			_stagedEdits.TryGetValue(source, out StagedEdit staged);
-			PdfDocument document = staged?.Document ?? source;
-			var (bytes, pdfDocument) = ((!_saveRunning) ? Prepare() : (await Task.Run((Func<(byte[], PdfDocument)>)Prepare)));
-			try
-			{
-				session.Doc = pdfDocument;
-				session.FilePath = cacheOnly ? null : target;
-				session.PageCount = pdfDocument.PageCount;
-				session.CurrentPage = Math.Clamp(session.CurrentPage, 0, pdfDocument.PageCount - 1);
-				pdfDocument = null;
-				if (staged != null)
-				{
-					if (staged.ProtectDocumentHistory && session.Undo.ContainsCommand<DocumentSnapshotCommand>())
-					{
-						session.Undo.DiscardHistoryThrough<DocumentSnapshotCommand>();
-					}
-					if (staged.ProtectDocumentHistory && session.Undo.ContainsCommand<FlattenSnapshotCommand>())
-					{
-						session.Undo.DiscardHistoryThrough<FlattenSnapshotCommand>();
-					}
-					if (staged.ProtectDocumentHistory && session.Undo.ContainsCommand<EraseSnapshotCommand>())
-					{
-						session.Undo.DiscardHistoryThrough<EraseSnapshotCommand>();
-					}
-					if (staged.ReplacementAnnotations != null)
-					{
-						session.AnnotsByPage.Clear();
-						foreach (KeyValuePair<int, List<AnnotSpec>> replacementAnnotation in staged.ReplacementAnnotations)
-						{
-							session.AnnotsByPage[replacementAnnotation.Key] = replacementAnnotation.Value;
-						}
-						session.Undo.Clear();
-					}
-					foreach (List<AnnotSpec> value2 in session.AnnotsByPage.Values)
-					{
-						value2.RemoveAll((AnnotSpec a) => staged.RemovedIds.Contains(a.Id));
-					}
-					DocumentHistoryFrame before = staged.FlattenBefore;
-					if ((object)before != null)
-					{
-						DocumentHistoryFrame after = CaptureDocumentHistoryFrame(session, bytes);
-						session.Undo.RegisterHeavyType(typeof(FlattenSnapshotCommand));
-						session.Undo.Push(new FlattenSnapshotCommand(() => RestoreDocumentHistoryFrameAsync(session, after), () => RestoreDocumentHistoryFrameAsync(session, before)));
-					}
-					else if (staged.RemovedIds.Count > 0)
-					{
-						session.Undo.Clear();
-					}
-				}
-				if (staged?.PersistedAnnotations is { } savedAnnotations)
-					session.MarkAnnotationsSaved(savedAnnotations);
-				else
-					session.MarkAnnotationsSaved(AnnotPdfReader.Read(session.Doc));
-				List<OutlineItem> list = staged?.PersistedBookmarks;
-				if (list != null)
-				{
-					keptBookmarkTree = session == _book.Active;
-					session.SavedBookmarks = JsonSerializer.Serialize(list);
-					if (session.PendingBookmarks != null && JsonSerializer.Serialize(session.PendingBookmarks) == session.SavedBookmarks)
-					{
-						session.PendingBookmarks = null;
-					}
-				}
-				_thumbGen++;
-				_warmGen++;
-				_tileGen++;
-				source.Dispose();
-				committed = true;
-			}
-			finally
-			{
-				pdfDocument?.Dispose();
-			}
-			(byte[] Payload, PdfDocument Replacement) Prepare()
-			{
-				using MemoryStream memoryStream = new MemoryStream();
-				if (!PdfiumSave.SaveTo(document.DocPtr, memoryStream).ok)
-				{
-					throw new IOException(UiText.L("PDFium 无法写入，编辑状态已保留。"));
-				}
-				byte[] array = memoryStream.ToArray();
-				PdfDocument pdfDocument2 = new PdfDocument(array, target);
-				try
-				{
-					pdfDocument2.DisableLineWeights = source.DisableLineWeights;
-					if (!cacheOnly)
-					{
-						if (firstSave)
-							AtomicFile.WriteNew(target, array);
-						else
-							AtomicFile.Write(target, array);
-					}
-					return (Payload: array, Replacement: pdfDocument2);
-				}
-				catch
-				{
-					pdfDocument2.Dispose();
-					throw;
-				}
-			}
-		}
-		catch (Exception ex)
-		{
-			onError?.Invoke(ex);
-			Logger.Warn($"[{reason}] 保存未提交：{ex}");
-			TxtStatus.Text = UiText.LF($"{reason} 保存失败，原文档和批注已保留：{ex.Message}");
-		}
-		finally
-		{
-			if (_stagedEdits.Remove(source, out StagedEdit value))
-			{
-				value.Document.Dispose();
-			}
-			_gate.Release();
-		}
-		if (!committed)
-		{
-			return false;
-		}
-		if (!cacheOnly)
-		{
-			await EndDocumentRecoveryAsync(session);
-			if (_book.Sessions.Contains(session)) TrackDocumentRecovery(session);
-		}
-		if (session == _book.Active)
-		{
-			AbortInteraction();
-			InvalidateDerivedCaches();
-			RefreshThumbList();
-			if (keptBookmarkTree)
-			{
-				RefreshBookmarkList();
-			}
-			else
-			{
-				LoadBookmarksForDoc();
-			}
-			RefreshAnnoPanelList();
-			RebuildAnnotLayer();
-			RequestRender("PersistAndReloadAsync");
-		}
-		TxtStatus.Text = cacheOnly ? UiText.LF($"{reason} 已应用。") : UiText.LF($"{reason} 已保存并重载。");
-		Logger.Info("[" + reason + "] 事务提交并重载完成");
-		return true;
-	}
-
 	private void RefreshBookmarkList(bool force = false)
 	{
 		RefreshBookmarkRows();
@@ -26700,7 +26359,7 @@ public sealed partial class MainWindow : Window
 
 	private void LoadBookmarksForDoc()
 	{
-		LoadBookmarksForDocAsync();
+		_ = ObserveReaderWorkAsync(LoadBookmarksForDocAsync(), "DOCUMENT-BOOKMARKS");
 	}
 
 	private async Task LoadBookmarksForDocAsync()
@@ -26728,7 +26387,7 @@ public sealed partial class MainWindow : Window
 				return;
 			}
 			List<PdfDocument.PdfBookmark> source = await Task.Run(() => doc.GetBookmarksTree());
-			if (session != _book.Active || session.PendingBookmarks != null)
+			if (doc.IsDisposed || session.Doc != doc || session != _book.Active || session.PendingBookmarks != null)
 			{
 				return;
 			}
@@ -27094,7 +26753,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (AnnoListPanel.SelectedItem is AnnoRow { External: null } annoRow)
 		{
-			ShowAnnotationDiscussionAsync(annoRow.Spec, annoRow.Page);
+			RunWindowCommand(() => ShowAnnotationDiscussionAsync(annoRow.Spec, annoRow.Page));
 		}
 	}
 
@@ -27306,14 +26965,9 @@ public sealed partial class MainWindow : Window
 			{
 				throw new SignedDocumentProtectedException();
 			}
-			return new PdfDocument(source.GetOriginalBytes(), source.FilePath);
+			return source.CreateOriginalSnapshot(source.FilePath);
 		}
-		using MemoryStream memoryStream = new MemoryStream();
-		if (!PdfiumSave.SaveTo(source.DocPtr, memoryStream).ok)
-		{
-			throw new IOException(UiText.L("无法创建编辑快照。"));
-		}
-		return new PdfDocument(memoryStream.ToArray(), source.FilePath);
+		return source.CreateSavedSnapshot(source.FilePath, UiText.L("无法创建编辑快照。"));
 	}
 
 	private PdfDocument EditableSnapshot(PdfDocument source, TabSession session, byte[]? serializedSnapshot = null) =>
@@ -27498,7 +27152,7 @@ public sealed partial class MainWindow : Window
 								}
 								await Task.Run(() =>
 								{
-									AtomicFile.Write(output, bytes);
+									AtomicFile.WriteNew(output, bytes);
 								});
 							}
 							TxtStatus.Text = UiText.LF($"已向 {settings.Printer.Name} 提交 {settings.Pages.Length * settings.CopyCount} 张打印任务。");
@@ -27694,13 +27348,16 @@ public sealed partial class MainWindow : Window
 			FillStyles.DiagonalBrick => UiText.L("斜砖缝"), 
 			FillStyles.Grid => UiText.L("方格"), 
 			FillStyles.Weave => UiText.L("编织"), 
-			FillStyles.Dots20 => UiText.L("点阵（旧 20%）"), 
-			FillStyles.Dots30 => UiText.L("点阵（旧 30%）"), 
 			FillStyles.StandardDots10 => UiText.L("10% 点阵"),
 			FillStyles.StandardDots20 => UiText.L("20% 点阵"),
 			FillStyles.StandardDots30 => UiText.L("30% 点阵"),
 			FillStyles.StandardBrick => UiText.L("砖墙（标准）"),
-			_ => f.ToString(), 
+			_ => HatchLibrary.LegacyDotPercent(f) switch
+			{
+				20 => UiText.L("点阵（旧 20%）"),
+				30 => UiText.L("点阵（旧 30%）"),
+				_ => f.ToString()
+			},
 		};
 	}
 
@@ -28534,7 +28191,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (num == 33554431)
 			{
-				PickCustomAsync(Apply, _selSpec.Color);
+				RunWindowCommand(() => PickCustomAsync(Apply, _selSpec.Color));
 			}
 			else
 			{
@@ -28578,13 +28235,13 @@ public sealed partial class MainWindow : Window
 		}
 		else if (rgb == 33554431)
 		{
-			PickCustomAsync((uint c) =>
+			RunWindowCommand(() => PickCustomAsync((uint c) =>
 			{
 				ApplyStyleEdit((StyleSnapshot s) => s with
 				{
 					FillColor = c
 				}, UiText.L("填充背景"));
-			}, _selSpec.FillColor);
+			}, _selSpec.FillColor));
 		}
 		else
 		{
@@ -28604,13 +28261,13 @@ public sealed partial class MainWindow : Window
 		uint rgb = (uint)tag;
 		if (rgb == 33554431)
 		{
-			PickCustomAsync((uint c) =>
+			RunWindowCommand(() => PickCustomAsync((uint c) =>
 			{
 				ApplyStyleEdit((StyleSnapshot s) => s with
 				{
 					HatchColor = c
 				}, UiText.L("图案颜色"));
-			}, _selSpec.HatchColor);
+			}, _selSpec.HatchColor));
 		}
 		else
 		{
@@ -28806,7 +28463,7 @@ public sealed partial class MainWindow : Window
 			{
 				// WinUI caches the closed selection box content until the selected item changes.
 				// RefreshPropPanelCore suppresses property edits while we repopulate the selector.
-				if (PropLineStyle.SelectedItem == item)
+				if (ReferenceEquals(PropLineStyle.SelectedItem, item))
 					PropLineStyle.SelectedIndex = -1;
 				item.Content = caption;
 			}
@@ -30983,11 +30640,11 @@ public sealed partial class MainWindow : Window
 			ToolTipService.SetToolTip(toggleButton, value);
 			toggleButton.Checked += (object _, RoutedEventArgs _) =>
 			{
-				ApplyReviewedButtonIconsAsync();
+				UiCommand.Start(() => ApplyReviewedButtonIconsAsync());
 			};
 			toggleButton.Unchecked += (object _, RoutedEventArgs _) =>
 			{
-				ApplyReviewedButtonIconsAsync();
+				UiCommand.Start(() => ApplyReviewedButtonIconsAsync());
 			};
 		}
 	}
@@ -31347,12 +31004,17 @@ public sealed partial class MainWindow : Window
 		return true;
 	}
 
-	private static byte[] SignedOriginalBytes(PdfDocument document, TabSession session)
+	private static void EnsureSignedOriginal(PdfDocument document, TabSession session)
 	{
 		if (document.IsDisposed || session.HasUnsavedAnnotations || document.ContentVersion != 0)
 		{
 			throw new SignedDocumentProtectedException();
 		}
+	}
+
+	private static byte[] SignedOriginalBytes(PdfDocument document, TabSession session)
+	{
+		EnsureSignedOriginal(document, session);
 		return document.GetOriginalBytes();
 	}
 
@@ -31362,7 +31024,8 @@ public sealed partial class MainWindow : Window
 		{
 			return EditableSnapshot(source, session);
 		}
-		return new PdfDocument(SignedOriginalBytes(source, session), source.FilePath);
+		EnsureSignedOriginal(source, session);
+		return source.CreateOriginalSnapshot(source.FilePath);
 	}
 
 	private async Task SaveSignedOriginalCopyAsync(string? forcedPath = null)
@@ -31378,7 +31041,7 @@ public sealed partial class MainWindow : Window
 			string text = forcedPath;
 			if (text == null)
 			{
-				text = await FilePickers.PickSavePdfAsync(this, FilePickers.DirOf(document.FilePath), System.IO.Path.GetFileNameWithoutExtension(document.FilePath) + UiText.L("-原始副本"));
+				text = Win32FileDialog.SelectNewPdfPath(WindowNative.GetWindowHandle(this), FilePickers.DirOf(document.FilePath), System.IO.Path.GetFileNameWithoutExtension(document.FilePath) + UiText.L("-原始副本") + ".pdf", UiText.L("另存为新 PDF"));
 			}
 			string path = text;
 			if (string.IsNullOrWhiteSpace(path))
@@ -31401,7 +31064,7 @@ public sealed partial class MainWindow : Window
 			}
 			if (session.Doc == document && session == _book.Active)
 			{
-				AtomicFile.Write(path, bytes);
+				AtomicFile.WriteNew(path, bytes);
 				TxtStatus.Text = UiText.L("已另存原始副本，全部字节与已加载原件一致；未重新验证签名。");
 			}
 		}
@@ -32132,7 +31795,7 @@ public sealed partial class MainWindow : Window
 		TaskCompletionSource taskCompletionSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		_snapWeightSyncTask = taskCompletionSource.Task;
 		_snapWeightSyncRunning = true;
-		ReconcileSnapLineWeightsAsync(taskCompletionSource);
+		UiCommand.Start(() => ReconcileSnapLineWeightsAsync(taskCompletionSource));
 		return taskCompletionSource.Task;
 	}
 
@@ -32514,7 +32177,7 @@ public sealed partial class MainWindow : Window
 		bool facing = _facingPages;
 		Windows.Foundation.Point point = new Windows.Foundation.Point(session.ViewCenterX * zoom, session.ViewCenterY * zoom);
 		_pendingTabRestore = session;
-		Stabilize();
+		UiCommand.Start(() => Stabilize());
 		bool Current()
 		{
 			if (!_shutdownRequested && generation == _fitPositionGeneration && _pendingTabRestore == session && _viewSession == session && _doc == document && document != null && !document.IsDisposed && document.ContentVersion == version && _page == page && _rotation == rotation && Math.Abs(_zoom - zoom) < 1E-09 && !_dragging && _continuousReading == continuous)
@@ -32682,7 +32345,7 @@ public sealed partial class MainWindow : Window
 				Apply(0u);
 				break;
 			case 33554431u:
-				PickCustomAsync(Apply, selSpec.FillColor);
+				RunWindowCommand(() => PickCustomAsync(Apply, selSpec.FillColor));
 				break;
 			default:
 				Apply(num);
@@ -32706,7 +32369,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (num == 33554431)
 			{
-				PickCustomAsync(Apply, selSpec.EffectiveTextFrameColor);
+				RunWindowCommand(() => PickCustomAsync(Apply, selSpec.EffectiveTextFrameColor));
 			}
 			else
 			{
@@ -33110,7 +32773,7 @@ public sealed partial class MainWindow : Window
 		});
 		Acc(VirtualKey.P, VirtualKeyModifiers.Control, () =>
 		{
-			ShowPrintAsync();
+			RunWindowCommand(() => ShowPrintAsync());
 		});
 		Acc(VirtualKey.W, VirtualKeyModifiers.Control, CloseCurrentFile);
 		Acc(VirtualKey.Tab, VirtualKeyModifiers.Control, ActivateNextTab);
@@ -33129,11 +32792,11 @@ public sealed partial class MainWindow : Window
 		});
 		Acc(VirtualKey.E, VirtualKeyModifiers.Control, () =>
 		{
-			ExportOverlayAsync();
+			RunWindowCommand(() => ExportOverlayAsync());
 		});
 		Acc(VirtualKey.C, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
 		{
-			ColorProcessAsync();
+			RunWindowCommand(() => ColorProcessAsync());
 		});
 		Acc(VirtualKey.Add, VirtualKeyModifiers.Control, () =>
 		{
@@ -33946,44 +33609,44 @@ public sealed partial class MainWindow : Window
 		int[] rotationTargets = ThumbnailContextPages(session, page);
 		Add(UiText.L("单页右旋转"), () =>
 		{
-			RotateThumbnailPagesAsync(rotationTargets, 1);
+			RunWindowCommand(() => RotateThumbnailPagesAsync(rotationTargets, 1));
 		}, "DocRotateCw");
 		Add(UiText.L("单页左旋转"), () =>
 		{
-			RotateThumbnailPagesAsync(rotationTargets, 3);
+			RunWindowCommand(() => RotateThumbnailPagesAsync(rotationTargets, 3));
 		}, "DocRotateCcw");
 		Add(UiText.L("重命名页面标签…"), () =>
 		{
-			_ = ShowRenameThumbnailLabelAsync(session, document, page);
+			RunWindowCommand(() => ShowRenameThumbnailLabelAsync(session, document, page));
 		});
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("复制页面"), () =>
 		{
-			CopyThumbnailPagesAsync(session, rotationTargets);
+			RunWindowCommand(() => CopyThumbnailPagesAsync(session, rotationTargets));
 		});
 		if (_copiedThumbnailPages != null)
 		{
 			Add(UiText.L("在此页之前粘贴页面"), () =>
 			{
-				PasteThumbnailPagesAsync(session, page);
+				RunWindowCommand(() => PasteThumbnailPagesAsync(session, page));
 			});
 			Add(UiText.L("在此页之后粘贴页面"), () =>
 			{
-				PasteThumbnailPagesAsync(session, page + 1);
+				RunWindowCommand(() => PasteThumbnailPagesAsync(session, page + 1));
 			});
 		}
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("在此页之前插入外部 PDF…"), () =>
 		{
-			ShowInsertExternalPdfAsync(page);
+			RunWindowCommand(() => ShowInsertExternalPdfAsync(page));
 		});
 		Add(UiText.L("在此页之后插入外部 PDF…"), () =>
 		{
-			ShowInsertExternalPdfAsync(page + 1);
+			RunWindowCommand(() => ShowInsertExternalPdfAsync(page + 1));
 		});
 		Add(UiText.L("替换页面…"), () =>
 		{
-			ShowReplacePagesAsync(page, rotationTargets);
+			RunWindowCommand(() => ShowReplacePagesAsync(page, rotationTargets));
 		}, "PageReplace");
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("在此页之前插入空白页…"), () =>
@@ -36645,10 +36308,10 @@ public sealed partial class MainWindow : Window
 				if (_shutdownRequested)
 					return;
 				RefreshCaptionTheme();
-				ApplyAnnotIconsAsync();
-				ApplyMeasurementIconsAsync();
-				ApplyToolbarCommandIconsAsync(force: true);
-				ApplyModeIconsAsync();
+				UiCommand.Start(() => ApplyAnnotIconsAsync());
+				UiCommand.Start(() => ApplyMeasurementIconsAsync());
+				UiCommand.Start(() => ApplyToolbarCommandIconsAsync(force: true));
+				UiCommand.Start(() => ApplyModeIconsAsync());
 			});
 		}
 	}
@@ -36784,7 +36447,7 @@ public sealed partial class MainWindow : Window
 				flag = false;
 				if (_snapshotTilePending.Add(text))
 				{
-					RenderSnapshotTileAsync(spec, text, pdfRect, num3, num4, num6);
+					_ = ObserveReaderWorkAsync(RenderSnapshotTileAsync(spec, text, pdfRect, num3, num4, num6), "SNAPSHOT-TILE");
 				}
 			}
 		}
@@ -38570,9 +38233,9 @@ public sealed partial class MainWindow : Window
 		InitializeImageAnnotationButton();
 		InitializeReviewedIcons();
 		InitializeAutomation(args);
-		ApplyAnnotIconsAsync();
-		ApplyMeasurementIconsAsync();
-		ApplyToolbarCommandIconsAsync();
+		UiCommand.Start(() => ApplyAnnotIconsAsync());
+		UiCommand.Start(() => ApplyMeasurementIconsAsync());
+		UiCommand.Start(() => ApplyToolbarCommandIconsAsync());
 		SyncMeasurementToolbar();
 		RefreshModeUi();
 		RootGrid.ActualThemeChanged += (FrameworkElement _, object _) =>
@@ -38610,56 +38273,10 @@ public sealed partial class MainWindow : Window
 			dispatcherQueueTimer2.Start();
 			RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SelProbe_HitLog), handledEventsToo: true);
 		}
-		KeyboardAccelerator keyboardAccelerator = new KeyboardAccelerator
-		{
-			Key = VirtualKey.C,
-			Modifiers = VirtualKeyModifiers.Control
-		};
-		keyboardAccelerator.Invoked += (KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) =>
-		{
-			if (DrawingTableView.TryFocusedClipboard(RootGrid.XamlRoot, VirtualKey.C) || TryCopyDrawingReviewText())
-			{
-				e.Handled = true;
-			}
-			else if (!ClipboardTextFocus())
-			{
-				e.Handled = true;
-				CopyContextAsync();
-			}
-		};
-		RootGrid.KeyboardAccelerators.Add(keyboardAccelerator);
-		KeyboardAccelerator keyboardAccelerator2 = new KeyboardAccelerator
-		{
-			Key = VirtualKey.V,
-			Modifiers = VirtualKeyModifiers.Control
-		};
-		keyboardAccelerator2.Invoked += (KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) =>
-		{
-			if (DrawingTableView.TryFocusedClipboard(RootGrid.XamlRoot, VirtualKey.V))
-			{
-				e.Handled = true;
-			}
-			else if (!ClipboardTextFocus())
-			{
-				e.Handled = true;
-				PasteAnnotationsAsync();
-			}
-		};
-		RootGrid.KeyboardAccelerators.Add(keyboardAccelerator2);
-		InitializePasteInPlaceShortcut();
+		InitializeClipboardShortcuts();
 		InitializeAnnotationActions();
 		InitializeFormatPainter();
-		KeyboardAccelerator keyboardAccelerator3 = new KeyboardAccelerator
-		{
-			Key = VirtualKey.S,
-			Modifiers = VirtualKeyModifiers.Control
-		};
-		keyboardAccelerator3.Invoked += (KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e) =>
-		{
-			e.Handled = true;
-			SaveCurrentPdfAsync();
-		};
-		RootGrid.KeyboardAccelerators.Add(keyboardAccelerator3);
+		InitializeSaveShortcuts();
 		KeyboardAccelerator keyboardAccelerator4 = new KeyboardAccelerator
 		{
 			Key = VirtualKey.Escape
@@ -39070,7 +38687,7 @@ public sealed partial class MainWindow : Window
 			}
 			if (RotSnapOnRotate)
 			{
-				SnapRotationAsync(rotation, num);
+				_ = ObserveReaderWorkAsync(SnapRotationAsync(rotation, num), "ROTATE-SNAPSHOT");
 			}
 			if ((object)_rotDiagTimer == null)
 			{
@@ -39304,7 +38921,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (CursorModeNow == CursorMode.Select)
 		{
-			EnsureTextSnapshotAsync();
+			_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "TEXT-PAGE");
 		}
 		else
 		{
@@ -39334,7 +38951,7 @@ public sealed partial class MainWindow : Window
 			if (!_selProbeAsked)
 			{
 				_selProbeAsked = true;
-				EnsureTextSnapshotAsync();
+				_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "TEXT-PROBE");
 			}
 		}
 		else
@@ -40451,7 +40068,7 @@ public sealed partial class MainWindow : Window
 
 	private void BtnCopy_Click(object sender, RoutedEventArgs e)
 	{
-		CopySelectionAsync();
+		RunWindowCommand(() => CopySelectionAsync());
 	}
 
 	private async void BtnFind_Click(object sender, RoutedEventArgs e)
@@ -40700,6 +40317,22 @@ public sealed partial class MainWindow : Window
 		_stTimer.Start();
 	}
 
+	// The timer must keep ticking while a phase runs. Any escaping fault or cancellation
+	// ends the active test through its normal non-zero exit path instead of timing out.
+	private void StartSelfTestStep(Func<Task> step, [CallerMemberName] string source = "")
+	{
+		UiCommand.Start(step, error =>
+		{
+			if (!_stOn)
+				return;
+			string message = $"{source} {error.GetType().Name} {error.Message}";
+			if (_stColor)
+				FinishColorSelfTest(message);
+			else
+				FinishSelfTest(message);
+		}, source, cancellationIsFailure: true);
+	}
+
 	private void SelfTestTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
 	{
 		if (!_stOn)
@@ -40737,7 +40370,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (_stOverlay)
 		{
-			OverlaySelfTestTick();
+			StartSelfTestStep(OverlaySelfTestTickAsync);
 			return;
 		}
 		if (_stColor)
@@ -41648,7 +41281,7 @@ public sealed partial class MainWindow : Window
 		{
 			_rotPixStarted = true;
 			_stTimer?.Stop();
-			RunRotPixSelfTestAsync();
+			StartSelfTestStep(() => RunRotPixSelfTestAsync());
 		}
 	}
 
@@ -41657,6 +41290,7 @@ public sealed partial class MainWindow : Window
 		Task body = RotPixBodyAsync();
 		if (await Task.WhenAny(body, Task.Delay(20000)) != body)
 		{
+			_ = ObserveReaderWorkAsync(body, "ROTPIX-AFTER-TIMEOUT");
 			FinishSelfTest("旋转像素自检超时（20s）：疑似 RenderTargetBitmap.RenderAsync 未完成");
 			return;
 		}
@@ -42416,7 +42050,7 @@ public sealed partial class MainWindow : Window
 			if (!string.IsNullOrEmpty(environmentVariable))
 			{
 				using JsonDocument jsonDocument = JsonDocument.Parse(File.ReadAllText(environmentVariable));
-				string propertyName = Convert.ToHexString(SHA256.HashData(doc.RawBytes));
+				string propertyName = doc.GetOriginalSha256();
 				if (!jsonDocument.RootElement.TryGetProperty(propertyName, out var value2) || value2.GetProperty("w0").GetInt32() != w || value2.GetProperty("h0").GetInt32() != h || value2.GetProperty("w90").GetInt32() != w2 || value2.GetProperty("h90").GetInt32() != h2)
 				{
 					FinishSelfTest("灰度旋转尺寸与修改前独立引擎基线不一致");
@@ -42446,7 +42080,7 @@ public sealed partial class MainWindow : Window
 				if (!_stTextAsked)
 				{
 					_stTextAsked = true;
-					EnsureTextSnapshotAsync();
+					StartSelfTestStep(() => EnsureTextSnapshotAsync());
 				}
 				else if (_textSnapKey.Doc != null)
 				{
@@ -42481,7 +42115,7 @@ public sealed partial class MainWindow : Window
 			}
 			else
 			{
-				BuildPageTextHashAsync();
+				StartSelfTestStep(() => BuildPageTextHashAsync());
 				NextPhase(2);
 			}
 			break;
@@ -42540,7 +42174,7 @@ public sealed partial class MainWindow : Window
 			break;
 		}
 		case 4:
-			CopySelectionAsync();
+			StartSelfTestStep(() => CopySelectionAsync());
 			NextPhase(5);
 			break;
 		case 5:
@@ -42725,9 +42359,6 @@ public sealed partial class MainWindow : Window
 				}
 			}
 		}
-		catch (Exception)
-		{
-		}
 		finally
 		{
 			_gate.Release();
@@ -42757,7 +42388,7 @@ public sealed partial class MainWindow : Window
 			if (num2 != num && num2 != _warmTierI)
 			{
 				_warmInFlight = true;
-				WarmTierAsync(doc, _page, num2, ++_warmGen);
+				_ = ObserveReaderWorkAsync(WarmTierAsync(doc, _page, num2, ++_warmGen), "TIER-WARMUP");
 			}
 		}
 	}

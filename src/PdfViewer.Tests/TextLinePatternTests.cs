@@ -1,3 +1,4 @@
+using System.Linq;
 using PdfViewer;
 using PdfViewer.Annotations;
 using Xunit;
@@ -34,6 +35,37 @@ public sealed class TextLinePatternTests
 			Assert.True(word.Origin.Y == 50 && end.Y == 50 && word.Origin.X >= 68 && end.X <= 100 ||
 				word.Origin.X == 68 && end.X == 68 && end.Y >= 50 && word.Origin.Y <= 140);
 		});
+	}
+
+	[Theory]
+	[InlineData(1)]
+	[InlineData(2)]
+	[InlineData(7)]
+	[InlineData(14)]
+	[InlineData(42)]
+	[InlineData(84)]
+	public void DenseCollinearVerticesKeepTheSameLabelsAndStrokes(int count)
+	{
+		var points = Enumerable.Range(0, count + 1).Select(i => new PdfPoint(75 + 420d * i / count, 45)).ToArray();
+		var original = points.ToArray();
+		foreach (var name in new[] { "给水", "GAS", "HW" })
+		foreach (bool dashed in new[] { false, true })
+		{
+			var pattern = Pattern with { Label = name, Dashed = dashed };
+			var baseline = TextLineLayout.Create([points[0], points[^1]], pattern);
+			var segmented = TextLineLayout.Create(points, pattern);
+			Assert.NotEmpty(baseline.Labels);
+			Assert.Equal(baseline.Labels.ToArray(), segmented.Labels.ToArray());
+			Assert.Equal(baseline.Strokes.ToArray(), segmented.Strokes.ToArray());
+			Assert.Equal(original, points);
+		}
+	}
+
+	[Fact]
+	public void ReversalsAndRealBendsRemainSeparate()
+	{
+		Assert.Empty(TextLineLayout.Create([new(0, 0), new(10, 0), new(0, 0)], Pattern).Labels);
+		Assert.Empty(TextLineLayout.Create([new(0, 0), new(10, 0), new(20, 0.01)], Pattern).Labels);
 	}
 
 	[Fact]
