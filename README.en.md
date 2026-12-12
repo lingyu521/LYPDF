@@ -8,21 +8,35 @@ Reading, markups, measurements and offline OCR run locally. These tools are avai
 
 [简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
+[OCR engine](#paddleocr-ly-fine-tuned-edition) · [Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · [Markup management](#markup-management) · [Tinting and flattening](#tinting-and-flattening)
+
+## PaddleOCR LY Fine-Tuned Edition
+
+LYPDF bundles **PaddleOCR LY Fine-Tuned Edition** (`ppocrv6-shx-small`, model pack 0.4.0). The model is trained on SHX lettering common in CAD drawings and runs locally and offline with ONNX Runtime.
+
+Run OCR on an entire scanned page or a selected area. For title blocks, LYPDF uses extractable PDF text where available and runs OCR on field regions as needed. The desktop app and local MCP tools share the same model. [Model and deployment notes in Simplified Chinese](docs/adr/0007-offline-ocr-and-model-packs.md)
+
 ## AEC drawing delivery workflow
 
 ![Export PDFs from CAD or BIM, prepare a review set and review the drawings. Approved drawings are issued, distributed and archived. If changes are requested, revise the source, export a new PDF, compare the revisions and return to review.](docs/assets/lypdf-aec-workflow.en.svg)
 
-### Prepare the review set
+### Title-block recognition and page navigation
 
-- **Rename single-sheet PDFs in batches.** Define the locations of the drawing number, title, revision and discipline for each sheet size. Select your own title-block scheme before extraction, then build filenames in `Discipline_Number_Revision_Title` order. Preview rotated sheets, run recognition in parallel and review the extracted fields row by row.
-- **Index a compiled drawing set.** Extract title-block fields into a CSV drawing register or combine selected fields into bookmarks and page labels. A bookmark named with the drawing number and title helps a reviewer jump directly to the right sheet.
-- **Read text in engineering drawings.** Search text already present in the PDF. For scanned sheets or CAD PDFs without extractable text, the bundled **PaddleOCR LY Fine-Tuned Edition** reads the whole page or a selection offline. It was trained for SHX lettering commonly found on engineering drawings and also assists title-block extraction. Review recognized drawing numbers, titles and revisions in the drawing list.
+- **Read title-block fields.** In **Title-block template definition**, set the regions for the drawing number, title, revision and discipline for each sheet size. In **Drawings → Export drawing set index**, choose your own scheme before extraction. Run recognition in parallel, preview and rotate sheets, and review the fields row by row. Export the checked register as CSV.
+- **Create bookmarks and page labels in batches.** Check the pages to include in the register and choose **Generate Bookmarks** or **Generate page labels**. Pick the fields, their order and a separator, then preview the names before applying them. A bookmark named “Drawing number · Title” jumps to the corresponding sheet. A page label can show the drawing number on the thumbnail and name the single-sheet PDF when splitting a set.
+- **Rename single-sheet PDFs in batches.** In **Rename single-page drawings**, extract the same fields using your selected scheme. Review the results, then apply the default `Discipline_Number_Revision_Title` naming format or choose your own.
 
 ### Review drawings
 
 - **Navigate large, multidisciplinary drawings.** Use tabs to switch between architectural, structural and building services sheets. Navigate with continuous scrolling, thumbnails and bookmarks, then adjust PDF layer visibility or show page line weights as needed. LYpdfium is based on Google PDFium. It renders the visible area in tiles at the requested zoom and caches rendered areas to reduce repeat work.
-- **Leave review comments on the sheet.** Use revision clouds to identify a change, callouts to explain it, and fill patterns to distinguish areas. The markup list lets reviewers find and filter comments. Markups can carry an author and replies.
+- **Leave review comments on the sheet.** Use revision clouds to identify a change, callouts to explain it, and fill patterns to distinguish areas.
 - **Check dimensions and quantities at drawing scale.** Calibrate against a known dimension and set the scale for the document or for individual pages. Snap to page geometry or markup control points. Measure straight and polyline lengths, horizontal and vertical projections, perimeters, areas and angles. Set metric or imperial units and display precision independently for lengths and areas.
+
+#### Markup management
+
+Search, filter and sort the markup list at the bottom of the window. Select a row to locate the markup on the sheet. The list shows the type, author, creation time and page. You can edit measurement categories and units directly in the list.
+
+Add or delete replies, and group, lock or reorder supported markups. New markups and replies use your Windows username by default. You can set a different author name in Settings.
 
 ### Compare revisions and re-review
 
@@ -32,8 +46,15 @@ When changes are requested, revise the source in CAD or BIM and export a new PDF
 
 Once the review is complete, check the sheet revisions, page order and drawing register before the authorized project team issues the set. Record the issue date, revisions and recipients. Keep the issued set and review records in the project archive.
 
-- **Assemble and split drawing sets.** Insert, replace and rotate pages, merge PDFs or split a set into single sheets named from page labels. Keep editable markups or flatten them in a delivery copy according to the recipient's needs.
-- **Prepare drawing areas for issue.** Recolor selected layers or areas to identify the scope. To reference a detail on another sheet, paste a vector snapshot as a PDF markup.
+#### Tinting and flattening
+
+- **Tint pages or layers.** In **Advanced Editing → Tinting**, choose the pages to process and preview a uniform color or a replacement for a specified source color. Use the **Layers** pane to limit tinting to selected unlocked layers.
+- **Tint objects in an area.** **Tint enclosed objects** changes objects entirely inside the selection. **Tint touched objects** changes every intersecting object in full, including portions outside the selection.
+- **Flatten markups.** Flatten the current document from **Markups**, or right-click a selected markup to flatten it. The visible appearance of supported markups is written into the `LY-Marks` layer and saved to the current PDF. You can flatten a delivery copy and keep the review file editable. Whole-document flattening can also remove eligible AutoCAD SHX helper annotations while retaining the visible lettering on the page.
+
+#### Assemble the deliverables
+
+- **Assemble and split drawing sets.** Insert, replace and rotate pages, merge PDFs or split a set into single sheets. To reference a detail on another sheet, paste a vector snapshot as a PDF markup.
 - **Exchange markups with other reviewers.** Tests with Bluebeam Revu 20 covered round trips for 11 standard hatches, arcs and selected curve controls. The latest beta build also covers dragging endpoints, saving and reopening GAS, HW and a Chinese text line in Revu. Editability and regenerated appearance depend on the markup type, the receiving viewer's version and the fonts available to it. [Text-line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.2.md)
 - **Bring suitable PDF content back into CAD.** DWG and DXF export preserve vector geometry, layers and extractable text where possible, with sheet borders as the basis for the layout. Outlined lettering can be exported as vector geometry where paths are extractable. Images remain images, and results for complex objects depend on the drawing. [CAD export design notes](docs/adr/0006-cad-export-worker.md)
 
@@ -53,11 +74,11 @@ Choose a theme in **File → Settings → Appearance and Fonts** or use **Theme*
 
 ### Windows 11 screenshots
 
-Screenshots from LYPDF 1.0.0-beta.2 on Windows 11. Each shows the same original A3 demo drawing at 75% zoom with the same Layers panel open. Click an image to view it at full size.
+The LYPDF 1.0.0-beta.2 start page on Windows 11, captured at the same window size in all three themes. Click an image to view it at full size.
 
 | Light | Dark | Cool Gray |
 | :---: | :---: | :---: |
-| [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF in Light theme showing the original AEC demo drawing and the Layers panel">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF in Dark theme showing the original AEC demo drawing and the Layers panel">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF in Cool Gray theme showing the original AEC demo drawing and the Layers panel">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
+| [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF start page in the Light theme">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF start page in the Dark theme">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF start page in the Cool Gray theme">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
 
 ### Icon schemes
 
