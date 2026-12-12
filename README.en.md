@@ -2,9 +2,13 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
+**[Download LYPDF 1.0.0-beta.2 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.2-build.1797056814636/LYPDF-1.0.0-beta.2-TextLineInterop-win-x64-gplv3-internal-setup.exe)**
+
+Sign in with a GitHub account that has access to the repository.
+
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
-[简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
+[简体中文](README.md) · [All releases](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
 **Contents**
 
