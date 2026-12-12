@@ -24,6 +24,12 @@ public sealed partial class MainWindow
 			return;
 		}
 #if DEBUG
+		if (Environment.GetEnvironmentVariable("LYPDF_START_PAGE_PROBE") == "1" &&
+			Environment.GetCommandLineArgs().Contains(Program.DocumentCommandsProbeSwitch))
+		{
+			await RunStartPageProbeAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_INTEROP_PROBE") == "1")
 		{
 			await RunAnnotationInteropProbeAsync(directory);

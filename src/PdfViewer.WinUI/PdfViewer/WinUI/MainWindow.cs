@@ -3991,7 +3991,7 @@ public sealed partial class MainWindow : Window
 
 	private ToggleButton[] AnnotToolButtons =>
 	[
-		TglAnnotRect, TglAnnotEllipse, TglAnnotPen, TglAnnotLine, TglAnnotTextLine, TglAnnotArc, TglAnnotEllipseArc, TglAnnotSector, TglAnnotPolyline, TglAnnotPolygon, TglAnnotRevisionCloud, TglAnnotText, TglAnnotCallout, TglAnnotCloudCallout, TglAnnotHighlight, TglAnnotUnderline, TglAnnotStrikeout,
+		TglAnnotRect, TglAnnotEllipse, TglAnnotPen, TglAnnotLine, TglAnnotArc, TglAnnotEllipseArc, TglAnnotSector, TglAnnotPolyline, TglAnnotPolygon, TglAnnotRevisionCloud, TglAnnotText, TglAnnotCallout, TglAnnotCloudCallout, TglAnnotHighlight, TglAnnotUnderline, TglAnnotStrikeout,
 		TglAnnotSquiggly, TglAnnotStamp, TglAnnotSnapshot, TglEraseContent, TglErasePolygon
 	];
 
@@ -4260,7 +4260,7 @@ public sealed partial class MainWindow : Window
 
 	private bool CloudRectangleActive => _annotTool == "cloud" && _annotDragging;
 
-	private bool MultiPointAnnotationActive => _annotTool is "polyline" or "polygon" || IsArcTool(_annotTool) ||
+	private bool MultiPointAnnotationActive => _annotTool is "line" or "polyline" or "polygon" || IsArcTool(_annotTool) ||
 		(_annotTool == "cloud" && !CloudRectangleActive) || CloudCalloutPickingVertices;
 
 	private bool PointPickingAnnotationActive => MultiPointAnnotationActive || _annotTool == "erasepolygon";
@@ -4467,6 +4467,8 @@ public sealed partial class MainWindow : Window
 		{
 			if (_s.CurrentPage != value)
 			{
+				if (_annotTool == "line" && _polyPts.Count > 0)
+					SetAnnotTool(null);
 				ClearCopiedSnapshotOutline();
 				CancelPendingEmbeddedGesture();
 				CancelPointerMarquee();
@@ -5654,7 +5656,7 @@ public sealed partial class MainWindow : Window
 			}
 			if (selectedAnnotationSet.Count == 0)
 			{
-				TxtStatus.Text = UiText.L("没有选中的标注");
+				TxtStatus.Text = UiText.L("没有选中的批注");
 				return;
 			}
 			session = _s;
@@ -7679,6 +7681,7 @@ public sealed partial class MainWindow : Window
 				throw new FileNotFoundException("Application icon is missing.", icon);
 			}
 			AppWindow.SetIcon(icon);
+			ApplyStartPageIcons(scheme);
 			_drawingRenameWindow?.SetProductIcon(scheme);
 			_cadExportWindow?.SetProductIcon(scheme);
 		}
@@ -9899,7 +9902,6 @@ public sealed partial class MainWindow : Window
 		Tool("多边形", TglAnnotPolygon);
 		Tool("修订云线", TglAnnotRevisionCloud);
 		Tool("直线", TglAnnotLine);
-		Tool("文字线型", TglAnnotTextLine);
 		Tool("圆弧", TglAnnotArc);
 		Tool("椭圆弧", TglAnnotEllipseArc);
 		Tool("扇形", TglAnnotSector);
@@ -14648,34 +14650,16 @@ public sealed partial class MainWindow : Window
 
 	private void ResolveDrawingDrag(PdfPoint rawTo, PdfPoint snappedTo, bool? shiftOverride = null)
 	{
-		PdfPoint pdfPoint = _annotRawFrom;
-		bool flag = shiftOverride ?? DrawingShiftDown;
-		if (_annotTool is ("line" or "textline") && (flag || _orthoEnabled))
+		bool square = _annotTool == "ellipse" && (shiftOverride ?? DrawingShiftDown);
+		if (square)
 		{
-			pdfPoint = _annotFrom;
-			rawTo = CadDrawingMath.Constrain(pdfPoint, rawTo, flag, _orthoEnabled);
-		}
-		if (flag && _annotTool == "ellipse")
-		{
-			rawTo = DrawingConstraints.Square(pdfPoint, rawTo);
+			rawTo = DrawingConstraints.Square(_annotRawFrom, rawTo);
 			snappedTo = DrawingConstraints.Square(_annotFrom, snappedTo);
 		}
-		PdfPoint rawFrom = pdfPoint;
-		PdfPoint rawTo2 = rawTo;
-		PdfPoint annotFrom = _annotFrom;
-		PdfPoint snappedTo2 = snappedTo;
-		double drawingPixelsPerPoint = DrawingPixelsPerPoint;
-		string annotTool = _annotTool;
-		bool flag2 = annotTool is "line" or "text" or "textline";
-		(_annotFrom, _annotTo) = DrawingConstraints.ResolveSnappedDrag(rawFrom, rawTo2, annotFrom, snappedTo2, drawingPixelsPerPoint, !flag2);
-		if (_annotTool is ("line" or "textline") && (flag || _orthoEnabled))
-		{
-			_annotTo = CadDrawingMath.Constrain(_annotFrom, _annotTo, flag, _orthoEnabled);
-		}
-		if (flag && _annotTool == "ellipse")
-		{
+		(_annotFrom, _annotTo) = DrawingConstraints.ResolveSnappedDrag(
+			_annotRawFrom, rawTo, _annotFrom, snappedTo, DrawingPixelsPerPoint, area: _annotTool != "text");
+		if (square)
 			_annotTo = DrawingConstraints.Square(_annotFrom, _annotTo);
-		}
 		PdfPoint? snapIndicator = _snapIndicator;
 		if (snapIndicator.HasValue && !snapIndicator.GetValueOrDefault().Equals(_annotTo))
 		{
@@ -15028,7 +15012,7 @@ public sealed partial class MainWindow : Window
 			}
 			return handles;
 		}
-		if (pts.Count == 0 || s.Type == "line")
+		if (pts.Count == 0 || s.Type is "line" or "pen")
 		{
 			return Array.Empty<PdfPoint>();
 		}
@@ -15917,10 +15901,10 @@ public sealed partial class MainWindow : Window
 		List<AnnotSpec> list = AnnotsHere.Where((AnnotSpec annotSpec) => annotSpec.PageMeasurementScale == null).ToList();
 		if (list.Count == 0)
 		{
-			TxtStatus.Text = UiText.L("当前页没有标注");
+			TxtStatus.Text = UiText.L("当前页没有批注");
 			return;
 		}
-		_undo.Push(new LambdaCommand(UiText.LF($"清除本页全部标注（{list.Count} 个）"), (IEntityResolver _) =>
+		_undo.Push(new LambdaCommand(UiText.LF($"清除本页全部批注（{list.Count} 个）"), (IEntityResolver _) =>
 		{
 			List<AnnotSpec> annotsHere2 = AnnotsHere;
 			foreach (AnnotSpec a2 in list)
@@ -15952,7 +15936,7 @@ public sealed partial class MainWindow : Window
 		RebuildAnnotLayer();
 		RefreshPropPanel();
 		UpdateStatus();
-		TxtStatus.Text = UiText.LF($"已清除本页 {list.Count} 个标注（可一步撤销）");
+		TxtStatus.Text = UiText.LF($"已清除本页 {list.Count} 个批注（可一步撤销）");
 	}
 
 	private bool BeginPendingEmbeddedGesture(Windows.Foundation.Point contentPt, Windows.Foundation.Point scrollerPt, PointerRoutedEventArgs e)
@@ -17617,15 +17601,15 @@ public sealed partial class MainWindow : Window
 				TxtStatus.Text = _flatError;
 				return;
 			}
-			TxtStatus.Text = ((flatSkipped > 0) ? UiText.LF($"扁平化未生效：{flatSkipped} 个标注当前类型不支持烧录（已原样保留，未改动）") : UiText.L("扁平化未生效（没有匹配到可烧录的标注）"));
+			TxtStatus.Text = ((flatSkipped > 0) ? UiText.LF($"扁平化未生效：{flatSkipped} 个批注当前类型不支持烧录（已原样保留，未改动）") : UiText.L("扁平化未生效（没有匹配到可烧录的批注）"));
 			return;
 		}
-		TxtStatus.Text = ((flatSkipped > 0) ? UiText.LF($"已扁平化 {item2} 个标注（{item} 页）；{flatSkipped} 个类型不支持已保留，正在写回文件…") : UiText.LF($"已扁平化 {item2} 个标注（{item} 页），正在写回文件…"));
+		TxtStatus.Text = ((flatSkipped > 0) ? UiText.LF($"已扁平化 {item2} 个批注（{item} 页）；{flatSkipped} 个类型不支持已保留，正在写回文件…") : UiText.LF($"已扁平化 {item2} 个批注（{item} 页），正在写回文件…"));
 		if (await PersistAndReloadAsync(UiText.L("扁平化注释"), doc))
 		{
 			TxtStatus.Text = item2 <= cadShxCount
 				? UiText.LF($"已扁平化 {item2} 条 AutoCAD SHX 辅助批注，图纸字形已保留。")
-				: UiText.LF($"已扁平化 {item2} 个标注（{item} 页）。可绘制内容已归入 LY-Marks 图层。");
+				: UiText.LF($"已扁平化 {item2} 个批注（{item} 页）。可绘制内容已归入 LY-Marks 图层。");
 			if (flatSkipped > 0)
 				TxtStatus.Text += " " + UiText.LF($"已保留 {flatSkipped} 个当前不支持扁平化的批注。");
 		}
@@ -17659,7 +17643,7 @@ public sealed partial class MainWindow : Window
 		AnnotSpec s = _selSpec;
 		if (s == null)
 		{
-			TxtStatus.Text = UiText.L("没有选中的标注");
+			TxtStatus.Text = UiText.L("没有选中的批注");
 			return;
 		}
 		HashSet<string> targetIds = new HashSet<string> { s.Id };
@@ -17672,10 +17656,10 @@ public sealed partial class MainWindow : Window
 				TxtStatus.Text = _flatError;
 				return;
 			}
-			TxtStatus.Text = ((_flatSkipped > 0) ? UiText.LF($"该标注类型（{ToolName(s.Type)}）暂不支持烧录，已原样保留（未改动）") : UiText.L("扁平化未生效（选中的标注不在页面上）"));
+			TxtStatus.Text = ((_flatSkipped > 0) ? UiText.LF($"该批注类型（{ToolName(s.Type)}）暂不支持烧录，已原样保留（未改动）") : UiText.L("扁平化未生效（选中的批注不在页面上）"));
 			return;
 		}
-		TxtStatus.Text = UiText.LF($"已扁平化 1 个标注（{num} 页），正在写回文件…");
+		TxtStatus.Text = UiText.LF($"已扁平化 1 个批注（{num} 页），正在写回文件…");
 		if (await PersistAndReloadAsync(UiText.L("扁平化注释"), doc))
 		{
 			TxtStatus.Text += UiText.L(" · 已归入 LY-Marks 图层，保留该层显隐状态。");
@@ -17891,7 +17875,7 @@ public sealed partial class MainWindow : Window
 			ok = true;
 			if (skipped > 0)
 			{
-				Logger.Warn($"[Flatten] {skipped} 个标注被静默放弃（未烧入页面，已保留）：{string.Join(",", hashSet2.Take(8))}{((hashSet2.Count > 8) ? "…" : "")}");
+				Logger.Warn($"[Flatten] {skipped} 个批注被静默放弃（未烧入页面，已保留）：{string.Join(",", hashSet2.Take(8))}{((hashSet2.Count > 8) ? "…" : "")}");
 			}
 			_flatSkipped = skipped;
 		}
@@ -23006,7 +22990,8 @@ public sealed partial class MainWindow : Window
 			{
 				CancelMultiPointAnnotation();
 			};
-			menuFlyout.Items.Add(menuFlyoutItem);
+			if (_annotTool != "line")
+				menuFlyout.Items.Add(menuFlyoutItem);
 			menuFlyout.Items.Add(menuFlyoutItem2);
 			menuFlyout.Items.Add(menuFlyoutItem3);
 			menuFlyout.ShowAt(Scroller, new FlyoutShowOptions
@@ -23098,7 +23083,7 @@ public sealed partial class MainWindow : Window
 		bool enabled = flag || HasOcrTextSelection;
 		PdfPoint point = ClipboardPastePoint(at);
 		bool canPasteAnnotations = _annotationCopyInFlight != null || ClipboardHasAnnotations();
-		bool flag2 = canPasteAnnotations || ClipboardHasImage();
+		bool flag2 = canPasteAnnotations || NativeAnnotationClipboard.HasImageCandidate;
 		menuFlyout.Items.Add(Item(UiText.L("复制批注"), "\ue8c8", () =>
 		{
 			RunWindowCommand(() => CopyAnnotationsAsync());
@@ -23137,9 +23122,9 @@ public sealed partial class MainWindow : Window
 		menuFlyout.Items.Add(Item(_undo.CanUndo ? UiText.LF($"撤销：{_undo.NextUndoDescription}") : UiText.L("撤销"), "\ue7a7", UndoAnnot, _undo.CanUndo));
 		menuFlyout.Items.Add(Item(_undo.CanRedo ? UiText.LF($"重做：{_undo.NextRedoDescription}") : UiText.L("重做"), "\ue7a6", RedoAnnot, _undo.CanRedo));
 		menuFlyout.Items.Add(new MenuFlyoutSeparator());
-		menuFlyout.Items.Add(Item(UiText.L("删除最后一个标注"), "\ue74d", DeleteLastAnnot, AnnotsHere.Count > 0));
+		menuFlyout.Items.Add(Item(UiText.L("删除最后一个批注"), "\ue74d", DeleteLastAnnot, AnnotsHere.Count > 0));
 		menuFlyout.Items.Add(new MenuFlyoutSeparator());
-		menuFlyout.Items.Add(ReviewedMenuItem(UiText.L("扁平化选中标注"), "AnnotationFlattenSelection", "\ue7a8", () =>
+		menuFlyout.Items.Add(ReviewedMenuItem(UiText.L("扁平化选中批注"), "AnnotationFlattenSelection", "\ue7a8", () =>
 		{
 			RunWindowCommand(() => FlattenSelectedAsync());
 		}, _selSpec != null));
@@ -23175,7 +23160,7 @@ public sealed partial class MainWindow : Window
 		}, flag2, "Ctrl+C");
 		bool canPasteAnnotations = _annotationCopyInFlight != null || ClipboardHasAnnotations();
 		Add(UiText.L("粘贴批注"), () => RunWindowCommand(() => PasteAnnotationsAsync()),
-			flag && (canPasteAnnotations || ClipboardHasImage()), "Ctrl+V");
+			flag && (canPasteAnnotations || NativeAnnotationClipboard.HasImageCandidate), "Ctrl+V");
 		Add(UiText.L("格式刷"), () =>
 		{
 			BeginFormatPainter(fromList);
@@ -23236,7 +23221,7 @@ public sealed partial class MainWindow : Window
 		AddAnnotationSelectionCommands(menu, fromList, current);
 		AddAnnotationAlignmentCommands(menu, fromList, current);
 		AddAnnotationVertexCommands(menu, fromList);
-		Add(UiText.L("扁平化选中标注"), () =>
+		Add(UiText.L("扁平化选中批注"), () =>
 		{
 			RunWindowCommand(() => FlattenSelectedAsync());
 		}, flag & flag2 & flag4 & flag3);
@@ -23362,7 +23347,7 @@ public sealed partial class MainWindow : Window
 			if (spec.PageMeasurementScale == null && string.IsNullOrWhiteSpace(spec.Author))
 				spec.Author = _viewerPreferences.EffectiveAnnotationAuthor;
 			int page = _page;
-			_undo.Push(new LambdaCommand(UiText.LF($"添加{ToolName(spec.Type)}标注"), (IEntityResolver _) =>
+			_undo.Push(new LambdaCommand(UiText.LF($"添加{ToolName(spec.Type)}批注"), (IEntityResolver _) =>
 			{
 				InsertAnnot(page, spec, atIndex);
 			}, (IEntityResolver _) =>
@@ -23377,7 +23362,7 @@ public sealed partial class MainWindow : Window
 		if (!SignedDocumentEditingBlocked())
 		{
 			int page = _page;
-			_undo.Push(new LambdaCommand(UiText.LF($"删除{ToolName(spec.Type)}标注"), (IEntityResolver _) =>
+			_undo.Push(new LambdaCommand(UiText.LF($"删除{ToolName(spec.Type)}批注"), (IEntityResolver _) =>
 			{
 				RemoveAnnotById(page, spec.Id);
 			}, (IEntityResolver _) =>
@@ -23440,11 +23425,11 @@ public sealed partial class MainWindow : Window
 			int num = annotsHere.FindLastIndex((AnnotSpec a) => a.PageMeasurementScale == null);
 			if (num < 0)
 			{
-				TxtStatus.Text = UiText.L("当前页没有标注");
+				TxtStatus.Text = UiText.L("当前页没有批注");
 				return;
 			}
 			PushRemoveAnnot(annotsHere[num], num);
-			TxtStatus.Text = UiText.L("已删除最后一个标注（可撤销）");
+			TxtStatus.Text = UiText.L("已删除最后一个批注（可撤销）");
 		}
 	}
 
@@ -23719,8 +23704,17 @@ public sealed partial class MainWindow : Window
 		return false;
 	}
 
+	private string LineDrawingPrompt() => _polyPts.Count == 0
+		? UiText.L("直线 · 单击起点，再单击终点 · Esc 取消")
+		: UiText.L("直线 · 单击终点完成 · Shift 约束 · Backspace 撤回 · Esc 取消");
+
 	private void MultiPointStatus()
 	{
+		if (_annotTool == "line")
+		{
+			TxtStatus.Text = LineDrawingPrompt();
+			return;
+		}
 		if (IsArcTool(_annotTool))
 		{
 			TxtStatus.Text = ArcDrawingPrompt();
@@ -23903,11 +23897,12 @@ public sealed partial class MainWindow : Window
 		{
 			polyline.Points.Add(new Windows.Foundation.Point(polyPt2.X * k, polyPt2.Y * k));
 		}
-		if (!linearDimensionDraft)
+		bool styledDraft = TryDrawLineDraft(layer, pdfPoint);
+		if (!linearDimensionDraft && !styledDraft)
 		{
 			layer.Children.Add(polyline);
 		}
-		if (_polyHasHover && !linearDimensionDraft)
+		if (_polyHasHover && !linearDimensionDraft && !styledDraft)
 		{
 			List<PdfPoint> polyPts = _polyPts;
 			Rubber(polyPts[polyPts.Count - 1], pdfPoint, 0.85);
@@ -28491,6 +28486,8 @@ public sealed partial class MainWindow : Window
 				TextLine = (LineStyles)v == LineStyles.TextLine ? s.TextLine ?? PdfViewer.Services.Annotations.TextLineGlyphProvider.Default : null,
 				ImportedLineStroke = null
 			}, UiText.L("线型"), (LineStyles)v switch { LineStyles.RevisionCloud => RevisionCloudGeometry.Supports, LineStyles.TextLine => TextLinePattern.Supports, _ => null });
+			if ((LineStyles)v == LineStyles.TextLine)
+				CheckTextLineLength(_selSpec);
 		}
 	}
 
@@ -30629,7 +30626,7 @@ public sealed partial class MainWindow : Window
 		{
 			(BtnPanelPage, UiText.L("页面")),
 			(BtnPanelBookmark, UiText.L("书签")),
-			(BtnPanelAnnot, UiText.L("标注")),
+			(BtnPanelAnnot, UiText.L("批注")),
 			(BtnPanelProp, UiText.L("属性")),
 			(BtnPanelLayers, UiText.L("图层")),
 			(BtnPanelFind, UiText.L("查找结果"))
@@ -33013,14 +33010,14 @@ public sealed partial class MainWindow : Window
 					("下一页", BtnNext),
 					("缩小", BtnZoomOut),
 					("放大", BtnZoomIn),
-					("矩形标注", TglAnnotRect),
-					("椭圆标注", TglAnnotEllipse),
-					("直线标注", TglAnnotLine),
-					("高亮标注", TglAnnotHighlight),
+					("矩形批注", TglAnnotRect),
+					("椭圆批注", TglAnnotEllipse),
+					("直线批注", TglAnnotLine),
+					("高亮批注", TglAnnotHighlight),
 					("图章", TglAnnotStamp),
 					("选择指针", TglModeSelect),
 					("抓手", TglModeHand),
-					("清除本页标注", BtnClearAnnots),
+					("清除本页批注", BtnClearAnnots),
 					("阅读区", Scroller),
 					("查找框", TxtFind),
 					("主题", CmbTheme),
@@ -35174,7 +35171,7 @@ public sealed partial class MainWindow : Window
 		RegisterToolbar("View", UiText.L("视图"), ViewToolbarScroll);
 		RegisterToolbar("AdvancedEdit", UiText.L("高级编辑"), AdvancedEditToolbarScroll);
 		RegisterToolbar("Measurement", UiText.L("测量"), MeasurementToolbarScroll);
-		RegisterToolbar("Annotations", UiText.L("标注"), AnnotBarScroll);
+		RegisterToolbar("Annotations", UiText.L("批注工具箱"), AnnotBarScroll);
 		RegisterToolbar("Drawing", UiText.L("图纸"), DrawingToolbarScroll);
 		RegisterToolbar("Alignment", UiText.L("对齐"), CreateAnnotationAlignmentToolbar());
 		RefreshAnnotationAlignmentCommands();
@@ -38069,6 +38066,8 @@ public sealed partial class MainWindow : Window
 	{
 		InitializeComponent();
 		InitializeFindIme();
+		_homeSearchComposition = new TextInputComposition(HomeSearch);
+		Closed += (_, _) => _homeSearchComposition.Dispose();
 		ApplyProductIconScheme(updateAssociation: true);
 		SetPanelWidth(_viewerPreferences.PanelWidth);
 		PanelResizeHost.SetCursor(InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast));
@@ -39187,7 +39186,11 @@ public sealed partial class MainWindow : Window
 			{
 				e.Handled = true;
 			}
-			else if (PointPickingAnnotationActive && !IsArcTool(_annotTool) && _clickCount >= 2 && _polyPts.Count > 0 &&
+			else if (_annotTool == "line" && !InContentBox(position))
+			{
+				e.Handled = true;
+			}
+			else if (PointPickingAnnotationActive && _annotTool != "line" && !IsArcTool(_annotTool) && _clickCount >= 2 && _polyPts.Count > 0 &&
 				!((_annotTool == "cloud" || CloudCalloutPickingVertices) && (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
 			{
 				AnnotMultiPointFinish();
@@ -40755,7 +40758,7 @@ public sealed partial class MainWindow : Window
 			}
 			ToggleButton[] array = new ToggleButton[4] { BtnPanelPage, BtnPanelBookmark, BtnPanelAnnot, BtnPanelProp };
 			Grid[] array2 = new Grid[4] { PanelPageHost, PanelBookmarkHost, PanelAnnotHost, PanelPropHost };
-			string[] array3 = new string[4] { "页面", "书签", "标注", "属性" };
+			string[] array3 = { UiText.L("页面"), UiText.L("书签"), UiText.L("批注"), UiText.L("属性") };
 			for (int i = 0; i < 4; i++)
 			{
 				if (array[i] == null || array2[i] == null)
@@ -40763,9 +40766,13 @@ public sealed partial class MainWindow : Window
 					FinishSelfTest($"① 第 {i + 1} 个面板按钮/宿主缺失（{array3[i]}）");
 					return;
 				}
-				if (array[i].Content as string != array3[i])
+				// The reviewed SVG replaces the label after loading. Its tooltip still carries the localized title.
+				string? panelTitle = array[i].Content is Microsoft.UI.Xaml.Controls.Image
+					? ToolTipService.GetToolTip(array[i]) as string
+					: array[i].Content as string;
+				if (panelTitle != array3[i])
 				{
-					FinishSelfTest($"① 第 {i + 1} 个按钮标题应为「{array3[i]}」，实际「{array[i].Content}」");
+					FinishSelfTest($"① 第 {i + 1} 个按钮标题应为「{array3[i]}」，实际「{panelTitle}」");
 					return;
 				}
 			}
@@ -40851,36 +40858,36 @@ public sealed partial class MainWindow : Window
 			RebuildAnnotLayer();
 			if (AnnoListPanel.Items.Count != _annotsByPage.Values.Sum((List<AnnotSpec> v) => v.Count))
 			{
-				FinishSelfTest("⑤ 移除探针后 「标注」页签项数未回落（刷新挂钩没接上 `RebuildAnnotLayer`）");
+				FinishSelfTest("⑤ 移除探针后 「批注」页签项数未回落（刷新挂钩没接上 `RebuildAnnotLayer`）");
 				return;
 			}
 			if (num5 < 1)
 			{
-				FinishSelfTest("⑤ 「标注」页签在新增一个标注后仍为 0 行（刷新挂钩没触发）");
+				FinishSelfTest("⑤ 「批注」页签在新增一个批注后仍为 0 行（刷新挂钩没触发）");
 				return;
 			}
 			if (!text.Contains("第 ") || !text.Contains(" 页"))
 			{
-				FinishSelfTest("⑤ 「标注」页签条目缺少页号：「" + text + "」（WPF 的全页清单必须带页号）");
+				FinishSelfTest("⑤ 「批注」页签条目缺少页号：「" + text + "」（WPF 的全页清单必须带页号）");
 				return;
 			}
-			_stLog.Add($"PANELS ⑤标注（全部页）探针后行数={num5} 例「{text}」｜回落后={AnnoListPanel.Items.Count}（挂钩生效）");
+			_stLog.Add($"PANELS ⑤批注（全部页）探针后行数={num5} 例「{text}」｜回落后={AnnoListPanel.Items.Count}（挂钩生效）");
 			int num6 = _annotsByPage.Values.Sum((List<AnnotSpec> v) => v.Count);
 			int count2 = AnnoListPanel.Items.Count;
 			if (count2 != num6)
 			{
-				FinishSelfTest($"⑤ 「标注」页签项数 {count2} 不等于全文档标注总数 {num6}");
+				FinishSelfTest($"⑤ 「批注」页签项数 {count2} 不等于全文档批注总数 {num6}");
 				return;
 			}
 			foreach (AnnoRow item in AnnoListPanel.Items.OfType<AnnoRow>())
 			{
 				if (!item.Text.Contains("第 ") || !item.Text.Contains(" 页"))
 				{
-					FinishSelfTest("⑤ 「标注」页签条目缺少页号：「" + item.Text + "」");
+					FinishSelfTest("⑤ 「批注」页签条目缺少页号：「" + item.Text + "」");
 					return;
 				}
 			}
-			_stLog.Add($"PANELS ⑤标注（全部页）终态 项数={count2} 总数={num6}");
+			_stLog.Add($"PANELS ⑤批注（全部页）终态 项数={count2} 总数={num6}");
 		}
 		RunRegionBookmarkProbe();
 	}
@@ -42741,7 +42748,7 @@ public sealed partial class MainWindow : Window
 		}
 		else if (_stAnnot)
 		{
-			value = "UI_ANNOT_OK 标注层与选择层几何同构 + 拖拽构建4类标注(含矢量图章轮廓) + 文字高亮(1标注+N行带) + E3：有文字选择时点高亮按钮可标记新区域，原来的文字选择保留 + 波次A/C/D：下划线/删除线/波浪线（按钮入口，行带=渲染元素）+ 自由笔/折线/多边形/文本框 + 图案填充(图案位图非空像素断言，元素数与密度解耦) + 图章内容可选(8种，落进 spec) + 快照(抓真像素并渲染为 Image) + 13 个 SVG 图标全部染色上条 + 标注列表 + 属性面板改线宽写回/撤销还原 + 撤销/重做(Id 复原) + 写盘 + 重开读回 全部通过";
+			value = "UI_ANNOT_OK 批注层与选择层几何同构 + 拖拽构建4类批注(含矢量图章轮廓) + 文字高亮(1批注+N行带) + E3：有文字选择时点高亮按钮可标记新区域，原来的文字选择保留 + 波次A/C/D：下划线/删除线/波浪线（按钮入口，行带=渲染元素）+ 自由笔/折线/多边形/文本框 + 图案填充(图案位图非空像素断言，元素数与密度解耦) + 图章内容可选(8种，落进 spec) + 快照(抓真像素并渲染为 Image) + 13 个 SVG 图标全部染色上条 + 批注列表 + 属性面板改线宽写回/撤销还原 + 撤销/重做(Id 复原) + 写盘 + 重开读回 全部通过";
 		}
 		else if (_stOverlay)
 		{
@@ -42769,7 +42776,7 @@ public sealed partial class MainWindow : Window
 		}
 		else if (_stPanels)
 		{
-			value = "UI_PANELS_OK 面板容器四个分段按钮（页面/书签/标注/属性）齐备且顺序正确、恰有一个点亮（互斥 + 可见宿主各 1，默认「属性」） + 「属性」面板保留坐标和编辑控件 + 页面缩略图数据源接地（项数 == 页数，每项有位图） + 书签面板存在（含增/删/改名/加子/上下移/跳转 六按钮）+ 标注面板为**全部页**清单（跨页项带页号，与 AnnotsHere 总数一致） + 「标注」清单在增删改后自动刷新（挂 RebuildAnnotLayer 源头 + 签名去抖）";
+			value = "UI_PANELS_OK 面板容器四个分段按钮（页面/书签/批注/属性）齐备且顺序正确、恰有一个点亮（互斥 + 可见宿主各 1，默认「属性」） + 「属性」面板保留坐标和编辑控件 + 页面缩略图数据源接地（项数 == 页数，每项有位图） + 书签面板存在（含增/删/改名/加子/上下移/跳转 六按钮）+ 批注面板为**全部页**清单（跨页项带页号，与 AnnotsHere 总数一致） + 「批注」清单在增删改后自动刷新（挂 RebuildAnnotLayer 源头 + 签名去抖）";
 		}
 		else
 		{

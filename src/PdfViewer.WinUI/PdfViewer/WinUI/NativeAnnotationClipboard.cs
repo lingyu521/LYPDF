@@ -20,7 +20,11 @@ internal static class NativeAnnotationClipboard
 
 	private static readonly uint PngFormat = RegisterClipboardFormat("PNG");
 
+	private const uint BitmapFormat = 2u;
+
 	private const uint DibFormat = 8u;
+
+	private const uint FileDropFormat = 15u;
 
 	private const uint DibV5Format = 17u;
 
@@ -37,6 +41,15 @@ internal static class NativeAnnotationClipboard
 	}
 
 	internal static bool HasPng => PngFormat != 0 && IsClipboardFormatAvailable(PngFormat);
+
+	// Context menus need only a format hint. Reading the WinRT data package here
+	// can leave an OLE proxy waiting for its owner during process shutdown.
+	// PasteClipboardImageAsync still validates the actual image or single file.
+	internal static bool HasImageCandidate => HasPng
+		|| IsClipboardFormatAvailable(BitmapFormat)
+		|| IsClipboardFormatAvailable(DibFormat)
+		|| IsClipboardFormatAvailable(DibV5Format)
+		|| IsClipboardFormatAvailable(FileDropFormat);
 
 	internal static async Task<bool> WriteEmbeddedImageAsync(nint owner, PdfEmbeddedImagePixels image,
 		double dpiX, double dpiY, Func<bool> isCurrent)

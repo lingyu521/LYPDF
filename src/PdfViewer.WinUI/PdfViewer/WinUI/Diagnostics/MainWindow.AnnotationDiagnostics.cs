@@ -701,20 +701,20 @@ public sealed partial class MainWindow
 			Check(AnnotLayer.Children.OfType<Polyline>().Any((Polyline p) => p.Points.Count > 10), text3 + " 波浪轮廓");
 		}
 		SetAnnotTool("line");
-		AnnotPointerPressed((X: 300.0, Y: 500.0));
-		AnnotPointerMoved((X: 450.0, Y: 520.0));
+		int beforeLine = AnnotsHere.Count;
+		AnnotPointerPressed((300, 500));
+		AnnotPointerReleased((300, 500));
+		AnnotPointerMoved((450, 520));
 		FinishDrawingAndSelect();
-		int ok;
-		if (_annotTool == null && !_annotDragging && CursorModeNow == CursorMode.Select)
-		{
-			List<AnnotSpec> annotsHere = AnnotsHere;
-			ok = ((annotsHere[annotsHere.Count - 1].Type == "line") ? 1 : 0);
-		}
-		else
-		{
-			ok = 0;
-		}
-		Check((byte)ok != 0, "Esc 收尾及选择模式");
+		Check(_annotTool == null && !_annotDragging && _polyPts.Count == 0 && CursorModeNow == CursorMode.Select &&
+			AnnotsHere.Count == beforeLine, "Esc 放弃直线起点并返回选择模式");
+		SetAnnotTool("line");
+		AnnotPointerPressed((300, 500));
+		AnnotPointerReleased((300, 500));
+		AnnotPointerMoved((450, 520));
+		AnnotPointerPressed((450, 520));
+		Check(AnnotsHere.Count == beforeLine + 1 && AnnotsHere[^1].Type == "line" && _selSpec == AnnotsHere[^1],
+			"单击第二点后提交并选中直线");
 		SetAnnotTool("polyline");
 		AnnotPointerPressed((X: 300.0, Y: 550.0));
 		AnnotPointerPressed((X: 450.0, Y: 550.0));
@@ -1172,7 +1172,7 @@ public sealed partial class MainWindow
 			AnnotTool_Click(item2, new RoutedEventArgs());
 			if (AnnotsHere.Count != count + 1)
 			{
-				return $"{item3}：点工具按钮后应新增 1 个标注，实际 +{AnnotsHere.Count - count}";
+				return $"{item3}：点工具按钮后应新增 1 个批注，实际 +{AnnotsHere.Count - count}";
 			}
 			List<AnnotSpec> annotsHere = AnnotsHere;
 			AnnotSpec sp = annotsHere[annotsHere.Count - 1];
@@ -1193,7 +1193,7 @@ public sealed partial class MainWindow
 		AnnotPointerPressed((X: 100.0, Y: 100.0));
 		for (int num4 = 1; num4 <= 6; num4++)
 		{
-			AnnotPointerMoved((X: 100 + num4 * 8, Y: 100 + num4 * 6));
+			AnnotPointerMoved((X: 100 + num4 * 8, Y: 100 + (num4 <= 3 ? 0 : (num4 - 3) * 12)));
 		}
 		AnnotPointerReleased((X: 148.0, Y: 136.0));
 		object obj;
@@ -1223,7 +1223,7 @@ public sealed partial class MainWindow
 			AnnotMultiPointFinish();
 			if (AnnotsHere.Count != count2 + 1)
 			{
-				return item9 + "：多点拾取后未成标注";
+				return item9 + "：多点拾取后未成批注";
 			}
 			List<AnnotSpec> annotsHere3 = AnnotsHere;
 			AnnotSpec annotSpec2 = annotsHere3[annotsHere3.Count - 1];
@@ -1535,7 +1535,7 @@ public sealed partial class MainWindow
 			int currentRows = _annotationRows.Count(row => row.Page == _page);
 			if (currentRows != AnnotsHere.Count)
 			{
-				return $"当前页的标注清单项数 {currentRows} 不等于标注数 {AnnotsHere.Count}";
+				return $"当前页的批注清单项数 {currentRows} 不等于批注数 {AnnotsHere.Count}";
 			}
 			_stLog.Add($"ANNOTLIST 当前页项数={currentRows}");
 			AnnotSpec annotSpec8 = AnnotsHere.FirstOrDefault((AnnotSpec a) => a.Type == "rect") ?? AnnotsHere[0];
@@ -1551,7 +1551,7 @@ public sealed partial class MainWindow
 			PropThickness.Value = nextPreset;
 			if (Math.Abs(annotSpec8.Thickness - thickness) < 1E-06)
 			{
-				return $"属性面板：改线宽({num47:F1}->{value4:F1}mm) 没有写回标注（仍 {annotSpec8.Thickness:F2}pt）";
+				return $"属性面板：改线宽({num47:F1}->{value4:F1}mm) 没有写回批注（仍 {annotSpec8.Thickness:F2}pt）";
 			}
 			UndoAnnot();
 			if (Math.Abs(annotSpec8.Thickness - thickness) > 1E-06)
@@ -1827,7 +1827,7 @@ public sealed partial class MainWindow
 			DeleteSelected();
 			if (AnnotsHere.Count != count3 - 1 || AnnotsHere.Contains(rs))
 			{
-				return "删除选中：标注没被删掉";
+				return "删除选中：批注没被删掉";
 			}
 			UndoAnnot();
 			if (!AnnotsHere.Contains(rs))
@@ -2264,7 +2264,7 @@ public sealed partial class MainWindow
 			_stLog.Add($"GEOM annot={AnnotLayer.Width:F0}x{AnnotLayer.Height:F0}dip 选择层={SelectionLayer.Width:F0}x{SelectionLayer.Height:F0}dip rot={AnnotRotate.Angle:F0} scale={AnnotScale.ScaleX:F4} 同构={flag}");
 			if (!flag)
 			{
-				FinishSelfTest("标注层与选择层几何不同构（两者必须共用一套坐标系）");
+				FinishSelfTest("批注层与选择层几何不同构（两者必须共用一套坐标系）");
 				return;
 			}
 			_stPhase = 1;
@@ -2278,10 +2278,10 @@ public sealed partial class MainWindow
 		{
 			_annotsByPage.Clear();
 			Draw4ForTest();
-			_stLog.Add($"DRAW 标注数={AnnotsHere.Count}（图层子元素={AnnotLayer.Children.Count}，图章含框+轮廓故多于 4）");
+			_stLog.Add($"DRAW 批注数={AnnotsHere.Count}（图层子元素={AnnotLayer.Children.Count}，图章含框+轮廓故多于 4）");
 			if (AnnotsHere.Count != 4)
 			{
-				FinishSelfTest($"应画 4 个标注，实际 {AnnotsHere.Count}（构建路径被拒？）");
+				FinishSelfTest($"应画 4 个批注，实际 {AnnotsHere.Count}（构建路径被拒？）");
 				return;
 			}
 			await EnsureTextSnapshotAsync();
@@ -2304,15 +2304,15 @@ public sealed partial class MainWindow
 			List<AnnotSpec> annotsHere = AnnotsHere;
 			AnnotSpec annotSpec = annotsHere[annotsHere.Count - 1];
 			int num3 = annotSpec.QuadRects?.Count ?? 0;
-			_stLog.Add($"HILITE 选 {num2} 字符（起 {num}）→ 标注 {count}→{count2}，行带={num3}，类型={annotSpec.Type}");
+			_stLog.Add($"HILITE 选 {num2} 字符（起 {num}）→ 批注 {count}→{count2}，行带={num3}，类型={annotSpec.Type}");
 			if (count2 != count + 1)
 			{
-				FinishSelfTest($"高亮后标注数应 {count + 1}，实际 {count2}");
+				FinishSelfTest($"高亮后批注数应 {count + 1}，实际 {count2}");
 				return;
 			}
 			if (annotSpec.Type != "highlight" || num3 <= 0)
 			{
-				FinishSelfTest($"高亮标注不合法：Type={annotSpec.Type} 行带={num3}（行带 0 ⇒ 全被退化框跳过）");
+				FinishSelfTest($"高亮批注不合法：Type={annotSpec.Type} 行带={num3}（行带 0 ⇒ 全被退化框跳过）");
 				return;
 			}
 			var list = RenderedHighlightBands(annotSpec.Id);
@@ -2325,10 +2325,10 @@ public sealed partial class MainWindow
 			}
 			UndoAnnot();
 			int count3 = AnnotsHere.Count;
-			_stLog.Add($"UNDO 标注 {count2}→{count3}（期望 {count}）canUndo={_undo.CanUndo} canRedo={_undo.CanRedo}");
+			_stLog.Add($"UNDO 批注 {count2}→{count3}（期望 {count}）canUndo={_undo.CanUndo} canRedo={_undo.CanRedo}");
 			if (count3 != count)
 			{
-				FinishSelfTest($"撤销后标注数应 {count}，实际 {count3}");
+				FinishSelfTest($"撤销后批注数应 {count}，实际 {count3}");
 				return;
 			}
 			RedoAnnot();
@@ -2344,15 +2344,15 @@ public sealed partial class MainWindow
 				num4 = 0;
 			}
 			bool flag = (byte)num4 != 0;
-			_stLog.Add($"REDO 标注 {count3}→{count4}（期望 {count2}）Id 复原={flag}");
+			_stLog.Add($"REDO 批注 {count3}→{count4}（期望 {count2}）Id 复原={flag}");
 			if (count4 != count2)
 			{
-				FinishSelfTest($"重做后标注数应 {count2}，实际 {count4}");
+				FinishSelfTest($"重做后批注数应 {count2}，实际 {count4}");
 				return;
 			}
 			if (!flag)
 			{
-				FinishSelfTest("重做后标注 Id 与原不同（命令捕获的不是同一对象）");
+				FinishSelfTest("重做后批注 Id 与原不同（命令捕获的不是同一对象）");
 				return;
 			}
 			int num5 = (_textSel.TryGetValue(_page, out (int, int) value) ? value.Item2 : 0);
@@ -2385,15 +2385,15 @@ public sealed partial class MainWindow
 			}
 			AnnotSpec annotSpec2 = (AnnotSpec)obj;
 			int valueOrDefault = (annotSpec2?.QuadRects?.Count).GetValueOrDefault();
-			_stLog.Add($"E3-TOOL 点 ▨：标注 {count5}→{count6} 行带={valueOrDefault} 类型={annotSpec2?.Type} 选择 {num5}→{num6} 工具={_annotTool ?? "无"}");
+			_stLog.Add($"E3-TOOL 点 ▨：批注 {count5}→{count6} 行带={valueOrDefault} 类型={annotSpec2?.Type} 选择 {num5}→{num6} 工具={_annotTool ?? "无"}");
 			if (count6 != count5 + 1)
 			{
-				FinishSelfTest($"E3：有文字选择时点 ▨ 应新增 1 个高亮标注，实际 {count6 - count5}");
+				FinishSelfTest($"E3：有文字选择时点 ▨ 应新增 1 个高亮批注，实际 {count6 - count5}");
 				return;
 			}
 			if (annotSpec2 == null || annotSpec2.Type != "highlight" || valueOrDefault <= 0)
 			{
-				FinishSelfTest($"E3：点 ▨ 生成的标注不合法：Type={annotSpec2?.Type} 行带={valueOrDefault}");
+				FinishSelfTest($"E3：点 ▨ 生成的批注不合法：Type={annotSpec2?.Type} 行带={valueOrDefault}");
 				return;
 			}
 			var list2 = RenderedHighlightBands(annotSpec2.Id);
@@ -2448,7 +2448,7 @@ public sealed partial class MainWindow
 			_stLog.Add($"SAVE-BM /BM 出现 {num7} 次 · /Multiply={flag2}");
 			if (num7 == 0 || !flag2)
 			{
-				FinishSelfTest("写盘：高亮标注没写出 /BM /Multiply（阅读器会退回 Normal 半透明 —— 黑线被染色）");
+				FinishSelfTest("写盘：高亮批注没写出 /BM /Multiply（阅读器会退回 Normal 半透明 —— 黑线被染色）");
 				return;
 			}
 			UndoAnnot();
@@ -2499,10 +2499,10 @@ public sealed partial class MainWindow
 			{
 				_gate.Release();
 			}
-			_stLog.Add($"READBACK 标注数={num9}（写入 {written}）页 {value3:F0}×{value4:F0}pt");
+			_stLog.Add($"READBACK 批注数={num9}（写入 {written}）页 {value3:F0}×{value4:F0}pt");
 			if (num9 < written)
 			{
-				FinishSelfTest($"读回标注数 {num9} < 写入 {written}（标注没进文件？）");
+				FinishSelfTest($"读回批注数 {num9} < 写入 {written}（批注没进文件？）");
 			}
 			else
 			{
@@ -2519,7 +2519,7 @@ public sealed partial class MainWindow
 		}
 		catch (Exception ex)
 		{
-			FinishSelfTest("标注自检异常：" + ex.GetType().Name + " " + ex.Message);
+			FinishSelfTest("批注自检异常：" + ex.GetType().Name + " " + ex.Message);
 		}
 	}
 
@@ -2532,7 +2532,11 @@ public sealed partial class MainWindow
 		double num2 = item2;
 		Drag("rect", num * 0.05, num2 * 0.05, num * 0.3, num2 * 0.15);
 		Drag("ellipse", num * 0.4, num2 * 0.05, num * 0.65, num2 * 0.15);
-		Drag("line", num * 0.05, num2 * 0.25, num * 0.35, num2 * 0.35);
+		SetAnnotTool("line");
+		AnnotPointerPressed((num * 0.05, num2 * 0.25));
+		AnnotPointerReleased((num * 0.05, num2 * 0.25));
+		AnnotPointerMoved((num * 0.35, num2 * 0.35));
+		AnnotPointerPressed((num * 0.35, num2 * 0.35));
 		Drag("stamp", num * 0.45, num2 * 0.45, num * 0.75, num2 * 0.55);
 		SetAnnotTool(null);
 		void Drag(string tool, double x0, double y0, double x1, double y1)
@@ -2696,11 +2700,10 @@ public sealed partial class MainWindow
 			MenuSnapContent.IsChecked = true;
 			await EnsureContentSnapAsync();
 			SetAnnotTool("line");
-			_annotDragging = true;
-			_annotFrom = new PdfPoint(0.0, 0.0);
-			PdfPoint pdfPoint = AssistDrawingPoint(new PdfPoint(100.0, 99.0), shift: true);
-			Check(Math.Abs(pdfPoint.X - pdfPoint.Y) < 0.01, "Shift 在工具生产路径生效");
-			_annotDragging = false;
+			AnnotPointerPressed((0, 0));
+			var origin = _polyPts.Single();
+			PdfPoint pdfPoint = AssistDrawingPoint(origin.Offset(100, 99), shift: true);
+			Check(Math.Abs((pdfPoint.X - origin.X) - (pdfPoint.Y - origin.Y)) < 0.01, "Shift 在工具生产路径生效");
 			SetAnnotTool(null);
 			MenuSnapContent.IsChecked = false;
 			PdfPoint[] array5 = new PdfPoint[4]

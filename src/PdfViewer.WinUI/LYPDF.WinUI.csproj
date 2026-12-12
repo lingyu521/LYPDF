@@ -58,6 +58,7 @@
     <Content Include="..\..\Resources\IconLibrary\schemes\**\*.ico;..\..\Resources\IconLibrary\schemes\**\*-preview.png"
              Link="Resources\ProductIcons\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Resources\StartPage\Pavilion.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Resources\UiTypography.xaml" Link="Resources\UiTypography.source.xml"
              TargetPath="Resources\UiTypography.source.xml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\Resources\Icons\**\*.svg" Link="Resources\Icons\%(RecursiveDir)%(Filename)%(Extension)"

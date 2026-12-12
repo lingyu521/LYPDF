@@ -97,7 +97,7 @@ public sealed partial class MainWindow
 		};
 		var applyExisting = new CheckBox
 		{
-			Content = UiText.L("应用到当前 PDF 未锁定的长度标注"),
+			Content = UiText.L("应用到当前 PDF 未锁定的长度测量批注"),
 			Visibility = sourceDocument is { HasSignatures: false } && sourceSession.AnnotsByPage.Values
 				.Any(page => page.Any(mark => !mark.Locked && mark.Measurement is { } measure && MeasurementGeometry.IsLength(measure.Kind)))
 				? Visibility.Visible : Visibility.Collapsed
@@ -227,7 +227,7 @@ public sealed partial class MainWindow
 			return;
 
 		Apply(restore: false);
-		session.Undo.Push(new LambdaCommand(UiText.L("修改长度标注取整"), _ => Apply(restore: false), _ => Apply(restore: true)));
+		session.Undo.Push(new LambdaCommand(UiText.L("修改长度测量批注取整"), _ => Apply(restore: false), _ => Apply(restore: true)));
 
 		void Apply(bool restore)
 		{

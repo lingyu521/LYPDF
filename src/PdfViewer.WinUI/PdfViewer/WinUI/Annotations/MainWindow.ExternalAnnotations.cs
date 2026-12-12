@@ -511,7 +511,7 @@ public sealed partial class MainWindow
 	{
 		if (items.Count == 0)
 		{
-			TxtStatus.Text = UiText.L("当前文档没有可扁平化的标注");
+			TxtStatus.Text = UiText.L("当前文档没有可扁平化的批注");
 			return;
 		}
 		string message = items.All(item => item.IsCadShxText)

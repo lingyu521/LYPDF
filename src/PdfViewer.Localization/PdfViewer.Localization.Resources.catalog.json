@@ -1,5 +1,50 @@
 [
   {
+    "key": "S_b4feacc3f125",
+    "zhCN": "按 Ctrl+O 打开文件，或将 PDF 拖入窗口",
+    "enUS": "Press Ctrl+O or drop a PDF here"
+  },
+  {
+    "key": "S_faa0e8cd5ae9",
+    "zhCN": "打开文件所在位置",
+    "enUS": "Open file location"
+  },
+  {
+    "key": "S_03c05263e29f",
+    "zhCN": "图纸对比",
+    "enUS": "Compare Drawings"
+  },
+  {
+    "key": "S_a15dd3e4d894",
+    "zhCN": "搜索文件名或路径",
+    "enUS": "Search by name or path"
+  },
+  {
+    "key": "S_d8b7d93f4061",
+    "zhCN": "未找到匹配的文档",
+    "enUS": "No matching documents"
+  },
+  {
+    "key": "S_4b889d7f8d58",
+    "zhCN": "换个关键词，或清除搜索条件。",
+    "enUS": "Try another search or clear the search box."
+  },
+  {
+    "key": "S_60b9245c188d",
+    "zhCN": "拖入 PDF 即可打开",
+    "enUS": "Drop a PDF here to open it"
+  },
+  {
+    "key": "S_a0d134e80977",
+    "zhCN": "直线 · 单击起点，再单击终点 · Esc 取消",
+    "enUS": "Line · Click the start point, then the end point · Esc to cancel"
+  },
+  {
+    "key": "S_0719d84f62ee",
+    "zhCN": "直线 · 单击终点完成 · Shift 约束 · Backspace 撤回 · Esc 取消",
+    "enUS": "Line · Click the end point to finish · Shift to constrain · Backspace to undo · Esc to cancel"
+  },
+  {
     "key": "S_09629aae5679",
     "zhCN": "送达状态未知",
     "enUS": "Delivery unknown"
@@ -400,13 +445,13 @@
     "enUS": "Round in millimetres, then display in the selected unit and decimal places."
   },
   {
-    "key": "S_36fc8581ef67",
-    "zhCN": "应用到当前 PDF 未锁定的长度标注",
+    "key": "S_5a54ecb0986d",
+    "zhCN": "应用到当前 PDF 未锁定的长度测量批注",
     "enUS": "Apply to unlocked length annotations in the current PDF"
   },
   {
-    "key": "S_d5401c3ad668",
-    "zhCN": "修改长度标注取整",
+    "key": "S_1e41a4ce1fd4",
+    "zhCN": "修改长度测量批注取整",
     "enUS": "Change length label rounding"
   },
   {
@@ -520,8 +565,8 @@
     "enUS": "Flattened {0} AutoCAD SHX helper annotations. Drawing glyphs are preserved."
   },
   {
-    "key": "S_d70e7d67e0ae",
-    "zhCN": "已扁平化 {0} 个标注（{1} 页）。可绘制内容已归入 LY-Marks 图层。",
+    "key": "S_9b51e6790d77",
+    "zhCN": "已扁平化 {0} 个批注（{1} 页）。可绘制内容已归入 LY-Marks 图层。",
     "enUS": "Flattened {0} annotations on {1} pages. Visible markup was added to the LY-Marks layer."
   },
   {
@@ -855,8 +900,8 @@
     "enUS": "Global layer configurations cannot be merged safely. The operation was stopped to preserve display rules."
   },
   {
-    "key": "S_cfc335bf1c7e",
-    "zhCN": "将把 {0} 个标注转换为 LY-Marks 图层内的页面内容并保存当前文件。\n\n已有同名图层将复用，隐藏状态保持不变。当前会话支持撤销、重做；撤销后保存即可恢复可编辑批注。是否继续？",
+    "key": "S_fc607d43463d",
+    "zhCN": "将把 {0} 个批注转换为 LY-Marks 图层内的页面内容并保存当前文件。\n\n已有同名图层将复用，隐藏状态保持不变。当前会话支持撤销、重做；撤销后保存即可恢复可编辑批注。是否继续？",
     "enUS": "Convert {0} annotations to page content in the LY-Marks layer and save the current file.\n\nAn existing layer of that name is reused and its visibility is preserved. Undo and redo are available in this session; undo and save to restore editable annotations. Continue?"
   },
   {
@@ -2200,8 +2245,8 @@
     "enUS": "Polygon Erase: click each vertex, double-click or press Enter to erase; Esc to cancel"
   },
   {
-    "key": "S_273492c672e3",
-    "zhCN": "快照标注工具",
+    "key": "S_051fa186a211",
+    "zhCN": "快照批注工具",
     "enUS": "Snapshot Markup Tool"
   },
   {
@@ -2540,8 +2585,8 @@
     "enUS": "Drag to Resize Panel"
   },
   {
-    "key": "S_262cd05c94ff",
-    "zhCN": "面板（页面/书签/标注/属性/图层）",
+    "key": "S_6423c62c1eb6",
+    "zhCN": "面板（页面/书签/批注/属性/图层）",
     "enUS": "Panels (Pages / Bookmarks / Markups / Properties / Layers)"
   },
   {
@@ -2565,13 +2610,13 @@
     "enUS": "Bookmarks Panel"
   },
   {
-    "key": "S_9875b1f82509",
-    "zhCN": "标注",
+    "key": "S_d398b5059095",
+    "zhCN": "批注工具箱",
     "enUS": "Markups"
   },
   {
-    "key": "S_eba953f1c4f6",
-    "zhCN": "标注面板",
+    "key": "S_3c49866d29fc",
+    "zhCN": "批注面板",
     "enUS": "Markups Panel"
   },
   {
@@ -2985,38 +3030,38 @@
     "enUS": "Delete This Markup"
   },
   {
-    "key": "S_8f5705f93848",
-    "zhCN": "本页标注",
+    "key": "S_ad9855b62040",
+    "zhCN": "本页批注",
     "enUS": "Current Page Markups"
   },
   {
-    "key": "S_018c4c59ac60",
-    "zhCN": "本页标注列表",
+    "key": "S_a5c5eb5466db",
+    "zhCN": "本页批注列表",
     "enUS": "Current Page Markup List"
   },
   {
-    "key": "S_083264a5411e",
-    "zhCN": "矩形标注工具",
+    "key": "S_db9c9315d96d",
+    "zhCN": "矩形批注工具",
     "enUS": "Rectangle Markup Tool"
   },
   {
-    "key": "S_9a3d56b2de19",
-    "zhCN": "矩形标注",
+    "key": "S_75896348b0d3",
+    "zhCN": "矩形批注",
     "enUS": "Rectangle Markup"
   },
   {
-    "key": "S_330ff248beac",
-    "zhCN": "椭圆标注工具",
+    "key": "S_f1e4aa253b49",
+    "zhCN": "椭圆批注工具",
     "enUS": "Ellipse Markup Tool"
   },
   {
-    "key": "S_61f6d35f9615",
-    "zhCN": "椭圆标注",
+    "key": "S_5bc8d1fe9736",
+    "zhCN": "椭圆批注",
     "enUS": "Ellipse Markup"
   },
   {
-    "key": "S_f5c033be7232",
-    "zhCN": "自由笔标注工具",
+    "key": "S_d3e6f24993e9",
+    "zhCN": "自由笔批注工具",
     "enUS": "Freehand Markup Tool"
   },
   {
@@ -3025,9 +3070,14 @@
     "enUS": "Freehand: press and drag to draw, release to finish"
   },
   {
-    "key": "S_c4fd45de2f32",
-    "zhCN": "带箭头直线标注工具",
+    "key": "S_090f26154782",
+    "zhCN": "带箭头直线批注工具",
     "enUS": "Arrow Line Markup Tool"
+  },
+  {
+    "key": "S_8a28ae38b0ac",
+    "zhCN": "右键或长按选择线型",
+    "enUS": "Right-click or press and hold to choose a line style"
   },
   {
     "key": "S_45db71d9e7a4",
@@ -3035,8 +3085,8 @@
     "enUS": "Line with Arrow"
   },
   {
-    "key": "S_701cd12688df",
-    "zhCN": "折线标注工具",
+    "key": "S_80d0fbfb9030",
+    "zhCN": "折线批注工具",
     "enUS": "Polyline Markup Tool"
   },
   {
@@ -3045,8 +3095,8 @@
     "enUS": "Polyline: click each vertex; Enter or double-click to finish, Backspace to undo the last point, Esc to cancel"
   },
   {
-    "key": "S_7142b090ee96",
-    "zhCN": "多边形标注工具",
+    "key": "S_419dbe722650",
+    "zhCN": "多边形批注工具",
     "enUS": "Polygon Markup Tool"
   },
   {
@@ -3055,8 +3105,8 @@
     "enUS": "Polygon: click each vertex; Enter, double-click or click the start point to finish, Backspace to undo the last point, Esc to cancel"
   },
   {
-    "key": "S_86ff2add2782",
-    "zhCN": "文本框标注工具",
+    "key": "S_71f5f33a3bdc",
+    "zhCN": "文本框批注工具",
     "enUS": "Text Box Markup Tool"
   },
   {
@@ -3065,8 +3115,8 @@
     "enUS": "Text Box: drag a box, then type"
   },
   {
-    "key": "S_d4af7315bea4",
-    "zhCN": "高亮标注工具",
+    "key": "S_e237ed46eb5e",
+    "zhCN": "高亮批注工具",
     "enUS": "Highlight Markup Tool"
   },
   {
@@ -3075,8 +3125,8 @@
     "enUS": "Highlight: apply to selected text, or drag to create a highlight"
   },
   {
-    "key": "S_bceacd6aa384",
-    "zhCN": "下划线标注工具",
+    "key": "S_7f3beaa355dd",
+    "zhCN": "下划线批注工具",
     "enUS": "Underline Markup Tool"
   },
   {
@@ -3085,8 +3135,8 @@
     "enUS": "Underline: apply beneath selected text, or drag to create an underline"
   },
   {
-    "key": "S_6390b3525451",
-    "zhCN": "删除线标注工具",
+    "key": "S_15c606a7479a",
+    "zhCN": "删除线批注工具",
     "enUS": "Strikethrough Markup Tool"
   },
   {
@@ -3095,8 +3145,8 @@
     "enUS": "Strikethrough: apply to selected text, or drag to create a strikethrough"
   },
   {
-    "key": "S_d1321414ea9f",
-    "zhCN": "波浪线标注工具",
+    "key": "S_e2ee9ddefd2b",
+    "zhCN": "波浪线批注工具",
     "enUS": "Squiggly Markup Tool"
   },
   {
@@ -3120,13 +3170,13 @@
     "enUS": "Built-in vector stamp (outlines converted to PDF paths; no fonts embedded)"
   },
   {
-    "key": "S_d1552bde4943",
-    "zhCN": "清除本页全部标注",
+    "key": "S_726746cf2de9",
+    "zhCN": "清除本页全部批注",
     "enUS": "Clear All Markups on This Page"
   },
   {
-    "key": "S_8235772e12e4",
-    "zhCN": "清除当前页全部标注（一步可撤销；对应 WPF 的「清除」按钮）",
+    "key": "S_724bd1d24893",
+    "zhCN": "清除当前页全部批注（一步可撤销；对应 WPF 的「清除」按钮）",
     "enUS": "Clear all markups on the current page (one-step undo; equivalent to the WPF Clear button)"
   },
   {
@@ -3775,23 +3825,23 @@
     "enUS": "Redo: {0}"
   },
   {
-    "key": "S_16ca274254ac",
-    "zhCN": "删除最后一个标注",
+    "key": "S_51ca9e79a62d",
+    "zhCN": "删除最后一个批注",
     "enUS": "Delete Last Markup"
   },
   {
-    "key": "S_1665d06ade31",
-    "zhCN": "扁平化选中标注",
+    "key": "S_320bfdfa873e",
+    "zhCN": "扁平化选中批注",
     "enUS": "Flatten Selected Markups"
   },
   {
-    "key": "S_723d09d45476",
-    "zhCN": "添加{0}标注",
+    "key": "S_8cf1ea2bb28a",
+    "zhCN": "添加{0}批注",
     "enUS": "Add {0} Markup"
   },
   {
-    "key": "S_d61c354515c7",
-    "zhCN": "删除{0}标注",
+    "key": "S_ab7e2bbc2bba",
+    "zhCN": "删除{0}批注",
     "enUS": "Delete {0} Markup"
   },
   {
@@ -3825,13 +3875,13 @@
     "enUS": "Redo failed; history was preserved: "
   },
   {
-    "key": "S_dccca87f104f",
-    "zhCN": "当前页没有标注",
+    "key": "S_0587ccd38368",
+    "zhCN": "当前页没有批注",
     "enUS": "No markups on the current page"
   },
   {
-    "key": "S_908ab166c13e",
-    "zhCN": "已删除最后一个标注（可撤销）",
+    "key": "S_d3fec1c34fa2",
+    "zhCN": "已删除最后一个批注（可撤销）",
     "enUS": "Last markup deleted (can be undone)"
   },
   {
@@ -4155,8 +4205,8 @@
     "enUS": "Larger pattern scales create wider spacing. Very dense patterns appear as a solid color; zoom in to see the texture."
   },
   {
-    "key": "S_5f40691b132d",
-    "zhCN": "本页标注（{0}）",
+    "key": "S_c4ab2247c5a6",
+    "zhCN": "本页批注（{0}）",
     "enUS": "Page Markups ({0})"
   },
   {
@@ -6515,23 +6565,23 @@
     "enUS": "Unable to read the stamp folder: "
   },
   {
-    "key": "S_61ee5fa36b77",
-    "zhCN": "已退出标注模式",
+    "key": "S_d96c8abb3f1e",
+    "zhCN": "已退出批注模式",
     "enUS": "Annotation mode ended"
   },
   {
-    "key": "S_8b27304854ce",
-    "zhCN": "标注：{0} —— 逐点单击；Enter / 双击完成，Backspace 撤回，Esc 取消",
+    "key": "S_8823b593c8b8",
+    "zhCN": "批注：{0} —— 逐点单击；Enter / 双击完成，Backspace 撤回，Esc 取消",
     "enUS": "Annotate: {0} — click to add points; Enter / double-click to finish, Backspace to undo a point, Esc to cancel"
   },
   {
-    "key": "S_08538fa9adfe",
-    "zhCN": "标注：{0} —— 按住拖动，抬笔定稿",
+    "key": "S_895ad9c67927",
+    "zhCN": "批注：{0} —— 按住拖动，抬笔定稿",
     "enUS": "Annotate: {0} — drag to draw, lift the pen to finish"
   },
   {
-    "key": "S_aa20ea485471",
-    "zhCN": "标注：{0} —— 在页面上拖动即可绘制",
+    "key": "S_5135512cf220",
+    "zhCN": "批注：{0} —— 在页面上拖动即可绘制",
     "enUS": "Annotate: {0} — drag on the page to draw"
   },
   {
@@ -6600,8 +6650,8 @@
     "enUS": "The erase region is too small; the page was not changed."
   },
   {
-    "key": "S_f45953486599",
-    "zhCN": "标注太小，已忽略（请拖出更大的范围）",
+    "key": "S_a15ebbaa6cca",
+    "zhCN": "批注太小，已忽略（请拖出更大的范围）",
     "enUS": "Annotation too small; ignored. Draw a larger region."
   },
   {
@@ -6635,8 +6685,8 @@
     "enUS": "{0} complete; you can now edit its properties."
   },
   {
-    "key": "S_4c90a2fca025",
-    "zhCN": "已添加{0}标注（当前页共 {1} 个，可撤销）—— Ctrl+S 保存 PDF",
+    "key": "S_f7cc0474d770",
+    "zhCN": "已添加{0}批注（当前页共 {1} 个，可撤销）—— Ctrl+S 保存 PDF",
     "enUS": "Added {0} annotation ({1} on this page, undo available) — Ctrl+S to save PDF"
   },
   {
@@ -7050,28 +7100,28 @@
     "enUS": "intersecting"
   },
   {
-    "key": "S_a25a5d70beb7",
-    "zhCN": "没有选中的标注",
+    "key": "S_fb9692388f9f",
+    "zhCN": "没有选中的批注",
     "enUS": "No annotation selected"
   },
   {
-    "key": "S_b7fa76cbd19d",
-    "zhCN": "该标注已锁定 —— 先取消「锁定」再删除",
+    "key": "S_700e95d4215f",
+    "zhCN": "该批注已锁定 —— 先取消「锁定」再删除",
     "enUS": "This annotation is locked — unlock it before deleting"
   },
   {
-    "key": "S_4b50bde94465",
-    "zhCN": "已删除{0}标注（可撤销）",
+    "key": "S_e5b2786140d2",
+    "zhCN": "已删除{0}批注（支持撤销）",
     "enUS": "Deleted {0} annotation (undo available)"
   },
   {
-    "key": "S_497bccb88ca8",
-    "zhCN": "清除本页全部标注（{0} 个）",
+    "key": "S_288031bacce4",
+    "zhCN": "清除本页全部批注（{0} 个）",
     "enUS": "Clear All Annotations on This Page ({0})"
   },
   {
-    "key": "S_2413ccbb6eed",
-    "zhCN": "已清除本页 {0} 个标注（可一步撤销）",
+    "key": "S_b89028899228",
+    "zhCN": "已清除本页 {0} 个批注（可一步撤销）",
     "enUS": "Cleared {0} annotations on this page (undo in one step)"
   },
   {
@@ -7175,13 +7225,13 @@
     "enUS": "Flattening and reloading. Please wait."
   },
   {
-    "key": "S_a722008b68d1",
-    "zhCN": "当前文档没有可扁平化的标注",
+    "key": "S_4ea63989d09b",
+    "zhCN": "当前文档没有可扁平化的批注",
     "enUS": "This document has no annotations to flatten"
   },
   {
-    "key": "S_e69b0b72ab1a",
-    "zhCN": "将把 {0} 个标注转换为页面内容并保存当前文件。\n\n当前会话支持撤销、重做；撤销后保存即可恢复可编辑批注。是否继续？",
+    "key": "S_3cf3765cce79",
+    "zhCN": "将把 {0} 个批注转换为页面内容并保存当前文件。\n\n当前会话支持撤销、重做；撤销后保存即可恢复可编辑批注。是否继续？",
     "enUS": "This will convert {0} annotations into page content and save the current file.\n\nUndo and redo are available in this session. Undo and save to restore editable annotations. Continue?"
   },
   {
@@ -7200,38 +7250,38 @@
     "enUS": "The active document changed. Run Flatten again."
   },
   {
-    "key": "S_74d654173407",
-    "zhCN": "扁平化未生效：{0} 个标注当前类型不支持烧录（已原样保留，未改动）",
+    "key": "S_39a6c7c1a5ca",
+    "zhCN": "扁平化未生效：{0} 个批注当前类型不支持烧录（已原样保留，未改动）",
     "enUS": "Nothing flattened: {0} annotations have unsupported types and were preserved unchanged"
   },
   {
-    "key": "S_9fa5de43f642",
-    "zhCN": "扁平化未生效（没有匹配到可烧录的标注）",
+    "key": "S_de727301f829",
+    "zhCN": "扁平化未生效（没有匹配到可烧录的批注）",
     "enUS": "Nothing flattened: no supported annotations were found"
   },
   {
-    "key": "S_75b9e7b2b7a4",
-    "zhCN": "已扁平化 {0} 个标注（{1} 页）；{2} 个类型不支持已保留，正在写回文件…",
+    "key": "S_7ae72e4c0d23",
+    "zhCN": "已扁平化 {0} 个批注（{1} 页）；{2} 个类型不支持已保留，正在写回文件…",
     "enUS": "Flattened {0} annotations on {1} pages; {2} unsupported annotations were preserved. Writing to the file…"
   },
   {
-    "key": "S_a41d3461cbc2",
-    "zhCN": "已扁平化 {0} 个标注（{1} 页），正在写回文件…",
+    "key": "S_cd2a61abcb3d",
+    "zhCN": "已扁平化 {0} 个批注（{1} 页），正在写回文件…",
     "enUS": "Flattened {0} annotations on {1} pages. Writing to the file…"
   },
   {
-    "key": "S_baa026af1724",
-    "zhCN": "该标注类型（{0}）暂不支持烧录，已原样保留（未改动）",
+    "key": "S_e9eede92a729",
+    "zhCN": "该批注类型（{0}）暂不支持烧录，已原样保留（未改动）",
     "enUS": "This annotation type ({0}) cannot be flattened yet; it was preserved unchanged"
   },
   {
-    "key": "S_d3d87f7b1dac",
-    "zhCN": "扁平化未生效（选中的标注不在页面上）",
+    "key": "S_afb59bb6a3a3",
+    "zhCN": "扁平化未生效（选中的批注不在页面上）",
     "enUS": "Nothing flattened: the selected annotation is not on the page"
   },
   {
-    "key": "S_06e25b0a9f8d",
-    "zhCN": "已扁平化 1 个标注（{0} 页），正在写回文件…",
+    "key": "S_c6e2122b4e63",
+    "zhCN": "已扁平化 1 个批注（{0} 页），正在写回文件…",
     "enUS": "Flattened 1 annotation on page {0}. Writing to the file…"
   },
   {
@@ -7530,8 +7580,8 @@
     "enUS": "Grouped {0} annotations (parent: {1})"
   },
   {
-    "key": "S_5a9e8a9f37ec",
-    "zhCN": "回复{0}标注",
+    "key": "S_d222e666aed5",
+    "zhCN": "回复{0}批注",
     "enUS": "Reply to {0} Annotation"
   },
   {

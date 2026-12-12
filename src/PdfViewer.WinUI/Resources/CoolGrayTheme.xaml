@@ -2,6 +2,7 @@
     <SolidColorBrush x:Key="AppBg" Color="#FF323B41" />
     <SolidColorBrush x:Key="PanelBg" Color="#FF3F4951" />
     <StaticResource x:Key="DrawingRenameTableBg" ResourceKey="PanelBg" />
+    <StaticResource x:Key="HomeSurface" ResourceKey="PanelBg" />
     <SolidColorBrush x:Key="HeaderBg" Color="#FF323B41" />
     <SolidColorBrush x:Key="StatusBg" Color="#FF323B41" />
     <SolidColorBrush x:Key="SubtleBg" Color="#FF4D5B64" />

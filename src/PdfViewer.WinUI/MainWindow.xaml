@@ -551,7 +551,7 @@
                     </MenuFlyoutItem>
                     <MenuFlyoutItem Click="BtnClearAnnots_Click">
                         <MenuFlyoutItem.Text>
-                            <loc:TextExtension Key="S_d1552bde4943" />
+                            <loc:TextExtension Key="S_726746cf2de9" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
@@ -873,7 +873,7 @@
                         Click="AnnotTool_Click"
                         Tag="snapshot">
                         <AutomationProperties.Name>
-                            <loc:TextExtension Key="S_273492c672e3" />
+                            <loc:TextExtension Key="S_051fa186a211" />
                         </AutomationProperties.Name>
                         <ToolTipService.ToolTip>
                             <loc:TextExtension Key="S_891e21e866c6" />
@@ -1728,7 +1728,7 @@
                             Margin="6,6,6,6"
                             ColumnSpacing="0">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_262cd05c94ff" />
+                                <loc:TextExtension Key="S_6423c62c1eb6" />
                             </AutomationProperties.Name>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -1775,9 +1775,9 @@
                                 Style="{StaticResource SidePanelTabStyle}"
                                 Tag="2">
                                 <AutomationProperties.Name>
-                                    <loc:TextExtension Key="S_eba953f1c4f6" />
+                                    <loc:TextExtension Key="S_3c49866d29fc" />
                                 </AutomationProperties.Name>
-                                <loc:TextExtension Key="S_9875b1f82509" />
+                                <loc:TextExtension Key="S_85c5c1f5567b" />
                             </ToggleButton>
                             <ToggleButton
                                 x:Name="BtnPanelProp"
@@ -3236,6 +3236,9 @@
                     x:Name="AnnotBarScroll"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <AutomationProperties.Name>
+                        <loc:TextExtension Key="S_d398b5059095" />
+                    </AutomationProperties.Name>
                     <local:ToolbarFlowPanel
                         x:Name="AnnotBar"
                         Padding="8,10,8,10"
@@ -3248,7 +3251,7 @@
                             Tag="ToolbarTitle"
                             Visibility="Collapsed">
                             <TextBlock.Text>
-                                <loc:TextExtension Key="S_9875b1f82509" />
+                                <loc:TextExtension Key="S_d398b5059095" />
                             </TextBlock.Text>
                         </TextBlock>
                         <ToggleButton
@@ -3258,10 +3261,10 @@
                             Content="▭"
                             Tag="rect">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_083264a5411e" />
+                                <loc:TextExtension Key="S_db9c9315d96d" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
-                                <loc:TextExtension Key="S_9a3d56b2de19" />
+                                <loc:TextExtension Key="S_75896348b0d3" />
                             </ToolTipService.ToolTip>
                         </ToggleButton>
                         <ToggleButton
@@ -3271,10 +3274,10 @@
                             Content="◯"
                             Tag="ellipse">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_330ff248beac" />
+                                <loc:TextExtension Key="S_f1e4aa253b49" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
-                                <loc:TextExtension Key="S_61f6d35f9615" />
+                                <loc:TextExtension Key="S_5bc8d1fe9736" />
                             </ToolTipService.ToolTip>
                         </ToggleButton>
                         <ToggleButton
@@ -3284,7 +3287,7 @@
                             Content="✎"
                             Tag="pen">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_f5c033be7232" />
+                                <loc:TextExtension Key="S_d3e6f24993e9" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_011d98152ec6" />
@@ -3297,13 +3300,12 @@
                             Content="╱"
                             Tag="line">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_c4fd45de2f32" />
+                                <loc:TextExtension Key="S_090f26154782" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_45db71d9e7a4" />
                             </ToolTipService.ToolTip>
                         </ToggleButton>
-                        <ToggleButton x:Name="TglAnnotTextLine" Width="36" Click="AnnotTool_Click" Content="─T─" Tag="textline" />
                         <ToggleButton x:Name="TglAnnotArc"
                             Width="36" Click="AnnotTool_Click" Content="⌒" Tag="arc" />
                         <ToggleButton x:Name="TglAnnotEllipseArc"
@@ -3317,7 +3319,7 @@
                             Content="⋀"
                             Tag="polyline">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_701cd12688df" />
+                                <loc:TextExtension Key="S_80d0fbfb9030" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_18dc9b27e75e" />
@@ -3330,7 +3332,7 @@
                             Content="⬠"
                             Tag="polygon">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_7142b090ee96" />
+                                <loc:TextExtension Key="S_419dbe722650" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_d6542edf045b" />
@@ -3356,7 +3358,7 @@
                             Content="T"
                             Tag="text">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_86ff2add2782" />
+                                <loc:TextExtension Key="S_71f5f33a3bdc" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_53b197d69770" />
@@ -3385,7 +3387,7 @@
                             Content="▨"
                             Tag="highlight">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_d4af7315bea4" />
+                                <loc:TextExtension Key="S_e237ed46eb5e" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_89c88ce5c0cb" />
@@ -3398,7 +3400,7 @@
                             Content="U"
                             Tag="underline">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_bceacd6aa384" />
+                                <loc:TextExtension Key="S_7f3beaa355dd" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_110f645a44a6" />
@@ -3411,7 +3413,7 @@
                             Content="S"
                             Tag="strikeout">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_6390b3525451" />
+                                <loc:TextExtension Key="S_15c606a7479a" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_5281c2dac0f4" />
@@ -3424,7 +3426,7 @@
                             Content="≈"
                             Tag="squiggly">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_d1321414ea9f" />
+                                <loc:TextExtension Key="S_e2ee9ddefd2b" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_592bd10912ed" />
@@ -3458,12 +3460,12 @@
                             Padding="0,0,0,0"
                             Click="BtnClearAnnots_Click">
                             <AutomationProperties.Name>
-                                <loc:TextExtension Key="S_d1552bde4943" />
+                                <loc:TextExtension Key="S_726746cf2de9" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
-                                <loc:TextExtension Key="S_8235772e12e4" />
+                                <loc:TextExtension Key="S_724bd1d24893" />
                             </ToolTipService.ToolTip>
-                            <loc:TextExtension Key="S_d1552bde4943" />
+                            <loc:TextExtension Key="S_726746cf2de9" />
                         </Button>
                         <Button
                             x:Name="BtnFlatten"
@@ -3549,223 +3551,237 @@
                 x:Name="StartPage"
                 Grid.ColumnSpan="4"
                 Background="{ThemeResource AppBg}"
+                SizeChanged="StartPage_SizeChanged"
                 Visibility="Collapsed">
-                <Border
+                <Grid.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <x:Double x:Key="HomeArtOpacity">1</x:Double>
+                                <LinearGradientBrush x:Key="HomeBlueprint" StartPoint="0.12,0" EndPoint="0.8,1">
+                                    <GradientStop Color="#0B1838" Offset="0" />
+                                    <GradientStop Color="#173668" Offset="0.57" />
+                                    <GradientStop Color="#074973" Offset="1" />
+                                </LinearGradientBrush>
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <x:Double x:Key="HomeArtOpacity">0</x:Double>
+                                <SolidColorBrush x:Key="HomeBlueprint" Color="{ThemeResource SystemColorWindowColor}" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                        <MenuFlyout x:Key="RecentFileActions" Opening="RecentFileActions_Opening">
+                            <MenuFlyoutItem Click="RecentLocation_Click">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8DA;" /></MenuFlyoutItem.Icon>
+                                <MenuFlyoutItem.Text><loc:TextExtension Key="S_faa0e8cd5ae9" /></MenuFlyoutItem.Text>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                        <BitmapImage x:Key="HomeDocumentImage" DecodePixelWidth="96" />
+                    </ResourceDictionary>
+                </Grid.Resources>
+                <Grid
                     x:Name="StartPageCard"
-                    MaxWidth="1000"
-                    Margin="28,24,28,24"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch"
-                    >
-                    <Grid RowSpacing="16">
+                    MaxWidth="1180"
+                    MaxHeight="820"
+                    Margin="32,28"
+                    Background="{ThemeResource HomeSurface}"
+                    BorderBrush="{ThemeResource CardBorder}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid x:Name="HomeRail" Grid.RowSpan="2" Width="300"
+                          IsHitTestVisible="False" RequestedTheme="Dark" Background="{ThemeResource HomeBlueprint}">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="44*" />
+                            <RowDefinition Height="56*" />
+                        </Grid.RowDefinitions>
+                        <Image x:Name="HomePavilion" Grid.RowSpan="2" Opacity="{ThemeResource HomeArtOpacity}" Stretch="Fill" AutomationProperties.AccessibilityView="Raw">
+                            <Image.Source>
+                                <SvgImageSource UriSource="ms-appx:///Resources/StartPage/Pavilion.svg" RasterizePixelWidth="960" />
+                            </Image.Source>
+                        </Image>
+                        <StackPanel x:Name="HomeBrand" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                            <Viewbox x:Name="HomeMark" Width="152" Height="152">
+                                <Grid Width="160" Height="160">
+                                    <Grid x:Name="HomeOrbit" Opacity="{ThemeResource HomeArtOpacity}" AutomationProperties.AccessibilityView="Raw">
+                                        <Ellipse Width="136" Height="136" Stroke="#407EBCFF" StrokeThickness="0.8" />
+                                        <Ellipse Width="110" Height="110" Stroke="#777ECFFF" StrokeThickness="0.8"
+                                                 StrokeDashArray="1,5" />
+                                        <Path Data="M1 80 H24 M80 1 V24 M136 80 H159 M80 136 V159"
+                                              Stroke="#988CC8FF" StrokeThickness="0.8" />
+                                        <Path Data="M12 80 A68 68 0 0 1 46 21.11 M148 80 A68 68 0 0 1 114 138.89"
+                                              Stroke="#83DEFF" StrokeThickness="1.1" />
+                                        <Ellipse Width="5" Height="5" Margin="43.5,18.6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="#ACF2FF" />
+                                        <Ellipse Width="5" Height="5" Margin="0,0,43.5,18.6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#ACF2FF" />
+                                    </Grid>
+                                    <Image x:Name="HomeLogo" Width="106" Height="106" AutomationProperties.AccessibilityView="Raw" />
+                                </Grid>
+                            </Viewbox>
+                            <TextBlock x:Name="HomeWordmark" Text="LYPDF" FontFamily="Segoe UI" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="38" CharacterSpacing="100"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="HomeRecentPanel" Grid.Row="1" Grid.Column="1" Margin="28,22,28,14">
+                        <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Grid ColumnSpacing="20">
+                        <Grid x:Name="HomeHeader" ColumnSpacing="12" Margin="0,0,0,12">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="2.5*" MaxWidth="254" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Style="{StaticResource UiDialogTitleTextBlockStyle}" Text="LYPDF" />
-                                <TextBlock Foreground="{ThemeResource MutedFg}" Style="{StaticResource UiCompactTextBlockStyle}">
-                                    <TextBlock.Text>
-                                        <loc:TextExtension Key="S_1cb7698a4158" />
-                                    </TextBlock.Text>
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource UiDialogTitleTextBlockStyle}" Foreground="{ThemeResource PanelFg}">
+                                <TextBlock.Text><loc:TextExtension Key="S_b6d7cbc94dba" /></TextBlock.Text>
+                            </TextBlock>
+                            <Border x:Name="HomeCountBadge" Grid.Column="1" HorizontalAlignment="Left" Background="{ThemeResource SubtleBg}" CornerRadius="10" VerticalAlignment="Center" Padding="9,2">
+                                <TextBlock x:Name="RecentCount" Style="{StaticResource UiCaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource MutedFg}" AutomationProperties.LiveSetting="Polite" />
+                            </Border>
+                            <Grid x:Name="HomeSearchHost" Grid.Column="2" MaxWidth="254" HorizontalAlignment="Stretch">
+                                <TextBox x:Name="HomeSearch" Padding="36,7,8,7" CornerRadius="6"
+                                         TextChanged="HomeSearch_TextChanged" KeyDown="HomeSearch_KeyDown"
+                                         IsSpellCheckEnabled="False" IsTextPredictionEnabled="False">
+                                    <TextBox.PlaceholderText><loc:TextExtension Key="S_a15dd3e4d894" /></TextBox.PlaceholderText>
+                                    <AutomationProperties.Name><loc:TextExtension Key="S_a15dd3e4d894" /></AutomationProperties.Name>
+                                    <ToolTipService.ToolTip><loc:TextExtension Key="S_a15dd3e4d894" /></ToolTipService.ToolTip>
+                                </TextBox>
+                                <FontIcon Glyph="&#xE721;" FontSize="14" Margin="12,0,0,0" HorizontalAlignment="Left"
+                                          Foreground="{ThemeResource MutedFg}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                            </Grid>
+                        </Grid>
+                        <Grid Grid.Row="1" BorderBrush="{ThemeResource DividerColor}" BorderThickness="0,1,0,0">
+                            <ListView
+                                x:Name="RecentList"
+                                Padding="0,0,14,0"
+                                ItemClick="RecentList_ItemClick"
+                                IsItemClickEnabled="True"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                ScrollViewer.HorizontalScrollMode="Disabled"
+                                ScrollViewer.VerticalScrollBarVisibility="Visible"
+                                ScrollViewer.VerticalScrollMode="Enabled"
+                                SelectionMode="None">
+                                <ListView.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel />
+                                    </ItemsPanelTemplate>
+                                </ListView.ItemsPanel>
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="ContextFlyout" Value="{StaticResource RecentFileActions}" />
+                                        <Setter Property="Padding" Value="8,0" />
+                                        <Setter Property="MinHeight" Value="0" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid
+                                            Padding="0,4,0,0"
+                                            ColumnSpacing="10">
+                                            <ToolTipService.ToolTip>
+                                                <Binding Path="Path" />
+                                            </ToolTipService.ToolTip>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <Image Grid.RowSpan="2" Width="26" Height="30" VerticalAlignment="Center"
+                                                   Source="{StaticResource HomeDocumentImage}" AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock
+                                                x:Name="RecentFileName" Foreground="{ThemeResource PanelFg}"
+                                                Grid.Column="1"
+                                                Style="{StaticResource UiCompactTextBlockStyle}" FontWeight="SemiBold"
+                                                TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Text>
+                                                    <Binding Path="FileName" />
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                                                <TextBlock
+                                                    x:Name="RecentFileSize"
+                                                    Foreground="{ThemeResource MutedFg}"
+                                                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                                                    Text="{Binding SizeText}" />
+                                                <TextBlock
+                                                    x:Name="RecentTime" MinWidth="76" TextAlignment="Right"
+                                                    Foreground="{ThemeResource MutedFg}"
+                                                    Style="{StaticResource UiCaptionTextBlockStyle}"
+                                                    Text="{Binding TimeText}" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                x:Name="RecentFullPath"
+                                                Grid.Row="1"
+                                                Grid.Column="1"
+                                                Grid.ColumnSpan="2"
+                                                Foreground="{ThemeResource MutedFg}"
+                                                Style="{StaticResource UiCaptionTextBlockStyle}"
+                                                TextTrimming="None"
+                                                TextWrapping="Wrap">
+                                                <TextBlock.Text>
+                                                    <Binding Path="Path" />
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                            <Border
+                                                Grid.Row="2"
+                                                Grid.ColumnSpan="3"
+                                                Height="1"
+                                                Margin="0,4,0,0"
+                                                Background="{ThemeResource DividerColor}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <StackPanel x:Name="RecentEmptyState" Margin="12" HorizontalAlignment="Center"
+                                        VerticalAlignment="Center" Spacing="8" Visibility="Collapsed">
+                                <Grid x:Name="HomeEmptyArt" Width="128" Height="98" Margin="0,0,0,10"
+                                      IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                                    <Ellipse Width="96" Height="96" Fill="{ThemeResource Accent}" Opacity="0.07" />
+                                    <Path Stroke="{ThemeResource Accent}" Opacity="0.45" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                          Data="M40 29 L24 34 L38 85 L79 75 M77 22 L105 29 L93 79 L77 74 M15 11 V21 M10 16 H20 M112 62 V70 M108 66 H116" />
+                                    <Path Stroke="{ThemeResource Accent}" Fill="{ThemeResource HomeSurface}" StrokeThickness="2" StrokeLineJoin="Round"
+                                          Data="M42 14 H72 L88 30 V79 H42 Z M72 14 V30 H88" />
+                                    <Path Stroke="{ThemeResource Accent}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M53 41 H76 M53 50 H71 M53 59 H65" />
+                                    <Ellipse Width="36" Height="36" Margin="0,52,17,0" HorizontalAlignment="Right"
+                                             Fill="{ThemeResource Accent}" StrokeThickness="2" Stroke="{ThemeResource HomeSurface}" />
+                                    <Path Stroke="{ThemeResource OnAccentFg}" StrokeThickness="2" StrokeLineJoin="Round"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M93 67 V83 M85 75 H101" />
+                                </Grid>
+                                <TextBlock x:Name="HomeEmptyTitle" HorizontalAlignment="Center" Style="{StaticResource UiBodyStrongTextBlockStyle}"
+                                           Foreground="{ThemeResource PanelFg}" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock x:Name="HomeEmptyHint" Foreground="{ThemeResource MutedFg}" Style="{StaticResource UiCompactTextBlockStyle}"
+                                           TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid x:Name="HomeFooter" Grid.Row="2" Padding="0,10,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Path Width="16" Height="16" Stroke="{ThemeResource MutedFg}" StrokeThickness="1.2" StrokeLineJoin="Round"
+                                      Data="M1 6 V14 H15 V6 M8 1 V10 M4.5 6.5 L8 10 L11.5 6.5" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Foreground="{ThemeResource MutedFg}" Style="{StaticResource UiCaptionTextBlockStyle}">
+                                    <TextBlock.Text><loc:TextExtension Key="S_b4feacc3f125" /></TextBlock.Text>
                                 </TextBlock>
                             </StackPanel>
-                            <Button
-                                x:Name="StartPageOpen"
-                                Grid.Column="1"
-                                Padding="18,9,18,9"
-                                VerticalAlignment="Center"
-                                Click="StartPageOpen_Click"
-                                Style="{StaticResource AccentButtonStyle}">
-                                <loc:TextExtension Key="S_27c228896208" />
-                            </Button>
+                            <TextBlock x:Name="StartPageHint" HorizontalAlignment="Right" Foreground="{ThemeResource MutedFg}"
+                                       Style="{StaticResource UiCaptionTextBlockStyle}" />
                         </Grid>
-                        <Grid Grid.Row="1" ColumnSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock VerticalAlignment="Center" Style="{StaticResource UiBodyStrongTextBlockStyle}">
-                                <TextBlock.Text>
-                                    <loc:TextExtension Key="S_b6d7cbc94dba" />
-                                </TextBlock.Text>
-                            </TextBlock>
-                            <Border
-                                Grid.Column="1"
-                                Padding="7,2,7,2"
-                                Background="{ThemeResource SubtleBg}"
-                                CornerRadius="4">
-                                <TextBlock
-                                    x:Name="RecentCount"
-                                    Foreground="{ThemeResource MutedFg}"
-                                    Style="{StaticResource UiCaptionTextBlockStyle}">
-                                    <TextBlock.Text>
-                                        <loc:TextExtension Key="S_c35a8613d457" />
-                                    </TextBlock.Text>
-                                </TextBlock>
-                            </Border>
-                            <TextBlock
-                                x:Name="StartPageHint"
-                                Grid.Column="2"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                Foreground="{ThemeResource MutedFg}"
-                                Style="{StaticResource UiCaptionTextBlockStyle}"
-                                TextTrimming="CharacterEllipsis">
-                                <TextBlock.Text>
-                                    <loc:TextExtension Key="S_6d52ff8edc22" />
-                                </TextBlock.Text>
-                            </TextBlock>
-                        </Grid>
-                        <Border
-                            Grid.Row="2"
-                            Background="{ThemeResource CardBg}"
-                            BorderBrush="{ThemeResource CardBorder}"
-                            BorderThickness="1,1,1,1"
-                            CornerRadius="8">
-                            <Grid>
-                                <ListView
-                                    x:Name="RecentList"
-                                    Padding="4,4,24,4"
-                                    ItemClick="RecentList_ItemClick"
-                                    IsItemClickEnabled="True"
-                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                    ScrollViewer.HorizontalScrollMode="Disabled"
-                                    ScrollViewer.VerticalScrollBarVisibility="Visible"
-                                    ScrollViewer.VerticalScrollMode="Enabled"
-                                    SelectionMode="None">
-                                    <ListView.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel />
-                                        </ItemsPanelTemplate>
-                                    </ListView.ItemsPanel>
-                                    <ListView.ItemContainerStyle>
-                                        <Style TargetType="ListViewItem">
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            <Setter Property="Padding" Value="10,0,10,0" />
-                                            <Setter Property="MinHeight" Value="0" />
-                                        </Style>
-                                    </ListView.ItemContainerStyle>
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid
-                                                Padding="0,12,0,0"
-                                                ColumnSpacing="12"
-                                                RowSpacing="4">
-                                                <ToolTipService.ToolTip>
-                                                    <Binding Path="Path" />
-                                                </ToolTipService.ToolTip>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto" />
-                                                    <RowDefinition Height="Auto" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
-                                                <Border
-                                                    Grid.RowSpan="2"
-                                                    Width="36"
-                                                    Height="40"
-                                                    VerticalAlignment="Top"
-                                                    Background="{ThemeResource SubtleBg}"
-                                                    CornerRadius="4">
-                                                    <TextBlock
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="{ThemeResource Accent}"
-                                                        Style="{StaticResource UiCaptionTextBlockStyle}"
-                                                        Text="PDF" />
-                                                </Border>
-                                                <TextBlock
-                                                    x:Name="RecentFileName"
-                                                    Grid.Column="1"
-                                                    Style="{StaticResource UiBodyStrongTextBlockStyle}"
-                                                    TextTrimming="CharacterEllipsis">
-                                                    <TextBlock.Text>
-                                                        <Binding Path="FileName" />
-                                                    </TextBlock.Text>
-                                                </TextBlock>
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                                    <TextBlock
-                                                        x:Name="RecentFileSize"
-                                                        Foreground="{ThemeResource MutedFg}"
-                                                        Style="{StaticResource UiCaptionTextBlockStyle}"
-                                                        Text="{Binding SizeText}" />
-                                                    <TextBlock
-                                                        x:Name="RecentTime"
-                                                        Foreground="{ThemeResource MutedFg}"
-                                                        Style="{StaticResource UiCaptionTextBlockStyle}"
-                                                        Text="{Binding TimeText}" />
-                                                </StackPanel>
-                                                <TextBlock
-                                                    x:Name="RecentFullPath"
-                                                    Grid.Row="1"
-                                                    Grid.Column="1"
-                                                    Grid.ColumnSpan="2"
-                                                    Foreground="{ThemeResource MutedFg}"
-                                                    Style="{StaticResource UiCompactTextBlockStyle}"
-                                                    TextTrimming="None"
-                                                    TextWrapping="Wrap">
-                                                    <TextBlock.Text>
-                                                        <Binding Path="Path" />
-                                                    </TextBlock.Text>
-                                                </TextBlock>
-                                                <Border
-                                                    Grid.Row="2"
-                                                    Grid.ColumnSpan="3"
-                                                    Height="1"
-                                                    Margin="0,8,0,0"
-                                                    Background="{ThemeResource DividerColor}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
-                                <StackPanel
-                                    x:Name="RecentEmptyState"
-                                    Margin="20,20,20,20"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Spacing="8"
-                                    Visibility="Collapsed">
-                                    <TextBlock HorizontalAlignment="Center" Style="{StaticResource UiBodyStrongTextBlockStyle}">
-                                        <TextBlock.Text>
-                                            <loc:TextExtension Key="S_dcc745a8a103" />
-                                        </TextBlock.Text>
-                                    </TextBlock>
-                                    <TextBlock
-                                        Foreground="{ThemeResource MutedFg}"
-                                        Style="{StaticResource UiCompactTextBlockStyle}"
-                                        TextAlignment="Center"
-                                        TextWrapping="Wrap">
-                                        <TextBlock.Text>
-                                            <loc:TextExtension Key="S_e0e336a4268c" />
-                                        </TextBlock.Text>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <TextBlock
-                            Grid.Row="3"
-                            Foreground="{ThemeResource HintFg}"
-                            Style="{StaticResource UiCaptionTextBlockStyle}">
-                            <TextBlock.Text>
-                                <loc:TextExtension Key="S_5c282568ff61" />
-                            </TextBlock.Text>
-                        </TextBlock>
                     </Grid>
-                </Border>
+                </Grid>
             </Grid>
             <Border
                 x:Name="PdfLoadingNotice"

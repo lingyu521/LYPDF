@@ -20,7 +20,7 @@ $manifestPath = Join-Path $candidate 'artifact.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
 $sharedOcrPack = 'OcrPacks/ppocrv6-shx-small.lyocr'
 $expectedAssets = @(
-    'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico'
+    'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico', 'Resources/StartPage/Pavilion.svg'
 )
 if (Test-Path -LiteralPath (Join-Path $candidate 'Resources/ProductIcons') -PathType Container) {
     $iconSources = Get-Content -LiteralPath (Join-Path $root 'Resources/IconLibrary/schemes/assets.json') -Raw | ConvertFrom-Json -AsHashtable

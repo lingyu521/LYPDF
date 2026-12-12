@@ -451,21 +451,6 @@ public sealed partial class MainWindow
 		}
 	}
 
-	private static bool ClipboardHasImage()
-	{
-		if (NativeAnnotationClipboard.HasPng)
-			return true;
-		try
-		{
-			DataPackageView content = Clipboard.GetContent();
-			return content.Contains(StandardDataFormats.Bitmap) || content.Contains(StandardDataFormats.StorageItems);
-		}
-		catch
-		{
-			return false;
-		}
-	}
-
 	private async Task<bool> PasteClipboardImageAsync(TabSession session, int page, PdfPoint? at, DataPackageView? clipboard = null)
 	{
 		PdfDocument document = session.Doc;

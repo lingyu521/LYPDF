@@ -2601,10 +2601,15 @@ public sealed partial class MainWindow
 			SetAnnotTool(tool);
 			RegionCheck((object)DrawingPointerHost == ContentHost, "wheel remains on content event route");
 			AnnotPointerPressed((X: 80.0, Y: 100.0));
-			PdfPoint annotFrom = _annotFrom;
+			PdfPoint annotFrom = tool == "line" ? _polyPts.Single() : _annotFrom;
+			if (tool == "line")
+				AnnotPointerReleased((80, 100));
 			SetZoom(ZoomStops.Next(_zoom, 1), new Windows.Foundation.Point(200f, 150f));
-			RegionCheck(_annotFrom.Equals(annotFrom) && _annotDragging, "wheel zoom keeps drawing origin");
+			RegionCheck(tool == "line" ? _polyPts.Single().Equals(annotFrom) && !_annotDragging
+				: _annotFrom.Equals(annotFrom) && _annotDragging, "wheel zoom keeps drawing origin");
 			AnnotPointerMoved((X: 160.0, Y: 180.0));
+			if (tool == "line")
+				AnnotPointerPressed((160, 180));
 			FinishDrawingAndSelect();
 		}
 		AnnotSpec spec = new AnnotSpec
@@ -3449,7 +3454,7 @@ public sealed partial class MainWindow
 					Windows.Foundation.Point value = new Windows.Foundation.Point(30f, 30f);
 					UpdatePageCursor(value);
 					Check((object)_pendingCursor == CurRangeCross, text2 + " 悬停为原生居中十字");
-					Check(AssistDrawingPoint(pdfPoint2, shift: false).Equals(pdfPoint2), text2 + " 范围点不受标注吸附拉偏");
+					Check(AssistDrawingPoint(pdfPoint2, shift: false).Equals(pdfPoint2), text2 + " 范围点不受批注吸附拉偏");
 					AnnotPointerPressed((X: pdfPoint2.X, Y: pdfPoint2.Y));
 					UpdatePageCursor(value);
 					Check((object)_pendingCursor == CurRangeCross, text2 + " 拖动为原生居中十字");
@@ -3457,7 +3462,7 @@ public sealed partial class MainWindow
 					Check(_annotTool == null && PickCursorLayer.Children.Count == 0 && (ContentHost.PointerCaptures?.Count ?? 0) == 0, "取消释放擦除捕获及光标");
 				}
 				SetAnnotTool("line");
-				Check(Distance(AssistDrawingPoint(pdfPoint2, shift: false), pdfPoint2) > 0.1 && _snapIndicator.HasValue, "普通标注仍可吸附");
+				Check(Distance(AssistDrawingPoint(pdfPoint2, shift: false), pdfPoint2) > 0.1 && _snapIndicator.HasValue, "普通批注仍可吸附");
 				SetAnnotTool(null);
 				_stLog.Add("ERASE_CURSOR_OK contentCaptureOwner=True crossHover=True crossDrawing=True nativeRangeCursor=True exactRangePoint=True annotationSnapPreserved=True cancelReleases=True");
 			}
@@ -3689,11 +3694,11 @@ public sealed partial class MainWindow
 				_stLog.Add($"FLATTEN-E2E 烧录 {num2}/{list2.Count} · 重开 annot={num6}（样本原有 {num4}）内容对象={value2} 字节 基线={length} 产物={length2} Δ={length2 - length}");
 				if (num2 != list2.Count)
 				{
-					return $"端到端：只有 {num2}/{list2.Count} 个标注真烧进内容流（其余会被从内存删掉 ⇒ 用户可见「批注消失」）";
+					return $"端到端：只有 {num2}/{list2.Count} 个批注真烧进内容流（其余会被从内存删掉 ⇒ 用户可见「批注消失」）";
 				}
 				if (num6 > num4)
 				{
-					return $"端到端：重开后 annot={num6} > 样本原有 {num4} —— 扁平化没生效（标注还在文件里）";
+					return $"端到端：重开后 annot={num6} > 样本原有 {num4} —— 扁平化没生效（批注还在文件里）";
 				}
 				if (length2 <= length)
 				{
@@ -3855,19 +3860,19 @@ public sealed partial class MainWindow
 				_stLog.Add($"FLATTEN-SEL 烧录 sel={num7} other={num8} · 重开 annot={num12} [残留 /NM={text2.TrimEnd(',')}]");
 				if (num7 != 1)
 				{
-					return "单条路径：被选中的标注没真烧进内容流（右键「扁平化选中标注」会「批注消失」）";
+					return "单条路径：被选中的批注没真烧进内容流（右键「扁平化选中批注」会「批注消失」）";
 				}
 				if (num8 != 0)
 				{
-					return "单条路径：**未被选中**的标注也被烧了 —— Id 筛选没生效（误烧）";
+					return "单条路径：**未被选中**的批注也被烧了 —— Id 筛选没生效（误烧）";
 				}
 				if (text2.Contains(annotSpec3.Id))
 				{
-					return "单条路径：被选中的标注烧完仍留在文件里（应已从 PDF 移除）";
+					return "单条路径：被选中的批注烧完仍留在文件里（应已从 PDF 移除）";
 				}
 				if (!text2.Contains(annotSpec2.Id))
 				{
-					return "单条路径：**未被选中**的标注被误删了 —— 用户会看到「别的批注也消失」";
+					return "单条路径：**未被选中**的批注被误删了 —— 用户会看到「别的批注也消失」";
 				}
 			}
 			finally
@@ -3989,15 +3994,15 @@ public sealed partial class MainWindow
 					_stLog.Add($"FLATTEN-SEL-UNPERSIST 烧B={hashSet3.Contains(annotSpec6.Id)} 基线={num15} 重开 annot={num19}（应={num15 + 1}）残留NM={string.Join(",", list5)}");
 					if (!hashSet3.Contains(annotSpec6.Id))
 					{
-						return "未落盘单条：选中的标注没真烧进内容流";
+						return "未落盘单条：选中的批注没真烧进内容流";
 					}
 					if (num19 != num15 + 1)
 					{
-						return $"未落盘单条：未被选中的标注没被落盘保留（重开 annot={num19}，基线={num15}，应={num15 + 1}）";
+						return $"未落盘单条：未被选中的批注没被落盘保留（重开 annot={num19}，基线={num15}，应={num15 + 1}）";
 					}
 					if (!list5.Contains(annotSpec5.Id))
 					{
-						return $"未落盘单条：残留标注里没有 A（期望 {annotSpec5.Id}，实得 {string.Join(",", list5)}）";
+						return $"未落盘单条：残留批注里没有 A（期望 {annotSpec5.Id}，实得 {string.Join(",", list5)}）";
 					}
 				}
 				bool uMatch(AnnotSpec a)
@@ -4130,7 +4135,7 @@ public sealed partial class MainWindow
 					}
 					if (num31 < 4)
 					{
-						return $"重载路径：重开后内容对象增量 Δ={num31} < 4 —— " + "烧录没进内容流（= 用户看到的「标注没了、图形也没出现」）";
+						return $"重载路径：重开后内容对象增量 Δ={num31} < 4 —— " + "烧录没进内容流（= 用户看到的「批注没了、图形也没出现」）";
 					}
 				}
 				try
@@ -4484,7 +4489,7 @@ public sealed partial class MainWindow
 							}
 							if (!_annotsByPage.TryGetValue(0, out List<AnnotSpec> value2) || !value2.Any((AnnotSpec a) => a.Id == keep.Id) || value2.Any((AnnotSpec a) => a.Id == burn.Id))
 							{
-								result = $"重复扁平化：第 {round} 轮剩余标注错误";
+								result = $"重复扁平化：第 {round} 轮剩余批注错误";
 								break;
 							}
 							await _gate.WaitAsync();
@@ -4520,7 +4525,7 @@ public sealed partial class MainWindow
 									}
 									if (!flag | flag2)
 									{
-										result = "重复扁平化：磁盘标注与内存不符";
+										result = "重复扁平化：磁盘批注与内存不符";
 										break;
 									}
 								}
@@ -4562,7 +4567,7 @@ public sealed partial class MainWindow
 								PdfDocument oldDoc = _doc;
 								if ((await ExecuteFlattenAsync()).Item2 != expected)
 								{
-									result = "全量重复扁平化：烧录数/剩余标注不符";
+									result = "全量重复扁平化：烧录数/剩余批注不符";
 									break;
 								}
 								await PersistAndReloadAsync("全量重复扁平化自检");

@@ -6,8 +6,12 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using PdfViewer.Annotations;
+using PdfViewer.Localization;
 
 namespace PdfViewer.WinUI;
 
@@ -19,6 +23,7 @@ public sealed partial class MainWindow
 		await OpenRevuShapeProbeDocumentAsync(output);
 		var checks = new List<string>();
 		void Check(bool condition, string what) { RegionCheck(condition, what); checks.Add(what); }
+		Check(VerifyAnnotationToolLabels(), "annotation toolbox, menu and panel labels");
 		if (mode == "external")
 		{
 			await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations is { Count: > 0 } && AnnotationOrderAvailable, "load original styles");
@@ -59,17 +64,106 @@ public sealed partial class MainWindow
 				Check(reopened.TextLine is { Dashed: true } r && r.Label == word + "-2" && Math.Abs(r.SpacingPt * 25.4 / 72-9) < .001, "reopen with editable parameters " + word);
 			}
 		}
+		else if (mode == "points")
+		{
+			Check(_doc!.PageCount == 2 && AnnotsHere.Count == 0, "two blank pages");
+			MenuSnapContent.IsChecked = false;
+			_gridSnapEnabled = _orthoEnabled = false;
+			SetAnnotTool("line");
+			AnnotPointerPressed((60, 90));
+			AnnotPointerMoved((400, 170));
+			AnnotPointerReleased((400, 170));
+			RefreshMultiPointPreview();
+			Check(_polyPts.Single().Equals(new PdfPoint(60, 90)) && !_annotDragging && AnnotsHere.Count == 0,
+				"releasing a drag cannot commit a line");
+			AnnotPointerPressed((60, 90));
+			AnnotMultiPointFinish();
+			Check(_polyPts.Count == 1 && AnnotsHere.Count == 0 && TxtStatus.Text == LineDrawingPrompt(),
+				"duplicate click and premature finish keep only the start");
+			Check(TryUndoAnnotationDraft() && _polyPts.Count == 0 && _annotTool == "line", "undo only the picked start");
+			AnnotPointerPressed((65, 100));
+			AnnotPointerMoved((300, 200));
+			FinishDrawingAndSelect();
+			Check(_annotTool == null && !_multiPointPreviewPending && _multiPointPreview == null && AnnotsHere.Count == 0,
+				"cancel removes the pending preview");
+			SetAnnotTool("line");
+			AnnotPointerPressed((65, 100));
+			SetAnnotTool("polyline");
+			Check(_polyPts.Count == 0 && _annotTool == "polyline", "changing tools discards the line start");
+			SetAnnotTool("line");
+			AnnotPointerPressed((65, 100));
+			GoToFitPage(1);
+			Check(_page == 1 && _polyPts.Count == 0 && AnnotsHere.Count == 0, "changing pages clears the line draft");
+			GoToFitPage(0);
+			foreach (double zoom in new[] { .15, 1, 4.5, 16 })
+			{
+				_zoom = zoom;
+				ApplyGeometry();
+				SetAnnotTool("line");
+				AnnotPointerPressed((75, 180));
+				AnnotPointerReleased((75, 180));
+				AnnotPointerPressed((75 + 1 / DrawingPixelsPerPoint, 180));
+				Check(_polyPts.Count == 1 && AnnotsHere.Count == 0, "ignore a one-pixel jitter at " + zoom);
+				AnnotPointerPressed((75 + 2.5 / DrawingPixelsPerPoint, 180));
+				Check(AnnotsHere is [{ Type: "line", Pts.Count: 2 }] && _annotTool == null, "accept a short span at " + zoom);
+				await _undo.UndoAsync();
+			}
+			_zoom = 1;
+			ApplyGeometry();
+			_contentSnap = new ContentSnapIndex([new ContentSnapIndex.Segment(new(85, 125), new(415, 125))]);
+			_contentSnapKey = (_doc, _page, _doc.ContentVersion);
+			MenuSnapContent.IsChecked = true;
+			await ChooseLineStyle(TglAnnotLine, LineStyles.Dash);
+			AnnotPointerPressed((85.1, 125.1));
+			AnnotPointerReleased((85.1, 125.1));
+			AnnotPointerMoved((415.1, 125.1));
+			RefreshMultiPointPreview();
+			Check(_polyPts.Single().Equals(new PdfPoint(85, 125)) && _polyHover.Equals(new PdfPoint(415, 125)) &&
+				_multiPointPreview!.Children.OfType<Microsoft.UI.Xaml.Shapes.Polyline>().Any(x => x.StrokeDashArray?.Count > 0),
+				"both endpoints snap and the line style is visible while hovering");
+			AnnotPointerPressed((415.1, 125.1));
+			Check(AnnotsHere.Count == 1 && _selSpec == AnnotsHere[0] && _selSpec.LineStyle == LineStyles.Dash &&
+				_selSpec.Pts.SequenceEqual(new PdfPoint[] { new(85, 125), new(415, 125) }), "commit exactly the snapped endpoints");
+			Check(GetHandlePoints(_selSpec!).Length > 0 || HasAnnotationVertexHandles(_selSpec!), "straight line keeps editing controls");
+			MenuSnapContent.IsChecked = false;
+			Scroller.Focus(FocusState.Programmatic);
+			Check(TryHandleAnnotationDrawingEnter() && _annotTool == "line" && _drawingLineStyle == LineStyles.Dash,
+				"Enter repeats the two-point command with its style");
+			AnnotPointerPressed((75, 260));
+			var diagonal = AssistDrawingPoint(new(200, 385.5), shift: true);
+			Check(Math.Abs(diagonal.X - 75 - (diagonal.Y - 260)) < .001, "Shift uses the picked start");
+			_orthoEnabled = true;
+			AnnotPointerMoved((420, 281));
+			RefreshMultiPointPreview();
+			Check(_polyHover.Equals(new PdfPoint(420, 260)), "orthogonal preview");
+			AnnotPointerMoved((330, 300));
+			AnnotPointerPressed((450, 289));
+			_orthoEnabled = false;
+			Check(AnnotsHere.Count == 2 && AnnotsHere[^1].Pts[1].Equals(new PdfPoint(450, 260)) &&
+				!_multiPointPreviewPending, "commit the click position even with a queued hover");
+			await _undo.UndoAsync();
+			Check(AnnotsHere.Count == 1, "undo one complete line");
+			await _undo.RedoAsync();
+			Check(AnnotsHere.Count == 2, "redo one complete line");
+			Check(await SaveCurrentPdfAsync(), "save two straight lines");
+			await CloseSessionAsync(_s, true);
+			await OpenRevuShapeProbeDocumentAsync(output);
+			Check(AnnotsHere.Count == 2 && AnnotsHere.All(mark => mark is { Type: "line", Pts.Count: 2, LineStyle: LineStyles.Dash }),
+				"reopen both as editable two-point lines");
+		}
 		else if (mode == "sarasa")
 		{
 			int row = 0;
 			foreach (var label in new[] { "GAS", "HW", "给水" })
 			{
 				var y = 75 + 85 * row++;
-				var mark = BuildSpec("textline", new(65, y), new(490, y))!;
+				await ChooseLineStyle(TglAnnotLine, LineStyles.TextLine);
+				AnnotPointerPressed((65, y));
+				AnnotPointerReleased((65, y));
+				AnnotPointerMoved((490, y));
+				AnnotPointerPressed((490, y));
+				var mark = _selSpec!;
 				mark.Author = "LYPDF QA";
-				CommitSpec(mark);
-				SetCursorMode(CursorMode.Select);
-				SelectAnnot(mark);
 				await CommitLabel(label);
 				Check(mark.TextLine?.Glyph.Family == "Sarasa Fixed SC" && mark.TextLine.Label == label, "draw bundled " + label);
 			}
@@ -80,18 +174,39 @@ public sealed partial class MainWindow
 		}
 		else if (mode == "draw")
 		{
-			AnnotTool_Click(TglAnnotTextLine, new RoutedEventArgs());
-			Check(_annotTool == "textline", "activate toolbar command");
-			var first = BuildSpec(_annotTool, new(45, 70), new(535, 70))!;
+			Check(!AnnotationMenu.Items.OfType<MenuFlyoutItem>().Any(i => i.Text == LineName(LineStyles.TextLine)),
+				"text style is not a standalone annotation command");
+			await ChooseLineStyle(TglAnnotLine, LineStyles.TextLine);
+			Check(_annotTool == "line" && TglAnnotLine.IsChecked == true, "activate line with text style");
+			AnnotPointerPressed((45, 70));
+			AnnotPointerReleased((45, 70));
+			AnnotPointerMoved((535, 70));
+			RefreshMultiPointPreview();
+			Check(AnnotsHere.Count == 0 && _multiPointPreview?.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().Any(p => p.Fill != null) == true,
+				"preview text after releasing the start point");
+			await ChooseLineStyle(TglAnnotLine, LineStyles.Solid);
+			await ChooseLineStyle(TglAnnotLine, LineStyles.TextLine);
+			Check(_polyPts.Single().Equals(new PdfPoint(45, 70)), "changing the line style preserves its start");
+			AnnotPointerPressed((535, 70));
+			var first = _selSpec!;
+			Check(first is { Type: "line", Pts.Count: 2 } && _annotTool == null && _multiPointPreview == null && AnnotsHere.Count == 1,
+				"second click commits a single selected line");
 			first.Author = "LYPDF QA";
-			CommitSpec(first);
-			SetCursorMode(CursorMode.Select);
-			SelectAnnot(first);
 			Check(first.TextLine is { Label: "TXT", Dashed: false } && PropTextLineLabel.Text == "TXT", "draw default TXT line");
-			var next = BuildSpec("textline", new(45, 125), new(535, 125))!;
+			AnnotTool_Click(TglAnnotLine, new RoutedEventArgs());
+			Check(_annotTool == "line" && _drawingLineStyle == null, "normal click restores the saved line preset");
+			await ChooseLineStyle(TglAnnotLine, LineStyles.Solid);
+			Check(first.TextLine?.Label == "TXT", "a new drawing choice leaves the selected line unchanged");
+			AnnotPointerPressed((45, 125));
+			AnnotPointerReleased((45, 125));
+			AnnotPointerMoved((535, 125));
+			AnnotPointerPressed((535, 125));
+			var next = _selSpec!;
+			Check(next.LineStyle == LineStyles.Solid && next.TextLine == null && next.Type == "line" && AnnotsHere.Count == 2,
+				"draw an ordinary line");
 			next.Author = "LYPDF QA";
-			CommitSpec(next);
-			SelectAnnot(next);
+			SetSelectedStyle(LineStyles.TextLine);
+			Check(next.TextLine?.Label == "TXT", "apply text style to an existing line");
 			await CommitLabel("给水");
 			await SetSpacing(15);
 			PropTextLineConnector.SelectedIndex = 1;
@@ -101,11 +216,22 @@ public sealed partial class MainWindow
 			PropTextLineSpacing.Text = "0";
 			await CommitTextLineFieldAsync(PropTextLineSpacing, SelectedTextLine()!.Value.Owner);
 			Check(Math.Abs(next.TextLine!.SpacingPt * 25.4 / 72 - 15) < .001, "reject invalid spacing without changing the drawing");
-			var poly = new AnnotSpec { Type = "polyline", Author = "LYPDF QA", Color = 0xff146c87, Thickness = 1,
-				Pts = [new(540, 190), new(300, 190), new(150, 280), new(45, 280)] };
-			CommitSpec(poly);
-			SelectAnnot(poly);
-			PropLineStyle.SelectedItem = PropLineStyle.Items.OfType<ComboBoxItem>().Single(i => i.Tag is int v && v == (int)LineStyles.TextLine);
+			await ChooseLineStyle(TglAnnotPolyline, LineStyles.Solid);
+			AnnotPointerPressed((540, 190));
+			AnnotPointerPressed((300, 190));
+			await ChooseLineStyle(TglAnnotPolyline, LineStyles.TextLine);
+			Check(_polyPts.Count == 2 && next.TextLine?.Label == "给水", "changing the draft style keeps vertices and existing edits");
+			Check(_multiPointPreview?.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().Any(p => p.Fill != null) == true,
+				"preview text on an unfinished polyline");
+			AnnotPointerPressed((150, 280));
+			AnnotPointerPressed((45, 280));
+			AnnotMultiPointFinish();
+			var poly = _selSpec!;
+			Check(poly is { Type: "polyline", TextLine.Label: "TXT" } && poly.Pts.Count == 4, "finish a polyline with text style");
+			poly.Author = "LYPDF QA";
+			SetSelectedStyle(LineStyles.Solid);
+			Check(poly.LineStyle == LineStyles.Solid && poly.TextLine == null, "clear text style from a polyline");
+			SetSelectedStyle(LineStyles.TextLine);
 			await CommitLabel("CHW");
 			Check(poly.TextLine?.Label == "CHW", "apply text style to an existing polyline");
 			await _undo.UndoAsync();
@@ -131,7 +257,18 @@ public sealed partial class MainWindow
 			File.WriteAllText(Path.Combine(directory, "returned-geometry.json"), JsonSerializer.Serialize(
 				marks.Select(a => new { a.Id, a.TextLine!.Label, Points = a.Pts.Select(p => new[] { p.X, p.Y }) })));
 		}
-		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, Mode = mode, Checks = checks }, new JsonSerializerOptions { WriteIndented = true }));
+		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, Mode = mode, Language = UiText.CurrentLanguage, Checks = checks }, new JsonSerializerOptions { WriteIndented = true }));
+		async Task ChooseLineStyle(ToggleButton button, LineStyles style)
+		{
+			var menu = (MenuFlyout)button.ContextFlyout;
+			var item = menu.Items.OfType<MenuFlyoutItem>().Single(i => i.Tag is int value && value == (int)style);
+			var peer = new MenuFlyoutItemAutomationPeer(item);
+			((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+			await RegionWaitAsync(() => _annotTool == (string)button.Tag && _drawingLineStyle == style, "choose " + style + " for " + button.Tag);
+		}
+		void SetSelectedStyle(LineStyles style) =>
+			PropLineStyle.SelectedItem = PropLineStyle.Items.OfType<ComboBoxItem>().Single(i => i.Tag is int value && value == (int)style);
+
 		async Task CommitLabel(string label)
 		{
 			PropTextLineLabel.Text = label;
