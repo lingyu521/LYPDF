@@ -30,7 +30,7 @@ public static class AnnotationClipboard
 	private static readonly HashSet<string> Types = new HashSet<string>(StringComparer.Ordinal)
 	{
 		"rect", "ellipse", "line", "polyline", "polygon", "pen", "text", "reply", "highlight", "underline",
-		"strikeout", "squiggly", "stamp", "snapshot"
+		"strikeout", "squiggly", "stamp", "snapshot", "arc"
 	};
 
 	public static string Encode(IEnumerable<AnnotSpec> source, AnnotationPageFrame? sourcePage = null)
@@ -100,6 +100,8 @@ public static class AnnotationClipboard
 			}
 			if (Enum.IsDefined(item.FillStyle) && Enum.IsDefined(item.Arrow) && Enum.IsDefined(item.ArrowTail) && Enum.IsDefined(item.LineStyle) && double.IsFinite(item.FillLineWidth) && !(item.FillLineWidth < 0.0) && double.IsFinite(item.FillDotSize) && !(item.FillDotSize <= 0.0))
 			{
+				if (item.FillScaleAt100Percent is double baseScale && (!double.IsFinite(baseScale) || baseScale <= 0))
+					throw new InvalidDataException("批注图案或线型无效。");
 				double? fillScaleOverride = item.FillScaleOverride;
 				if (fillScaleOverride.HasValue)
 				{
@@ -113,6 +115,11 @@ public static class AnnotationClipboard
 				{
 					CheckPoint(pt);
 				}
+				if ((item.Type == "arc") != (item.Arc != null) ||
+					item.Arc != null && (!AnnotationArcGeometry.IsValid(item.Arc) || item.Pts.Count != 3) ||
+					!AnnotationCurveGeometry.IsValid(item))
+					throw new InvalidDataException("批注圆弧或曲线控制点无效。");
+				num2 += 2L * (item.CurveSegments?.Count ?? 0);
 				int textAlignment = item.TextAlignment;
 				bool flag = ((textAlignment < 0 || textAlignment > 2));
 				bool flag2 = flag;
@@ -293,7 +300,8 @@ public static class AnnotationClipboard
 
 	public static PdfRect Bounds(IEnumerable<AnnotSpec> items)
 	{
-		List<PdfPoint> list = items.SelectMany((AnnotSpec a) => a.Pts.Concat((a.QuadRects ?? new List<PdfRect>()).SelectMany((PdfRect r) => new PdfPoint[2]
+		List<PdfPoint> list = items.SelectMany((AnnotSpec a) => a.Pts.Concat(AnnotationCurveGeometry.BoundsPoints(a))
+			.Concat((a.QuadRects ?? new List<PdfRect>()).SelectMany((PdfRect r) => new PdfPoint[2]
 		{
 			new PdfPoint(r.X, r.Y),
 			new PdfPoint(r.X + r.Width, r.Y + r.Height)
@@ -376,6 +384,7 @@ public static class AnnotationClipboard
 		foreach (AnnotSpec item in items)
 		{
 			item.Pts = item.Pts.Select(point => new PdfPoint(point.X + dx, point.Y + dy)).ToList();
+			AnnotationCurveGeometry.Transform(item, point => point.Offset(dx, dy));
 			if (item.QuadRects != null)
 			{
 				item.QuadRects = item.QuadRects.Select(rect => new PdfRect(rect.X + dx, rect.Y + dy, rect.Width, rect.Height)).ToList();

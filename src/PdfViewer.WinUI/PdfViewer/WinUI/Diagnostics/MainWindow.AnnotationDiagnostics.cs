@@ -1878,22 +1878,21 @@ public sealed partial class MainWindow
 				return $"几何位置：W 显示「{PropGeoW.Text}」，应为 {num63:F1} mm";
 			}
 			_stLog.Add($"GEOPOS X={PropGeoX.Text} Y={PropGeoY.Text} W={PropGeoW.Text} H={PropGeoH.Text} mm（只读）");
-			if (PropFillScale.Items.Count < 2)
+			if (PropFillScale.Minimum != 50 || PropFillScale.Maximum != 200 || PropFillScale.Value != 100)
 			{
-				return $"图案比例：档位只有 {PropFillScale.Items.Count} 项（应按图案动态生成 ≥2 档）";
+				return "图案比例百分比的默认值或范围有误";
 			}
-			PropFillScale.SelectedIndex = 1;
-			if (!fs.FillScaleOverride.HasValue)
+			PropFillScale.Value = 137;
+			if (Math.Abs(fs.FillScaleRatio - 1.37) > 1E-06)
 			{
-				return "图案比例：选「密」没有写回 FillScaleOverride";
+				return "图案比例没有保存输入的 137%";
 			}
-			double value6 = fs.FillScaleOverride.Value;
-			PropFillScale.SelectedIndex = 0;
+			PropFillScale.Value = 100;
 			if (fs.FillScaleOverride.HasValue)
 			{
-				return "图案比例：选「默认」没有清空 FillScaleOverride";
+				return "图案比例没有恢复为 100%";
 			}
-			_stLog.Add($"FILLSCALE 档位={PropFillScale.Items.Count} 密={value6:F2} 默认=清空 OK");
+			_stLog.Add("图案比例可输入 137%，也可恢复为 100%");
 			PropFillLineWidth.SelectedIndex = 3;
 			if (Math.Abs(fs.FillLineWidth - 2.0) > 1E-06)
 			{
@@ -1954,7 +1953,7 @@ public sealed partial class MainWindow
 				num64++;
 				_stLog.Add($"DOTDENS ✗ 密度档位={PropDotDensity.Items.Count}（应 2）");
 			}
-			if (PropFillScale.IsEnabled)
+			if (PropFillScale.Visibility != Visibility.Collapsed)
 			{
 				num64++;
 				_stLog.Add("DOTDENS ✗ 点阵时「图案比例」仍可编辑（应与密度下拉互斥）");

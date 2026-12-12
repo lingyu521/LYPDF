@@ -27,6 +27,34 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
+			if (Environment.GetEnvironmentVariable("LYPDF_TEXT_LINE_PROBE") is "draw" or "external" or "reopen" or "sarasa")
+			{
+				await VerifyTextLinesAsync(directory, log, Environment.GetEnvironmentVariable("LYPDF_TEXT_LINE_PROBE")!);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_CURVE_ANNOTATION_PROBE") is string curveMode &&
+				curveMode is "generate" or "edit" or "inspect" or "controls" or "arc-handles")
+			{
+				await RunCurveAnnotationProbeAsync(directory, log, curveMode);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_POLYGON_CALLOUT_PROBE") is "generate" or "edit" or "inspect")
+			{
+				await RunPolygonCloudCalloutProbeAsync(directory, log,
+					Environment.GetEnvironmentVariable("LYPDF_POLYGON_CALLOUT_PROBE")!);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_REVU_SHAPE_ROUNDTRIP") is string shapeProbe &&
+				shapeProbe is "generate" or "edit" or "inspect")
+			{
+				await RunRevuShapeCompatibilityProbeAsync(directory, log,
+					shapeProbe);
+				Environment.Exit(0);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("LYPDF_CUSTOM_HATCH_MATRIX") == "1")
 			{
 				await VerifyCustomHatchMatrixAsync(directory, log);
@@ -48,6 +76,42 @@ public sealed partial class MainWindow
 			if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_LINE_FIXTURE") == "1")
 			{
 				await VerifyStandardLineAnnotationsAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_IMPORTED_LINE_PROBE") == "1")
+			{
+				await VerifyImportedPlainLineAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_IMPORTED_DASH_PROBE") == "1")
+			{
+				await VerifyImportedDashedLinesAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_EXTERNAL_LINE_MOVE_PROBE") == "1")
+			{
+				await VerifyExternalLineMoveAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_EXTERNAL_LINE_ENDPOINT_PROBE") == "1")
+			{
+				await VerifyExternalLineEndpointsAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_COMPLEX_POLYLINE_PROBE") == "1")
+			{
+				await VerifyExternalPolylineAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_STYLED_LINE_PROPERTIES_PROBE") is "line" or "polyline")
+			{
+				await VerifyStyledLinePropertiesAsync(directory, log);
 				Environment.Exit(0);
 				return;
 			}

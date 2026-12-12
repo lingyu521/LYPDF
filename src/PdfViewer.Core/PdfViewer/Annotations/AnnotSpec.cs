@@ -22,17 +22,49 @@ public sealed class AnnotSpec
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public CalloutAttachment CalloutAttachment { get; set; }
 
+	// PDF /CL can place the contact anywhere on the text box. Store the
+	// position as fractions of its width and height so it follows a resize.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public PdfPoint? CalloutPortPosition { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public PdfPoint? CalloutCloudContact { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public double? CalloutArrowScale { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public uint? CalloutStrokeColor { get; set; }
+
+	[JsonIgnore]
+	public uint EffectiveCalloutStrokeColor => CalloutStrokeColor ?? Color;
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public uint? CalloutCloudStrokeColor { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public double? CalloutCloudStrokeWidth { get; set; }
+
 	[JsonIgnore]
 	public bool HasCallout => Type == "text" && (Callout switch
 	{
 		AnnotationCallout.Arrow => Pts.Count == 4,
-		AnnotationCallout.Cloud => Pts.Count == 5,
+		AnnotationCallout.Cloud => Pts.Count >= 5,
 		_ => false
 	});
+
+	[JsonIgnore]
+	public bool HasPolygonCloud => Type == "text" && Callout == AnnotationCallout.Cloud && Pts.Count >= 6;
 
 	public List<List<PdfPoint>>? TextOutline { get; set; }
 
 	public List<PdfPoint> Pts { get; set; } = new List<PdfPoint>();
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public AnnotationArc? Arc { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public List<AnnotationCurveSegment>? CurveSegments { get; set; }
 
 	public List<PdfRect>? QuadRects { get; set; }
 
@@ -72,8 +104,14 @@ public sealed class AnnotSpec
 	}
 
 	public FillStyles FillStyle { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool UseCalibratedHatch { get; set; }
 
 	public double? FillScaleOverride { get; set; }
+
+	// Revu and LYPDF can use different tile sizes at the same nominal scale.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public double? FillScaleAt100Percent { get; set; }
 
 	public double FillLineWidth { get; set; } = 0.8;
 
@@ -89,6 +127,9 @@ public sealed class AnnotSpec
 
 	public LineStyles LineStyle { get; set; }
 
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public TextLinePattern? TextLine { get; set; }
+
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool HasLegacyInkLine { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -97,6 +138,12 @@ public sealed class AnnotSpec
 	public double? CloudIntensity { get; set; }
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public bool HasOutlineOnlyCloudAppearance { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public CloudOutlineTemplate? ImportedCloudOutline { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public PolylineStroke? ImportedPolylineStroke { get; set; }
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool UseFlatLineCaps { get; set; }
 
 	public string? Text { get; set; }
 
@@ -181,15 +228,19 @@ public sealed class AnnotSpec
 
 	public string StampLabel { get; set; } = "";
 
-	public double EffectiveFillScale
-	{
-		get
-		{
-			if (FillScaleOverride.HasValue)
-			{
-				return FillScaleOverride.Value;
-			}
-			return HatchLibrary.DefaultScaleFor(FillStyle.ToString());
-		}
-	}
+	[JsonIgnore]
+	public HatchPattern? EffectiveHatchPattern => ExternalPattern ??
+		(UseCalibratedHatch ? HatchLibrary.FindCalibratedPreset(FillStyle) : null) ?? HatchLibrary.Find(FillStyle.ToString());
+
+	[JsonIgnore]
+	public double DefaultFillScale => GetDefaultFillScale(FillStyle, FillScaleAt100Percent, UseCalibratedHatch);
+
+	public double EffectiveFillScale => FillScaleOverride ?? DefaultFillScale;
+
+	[JsonIgnore]
+	public double FillScaleRatio => EffectiveFillScale / DefaultFillScale;
+
+	public static double GetDefaultFillScale(FillStyles style, double? importedScale, bool calibrated = false) =>
+		importedScale is double value && double.IsFinite(value) && value > 0 ? value :
+		(calibrated ? HatchLibrary.FindCalibratedPreset(style)?.DefaultScale : null) ?? HatchLibrary.DefaultScaleFor(style.ToString());
 }

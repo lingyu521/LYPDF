@@ -16,6 +16,7 @@ public sealed partial class MainWindow
 	{
 		string previous = Path.Combine(directory, "custom-input.pdf");
 		int expectedCount = int.Parse(File.ReadAllText(Path.Combine(directory, "count.txt")));
+		bool editScale = Environment.GetEnvironmentVariable("LYPDF_HATCH_SCALE_PROBE") == "1";
 		var report = new List<object>();
 		for (int round = 1; round <= 2; round++)
 		{
@@ -28,7 +29,7 @@ public sealed partial class MainWindow
 			await SetContentSnapEnabledAsync(enabled: false);
 			_gridSnapEnabled = false;
 			uint newColor = round == 1 ? 0xff00ff00u : 0xffff00ffu;
-			var edited = new Dictionary<string, (int Page, string Shape, string Pattern, double Scale, PdfPoint[] Points)>();
+			var edited = new Dictionary<string, (int Page, string Shape, string Pattern, double Scale, double Percent, PdfPoint[] Points)>();
 			int[] pages = _s.AnnotsByPage.Keys.Order().ToArray();
 			RegionCheck(_s.AnnotsByPage.Values.Sum(items => items.Count) == expectedCount,
 				$"recognize {expectedCount} editable marks, got {_s.AnnotsByPage.Values.Sum(items => items.Count)}");
@@ -48,6 +49,8 @@ public sealed partial class MainWindow
 					object? displayedPattern = (PropHatch.SelectedItem as ComboBoxItem)?.Tag;
 					RegionCheck(Equals(displayedPattern, (object?)mark.ExternalPattern ?? (int)mark.FillStyle),
 						$"show the {pattern} pattern in properties");
+					RegionCheck(PropFillScale.Visibility == Microsoft.UI.Xaml.Visibility.Visible &&
+						PropFillScale.Value == Math.Round(100 * mark.FillScaleRatio, 2), $"read the {pattern} percentage in properties");
 					var from = mark.Type == "polygon"
 						? mark.Pts.OrderByDescending(point => point.X + point.Y).First()
 						: GetHandlePoints(mark)[4];
@@ -59,7 +62,13 @@ public sealed partial class MainWindow
 					RegionCheck(mark.Pts.Any(point => Distance(point, target) < 0.02), $"resize {pattern}");
 					PropHatchColor.SelectedItem = PropHatchColor.Items.OfType<ComboBoxItem>().First(item => Equals(item.Tag, newColor));
 					RegionCheck(mark.HatchColor == newColor && PatternKey(mark) == pattern, $"recolor {pattern}");
-					edited.Add(mark.Id, (page, mark.Type, pattern, mark.EffectiveFillScale, mark.Pts.ToArray()));
+					if (editScale)
+					{
+						double percent = round == 1 ? 137 : 175;
+						PropFillScale.Value = percent;
+						RegionCheck(Math.Abs(mark.FillScaleRatio * 100 - percent) < 1E-6, $"scale {pattern} to {percent}%");
+					}
+					edited.Add(mark.Id, (page, mark.Type, pattern, mark.EffectiveFillScale, mark.FillScaleRatio * 100, mark.Pts.ToArray()));
 				}
 			}
 			SelectAnnot(null);
@@ -72,12 +81,13 @@ public sealed partial class MainWindow
 				return _s.AnnotsByPage[expected.Page].SingleOrDefault(item => item.Id == entry.Key) is { } mark &&
 					mark.Type == expected.Shape && PatternKey(mark) == expected.Pattern &&
 					mark.HatchColor == newColor && Math.Abs(mark.EffectiveFillScale - expected.Scale) < 1E-5 &&
+					Math.Abs(mark.FillScaleRatio * 100 - expected.Percent) < 1E-4 &&
 					mark.Pts.Count == expected.Points.Length &&
 					mark.Pts.Zip(expected.Points).All(pair => Distance(pair.First, pair.Second) < 0.02);
 			}), "reopen the editable shapes, IDs, tile identities, scale, colors and geometry");
 			var (data, omitted) = RevuHatchSet.Create(_s.AnnotsByPage.Values.SelectMany(items => items));
 			File.WriteAllBytes(Path.Combine(directory, $"hatches-round-{round}.bhx"), data);
-			report.Add(new { Round = round, File = copy, Markups = edited.Count, Omitted = omitted,
+			report.Add(new { Round = round, File = copy, Markups = edited.Count, Omitted = omitted, ScaleEdited = editScale,
 				Color = newColor.ToString("X8"), Patterns = edited.Values.Select(item => item.Pattern).Distinct().ToArray() });
 			await CloseCurrentFileAsync();
 			previous = copy;

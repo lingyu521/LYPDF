@@ -46,10 +46,24 @@ public static class RevisionCloudGeometry
 		double intensity = Intensity(annotation.CloudIntensity);
 		if (!IsCloud(annotation) || intensity == 0.0 || annotation.Pts.Count < 2)
 			return null;
+		if (annotation.ImportedCloudOutline?.At(annotation) is { } sharedOutline)
+			return sharedOutline;
 
 		bool ellipse = annotation.Type == "ellipse";
 		var contour = new List<PdfPoint>();
-		if (annotation.Type == "polygon")
+		PdfPoint[][]? curvedPaths = null;
+		if (annotation.Type == "polygon" && annotation.CurveSegments is { Count: > 0 } segments)
+		{
+			var indices = segments.Select(segment => segment.Edge).ToHashSet();
+			int samples = Math.Clamp(8192 / indices.Count, 4, 32);
+			curvedPaths = AnnotationCurveGeometry.Curves(annotation).Select((edge, i) => indices.Contains(i)
+				? Enumerable.Range(0, samples + 1)
+					.Select(sample => AnnotationCurveGeometry.PointAt(edge, (double)sample / samples)).ToArray()
+				: [edge.Start, edge.End]).ToArray();
+			foreach (var path in curvedPaths)
+				contour.AddRange(path.Take(path.Length - 1));
+		}
+		else if (annotation.Type == "polygon")
 		{
 			foreach (var point in annotation.Pts)
 				if (contour.Count == 0 || !point.Equals(contour[^1]))
@@ -99,12 +113,45 @@ public static class RevisionCloudGeometry
 			return null;
 
 		double stroke = double.IsFinite(annotation.Thickness) ? Math.Clamp(annotation.Thickness, 0.0, 12.0) : 0.0;
-		double pitch = Math.Max(4.0 + 11.0 * intensity + stroke, perimeter / MaximumLobes);
+		// The Revu source fixture repeats about 7.2 pt per size unit. Keep that
+		// spacing when a control-point edit invalidates the original curves.
+		double targetPitch = annotation.ImportedCloudOutline != null
+			? Math.Max(2, 7.2 * intensity)
+			: 4.0 + 11.0 * intensity + stroke;
+		double pitch = Math.Max(targetPitch, perimeter / MaximumLobes);
 		double bulge = (0.55 + 0.225 * intensity) * Math.Min(1.0, 2.0 * intensity);
 		var curves = new List<WaveBezier>();
 		double protrusion = 0.0;
 		double winding = Math.Sign(twiceArea);
-		if (ellipse || lengths.Sum(length => Math.Ceiling(length / pitch)) > MaximumLobes)
+		if (curvedPaths != null)
+		{
+			// Set the lobe spacing by true edge length. The small subdivisions
+			// inside a single curved edge do not create extra lobes.
+			var pathLengths = curvedPaths.Select(PathLengths).ToArray();
+			int[] counts = pathLengths.Select(path => (int)Math.Ceiling(path.Sum() / pitch)).ToArray();
+			if (counts.Sum() <= MaximumLobes)
+			{
+				for (int i = 0; i < curvedPaths.Length; i++)
+					AddPathLobes(curvedPaths[i], pathLengths[i], counts[i]);
+			}
+			else
+			{
+				AddPathLobes(contour.Append(contour[0]).ToArray(), lengths, MaximumLobes);
+			}
+
+			// PDF cloud rectangles use the vertex bounds with a single outset.
+			// A bowed edge may lie beyond those vertices before adding any lobes.
+			var vertices = annotation.Pts;
+			var handles = AnnotationCurveGeometry.BoundsPoints(annotation).ToArray();
+			if (handles.Length != 0)
+			{
+				double minX = vertices.Min(point => point.X), minY = vertices.Min(point => point.Y);
+				double maxX = vertices.Max(point => point.X), maxY = vertices.Max(point => point.Y);
+				protrusion += Math.Max(0, handles.Max(point =>
+					Math.Max(Math.Max(minX - point.X, point.X - maxX), Math.Max(minY - point.Y, point.Y - maxY))));
+			}
+		}
+		else if (ellipse || lengths.Sum(length => Math.Ceiling(length / pitch)) > MaximumLobes)
 		{
 			int count = Math.Clamp((int)Math.Round(perimeter / pitch), 4, MaximumLobes);
 			var previous = contour[0];
@@ -139,6 +186,28 @@ public static class RevisionCloudGeometry
 			}
 		}
 		return curves.Count == 0 ? null : new Outline(curves, protrusion);
+
+		static double[] PathLengths(PdfPoint[] path) =>
+			path.Zip(path.Skip(1), MeasurementGeometry.Distance).ToArray();
+
+		void AddPathLobes(PdfPoint[] path, double[] pathLengths, int count)
+		{
+			double total = pathLengths.Sum();
+			double distanceBeforeEdge = 0;
+			int edge = 0;
+			var previous = path[0];
+			for (int i = 1; i < count; i++)
+			{
+				double distance = total * i / count;
+				while (edge < pathLengths.Length - 1 && distanceBeforeEdge + pathLengths[edge] <= distance)
+					distanceBeforeEdge += pathLengths[edge++];
+				double fraction = pathLengths[edge] <= 0 ? 0 : (distance - distanceBeforeEdge) / pathLengths[edge];
+				var next = Interpolate(path[edge], path[edge + 1], fraction);
+				AddLobe(previous, next);
+				previous = next;
+			}
+			AddLobe(previous, path[^1]);
+		}
 
 		void AddLobe(PdfPoint start, PdfPoint end)
 		{

@@ -56,7 +56,7 @@ public sealed class AnnotationAppearance
 		Highlight = 0x400
 	}
 
-	private sealed record Values(uint Color, double Thickness, double FillOpacity, LineStyles LineStyle, uint FillColor, uint HatchColor, FillStyles FillStyle, double? FillScaleOverride, double FillLineWidth, double FillDotSize, bool IsFillHighlight, string? ExternalPatternJson, ArrowStyles Arrow, ArrowStyles ArrowTail, string FontFamily, double FontSize, string? TextRunsJson, bool TextFrame, int TextAlignment, bool ImageOutline, uint StampFrameStroke, uint StampFrameFill, double StampFrameWidth, uint StampOutlineFill, uint? TextFrameColor, int TextVerticalAlignment, double? CloudIntensity);
+	private sealed record Values(uint Color, double Thickness, double FillOpacity, LineStyles LineStyle, uint FillColor, uint HatchColor, FillStyles FillStyle, bool UseCalibratedHatch, double? FillScaleOverride, double? FillScaleAt100Percent, double FillLineWidth, double FillDotSize, bool IsFillHighlight, string? ExternalPatternJson, ArrowStyles Arrow, ArrowStyles ArrowTail, string FontFamily, double FontSize, string? TextRunsJson, bool TextFrame, int TextAlignment, bool ImageOutline, uint StampFrameStroke, uint StampFrameFill, double StampFrameWidth, uint StampOutlineFill, uint? TextFrameColor, int TextVerticalAlignment, double? CloudIntensity, TextLinePattern? TextLine);
 
 	private readonly Values _values;
 
@@ -128,11 +128,13 @@ public sealed class AnnotationAppearance
 			};
 		}
 		if (capability2.HasFlag(Capability.LineStyle) &&
-			(_values.LineStyle != LineStyles.RevisionCloud || RevisionCloudGeometry.Supports(target)))
+			(_values.LineStyle != LineStyles.RevisionCloud || RevisionCloudGeometry.Supports(target)) &&
+			(_values.LineStyle != LineStyles.TextLine || TextLinePattern.Supports(target)))
 		{
 			values2 = values2 with
 			{
 				LineStyle = _values.LineStyle,
+				TextLine = _values.TextLine,
 				CloudIntensity = _values.LineStyle == LineStyles.RevisionCloud ? _values.CloudIntensity : values2.CloudIntensity
 			};
 		}
@@ -144,6 +146,8 @@ public sealed class AnnotationAppearance
 				HatchColor = _values.HatchColor,
 				FillStyle = _values.FillStyle,
 				FillScaleOverride = _values.FillScaleOverride,
+				UseCalibratedHatch = _values.UseCalibratedHatch,
+				FillScaleAt100Percent = _values.FillScaleAt100Percent,
 				FillLineWidth = _values.FillLineWidth,
 				FillDotSize = _values.FillDotSize,
 				IsFillHighlight = _values.IsFillHighlight,
@@ -280,7 +284,7 @@ public sealed class AnnotationAppearance
 		string fontFamily = a.FontFamily;
 		double fontSize = a.FontSize;
 		List<TextFormatRun> textRuns = a.TextRuns;
-		return new Values(color, thickness, fillOpacity, lineStyle, fillColor, hatchColor, fillStyle, fillScaleOverride, fillLineWidth, fillDotSize, isFillHighlight, externalPatternJson, arrow, arrowTail, fontFamily, fontSize, (textRuns == null || textRuns.Count <= 0) ? null : JsonSerializer.Serialize(a.TextRuns), a.TextFrame, a.TextAlignment, a.ImageOutline, a.StampFrameStroke, a.StampFrameFill, a.StampFrameWidth, a.StampOutlineFill, a.TextFrameColor, a.TextVerticalAlignment, a.CloudIntensity);
+		return new Values(color, thickness, fillOpacity, lineStyle, fillColor, hatchColor, fillStyle, a.UseCalibratedHatch, fillScaleOverride, a.FillScaleAt100Percent, fillLineWidth, fillDotSize, isFillHighlight, externalPatternJson, arrow, arrowTail, fontFamily, fontSize, (textRuns == null || textRuns.Count <= 0) ? null : JsonSerializer.Serialize(a.TextRuns), a.TextFrame, a.TextAlignment, a.ImageOutline, a.StampFrameStroke, a.StampFrameFill, a.StampFrameWidth, a.StampOutlineFill, a.TextFrameColor, a.TextVerticalAlignment, a.CloudIntensity, a.TextLine);
 	}
 
 	private static Property Changes(Values before, Values after)
@@ -289,12 +293,12 @@ public sealed class AnnotationAppearance
 		Add(Property.Color, before.Color != after.Color);
 		Add(Property.Thickness, before.Thickness != after.Thickness);
 		Add(Property.FillOpacity, before.FillOpacity != after.FillOpacity);
-		Add(Property.LineStyle, before.LineStyle != after.LineStyle);
+		Add(Property.LineStyle, before.LineStyle != after.LineStyle || before.TextLine != after.TextLine);
 		Add(Property.CloudIntensity, before.CloudIntensity != after.CloudIntensity);
 		Add(Property.FillColor, before.FillColor != after.FillColor);
 		Add(Property.HatchColor, before.HatchColor != after.HatchColor);
-		Add(Property.FillStyle, before.FillStyle != after.FillStyle);
-		Add(Property.FillScaleOverride, before.FillScaleOverride != after.FillScaleOverride);
+		Add(Property.FillStyle, before.FillStyle != after.FillStyle || before.UseCalibratedHatch != after.UseCalibratedHatch);
+		Add(Property.FillScaleOverride, before.FillScaleOverride != after.FillScaleOverride || before.FillScaleAt100Percent != after.FillScaleAt100Percent);
 		Add(Property.FillLineWidth, before.FillLineWidth != after.FillLineWidth);
 		Add(Property.FillDotSize, before.FillDotSize != after.FillDotSize);
 		Add(Property.IsFillHighlight, before.IsFillHighlight != after.IsFillHighlight);
@@ -341,6 +345,7 @@ public sealed class AnnotationAppearance
 		if (changed.HasFlag(Property.LineStyle))
 		{
 			target.LineStyle = values.LineStyle;
+			target.TextLine = values.TextLine;
 		}
 		if (changed.HasFlag(Property.CloudIntensity))
 			target.CloudIntensity = values.CloudIntensity;
@@ -355,10 +360,12 @@ public sealed class AnnotationAppearance
 		if (changed.HasFlag(Property.FillStyle))
 		{
 			target.FillStyle = values.FillStyle;
+			target.UseCalibratedHatch = values.UseCalibratedHatch;
 		}
 		if (changed.HasFlag(Property.FillScaleOverride))
 		{
 			target.FillScaleOverride = values.FillScaleOverride;
+			target.FillScaleAt100Percent = values.FillScaleAt100Percent;
 		}
 		if (changed.HasFlag(Property.FillLineWidth))
 		{

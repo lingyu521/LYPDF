@@ -12,6 +12,16 @@ public static class TextOutlineProvider
 
 	public static TextOutline? Get(string text, string fontFamily = "SimHei", float emSize = 24f, float? layoutWidth = null)
 	{
+		try
+		{
+			using var family = new FontFamily(fontFamily);
+			return Get(text, family, emSize, layoutWidth);
+		}
+		catch (ArgumentException) { return null; }
+	}
+
+	internal static TextOutline? Get(string text, FontFamily family, float emSize, float? layoutWidth = null)
+	{
 		if (string.IsNullOrEmpty(text))
 		{
 			return null;
@@ -22,7 +32,6 @@ public static class TextOutlineProvider
 		{
 			using (GraphicsPath graphicsPath = new GraphicsPath())
 			{
-				using FontFamily family = new FontFamily(fontFamily);
 				if (layoutWidth.HasValue)
 				{
 					float valueOrDefault = layoutWidth.GetValueOrDefault();
@@ -35,8 +44,7 @@ public static class TextOutlineProvider
 				graphicsPath.Flatten(null, 0.25f);
 				pathData = graphicsPath.PathData;
 			}
-			using FontFamily fontFamily2 = new FontFamily(fontFamily);
-			num = (float)fontFamily2.GetCellAscent(FontStyle.Regular) * emSize / (float)fontFamily2.GetEmHeight(FontStyle.Regular);
+			num = (float)family.GetCellAscent(FontStyle.Regular) * emSize / (float)family.GetEmHeight(FontStyle.Regular);
 		}
 		catch (ArgumentException)
 		{

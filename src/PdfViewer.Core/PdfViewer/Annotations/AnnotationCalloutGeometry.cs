@@ -23,17 +23,22 @@ public enum CalloutAttachment
 public static class AnnotationCalloutGeometry
 {
 	public const int KneeIndex = 2;
+	public const int CloudVertexStart = 3;
+	public const int MaximumCloudVertices = 256;
 	public const double MinimumCloudSide = 6.0;
 	public const double DefaultLandingLength = 28.0;
 	private const double MinimumLandingLength = 14.0;
-	private const double VerticalStubLength = 14.0;
 
-	public static int AttachmentControlIndex(AnnotSpec spec) => spec.Callout == AnnotationCallout.Cloud ? 5 : 2;
+	private static readonly CalloutAttachment[] AttachmentSides =
+		[CalloutAttachment.Left, CalloutAttachment.Right, CalloutAttachment.Top, CalloutAttachment.Bottom];
+
+	public static int AttachmentControlIndex(AnnotSpec spec) => spec.HasPolygonCloud
+		? spec.Pts.Count - CloudVertexStart + 1 : spec.Callout == AnnotationCallout.Cloud ? 5 : 2;
 
 	public static IReadOnlyList<PdfPoint> Controls(AnnotSpec spec)
 	{
 		var landing = GetLanding(spec, TextAnnotationGeometry.Frame(spec));
-		var grip = landing.Start.Equals(landing.Port) ? Midpoint(landing.Start, landing.Elbow) : landing.Start;
+		var grip = Midpoint(landing.Port, landing.Elbow);
 		return spec.Callout == AnnotationCallout.Cloud
 			? [landing.Elbow, .. CloudCorners(spec), grip]
 			: [landing.Elbow, spec.Pts[3], grip];
@@ -41,11 +46,24 @@ public static class AnnotationCalloutGeometry
 
 	public static PdfPoint[] CloudCorners(AnnotSpec spec)
 	{
+		if (spec.HasPolygonCloud)
+			return spec.Pts.Skip(CloudVertexStart).ToArray();
 		var a = spec.Pts[3];
 		var b = spec.Pts[4];
 		double left = Math.Min(a.X, b.X), right = Math.Max(a.X, b.X);
 		double top = Math.Min(a.Y, b.Y), bottom = Math.Max(a.Y, b.Y);
 		return [new(left, top), new(right, top), new(right, bottom), new(left, bottom)];
+	}
+
+	public static bool IsValidCloudPolygon(IReadOnlyList<PdfPoint> vertices) =>
+		vertices.Count is >= 3 and <= MaximumCloudVertices && vertices.All(point =>
+			Math.Abs(point.X) <= 1E8 && Math.Abs(point.Y) <= 1E8) &&
+		!vertices[0].Equals(vertices[^1]) && MeasurementGeometry.Valid(vertices, MeasurementKind.Area);
+
+	internal static PdfRect CloudBounds(IReadOnlyList<PdfPoint> points)
+	{
+		double left = points.Min(point => point.X), top = points.Min(point => point.Y);
+		return new(left, top, points.Max(point => point.X) - left, points.Max(point => point.Y) - top);
 	}
 
 	public static void MoveControl(AnnotSpec spec, int index, PdfPoint target)
@@ -56,8 +74,7 @@ public static class AnnotationCalloutGeometry
 			var landing = GetLanding(spec, frame);
 			CalloutAttachment side = CalloutAttachment.Left;
 			double best = double.PositiveInfinity;
-			foreach (var candidate in new[] { CalloutAttachment.Left, CalloutAttachment.Right,
-				CalloutAttachment.Top, CalloutAttachment.Bottom })
+			foreach (var candidate in AttachmentSides)
 			{
 				double distance = MeasurementGeometry.Distance(target, Port(frame, candidate));
 				if (distance < best)
@@ -66,21 +83,35 @@ public static class AnnotationCalloutGeometry
 					side = candidate;
 				}
 			}
-			SetAttachment(spec, side, MeasurementGeometry.Distance(landing.Start, landing.Elbow));
+			SetAttachment(spec, side, MeasurementGeometry.Distance(landing.Port, landing.Elbow));
 			return;
 		}
 
 		if (index == 0)
 		{
-			spec.CalloutAttachment = Attachment(spec, frame);
-			spec.Pts[KneeIndex] = target;
-			// Store the actual elbow so the saved control geometry matches its drawn position.
-			spec.Pts[KneeIndex] = GetLanding(spec, frame).Elbow;
+			var (port, side) = GetPort(spec, frame);
+			if (!PreservePdfPort(spec))
+				spec.CalloutAttachment = side;
+			var axis = LandingAxis(frame, side);
+			spec.Pts[KneeIndex] = AlongLanding(port, axis,
+				Math.Max(MinimumLandingLength, ProjectLength(port, target, axis)));
 			return;
 		}
 		if (spec.Callout == AnnotationCallout.Arrow)
 		{
 			spec.Pts[3] = target;
+			return;
+		}
+
+		if (spec.HasPolygonCloud)
+		{
+			var vertices = CloudCorners(spec);
+			if (index > 0 && index <= vertices.Length)
+			{
+				vertices[index - 1] = target;
+				if (IsValidCloudPolygon(vertices))
+					spec.Pts[CloudVertexStart + index - 1] = target;
+			}
 			return;
 		}
 
@@ -98,44 +129,64 @@ public static class AnnotationCalloutGeometry
 
 	public static void MoveTextFrame(AnnotSpec spec, double dx, double dy)
 	{
-		spec.CalloutAttachment = Attachment(spec, TextAnnotationGeometry.Frame(spec));
+		if (!PreservePdfPort(spec))
+			spec.CalloutAttachment = Attachment(spec, TextAnnotationGeometry.Frame(spec));
 		for (int i = 0; i <= KneeIndex; i++)
 			spec.Pts[i] = spec.Pts[i].Offset(dx, dy);
 	}
 
-	public static PdfPoint TargetCenter(AnnotSpec spec) =>
-		spec.Callout == AnnotationCallout.Cloud ? Midpoint(spec.Pts[3], spec.Pts[4]) : spec.Pts[3];
+	public static PdfPoint TargetCenter(AnnotSpec spec)
+	{
+		if (!spec.HasPolygonCloud)
+			return spec.Callout == AnnotationCallout.Cloud ? Midpoint(spec.Pts[3], spec.Pts[4]) : spec.Pts[3];
+		var bounds = CloudBounds(CloudCorners(spec));
+		return new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+	}
 
 	public static void SetAttachment(AnnotSpec spec, CalloutAttachment side, double length)
 	{
-		var port = Port(TextAnnotationGeometry.Frame(spec), side);
-		var reference = AnnotationPlacement.Rotate(TargetCenter(spec), port, -spec.Rotation);
-		double x = side switch
-		{
-			CalloutAttachment.Left => -length,
-			CalloutAttachment.Right => length,
-			_ => reference.X < port.X ? -length : length
-		};
+		var frame = TextAnnotationGeometry.Frame(spec);
+		var port = Port(frame, side);
 		spec.CalloutAttachment = side;
-		spec.Pts[KneeIndex] = AnnotationPlacement.Rotate(port.Offset(x, StubOffset(side)), port, spec.Rotation);
+		spec.Pts[KneeIndex] = AlongLanding(port, LandingAxis(frame, side), Math.Max(MinimumLandingLength, length));
 	}
 
 	public static AnnotSpec CloudShape(AnnotSpec spec) => new()
 	{
-		Type = "rect", Pts = [spec.Pts[3], spec.Pts[4]],
-		Color = spec.Color, Thickness = spec.Thickness, LineStyle = LineStyles.RevisionCloud,
-		CloudIntensity = spec.CloudIntensity
+		Type = spec.HasPolygonCloud ? "polygon" : "rect", Pts = spec.Pts.Skip(CloudVertexStart).ToList(),
+		CurveSegments = spec.CurveSegments,
+		Color = spec.CalloutCloudStrokeColor ?? spec.EffectiveCalloutStrokeColor,
+		Thickness = spec.CalloutCloudStrokeWidth ?? spec.Thickness, LineStyle = LineStyles.RevisionCloud,
+		CloudIntensity = spec.CloudIntensity, ImportedCloudOutline = spec.ImportedCloudOutline
 	};
 
 	public static PdfPoint[] Leader(AnnotSpec spec, RevisionCloudGeometry.Outline? cloud = null, IReadOnlyList<PdfPoint>? frame = null)
 	{
 		var landing = GetLanding(spec, frame ?? TextAnnotationGeometry.Frame(spec));
 		var tip = spec.Callout == AnnotationCallout.Cloud
-			? ClosestBoundaryPoint(cloud?.Sample().ToArray() ?? CloudCorners(spec), landing.Elbow)
+			? CloudContact(spec, cloud, landing.Elbow)
 			: spec.Pts[3];
-		return landing.Start.Equals(landing.Port) ? [landing.Port, landing.Elbow, tip]
-			: [landing.Port, landing.Start, landing.Elbow, tip];
+		return [landing.Port, landing.Elbow, tip];
 	}
+
+	private static PdfPoint CloudContact(AnnotSpec spec, RevisionCloudGeometry.Outline? cloud, PdfPoint elbow)
+	{
+		var corners = CloudCorners(spec);
+		if (spec.CalloutCloudContact is { } contact)
+		{
+			var bounds = CloudBounds(corners);
+			elbow = new PdfPoint(bounds.X + bounds.Width * contact.X, bounds.Y + bounds.Height * contact.Y);
+			if (spec.ImportedCloudOutline?.At(CloudShape(spec)) != null)
+				return elbow;
+			// A geometry or strength change can move the new curve away from the saved contact.
+		}
+		var boundary = cloud?.Sample().ToArray() ??
+			(spec.CurveSegments is { Count: > 0 } ? AnnotationCurveGeometry.Sample(spec) : corners);
+		return ClosestBoundaryPoint(boundary, elbow);
+	}
+
+	private static bool PreservePdfPort(AnnotSpec spec) =>
+		spec.CalloutAttachment == CalloutAttachment.Automatic && spec.CalloutPortPosition.HasValue;
 
 	private static CalloutAttachment Attachment(AnnotSpec spec, IReadOnlyList<PdfPoint> frame) => spec.CalloutAttachment switch
 	{
@@ -146,29 +197,59 @@ public static class AnnotationCalloutGeometry
 			? CalloutAttachment.Left : CalloutAttachment.Right
 	};
 
-	private static (PdfPoint Port, PdfPoint Start, PdfPoint Elbow) GetLanding(AnnotSpec spec, IReadOnlyList<PdfPoint> frame)
+	private static (PdfPoint Port, PdfPoint Elbow) GetLanding(AnnotSpec spec, IReadOnlyList<PdfPoint> frame)
 	{
-		var side = Attachment(spec, frame);
-		var port = Port(frame, side);
-		var reference = AnnotationPlacement.Rotate(spec.Pts[KneeIndex], port, -spec.Rotation);
-		double offset = reference.X - port.X;
-		double x = side switch
-		{
-			CalloutAttachment.Left => Math.Min(-MinimumLandingLength, offset),
-			CalloutAttachment.Right => Math.Max(MinimumLandingLength, offset),
-			_ => Math.CopySign(Math.Max(MinimumLandingLength, Math.Abs(offset)), offset)
-		};
-		double y = StubOffset(side);
-		return (port, AnnotationPlacement.Rotate(port.Offset(0, y), port, spec.Rotation),
-			AnnotationPlacement.Rotate(port.Offset(x, y), port, spec.Rotation));
+		var (port, side) = GetPort(spec, frame);
+		var axis = LandingAxis(frame, side);
+		double length = ProjectLength(port, spec.Pts[KneeIndex], axis);
+		// A valid imported landing keeps its length, including short landings.
+		// Very old /CL arrays may have no outward landing to preserve.
+		if (PreservePdfPort(spec))
+			length = length > 1E-06 ? length : DefaultLandingLength;
+		else
+			length = Math.Max(MinimumLandingLength, length);
+		return (port, AlongLanding(port, axis, length));
 	}
 
-	private static double StubOffset(CalloutAttachment side) => side switch
+	private static (PdfPoint Port, CalloutAttachment Side) GetPort(AnnotSpec spec, IReadOnlyList<PdfPoint> frame)
 	{
-		CalloutAttachment.Top => -VerticalStubLength,
-		CalloutAttachment.Bottom => VerticalStubLength,
-		_ => 0
-	};
+		if (PreservePdfPort(spec) && spec.CalloutPortPosition is { } position)
+		{
+			var origin = frame[0];
+			var contact = new PdfPoint(
+				origin.X + (frame[1].X - origin.X) * position.X + (frame[3].X - origin.X) * position.Y,
+				origin.Y + (frame[1].Y - origin.Y) * position.X + (frame[3].Y - origin.Y) * position.Y);
+			double width = MeasurementGeometry.Distance(frame[0], frame[1]);
+			double height = MeasurementGeometry.Distance(frame[0], frame[3]);
+			return (contact, AttachmentSides.MinBy(side =>
+				(Math.Round(EdgeDistance(side), 3), -ProjectLength(contact, spec.Pts[KneeIndex], LandingAxis(frame, side)))));
+
+			double EdgeDistance(CalloutAttachment side) => side switch
+			{
+				CalloutAttachment.Left => Math.Abs(position.X) * width,
+				CalloutAttachment.Right => Math.Abs(position.X - 1) * width,
+				CalloutAttachment.Top => Math.Abs(position.Y) * height,
+				_ => Math.Abs(position.Y - 1) * height
+			};
+		}
+		var side = Attachment(spec, frame);
+		return (Port(frame, side), side);
+	}
+
+	private static (bool Horizontal, double Sign) LandingAxis(IReadOnlyList<PdfPoint> frame, CalloutAttachment side)
+	{
+		var port = Port(frame, side);
+		var center = Midpoint(frame[0], frame[2]);
+		double dx = port.X - center.X, dy = port.Y - center.Y;
+		bool horizontal = Math.Abs(dx) >= Math.Abs(dy);
+		return (horizontal, Math.CopySign(1, horizontal ? dx : dy));
+	}
+
+	private static double ProjectLength(PdfPoint port, PdfPoint target, (bool Horizontal, double Sign) axis) =>
+		(axis.Horizontal ? target.X - port.X : target.Y - port.Y) * axis.Sign;
+
+	private static PdfPoint AlongLanding(PdfPoint port, (bool Horizontal, double Sign) axis, double length) =>
+		axis.Horizontal ? port.Offset(axis.Sign * length, 0) : port.Offset(0, axis.Sign * length);
 
 	private static PdfPoint Port(IReadOnlyList<PdfPoint> frame, CalloutAttachment side) => side switch
 	{
@@ -207,6 +288,13 @@ public static class AnnotationCalloutGeometry
 		if (spec.Callout != AnnotationCallout.Arrow)
 			return [];
 		var ending = AnnotationStrokeGeometry.Arrow(leader, spec.Arrow, spec.Thickness);
+		if (ending.Count != 0 && spec.CalloutArrowScale is double scale && scale is > 0 and <= 128)
+		{
+			PdfPoint endpoint = leader[^1];
+			double factor = 7.8 * scale / AnnotationStrokeGeometry.ArrowLength(spec.Thickness);
+			ending = ending.Select(point => endpoint.Offset((point.X - endpoint.X) * factor,
+				(point.Y - endpoint.Y) * factor)).ToList();
+		}
 		// The callout's hollow ending is the open arrow used for drafting leaders.
 		if (spec.Arrow == ArrowStyles.Hollow && ending.Count == 3)
 			return [ending[1], ending[0], ending[2]];

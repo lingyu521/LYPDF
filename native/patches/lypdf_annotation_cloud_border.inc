@@ -25,6 +25,8 @@ FPDFAnnot_SetCloudyBorder(FPDF_ANNOTATION handle,
   auto border = dictionary->GetOrCreateDictFor("BS");
   border->SetNewFor<CPDF_Name>("S", "S");
   border->SetNewFor<CPDF_Number>("W", stroke_width);
+  if (subtype == "Polygon")
+    dictionary->SetNewFor<CPDF_Name>("IT", "PolygonCloud");
 
   if (has_inner_rectangle) {
     // All sides use the same inset. /Rect also encloses the appearance.

@@ -1,5 +1,40 @@
 [
   {
+    "key": "S_5c7b5879f140",
+    "zhCN": "文字线型",
+    "enUS": "Text line"
+  },
+  {
+    "key": "S_d8db34e5f4ce",
+    "zhCN": "线内文字",
+    "enUS": "Line label"
+  },
+  {
+    "key": "S_186bc90d9ee4",
+    "zhCN": "文字净间距（mm）",
+    "enUS": "Clear label spacing (mm)"
+  },
+  {
+    "key": "S_7e3d10c18dd2",
+    "zhCN": "文字间连接线",
+    "enUS": "Line between labels"
+  },
+  {
+    "key": "S_76caaaebccf0",
+    "zhCN": "请输入可显示的单行文字。",
+    "enUS": "Enter a printable, single-line label."
+  },
+  {
+    "key": "S_d10e8730cdcc",
+    "zhCN": "文字净间距范围为 0.5–1000 mm。",
+    "enUS": "Clear label spacing must be between 0.5 and 1000 mm."
+  },
+  {
+    "key": "S_1efc9eed164e",
+    "zhCN": "PDF 原始节距（{0} pt）",
+    "enUS": "Original PDF dashes ({0} pt)"
+  },
+  {
     "key": "S_ded09e4dcd92",
     "zhCN": "批注属性",
     "enUS": "Annotation properties"
@@ -128,6 +163,21 @@
     "key": "S_fb3699d3c618",
     "zhCN": "逐点绘制云线，按 Enter 闭合。按住 Ctrl 可拖出矩形云线",
     "enUS": "Click to place cloud vertices and press Enter to close. Hold Ctrl and drag a rectangular cloud."
+  },
+  {
+    "key": "S_795ee0157d9f",
+    "zhCN": "云线引注需要至少三个有效节点，边线不能交叉。",
+    "enUS": "A cloud callout needs at least three valid vertices. Its edges cannot cross."
+  },
+  {
+    "key": "S_0f6e7705fe4c",
+    "zhCN": "已达云线引注节点上限，按 Enter 闭合或撤回上一点。",
+    "enUS": "Cloud callout vertex limit reached. Press Enter to close, or undo the last vertex."
+  },
+  {
+    "key": "S_b1605fc42c24",
+    "zhCN": "点击起点闭合，随后放置文字框。",
+    "enUS": "Click the first point to close the cloud, then place the text box."
   },
   {
     "key": "S_d2707f6b2fbd",
@@ -2748,6 +2798,16 @@
     "key": "S_e4d533fd5e49",
     "zhCN": "图案比例",
     "enUS": "Pattern Scale"
+  },
+  {
+    "key": "S_8d218b2d6fd1",
+    "zhCN": "图案比例（%）",
+    "enUS": "Pattern Scale (%)"
+  },
+  {
+    "key": "S_3dbdaa15e98a",
+    "zhCN": "填充不透明度 {0:F0}%",
+    "enUS": "Fill Opacity {0:F0}%"
   },
   {
     "key": "S_576638758b09",
@@ -14785,9 +14845,9 @@
     "enUS": "This test build may corrupt PDFs or cause data loss. Work on copies, keep independent backups, and verify the output. The software license and applicable law govern warranty and liability.\n\n"
   },
   {
-    "key": "S_203f2fa55c6b",
-    "zhCN": "第三方开源代码声明：组件、图标、字体和模型保留各自许可。随包的界面字体 Sarasa Fixed SC 1.0.42 采用 SIL OFL 1.1。Windows 平台组件的条款及 WebView2 SDK 的 BSD 许可证可在“第三方许可与版权”查看。",
-    "enUS": "Third-party licenses apply to the respective software, icons, fonts and models. The bundled Sarasa Fixed SC 1.0.42 UI font is licensed under SIL OFL 1.1. See “Third-party licenses and copyright” for the Windows platform terms and the WebView2 SDK BSD license."
+    "key": "S_c255adc39b16",
+    "zhCN": "第三方开源代码声明：组件、图标、字体和模型保留各自许可。界面与新建文字线型使用随包的 Sarasa Fixed SC 1.0.42，采用 SIL OFL 1.1。Windows 平台组件的条款及 WebView2 SDK 的 BSD 许可证可在“第三方许可与版权”查看。",
+    "enUS": "Third-party licenses apply to the respective software, icons, fonts and models. The interface and new text line styles use bundled Sarasa Fixed SC 1.0.42 under SIL OFL 1.1. See “Third-party licenses and copyright” for the Windows platform terms and the WebView2 SDK BSD license."
   },
   {
     "key": "S_a762e7e650e2",
@@ -16289,5 +16349,90 @@
     "key": "S_7b5c08ab1c34",
     "zhCN": "图案集导出失败：{0}",
     "enUS": "Could not export the pattern set. {0}"
+  },
+  {
+    "key": "S_ce48229af08b",
+    "zhCN": "圆弧",
+    "enUS": "Circular arc"
+  },
+  {
+    "key": "S_04fe3f93c393",
+    "zhCN": "椭圆弧",
+    "enUS": "Elliptical arc"
+  },
+  {
+    "key": "S_a76545fd9abd",
+    "zhCN": "扇形",
+    "enUS": "Sector"
+  },
+  {
+    "key": "S_dea1495882c9",
+    "zhCN": "将线段转换为直线",
+    "enUS": "Convert to Straight Segment"
+  },
+  {
+    "key": "S_b4cd946f589e",
+    "zhCN": "将线段转换为圆弧",
+    "enUS": "Convert to Arc Segment"
+  },
+  {
+    "key": "S_dc2a9c463029",
+    "zhCN": "将控制点转换为曲线",
+    "enUS": "Convert Control Point to Curve"
+  },
+  {
+    "key": "S_4746f86b74b2",
+    "zhCN": "将控制点转换为折角",
+    "enUS": "Convert Control Point to Corner"
+  },
+  {
+    "key": "S_d2e7e34f6d8b",
+    "zhCN": "指定椭圆外框的第一角",
+    "enUS": "Pick the first corner of the ellipse bounds"
+  },
+  {
+    "key": "S_1a819f9f4fe5",
+    "zhCN": "指定椭圆外框的对角",
+    "enUS": "Pick the opposite corner of the ellipse bounds"
+  },
+  {
+    "key": "S_7b38aada5bbc",
+    "zhCN": "指定椭圆弧的起始方向",
+    "enUS": "Pick the start direction of the elliptical arc"
+  },
+  {
+    "key": "S_56c257f6057e",
+    "zhCN": "指定椭圆弧的终止方向",
+    "enUS": "Pick the end direction of the elliptical arc"
+  },
+  {
+    "key": "S_aa80cb045bb2",
+    "zhCN": "指定弧线起点",
+    "enUS": "Pick the arc start point"
+  },
+  {
+    "key": "S_4fb6bf3050c5",
+    "zhCN": "指定弧线经过点",
+    "enUS": "Pick a point along the arc"
+  },
+  {
+    "key": "S_bfa8d165233d",
+    "zhCN": "指定弧线终点",
+    "enUS": "Pick the arc end point"
+  },
+  {
+    "key": "S_f05c6fc41fcc",
+    "zhCN": "椭圆外框需要有宽度和高度，请重新指定对角。",
+    "enUS": "The ellipse bounds need width and height. Pick the opposite corner again."
+  },
+  {
+    "key": "S_cd5a0b56cb67",
+    "zhCN": "当前位置不能形成弧线，请重新指定终点。",
+    "enUS": "This point does not form an arc. Pick another end point."
+  },
+  {
+    "key": "S_0e90547f308e",
+    "zhCN": "{0}已完成，可拖动控制点调整。",
+    "enUS": "{0} created. Drag its control points to adjust it."
   }
 ]

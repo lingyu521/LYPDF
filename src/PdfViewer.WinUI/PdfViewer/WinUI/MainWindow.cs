@@ -165,7 +165,8 @@ public sealed partial class MainWindow : Window
 	private sealed record AnnotationMeasurementUnitChoice(string Unit, string Name);
 
 	private sealed record AnnotationVertexContext(TabSession Session, PdfDocument Document, int Page, int Version,
-		AnnotSpec Target, PdfPoint Point, PdfPoint[] Before, CalloutAttachment AttachmentBefore);
+		AnnotSpec Target, PdfPoint Point, PdfPoint[] Before, CalloutAttachment AttachmentBefore,
+		List<AnnotationCurveSegment>? CurvesBefore, AnnotationArc? ArcBefore, CloudOutlineTemplate? CloudOutlineBefore);
 
 	private sealed class SessionAutomationBackend(MainWindow window, FileAutomationBackend files) : IAutomationBackend, IAsyncDisposable
 	{
@@ -1529,7 +1530,8 @@ public sealed partial class MainWindow : Window
 		Move,
 		Resize,
 		Vertex,
-		CalloutText
+		CalloutText,
+		ExternalLine
 	}
 
 	private sealed class PendingEmbeddedGesture
@@ -1912,7 +1914,7 @@ public sealed partial class MainWindow : Window
 
 	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null);
 
-	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity, HatchPattern? ExternalPattern);
+	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool UseCalibratedHatch, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double? FillScaleAt100Percent, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity, HatchPattern? ExternalPattern, PolylineStroke? ImportedLineStroke, TextLinePattern? TextLine = null);
 
 	private sealed record BookmarkRegionCaption(string Label, bool Active);
 
@@ -3230,8 +3232,6 @@ public sealed partial class MainWindow : Window
 
 	private bool _stylePresentationQueued;
 
-	private string? _fillScaleItemsKey;
-
 	private RgbColorDialog? _propertyColorDialog;
 
 	private Task<bool>? _recentMenuOpenTask;
@@ -3993,7 +3993,7 @@ public sealed partial class MainWindow : Window
 
 	private ToggleButton[] AnnotToolButtons =>
 	[
-		TglAnnotRect, TglAnnotEllipse, TglAnnotPen, TglAnnotLine, TglAnnotPolyline, TglAnnotPolygon, TglAnnotRevisionCloud, TglAnnotText, TglAnnotCallout, TglAnnotCloudCallout, TglAnnotHighlight, TglAnnotUnderline, TglAnnotStrikeout,
+		TglAnnotRect, TglAnnotEllipse, TglAnnotPen, TglAnnotLine, TglAnnotTextLine, TglAnnotArc, TglAnnotEllipseArc, TglAnnotSector, TglAnnotPolyline, TglAnnotPolygon, TglAnnotRevisionCloud, TglAnnotText, TglAnnotCallout, TglAnnotCloudCallout, TglAnnotHighlight, TglAnnotUnderline, TglAnnotStrikeout,
 		TglAnnotSquiggly, TglAnnotStamp, TglAnnotSnapshot, TglEraseContent, TglErasePolygon
 	];
 
@@ -4262,12 +4262,12 @@ public sealed partial class MainWindow : Window
 
 	private bool CloudRectangleActive => _annotTool == "cloud" && _annotDragging;
 
-	private bool MultiPointAnnotationActive => _annotTool is "polyline" or "polygon" ||
-		(_annotTool == "cloud" && !CloudRectangleActive);
+	private bool MultiPointAnnotationActive => _annotTool is "polyline" or "polygon" || IsArcTool(_annotTool) ||
+		(_annotTool == "cloud" && !CloudRectangleActive) || CloudCalloutPickingVertices;
 
 	private bool PointPickingAnnotationActive => MultiPointAnnotationActive || _annotTool == "erasepolygon";
 
-	private bool ClosedAnnotationDraft => _annotTool is "polygon" or "cloud" or "erasepolygon";
+	private bool ClosedAnnotationDraft => _annotTool is "polygon" or "cloud" or "erasepolygon" or CloudCalloutTool;
 
 	private double DraftScreenUnit => 1.0 / (Math.Max(0.01, _zoom) * (Content?.XamlRoot?.RasterizationScale ?? 1.0));
 
@@ -6277,6 +6277,8 @@ public sealed partial class MainWindow : Window
 	{
 		if (spec is { HasCallout: true })
 			return ToolName(spec.Callout == AnnotationCallout.Cloud ? CloudCalloutTool : ArrowCalloutTool);
+		if (spec?.Arc is { } arc)
+			return ToolName(spec.HasFillContent ? SectorArcTool : arc.IsCircular ? CircularArcTool : EllipticalArcTool);
 		if (spec == null || !(spec.Type == "stamp") || !spec.IsImageAnnotation)
 		{
 			return ToolName(spec.Type);
@@ -6286,7 +6288,7 @@ public sealed partial class MainWindow : Window
 
 	private bool OpenAnnotationPropertiesAt(Windows.Foundation.Point point)
 	{
-		if (TextFrameHandleAt(point) >= 0 || LineEndpointAt(point))
+		if (TextFrameHandleAt(point) >= 0 || AnnotationEditControlAt(point))
 			return false;
 		AnnotSpec annotSpec = HitTestAnnot(point);
 		if (annotSpec == null)
@@ -7251,11 +7253,18 @@ public sealed partial class MainWindow : Window
 					}
 				}
 				hashCode.Add(item2.FillStyle);
+				hashCode.Add(item2.UseCalibratedHatch);
 				hashCode.Add(item2.FillScaleOverride);
+				hashCode.Add(item2.FillScaleAt100Percent);
 				hashCode.Add(item2.FillLineWidth);
 				hashCode.Add(item2.Arrow);
 				hashCode.Add(item2.ArrowTail);
 				hashCode.Add(item2.LineStyle);
+				var originalDashes = item2.ImportedPolylineStroke?.ActiveDashes(item2.LineStyle);
+				hashCode.Add(originalDashes?.Length ?? 0);
+				if (originalDashes != null)
+					foreach (float length in originalDashes)
+						hashCode.Add(length);
 				hashCode.Add(item2.VectorRotation);
 				hashCode.Add(item2.StampBox);
 				hashCode.Add(item2.IsFillHighlight);
@@ -7269,6 +7278,10 @@ public sealed partial class MainWindow : Window
 				hashCode.Add(item2.RasterBgra);
 				hashCode.Add(item2.ExternalPattern);
 				hashCode.Add(item2.ImageOutline);
+				hashCode.Add(item2.Arc);
+				if (item2.CurveSegments != null)
+					foreach (var curve in item2.CurveSegments)
+						hashCode.Add(curve);
 				foreach (PdfPoint pt in item2.Pts)
 				{
 					hashCode.Add(pt);
@@ -7292,7 +7305,7 @@ public sealed partial class MainWindow : Window
 			return null;
 		}
 		return new AnnotationVertexContext(_s, doc, _page, doc.ContentVersion, target, point,
-			target.Pts.ToArray(), target.CalloutAttachment);
+			target.Pts.ToArray(), target.CalloutAttachment, target.CurveSegments?.ToList(), target.Arc, target.ImportedCloudOutline);
 	}
 
 	private void ClearAnnotationVertexContext()
@@ -7303,7 +7316,8 @@ public sealed partial class MainWindow : Window
 	private void CaptureAnnotationVertexContext(Windows.Foundation.Point contentPoint)
 	{
 		_annotationVertexContext = null;
-		if (_selSpec is { Type: "polyline" or "polygon" } selected)
+		if (_selSpec is { } selected && (selected.Type is "polyline" or "polygon" ||
+			selected.HasCallout && selected.Callout == AnnotationCallout.Cloud))
 		{
 			var (x, y) = ToPagePt(contentPoint);
 			_annotationVertexContext = NewAnnotationVertexContext(selected, new PdfPoint(x, y));
@@ -7323,18 +7337,27 @@ public sealed partial class MainWindow : Window
 		}
 		if (requireOriginalGeometry)
 		{
-			return context.Target.Pts.SequenceEqual(context.Before) && context.Target.CalloutAttachment == context.AttachmentBefore;
+			return context.Target.Pts.SequenceEqual(context.Before) && context.Target.CalloutAttachment == context.AttachmentBefore &&
+				context.Target.Arc == context.ArcBefore && SameCurveSegments(context.Target.CurveSegments, context.CurvesBefore);
 		}
 		return true;
 	}
 
 	private static bool ValidAnnotationVertexGeometry(AnnotSpec target, IReadOnlyList<PdfPoint> points)
 	{
+		if (target.Type == "arc")
+			return AnnotationArcGeometry.IsValid(target.Arc);
 		if (target.HasCallout)
+		{
+			if (target.HasPolygonCloud)
+				return points.Take(AnnotationCalloutGeometry.CloudVertexStart)
+					.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y)) &&
+					AnnotationCalloutGeometry.IsValidCloudPolygon(points.Skip(AnnotationCalloutGeometry.CloudVertexStart).ToArray());
 			return points.Count == target.Pts.Count && points.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y)) &&
 				(target.Callout != AnnotationCallout.Cloud ||
 				 (Math.Abs(points[4].X - points[3].X) >= AnnotationCalloutGeometry.MinimumCloudSide &&
 				  Math.Abs(points[4].Y - points[3].Y) >= AnnotationCalloutGeometry.MinimumCloudSide));
+		}
 		bool flag = target.Type == "polygon";
 		if (!MultiPointGeometry.CanFinish(points, flag))
 		{
@@ -7402,16 +7425,30 @@ public sealed partial class MainWindow : Window
 	private (int Index, PdfPoint Projection, double Distance) AnnotationVertexEdgeAt(AnnotationVertexContext context)
 	{
 		int item = -1;
-		double num = 12.0;
+		double num = CurveEdgeHitTolerance(context.Target);
 		PdfPoint item2 = default;
 		PdfPoint[] before = context.Before;
-		int num2 = ((context.Target.Type == "polygon") ? before.Length : (before.Length - 1));
+		int start = context.Target.HasPolygonCloud ? AnnotationCalloutGeometry.CloudVertexStart : 0;
+		int num2 = context.Target.Type == "polygon" || context.Target.HasPolygonCloud ? before.Length : before.Length - 1;
 		double num3 = AnnotationVertexCoordinateTolerance(before);
 		Windows.Foundation.Point a = ToDip(context.Point);
-		for (int i = 0; i < num2; i++)
+		for (int i = start; i < num2; i++)
 		{
+			int edge = i - start;
+			if (context.CurvesBefore?.Any(curve => curve.Edge == edge) == true)
+			{
+				var nearest = AnnotationCurveGeometry.ClosestPoint(context.Target, edge, context.Point);
+				double distance = Dist(a, ToDip(nearest.Point));
+				if (nearest.T > .01 && nearest.T < .99 && distance <= num)
+				{
+					item = i;
+					item2 = nearest.Point;
+					num = distance;
+				}
+				continue;
+			}
 			PdfPoint b = before[i];
-			PdfPoint b2 = before[(i + 1) % before.Length];
+			PdfPoint b2 = before[i + 1 < before.Length ? i + 1 : start];
 			double num4 = b2.X - b.X;
 			double num5 = b2.Y - b.Y;
 			double num6 = num4 * num4 + num5 * num5;
@@ -7440,7 +7477,8 @@ public sealed partial class MainWindow : Window
 		int result = -1;
 		double num = 12.0;
 		Windows.Foundation.Point a = ToDip(context.Point);
-		for (int i = 0; i < context.Before.Length; i++)
+		int start = context.Target.HasPolygonCloud ? AnnotationCalloutGeometry.CloudVertexStart : 0;
+		for (int i = start; i < context.Before.Length; i++)
 		{
 			double num2 = Dist(a, ToDip(context.Before[i]));
 			if (num2 <= num)
@@ -7454,16 +7492,24 @@ public sealed partial class MainWindow : Window
 
 	private void AddAnnotationVertexCommands(MenuFlyout menu, bool fromList)
 	{
-		if (fromList || _selSpec is not { Type: "polyline" or "polygon" })
+		if (fromList || _selSpec is not { } selected)
 			return;
 
 		AnnotationVertexContext? context = _annotationVertexContext;
+		if (!(selected.Type is "polyline" or "polygon" || selected.HasPolygonCloud))
+		{
+			if (selected.HasCallout && selected.Callout == AnnotationCallout.Cloud)
+				AddCurveEdgeCommands(menu, context);
+			return;
+		}
 		bool canChange = context != null && AnnotationVertexContextCurrent(context) &&
 			_geomDrag == GeomDrag.None && !_annotDragging && _polyPts.Count == 0 &&
 			AnnotationVertexCountCanChange(context.Target);
-		bool enabled = canChange && AnnotationVertexEdgeAt(context!).Index >= 0;
+		bool enabled = canChange && (!selected.HasPolygonCloud ||
+			context!.Before.Length - AnnotationCalloutGeometry.CloudVertexStart < AnnotationCalloutGeometry.MaximumCloudVertices) &&
+			AnnotationVertexEdgeAt(context!).Index >= 0;
 		bool enabled2 = canChange && AnnotationVertexAt(context!) >= 0 &&
-			context!.Before.Length > (context.Target.Type == "polygon" ? 3 : 2);
+			context!.Before.Length > MinimumAnnotationVertexPointCount(context.Target);
 		menu.Items.Add(new MenuFlyoutSeparator());
 		menu.Items.Add(Item(UiText.L("添加节点"), "", () =>
 		{
@@ -7473,7 +7519,11 @@ public sealed partial class MainWindow : Window
 		{
 			ChangeAnnotationVertex(context, remove: true);
 		}, enabled2));
+		AddCurveEdgeCommands(menu, context);
 	}
+
+	private static int MinimumAnnotationVertexPointCount(AnnotSpec spec) => spec.HasPolygonCloud
+		? AnnotationCalloutGeometry.CloudVertexStart + 3 : spec.Type == "polygon" ? 3 : 2;
 
 	private bool ChangeAnnotationVertex(AnnotationVertexContext? context, bool remove)
 	{
@@ -7482,14 +7532,23 @@ public sealed partial class MainWindow : Window
 			return false;
 		}
 		List<PdfPoint> list = context.Before.ToList();
+		var working = CreateCurveEditSpec(context);
+		int first = context.Target.HasPolygonCloud ? AnnotationCalloutGeometry.CloudVertexStart : 0;
 		if (remove)
 		{
 			int num = AnnotationVertexAt(context);
-			if (num < 0 || list.Count <= ((context.Target.Type == "polygon") ? 3 : 2))
+			if (num < 0 || list.Count <= MinimumAnnotationVertexPointCount(context.Target))
 			{
 				return false;
 			}
-			list.RemoveAt(num);
+			if (context.CurvesBefore is { Count: > 0 })
+			{
+				if (!AnnotationCurveGeometry.RemoveVertex(working, num - first))
+					return false;
+				list = working.Pts;
+			}
+			else
+				list.RemoveAt(num);
 		}
 		else
 		{
@@ -7498,20 +7557,28 @@ public sealed partial class MainWindow : Window
 			{
 				return false;
 			}
-			list.Insert(tuple.Item1 + 1, tuple.Item2);
+			if (context.CurvesBefore is { Count: > 0 })
+			{
+				if (!AnnotationCurveGeometry.InsertVertex(working, tuple.Item1 - first, tuple.Item2))
+					return false;
+				list = working.Pts;
+			}
+			else
+				list.Insert(tuple.Item1 + 1, tuple.Item2);
 		}
 		if (!ValidAnnotationVertexGeometry(context.Target, list))
 		{
 			TxtStatus.Text = UiText.L("节点调整会产生无效图形，已保留原形状。");
 			return false;
 		}
-		CommitAnnotationVertexGeometry(context, list, remove ? UiText.L("删除节点") : UiText.L("添加节点"));
+		CommitAnnotationVertexGeometry(context, list, remove ? UiText.L("删除节点") : UiText.L("添加节点"),
+			context.AttachmentBefore, working.CurveSegments, context.ArcBefore, working.ImportedCloudOutline);
 		ClearAnnotationVertexContext();
 		return true;
 	}
 
 	private void ApplyAnnotationVertexGeometry(TabSession session, int page, string id, IReadOnlyList<PdfPoint> points,
-		CalloutAttachment attachment)
+		CalloutAttachment attachment, List<AnnotationCurveSegment>? curves, AnnotationArc? arc, CloudOutlineTemplate? cloudOutline)
 	{
 		if (!session.AnnotsByPage.TryGetValue(page, out List<AnnotSpec> value))
 		{
@@ -7522,10 +7589,13 @@ public sealed partial class MainWindow : Window
 		{
 			annotSpec.Pts = points.ToList();
 			annotSpec.CalloutAttachment = attachment;
+			annotSpec.CurveSegments = curves?.ToList();
+			annotSpec.Arc = arc;
+			annotSpec.ImportedCloudOutline = cloudOutline;
 			PrepareMeasurementLabel(annotSpec);
 			if (session == _s)
 			{
-				RebuildAnnotLayer();
+				RefreshCommittedGeometry(annotSpec);
 				RefreshPropPanel();
 				UpdateStatus();
 			}
@@ -7533,21 +7603,24 @@ public sealed partial class MainWindow : Window
 	}
 
 	private void CommitAnnotationVertexGeometry(AnnotationVertexContext context, IReadOnlyList<PdfPoint> after,
-		string description, CalloutAttachment attachment = CalloutAttachment.Automatic)
+		string description, CalloutAttachment attachment = CalloutAttachment.Automatic,
+		List<AnnotationCurveSegment>? curves = null, AnnotationArc? arc = null, CloudOutlineTemplate? cloudOutline = null)
 	{
 		TabSession session = context.Session;
 		int page = context.Page;
 		string id = context.Target.Id;
 		PdfPoint[] before = context.Before.ToArray();
 		PdfPoint[] edited = after.ToArray();
+		List<AnnotationCurveSegment>? editedCurves = curves?.ToList();
 		session.Undo.Push(new LambdaCommand(description, (IEntityResolver _) =>
 		{
-			ApplyAnnotationVertexGeometry(session, page, id, edited, attachment);
+			ApplyAnnotationVertexGeometry(session, page, id, edited, attachment, editedCurves, arc, cloudOutline);
 		}, (IEntityResolver _) =>
 		{
-			ApplyAnnotationVertexGeometry(session, page, id, before, context.AttachmentBefore);
+			ApplyAnnotationVertexGeometry(session, page, id, before, context.AttachmentBefore,
+				context.CurvesBefore, context.ArcBefore, context.CloudOutlineBefore);
 		}));
-		ApplyAnnotationVertexGeometry(session, page, id, edited, attachment);
+		ApplyAnnotationVertexGeometry(session, page, id, edited, attachment, editedCurves, arc, cloudOutline);
 		TxtStatus.Text = UiText.LF($"{description}（可撤销）");
 	}
 
@@ -7558,6 +7631,9 @@ public sealed partial class MainWindow : Window
 		{
 			annotationVertexDragContext.Target.Pts = annotationVertexDragContext.Before.ToList();
 			annotationVertexDragContext.Target.CalloutAttachment = annotationVertexDragContext.AttachmentBefore;
+			annotationVertexDragContext.Target.CurveSegments = annotationVertexDragContext.CurvesBefore?.ToList();
+			annotationVertexDragContext.Target.Arc = annotationVertexDragContext.ArcBefore;
+			annotationVertexDragContext.Target.ImportedCloudOutline = annotationVertexDragContext.CloudOutlineBefore;
 			PrepareMeasurementLabel(annotationVertexDragContext.Target);
 			_annotationVertexDragContext = null;
 		}
@@ -7572,16 +7648,21 @@ public sealed partial class MainWindow : Window
 		}
 		List<PdfPoint> list = annotationVertexDragContext.Target.Pts.ToList();
 		var attachment = annotationVertexDragContext.Target.CalloutAttachment;
+		var curves = annotationVertexDragContext.Target.CurveSegments?.ToList();
+		var arc = annotationVertexDragContext.Target.Arc;
+		var cloudOutline = annotationVertexDragContext.Target.ImportedCloudOutline;
 		bool flag = AnnotationVertexContextCurrent(annotationVertexDragContext, requireOriginalGeometry: false) && ValidAnnotationVertexGeometry(annotationVertexDragContext.Target, list);
 		RestoreAnnotationVertexDrag();
 		if (moved && flag && (!list.SequenceEqual(annotationVertexDragContext.Before) ||
-			attachment != annotationVertexDragContext.AttachmentBefore))
+			attachment != annotationVertexDragContext.AttachmentBefore || arc != annotationVertexDragContext.ArcBefore ||
+			!SameCurveSegments(curves, annotationVertexDragContext.CurvesBefore)))
 		{
-			var description = movingCalloutText ? UiText.L("移动文字框") : UiText.L("移动节点");
-			CommitAnnotationVertexGeometry(annotationVertexDragContext, list, description, attachment);
+			var description = movingCalloutText ? UiText.L("移动文字框") : IsArcControlOrCurveControl(_geomVertex, arc)
+				? UiText.L("移动曲线控制点") : UiText.L("移动节点");
+			CommitAnnotationVertexGeometry(annotationVertexDragContext, list, description, attachment, curves, arc, cloudOutline);
 			return;
 		}
-		RebuildAnnotLayer();
+		RefreshCommittedGeometry(annotationVertexDragContext.Target);
 		RefreshPropPanel();
 		if (moved && !flag)
 		{
@@ -9824,6 +9905,16 @@ public sealed partial class MainWindow : Window
 		Tool("多边形", TglAnnotPolygon);
 		Tool("修订云线", TglAnnotRevisionCloud);
 		Tool("直线", TglAnnotLine);
+		Tool("文字线型", TglAnnotTextLine);
+		Tool("圆弧", TglAnnotArc);
+		Tool("椭圆弧", TglAnnotEllipseArc);
+		Tool("扇形", TglAnnotSector);
+		foreach (var button in new[] { TglAnnotArc, TglAnnotEllipseArc, TglAnnotSector })
+		{
+			string label = ToolName((string)button.Tag);
+			AutomationProperties.SetName(button, label);
+			ToolTipService.SetToolTip(button, label);
+		}
 		Tool("折线", TglAnnotPolyline);
 		Tool("自由笔", TglAnnotPen);
 		menu.Items.Insert(position++, new MenuFlyoutSeparator());
@@ -12751,7 +12842,7 @@ public sealed partial class MainWindow : Window
 			{
 				inputCursor = CurRegionCommandArrow;
 			}
-			else if (_dragging || _spacePan)
+			else if (_dragging || _spacePan || _geomDrag == GeomDrag.ExternalLine)
 			{
 				inputCursor = CurSizeAll;
 			}
@@ -12776,12 +12867,13 @@ public sealed partial class MainWindow : Window
 				inputCursor = ((CursorModeNow == CursorMode.Hand) ? CurHand : CurArrow);
 			}
 			InputCursor inputCursor2 = inputCursor;
-			if (!RegionCommandCursorActive && !_formatPainterActive && _imageLeaderSource == null && _bookmarkPick == null && !_dragging && !_spacePan && _annotTool == null && !_annotDragging && !_textSelecting && lastContentPt.HasValue)
+			if (!RegionCommandCursorActive && !_formatPainterActive && _imageLeaderSource == null && _bookmarkPick == null && !_dragging && !_spacePan && _geomDrag != GeomDrag.ExternalLine && _annotTool == null && !_annotDragging && !_textSelecting && lastContentPt.HasValue)
 			{
 				Windows.Foundation.Point valueOrDefault = lastContentPt.GetValueOrDefault();
 				if (InContentBox(valueOrDefault))
 				{
-					if (LineEndpointAt(valueOrDefault))
+					if (AnnotationEditControlAt(valueOrDefault) ||
+						ExternalLineEndpointAt(ExternalPointerMarkup, valueOrDefault).HasValue)
 					{
 						inputCursor2 = CurSizeAll;
 					}
@@ -14629,7 +14721,7 @@ public sealed partial class MainWindow : Window
 	{
 		PdfPoint pdfPoint = _annotRawFrom;
 		bool flag = shiftOverride ?? DrawingShiftDown;
-		if (_annotTool == "line" && (flag || _orthoEnabled))
+		if (_annotTool is ("line" or "textline") && (flag || _orthoEnabled))
 		{
 			pdfPoint = _annotFrom;
 			rawTo = CadDrawingMath.Constrain(pdfPoint, rawTo, flag, _orthoEnabled);
@@ -14645,9 +14737,9 @@ public sealed partial class MainWindow : Window
 		PdfPoint snappedTo2 = snappedTo;
 		double drawingPixelsPerPoint = DrawingPixelsPerPoint;
 		string annotTool = _annotTool;
-		bool flag2 = ((annotTool == "line" || annotTool == "text"));
+		bool flag2 = annotTool is "line" or "text" or "textline";
 		(_annotFrom, _annotTo) = DrawingConstraints.ResolveSnappedDrag(rawFrom, rawTo2, annotFrom, snappedTo2, drawingPixelsPerPoint, !flag2);
-		if (_annotTool == "line" && (flag || _orthoEnabled))
+		if (_annotTool is ("line" or "textline") && (flag || _orthoEnabled))
 		{
 			_annotTo = CadDrawingMath.Constrain(_annotFrom, _annotTo, flag, _orthoEnabled);
 		}
@@ -15073,6 +15165,20 @@ public sealed partial class MainWindow : Window
 		{
 			return -1;
 		}
+		if (selSpec.Arc is { } arc)
+			return HitArcEditControl(arc, contentPt);
+		int vertex = HitPrimaryVertex(selSpec, contentPt);
+		if (selSpec.CurveSegments is not { Count: > 0 })
+			return vertex;
+		var grip = HitCurveHandle(selSpec, contentPt);
+		if (grip.Index < 0 || vertex < 0)
+			return grip.Index >= 0 ? grip.Index : vertex;
+		var vertexPoint = selSpec.HasCallout ? AnnotationCalloutGeometry.Controls(selSpec)[vertex] : selSpec.Pts[vertex];
+		return grip.Distance < Dist(ToDip(vertexPoint), contentPt) ? grip.Index : vertex;
+	}
+
+	private int HitPrimaryVertex(AnnotSpec selSpec, Windows.Foundation.Point contentPt)
+	{
 		if (selSpec.HasCallout)
 			return HitCalloutControl(selSpec, contentPt, ToDip);
 		if (!HasAnnotationVertexHandles(selSpec))
@@ -15084,7 +15190,7 @@ public sealed partial class MainWindow : Window
 		for (int i = 0, count = AnnotationVertexHandleCount(selSpec); i < count; i++)
 		{
 			double num2 = Dist(ToDip(selSpec.Pts[i]), contentPt);
-			if (num2 <= num)
+			if (num2 < num)
 			{
 				result = i;
 				num = num2;
@@ -15113,7 +15219,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	internal bool TryBeginGeomDrag(Windows.Foundation.Point contentPt)
+	internal bool TryBeginGeomDrag(Windows.Foundation.Point contentPt, bool? curveControlOverride = null)
 	{
 		PdfDocument? doc = _doc;
 		if (doc != null && doc.HasSignatures)
@@ -15128,7 +15234,24 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
+		var priorSelection = _selSpec;
+		int num = HitTestVertex(contentPt);
+		bool curveControlDown = curveControlOverride ?? AnnotationControlDown();
+		if (!curveControlDown && priorSelection is { Arc: not null } && num >= 0)
+		{
+			BeginGeom(GeomDrag.Vertex, contentPt, -1, num);
+			return true;
+		}
+		if (priorSelection is { } selected && CanStartCurveControl(selected, num, curveControlDown))
+		{
+			BeginGeom(GeomDrag.Vertex, contentPt, -1, num);
+			_curveHandleIndependentDrag = curveControlDown && num >= CurveHandleBase;
+			_curveAnchorTogglePending = curveControlDown && num < CurveHandleBase;
+			return true;
+		}
 		PrepareAnnotationGroupPointer(contentPt);
+		if (!ReferenceEquals(priorSelection, _selSpec))
+			num = HitTestVertex(contentPt);
 		if (AnnotationMultiSelectionDown())
 		{
 			AnnotSpec annotSpec = HitTestAnnot(contentPt);
@@ -15139,7 +15262,6 @@ public sealed partial class MainWindow : Window
 				return true;
 			}
 		}
-		int num = HitTestVertex(contentPt);
 		if (num >= 0)
 		{
 			BeginGeom(GeomDrag.Vertex, contentPt, -1, num);
@@ -15188,7 +15310,8 @@ public sealed partial class MainWindow : Window
 		}
 		else
 		{
-			_geometryControlStart = GeometryControlPoint(selSpec);
+			_geometryControlStart = kind == GeomDrag.Vertex && vertex >= CurveHandleBase
+				? CurveHandleDisplayPosition(selSpec, vertex) : GeometryControlPoint(selSpec);
 			_geomBefore = selSpec.Pts.ToList();
 			_textFrameDrag = kind == GeomDrag.Resize && selSpec.Type == "text" && selSpec.Pts.Count >= 2
 				? BeginTextFrameResize(selSpec) : null;
@@ -15206,7 +15329,8 @@ public sealed partial class MainWindow : Window
 		}}{ToolName(selSpec.Type)} 手柄={handle} 顶点={vertex} 点数={selSpec.Pts.Count}");
 	}
 
-	internal bool UpdateGeomDrag(Windows.Foundation.Point contentPt, bool? keepAspectOverride = null, bool preview = true)
+	internal bool UpdateGeomDrag(Windows.Foundation.Point contentPt, bool? keepAspectOverride = null, bool preview = true,
+		bool? curveAngleSnapOverride = null)
 	{
 		if (_geomDrag == GeomDrag.None)
 		{
@@ -15215,6 +15339,11 @@ public sealed partial class MainWindow : Window
 		if (_geomDrag == GeomDrag.Move)
 		{
 			UpdateAnnotationMove(contentPt, preview);
+			return true;
+		}
+		if (_geomDrag == GeomDrag.ExternalLine)
+		{
+			UpdateExternalLineMove(contentPt, preview);
 			return true;
 		}
 		if (_textFrameDrag is { } textFrameDrag && !TextFrameDragCurrent(textFrameDrag))
@@ -15248,7 +15377,28 @@ public sealed partial class MainWindow : Window
 		var previousSnap = _snapIndicator;
 		var previousKind = _snapKind;
 		var requested = _geometryControlStart.Offset(x - _geomDownPage.X, y - _geomDownPage.Y);
-		var target = ResolveDrawingSnap(requested, allowGrid: true);
+		bool draggingCurveHandle = _geomDrag == GeomDrag.Vertex && _geomVertex >= CurveHandleBase;
+		bool shift = curveAngleSnapOverride ?? DrawingShiftDown;
+		if (draggingCurveHandle && AnnotationControlDown())
+			_curveHandleIndependentDrag = true;
+		PdfPoint target;
+		if (draggingCurveHandle && shift)
+		{
+			target = ConstrainCurveHandleDirection(selSpec, _geomVertex, requested);
+			_snapIndicator = null;
+			_snapKind = "";
+		}
+		else if (_geomDrag == GeomDrag.Vertex && selSpec.Arc != null &&
+			(shift || (ArcEditHandle)_geomVertex == ArcEditHandle.Rotation))
+		{
+			target = requested;
+			_snapIndicator = null;
+			_snapKind = "";
+		}
+		else
+		{
+			target = ResolveDrawingSnap(requested, allowGrid: true);
+		}
 		double dx = target.X - _geometryControlStart.X;
 		double dy = target.Y - _geometryControlStart.Y;
 		switch (_geomDrag)
@@ -15259,17 +15409,8 @@ public sealed partial class MainWindow : Window
 			AnnotationCalloutGeometry.MoveTextFrame(selSpec, dx, dy);
 			break;
 		case GeomDrag.Vertex:
-			if (_geomVertex >= 0 && (selSpec.HasCallout || _geomVertex < _geomBefore.Count))
-			{
-				selSpec.Pts = _geomBefore.ToList();
-				if (selSpec.HasCallout)
-				{
-					selSpec.CalloutAttachment = _annotationVertexDragContext!.AttachmentBefore;
-					AnnotationCalloutGeometry.MoveControl(selSpec, _geomVertex, target);
-				}
-				else
-					selSpec.Pts[_geomVertex] = target;
-			}
+			if (_geomVertex >= 0)
+				ApplyCurveVertexDrag(selSpec, target, shift);
 			break;
 		case GeomDrag.Resize:
 			if (_textFrameDrag is { } frameDrag)
@@ -15285,7 +15426,19 @@ public sealed partial class MainWindow : Window
 		{
 			if (!previousSnap.Equals(_snapIndicator) || previousKind != _snapKind)
 				SyncViewToolbar();
-			RebuildAnnotLayer(includeDraft: false, refreshPanels: _geomDrag == GeomDrag.Resize);
+			// The Multiply bitmap samples the page at its original position. Defer
+			// that composition until the pointer is released at the new position.
+			if (IsPatternedGeometryPreview(selSpec))
+			{
+				if (TryRefreshAnnotationVisuals([selSpec]))
+					DrawDrawingSnapMarker();
+				else
+					RebuildAnnotLayer(refreshPanels: false);
+			}
+			else
+			{
+				RebuildAnnotLayer(includeDraft: false, refreshPanels: _geomDrag == GeomDrag.Resize);
+			}
 		}
 		return true;
 	}
@@ -15294,7 +15447,8 @@ public sealed partial class MainWindow : Window
 	{
 		AnnotSpec selSpec = _selSpec;
 		if (_geomDrag is GeomDrag.None or GeomDrag.Move or GeomDrag.CalloutText ||
-			_textFrameDrag != null || selSpec == null || !_geomMoved || _geomBefore.Count == 0)
+			_textFrameDrag != null || selSpec == null || !_geomMoved || _geomBefore.Count == 0 ||
+			IsPatternedGeometryPreview(selSpec))
 		{
 			return;
 		}
@@ -15302,6 +15456,9 @@ public sealed partial class MainWindow : Window
 		List<PdfRect> quadRects = selSpec.QuadRects;
 		PdfRect stampBox = selSpec.StampBox;
 		List<List<PdfPoint>> stampOutline = selSpec.StampOutline;
+		var arc = selSpec.Arc;
+		var curves = selSpec.CurveSegments;
+		var cloudOutline = selSpec.ImportedCloudOutline;
 		AnnotSpec selSpec2 = _selSpec;
 		int count = AnnotLayer.Children.Count;
 		try
@@ -15310,6 +15467,12 @@ public sealed partial class MainWindow : Window
 			selSpec.QuadRects = _geomBeforeQuads;
 			selSpec.StampBox = _geomBeforeStampBox;
 			selSpec.StampOutline = _geomBeforeStampOutline;
+			if (_annotationVertexDragContext is { } oldGeometry)
+			{
+				selSpec.Arc = oldGeometry.ArcBefore;
+				selSpec.CurveSegments = oldGeometry.CurvesBefore;
+				selSpec.ImportedCloudOutline = oldGeometry.CloudOutlineBefore;
+			}
 			_selSpec = null;
 			DrawSpec(selSpec);
 		}
@@ -15319,6 +15482,9 @@ public sealed partial class MainWindow : Window
 			selSpec.QuadRects = quadRects;
 			selSpec.StampBox = stampBox;
 			selSpec.StampOutline = stampOutline;
+			selSpec.Arc = arc;
+			selSpec.CurveSegments = curves;
+			selSpec.ImportedCloudOutline = cloudOutline;
 			_selSpec = selSpec2;
 		}
 		for (int i = count; i < AnnotLayer.Children.Count; i++)
@@ -15428,10 +15594,15 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	internal void EndGeomDrag(Windows.Foundation.Point? releasePoint = null)
+	internal void EndGeomDrag(Windows.Foundation.Point? releasePoint = null, bool? curveAngleSnapOverride = null)
 	{
 		if (_geomDrag == GeomDrag.None)
 		{
+			return;
+		}
+		if (_geomDrag == GeomDrag.ExternalLine)
+		{
+			_ = ObserveReaderWorkAsync(FinishExternalLineMoveAsync(releasePoint, showProperties: true), "EXTERNAL-LINE-MOVE");
 			return;
 		}
 		if (_geomDrag == GeomDrag.Move)
@@ -15446,10 +15617,11 @@ public sealed partial class MainWindow : Window
 		}
 		if (releasePoint is { } finalPoint)
 		{
-			UpdateGeomDrag(finalPoint, preview: false);
+			UpdateGeomDrag(finalPoint, preview: false, curveAngleSnapOverride: curveAngleSnapOverride);
 			if (_geomDrag == GeomDrag.None)
 				return;
 		}
+		var curveToggle = !_geomMoved && _curveAnchorTogglePending ? _annotationVertexDragContext : null;
 		ClearGeometryControlSnap();
 		AnnotSpec selSpec = _selSpec;
 		bool movingCalloutText = _geomDrag == GeomDrag.CalloutText;
@@ -15464,7 +15636,16 @@ public sealed partial class MainWindow : Window
 		}
 		if (flag)
 		{
-			CompleteAnnotationVertexDrag(geomMoved, movingCalloutText);
+			if (curveToggle != null)
+			{
+				RestoreAnnotationVertexDrag();
+				int vertex = CurvePathVertex(curveToggle.Target, _geomVertex);
+				ChangeAnnotationControlPoint(curveToggle, vertex, !AnnotationCurveGeometry.HasCurvedVertex(curveToggle.Target, vertex));
+			}
+			else
+			{
+				CompleteAnnotationVertexDrag(geomMoved, movingCalloutText);
+			}
 			if (movingCalloutText && !geomMoved)
 				ShowPointerAnnotationProperties();
 			_geomHandle = -1;
@@ -15512,6 +15693,12 @@ public sealed partial class MainWindow : Window
 			TxtStatus.Text = UiText.L("已取消本次编辑");
 			return true;
 		}
+		if (_geomDrag == GeomDrag.ExternalLine)
+		{
+			ClearExternalLineMove();
+			TxtStatus.Text = UiText.L("已取消本次编辑");
+			return true;
+		}
 		ClearGeometryControlSnap();
 		if (_textFrameDrag != null)
 		{
@@ -15523,12 +15710,13 @@ public sealed partial class MainWindow : Window
 		}
 		if (_geomDrag is GeomDrag.Vertex or GeomDrag.CalloutText)
 		{
+			var target = _annotationVertexDragContext?.Target;
 			RestoreAnnotationVertexDrag();
 			_geomDrag = GeomDrag.None;
 			_geomHandle = -1;
 			_geomVertex = -1;
 			_geomMoved = false;
-			RebuildAnnotLayer();
+			RefreshCommittedGeometry(target);
 			TxtStatus.Text = UiText.L("已取消本次编辑");
 			return true;
 		}
@@ -15542,7 +15730,7 @@ public sealed partial class MainWindow : Window
 			selSpec.QuadRects = _geomBeforeQuads?.ToList();
 			selSpec.StampBox = _geomBeforeStampBox;
 			selSpec.StampOutline = _geomBeforeStampOutline;
-			RebuildAnnotLayer();
+			RefreshCommittedGeometry(selSpec);
 			TxtStatus.Text = UiText.L("已取消本次编辑");
 		}
 		_geomMoved = false;
@@ -15557,7 +15745,7 @@ public sealed partial class MainWindow : Window
 			TransformStampGeometry(annotSpec, annotSpec.Pts, pts, annotSpec.StampBox, annotSpec.StampOutline);
 			annotSpec.Pts = pts.ToList();
 			annotSpec.QuadRects = quads?.Select((PdfRect r) => new PdfRect(r.X, r.Y, r.Width, r.Height)).ToList();
-			RebuildAnnotLayer();
+			RefreshCommittedGeometry(annotSpec);
 			RefreshPropPanel();
 		}
 	}
@@ -15590,20 +15778,36 @@ public sealed partial class MainWindow : Window
 
 	private static (double X0, double Y0, double X1, double Y1) AnnotBoundsPt(AnnotSpec s)
 	{
+		if (s.Arc is { } arc)
+		{
+			var bounds = AnnotationArcGeometry.Bounds(arc, s.HasFillContent);
+			return (bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height);
+		}
 		double num = double.MaxValue;
 		double num2 = double.MaxValue;
 		double num3 = double.MinValue;
 		double num4 = double.MinValue;
 		IEnumerable<PdfPoint> points = s.Type == "text" && s.Pts.Count >= 2 ? TextAnnotationGeometry.Frame(s) : s.Pts;
+		RevisionCloudGeometry.Outline? cloud = null;
 		if (s.HasCallout)
-			points = points.Concat(AnnotationCalloutGeometry.Leader(s)).Concat(s.Pts.Skip(3));
-		foreach (PdfPoint pt in points)
 		{
-			num = Math.Min(num, pt.X);
-			num2 = Math.Min(num2, pt.Y);
-			num3 = Math.Max(num3, pt.X);
-			num4 = Math.Max(num4, pt.Y);
+			if (s.Callout == AnnotationCallout.Cloud)
+				cloud = RevisionCloudGeometry.Create(AnnotationCalloutGeometry.CloudShape(s));
+			var leader = AnnotationCalloutGeometry.Leader(s, cloud);
+			points = points.Concat(leader).Concat(s.Pts.Skip(AnnotationCalloutGeometry.CloudVertexStart));
 		}
+		foreach (PdfPoint pt in points)
+			Include(pt);
+		foreach (var pt in AnnotationCurveGeometry.BoundsPoints(s))
+			Include(pt);
+		if (cloud != null)
+			foreach (var curve in cloud.Curves)
+			{
+				Include(curve.Start);
+				Include(curve.Control1);
+				Include(curve.Control2);
+				Include(curve.End);
+			}
 		List<PdfRect> quadRects = s.QuadRects;
 		if (quadRects != null && quadRects.Count > 0)
 		{
@@ -15616,6 +15820,14 @@ public sealed partial class MainWindow : Window
 			}
 		}
 		return (X0: num, Y0: num2, X1: num3, Y1: num4);
+
+		void Include(PdfPoint point)
+		{
+			num = Math.Min(num, point.X);
+			num2 = Math.Min(num2, point.Y);
+			num3 = Math.Max(num3, point.X);
+			num4 = Math.Max(num4, point.Y);
+		}
 	}
 
 	private void DrawSelectionAdornments(AnnotSpec s)
@@ -15626,6 +15838,11 @@ public sealed partial class MainWindow : Window
 		}
 		double num = 1.3333333333333333;
 		double num2 = 1.0 / Math.Max(1E-06, _zoom);
+		if (s.Arc is { } arc && !s.Locked)
+		{
+			DrawArcEditSelection(arc, num2);
+			return;
+		}
 		(double X0, double Y0, double X1, double Y1) tuple = AnnotBoundsPt(s);
 		double item = tuple.X0;
 		double item2 = tuple.Y0;
@@ -15657,6 +15874,7 @@ public sealed partial class MainWindow : Window
 		SolidColorBrush fill = new SolidColorBrush(Colors.White);
 		if (s.HasCallout)
 			DrawCalloutControls(s, 8.0 * num2, stroke, fill);
+		DrawEditableCurveHandles(s, num2, stroke, fill);
 		if (HasAnnotationVertexHandles(s))
 		{
 			double num3 = 7.0 * num2;
@@ -15704,21 +15922,23 @@ public sealed partial class MainWindow : Window
 	{
 		double num = 1.3333333333333333;
 		double num2 = 1.0 / Math.Max(1E-06, _zoom);
-		return new Microsoft.UI.Xaml.Shapes.Rectangle
+		var frame = new Microsoft.UI.Xaml.Shapes.Rectangle
 		{
 			Width = Math.Max(2.0 * num2, (x1 - x0) * num),
-			Height = Math.Max(2.0 * num2, (y1 - y0) * num),
-			Stroke = new SolidColorBrush(Colors.Red),
-			StrokeThickness = num2,
-			StrokeDashArray = new DoubleCollection
-			{
-				groupEditing ? 2 : 4,
-				3.0
-			},
-			Fill = null,
-			IsHitTestVisible = false,
-			Tag = "hl-band:" + (groupEditing ? "groupedit" : "seladorn")
+			Height = Math.Max(2.0 * num2, (y1 - y0) * num)
 		};
+		StyleAnnotationSelectionFrame(frame, num2, groupEditing);
+		return frame;
+	}
+
+	private static void StyleAnnotationSelectionFrame(Shape frame, double scale, bool groupEditing = false)
+	{
+		frame.Stroke = new SolidColorBrush(Colors.Red);
+		frame.StrokeThickness = scale;
+		frame.StrokeDashArray = new DoubleCollection { groupEditing ? 2 : 4, 3.0 };
+		frame.Fill = null;
+		frame.IsHitTestVisible = false;
+		frame.Tag = "hl-band:" + (groupEditing ? "groupedit" : "seladorn");
 	}
 
 	private void AddLockBadge(double x, double y)
@@ -15735,9 +15955,10 @@ public sealed partial class MainWindow : Window
 		AnnotLayer.Children.Add(textBlock);
 	}
 
-	private static void ApplyDash(Shape sh, LineStyles ls)
+	private static void ApplyDash(Shape sh, LineStyles ls) => ApplyDash(sh, PdfContentOps.DashLengths(ls));
+
+	private static void ApplyDash(Shape sh, ReadOnlySpan<float> lengths)
 	{
-		var lengths = PdfContentOps.DashLengths(ls);
 		if (lengths.IsEmpty || sh.StrokeThickness <= 0)
 		{
 			sh.StrokeDashArray?.Clear();
@@ -15747,6 +15968,9 @@ public sealed partial class MainWindow : Window
 		var dashes = new DoubleCollection();
 		foreach (float length in lengths)
 			dashes.Add(ViewportZoomMath.PtToDip(length) / sh.StrokeThickness);
+		if (lengths.Length % 2 != 0)
+			foreach (float length in lengths)
+				dashes.Add(ViewportZoomMath.PtToDip(length) / sh.StrokeThickness);
 		sh.StrokeDashArray = dashes;
 	}
 
@@ -17827,6 +18051,7 @@ public sealed partial class MainWindow : Window
 		bool flag;
 		switch (a.Type)
 		{
+		case "arc":
 		case "stamp":
 		case "snapshot":
 		case "highlight":
@@ -17856,7 +18081,7 @@ public sealed partial class MainWindow : Window
 			}
 			flag2 = flag3 && (a.FillStyle != FillStyles.None || a.ExternalPattern != null || PdfContentOps.A(a.FillColor) > 0);
 		}
-		bool flag4 = flag2 || a.TextOutline is { Count: > 0 } || UsesCustomClosedStroke(a) ||
+		bool flag4 = flag2 || a.CurveSegments is { Count: > 0 } || a.TextOutline is { Count: > 0 } || UsesCustomClosedStroke(a) ||
 			(a.Type is "line" or "polyline" && (a.Arrow != ArrowStyles.None || a.ArrowTail != ArrowStyles.None));
 		if (flag4)
 		{
@@ -18234,7 +18459,7 @@ public sealed partial class MainWindow : Window
 				PdfiumNative.FPDFPageObj_SetStrokeColor(num19, r, g, b, 255u);
 				PdfiumNative.FPDFPageObj_SetStrokeWidth(num19, strokeWidth);
 				PdfiumNative.FPDFPageObj_SetLineJoin(num19, 1);
-				PdfiumNative.FPDFPageObj_SetLineCap(num19, 1);
+				PdfiumNative.FPDFPageObj_SetLineCap(num19, a.UseFlatLineCaps ? 0 : 1);
 				SetObjDash(num19, a);
 				PdfiumNative.FPDFPage_InsertObject(page, num19);
 			}
@@ -18375,7 +18600,7 @@ public sealed partial class MainWindow : Window
 			int num = ((type == "ellipse") ? 1 : ((type == "polygon") ? 2 : 0));
 			int shapeType = num;
 			float fillAlpha = (float)Clamp01(a.FillOpacity);
-			HatchPattern pat = a.ExternalPattern ?? HatchLibrary.Find(a.FillStyle.ToString());
+			HatchPattern pat = a.EffectiveHatchPattern;
 			double effectiveFillScale = a.EffectiveFillScale;
 			AppendRasterPattern(page, doc, a, pat, effectiveFillScale, minX, minY, maxX, maxY, shapeType, fillAlpha, pw, ph, rotation);
 			nint num2 = CreateShapeObject(a, pw, ph, rotation);
@@ -18576,7 +18801,8 @@ public sealed partial class MainWindow : Window
 
 	private static void SetObjDash(nint obj, AnnotSpec a)
 	{
-		float[] dashes = PdfContentOps.DashLengths(a.LineStyle).ToArray();
+		float[] dashes = (a.Type == "line" ? a.ImportedPolylineStroke?.ActiveDashes(a.LineStyle) : null)
+			?? PdfContentOps.DashLengths(a.LineStyle).ToArray();
 		if (dashes.Length != 0)
 			PdfiumNative.FPDFPageObj_SetDashArray(obj, dashes, (nuint)dashes.Length, 0f);
 	}
@@ -18614,7 +18840,7 @@ public sealed partial class MainWindow : Window
 
 	private async Task RestoreDocumentHistoryFrameAsync(TabSession session, DocumentHistoryFrame frame, PdfDocument? expectedDocument = null,
 		int? expectedVersion = null, Action? onCommitted = null, CancellationToken cancellation = default,
-		CancellationTokenSource? preserveRegionWorkflow = null)
+		CancellationTokenSource? preserveRegionWorkflow = null, bool preserveCurrentPage = false)
 	{
 		RegionViewport view = ((session == _book.Active) ? CaptureRegionViewport() : null);
 		_restoreInFlight++;
@@ -18660,8 +18886,9 @@ public sealed partial class MainWindow : Window
 				int rotation = session.Rotation;
 				session.Doc = pdfDocument2;
 				session.PageCount = pdfDocument2.PageCount;
-				session.CurrentPage = (_historyRunning ? Math.Clamp(currentPage, 0, pdfDocument2.PageCount - 1) : frame.Page);
-				session.Rotation = (_historyRunning ? rotation : frame.Rotation);
+				bool preservePage = _historyRunning || preserveCurrentPage;
+				session.CurrentPage = preservePage ? Math.Clamp(currentPage, 0, pdfDocument2.PageCount - 1) : frame.Page;
+				session.Rotation = preservePage ? rotation : frame.Rotation;
 				session.AnnotsByPage.Clear();
 				foreach (KeyValuePair<int, (List<AnnotSpec>, List<AnnotSpec>)> annotation in frame.Annotations)
 				{
@@ -19936,6 +20163,9 @@ public sealed partial class MainWindow : Window
 			(TglAnnotEllipse, "Ellipse"),
 			(TglAnnotPen, "Pen"),
 			(TglAnnotLine, "Line"),
+			(TglAnnotArc, "Arc"),
+			(TglAnnotEllipseArc, "EllipticalArc"),
+			(TglAnnotSector, "Sector"),
 			(TglAnnotPolyline, "Polyline"),
 			(TglAnnotPolygon, "Polygon"),
 			(TglAnnotRevisionCloud, "RevisionCloud"),
@@ -22845,7 +23075,9 @@ public sealed partial class MainWindow : Window
 			MenuFlyoutItem menuFlyoutItem = new MenuFlyoutItem
 			{
 				Text = UiText.L("完成"),
-				IsEnabled = MultiPointGeometry.CanFinish(_polyPts, ClosedAnnotationDraft)
+				IsEnabled = CloudCalloutPickingVertices
+					? AnnotationCalloutGeometry.IsValidCloudPolygon(_polyPts)
+					: MultiPointGeometry.CanFinish(_polyPts, ClosedAnnotationDraft)
 			};
 			menuFlyoutItem.Click += (object _, RoutedEventArgs _) =>
 			{
@@ -22904,7 +23136,7 @@ public sealed partial class MainWindow : Window
 		TabSession session = _s;
 		PdfDocument document = _doc;
 		int page = _page;
-		AnnotSpec annotSpec = HitTestAnnot(position);
+		AnnotSpec annotSpec = AnnotationEditControlAt(position) ? _selSpec : HitTestAnnot(position);
 		if (annotSpec != null)
 		{
 			ClearEmbeddedImageSelection();
@@ -23515,10 +23747,11 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
-		double num = shape.Pts.Min((PdfPoint p) => p.X);
-		double num2 = shape.Pts.Min((PdfPoint p) => p.Y);
-		double num3 = shape.Pts.Max((PdfPoint p) => p.X);
-		double num4 = shape.Pts.Max((PdfPoint p) => p.Y);
+		var outline = shape.Arc != null ? ArcSelectionPath(shape) : AnnotationCurveGeometry.Sample(shape);
+		double num = outline.Min(p => p.X);
+		double num2 = outline.Min(p => p.Y);
+		double num3 = outline.Max(p => p.X);
+		double num4 = outline.Max(p => p.Y);
 		if (!double.IsFinite(num + num2 + num3 + num4) || num3 <= num || num4 <= num2)
 		{
 			return false;
@@ -23631,7 +23864,7 @@ public sealed partial class MainWindow : Window
 				array[i + 3] = b;
 			}
 		}
-		HatchPattern hatchPattern = shape.ExternalPattern ?? HatchLibrary.Find(shape.FillStyle.ToString());
+		HatchPattern hatchPattern = shape.EffectiveHatchPattern;
 		double num = shape.EffectiveFillScale * pixelsPerPoint;
 		if (hatchPattern != null && double.IsFinite(num) && num > 0.0 && (double)hatchPattern.TileW * num >= 1.0 && (double)hatchPattern.TileH * num >= 1.0)
 		{
@@ -23653,11 +23886,26 @@ public sealed partial class MainWindow : Window
 
 	private void MultiPointStatus()
 	{
+		if (IsArcTool(_annotTool))
+		{
+			TxtStatus.Text = ArcDrawingPrompt();
+			return;
+		}
 		TxtStatus.Text = ((_annotTool == "erasepolygon") ? UiText.LF($"多边形擦除：{_polyPts.Count} 个点 · Enter 擦除 · 右键撤回 · Esc 取消") : UiText.LF($"{ToolName(_annotTool)}：{_polyPts.Count} 个点 · Enter 完成 · Backspace 撤回 · Esc 取消"));
 	}
 
 	private bool UndoMultiPointVertex()
 	{
+		if (_annotTool == CloudCalloutTool && _calloutCloudReady)
+		{
+			_calloutCloudReady = false;
+			StampGhostLayer.Children.Clear();
+			if (_polyPts.Count == 2)
+				_polyPts.Clear();
+			RefreshMultiPointPreview();
+			TxtStatus.Text = CalloutPrompt();
+			return true;
+		}
 		if (!PointPickingAnnotationActive)
 		{
 			return false;
@@ -23667,7 +23915,10 @@ public sealed partial class MainWindow : Window
 			_polyPts.RemoveAt(_polyPts.Count - 1);
 		}
 		RefreshMultiPointPreview();
-		MultiPointStatus();
+		if (CloudCalloutPickingVertices && _polyPts.Count == 0)
+			TxtStatus.Text = CalloutPrompt();
+		else
+			MultiPointStatus();
 		return true;
 	}
 
@@ -23779,13 +24030,18 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
+		if (IsArcTool(_annotTool))
+		{
+			DrawArcDraft(layer);
+			return;
+		}
 		double k = 1.3333333333333333;
 		double unit = DraftScreenUnit;
 		SolidColorBrush stroke = new SolidColorBrush(ToColor((_annotTool == "erasepolygon") ? 4294901760u : _annotStroke));
 		bool flag2 = ClosedAnnotationDraft;
 		bool flag3 = NearPolygonStart(_polyHover);
 		PdfPoint pdfPoint = (flag3 ? _polyPts[0] : _polyHover);
-		if (flag2 && _annotTool != "cloud" && _polyPts.Count >= 2)
+		if (flag2 && _annotTool is not ("cloud" or CloudCalloutTool) && _polyPts.Count >= 2)
 		{
 			Polygon polygon = new Polygon
 			{
@@ -23850,7 +24106,9 @@ public sealed partial class MainWindow : Window
 		}
 		if (flag3)
 		{
-			TxtStatus.Text = UiText.L("点击起点闭合并完成 · Enter 完成 · Backspace 撤回 · Esc 取消");
+			TxtStatus.Text = CloudCalloutPickingVertices
+				? UiText.L("点击起点闭合，随后放置文字框。")
+				: UiText.L("点击起点闭合并完成 · Enter 完成 · Backspace 撤回 · Esc 取消");
 		}
 		else if (MultiPointAnnotationActive)
 		{
@@ -23929,7 +24187,7 @@ public sealed partial class MainWindow : Window
 			+ UiText.L("桌面软件可免费用于个人、单位、组织及商业用途，核心功能无需账号或激活。LYPDF 原创桌面代码采用 GPL-3.0-only。分发受 GPL 覆盖的目标代码时须按 GPLv3 提供对应源码。获取方式见“软件许可”。\n\n")
 			+ UiText.L("本测试版处理 PDF 时可能损坏文件或丢失数据。请使用副本、保留独立备份并复核输出。保证及责任依软件许可和适用法律处理。\n\n")
 			+ BuildAboutEngineDisclosure()
-			+ UiText.L("第三方开源代码声明：组件、图标、字体和模型保留各自许可。随包的界面字体 Sarasa Fixed SC 1.0.42 采用 SIL OFL 1.1。Windows 平台组件的条款及 WebView2 SDK 的 BSD 许可证可在“第三方许可与版权”查看。");
+			+ UiText.L("第三方开源代码声明：组件、图标、字体和模型保留各自许可。界面与新建文字线型使用随包的 Sarasa Fixed SC 1.0.42，采用 SIL OFL 1.1。Windows 平台组件的条款及 WebView2 SDK 的 BSD 许可证可在“第三方许可与版权”查看。");
 		AddTab("项目", new ScrollViewer
 		{
 			Content = new StackPanel
@@ -26740,11 +26998,15 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		List<AnnoRow> list = AnnoListPanel.SelectedItems.OfType<AnnoRow>().Where(row => row.External == null).ToList();
+		var rows = AnnoListPanel.SelectedItems.OfType<AnnoRow>().ToArray();
+		if (SelectStyledLineFromAnnotationList(rows))
+			return;
+		ClearExternalPointerSelection(keepListSelection: true);
+		List<AnnoRow> list = rows.Where(row => row.External == null).ToList();
 		if (e.AddedItems.Count == 0 && e.RemovedItems.Count > 0 && AnnotationControlDown())
 		{
 			HashSet<(int Page, string GroupId)> removedGroups = (from r in e.RemovedItems.OfType<AnnoRow>()
-				where !string.IsNullOrWhiteSpace(r.Spec.GroupId)
+				where r.External == null && !string.IsNullOrWhiteSpace(r.Spec.GroupId)
 				select (Page: r.Page, GroupId: r.Spec.GroupId)).ToHashSet();
 			list.RemoveAll((AnnoRow r) => removedGroups.Contains((r.Page, r.Spec.GroupId)));
 		}
@@ -27071,7 +27333,7 @@ public sealed partial class MainWindow : Window
 			var persisted = (serializedSnapshot == null ? session.SavedAnnotationsFor(source) : null) ??
 				AnnotationSaveState.Capture(AnnotPdfReader.Read(pdfDocument));
 			var desired = AnnotationSaveState.Capture(session.AnnotsByPage);
-			var delta = persisted.Apply(pdfDocument, desired, session.AnnotsByPage, storage);
+			var delta = persisted.Apply(pdfDocument, desired, session.AnnotsByPage, storage, PrepareCalloutWrite);
 			if (session.PendingBookmarks != null)
 			{
 				BookmarkObjects.Write(pdfDocument.DocPtr, session.PendingBookmarks, pdfDocument.PageCount);
@@ -27311,6 +27573,8 @@ public sealed partial class MainWindow : Window
 		AutomationProperties.SetLabeledBy(PropThickness, PropThicknessLabel);
 		AutomationProperties.SetLabeledBy(PropThicknessBox, PropThicknessLabel);
 		FillColorCombo(PropLineColor);
+		InitStyledLinePropertyGroup();
+		InitTextLineProperties();
 		FillColorCombo(PropFillColor, withNoFill: true);
 		FillColorCombo(PropHatchColor);
 		FillColorCombo(PropTextBackgroundColor, withNoFill: true);
@@ -27339,6 +27603,8 @@ public sealed partial class MainWindow : Window
 		{
 			PropLineStyle.Items.Add(EnumItem(LineName(lineStyles), (int)lineStyles));
 		}
+		_importedLineStyleItem = new ComboBoxItem { Visibility = Visibility.Collapsed, IsEnabled = false };
+		PropLineStyle.Items.Add(_importedLineStyleItem);
 		(string, double)[] array = new (string, double)[4]
 		{
 			(UiText.L("细"), 0.5),
@@ -27403,6 +27669,7 @@ public sealed partial class MainWindow : Window
 			LineStyles.LongDashDotDot => UiText.L("双点长画线"), 
 			LineStyles.Wavy => UiText.L("波浪线"), 
 			LineStyles.RevisionCloud => UiText.L("修订云线"),
+			LineStyles.TextLine => UiText.L("文字线型"),
 			_ => v.ToString(), 
 		};
 	}
@@ -27500,7 +27767,7 @@ public sealed partial class MainWindow : Window
 		};
 	}
 
-	private static ComboBoxItem ColorItem(int aci, uint rgb)
+	private static ComboBoxItem ColorItem(int? aci, uint rgb)
 	{
 		StackPanel stackPanel = new StackPanel
 		{
@@ -27519,7 +27786,7 @@ public sealed partial class MainWindow : Window
 		stackPanel.Children.Add(new TextBlock
 		{
 			FontSize = UiTypography.Compact,
-			Text = $"{aci}  #{rgb:X6}",
+			Text = aci.HasValue ? $"{aci}  #{rgb:X6}" : $"#{rgb:X6}",
 			VerticalAlignment = VerticalAlignment.Center
 		});
 		return new ComboBoxItem
@@ -27576,6 +27843,8 @@ public sealed partial class MainWindow : Window
 		}
 		if (HitCloudStroke(a, px, py))
 			return true;
+		if (a.Type == "arc")
+			return HitPathAnnotation(a, ArcSelectionPath(a), a.HasFillContent, px, py);
 		switch (a.Type)
 		{
 		case "highlight":
@@ -27612,6 +27881,8 @@ public sealed partial class MainWindow : Window
 		case "pen":
 		case "polyline":
 		{
+			if (a.CurveSegments is { Count: > 0 })
+				return HitPathAnnotation(a, AnnotationCurveGeometry.Sample(a), false, px, py);
 			if (a.Pts.Count < 2)
 			{
 				break;
@@ -27627,6 +27898,8 @@ public sealed partial class MainWindow : Window
 		}
 		case "polygon":
 		{
+			if (a.CurveSegments is { Count: > 0 })
+				return HitPathAnnotation(a, AnnotationCurveGeometry.Sample(a), true, px, py);
 			if (a.Pts.Count < 2)
 			{
 				break;
@@ -27758,6 +28031,8 @@ public sealed partial class MainWindow : Window
 	private void RefreshPropPanelCore()
 	{
 		RefreshAnnotationAlignmentCommands();
+		RefreshStyledLinePropertyGroup();
+		RefreshTextLineProperties();
 		AnnotSpec selSpec = _selSpec;
 		List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet();
 		AnnoPropsBlock.Visibility = ((selSpec == null) ? Visibility.Collapsed : Visibility.Visible);
@@ -27805,8 +28080,10 @@ public sealed partial class MainWindow : Window
 			SelectAciItem(PropHatchColor, fillSpec.HatchColor);
 			RefreshThicknessControls(selSpec);
 			PropFillHighlight.IsChecked = fillSpec.IsFillHighlight;
-			PropFillOpacity.Value = Math.Clamp(selSpec.FillOpacity * 100.0, 0.0, 100.0);
-			PropFillOpacityLabel.Text = UiText.LF($"不透明度 {selSpec.FillOpacity * 100.0:F0}%");
+			PropFillOpacity.Value = Math.Clamp(fillSpec.FillOpacity * 100.0, 0.0, 100.0);
+			PropFillOpacityLabel.Text = selectedFill != null
+				? UiText.LF($"填充不透明度 {PropFillOpacity.Value:F0}%")
+				: UiText.LF($"不透明度 {PropFillOpacity.Value:F0}%");
 			if (PropHatch.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag is HatchPattern) is { } oldEmbedded)
 				PropHatch.Items.Remove(oldEmbedded);
 			if (fillSpec.ExternalPattern is { } embedded)
@@ -27831,7 +28108,7 @@ public sealed partial class MainWindow : Window
 			}
 			else
 			{
-				text = (flag7 ? UiText.L("仅有图案（前景）：图案画在底图之上，无背景衬色") : UiText.L("图案比例越大越稀；过密时会显示为均匀色（放大可见纹理）"));
+				text = flag7 ? UiText.L("仅有图案（前景）：图案画在底图之上，无背景衬色") : "";
 			}
 			propHatchHint.Text = text;
 			PopulateFillScales(fillSpec);
@@ -27871,6 +28148,7 @@ public sealed partial class MainWindow : Window
 			case "polyline":
 			case "polygon":
 			case "pen":
+			case "arc":
 				isEnabled = true;
 				break;
 			default:
@@ -27879,8 +28157,10 @@ public sealed partial class MainWindow : Window
 			}
 			bool flag13 = isEnabled || selSpec.HasCallout;
 			PropLineStyleGroup.Visibility = ((!flag13) ? Visibility.Collapsed : Visibility.Visible);
-			RefreshCloudProperties(selSpec, selectedAnnotationSet.Any(a => a.Locked));
-			PropLineStyle.SelectedIndex = (int)selSpec.LineStyle;
+			bool containsLockedAnnotations = selectedAnnotationSet.Any(a => a.Locked);
+			PropLineStyle.IsEnabled = !containsLockedAnnotations;
+			RefreshCloudProperties(selSpec, containsLockedAnnotations);
+			SelectAnnotationLineStyle(selSpec);
 			PropFillGroup.Visibility = selectedFill == null ? Visibility.Collapsed : Visibility.Visible;
 			StackPanel propOpacityGroup = PropOpacityGroup;
 			switch (selSpec.Type)
@@ -27968,7 +28248,7 @@ public sealed partial class MainWindow : Window
 
 	private static StyleSnapshot CaptureStyle(AnnotSpec s)
 	{
-		return new StyleSnapshot(s.Color, s.FillColor, s.HatchColor, s.FillOpacity, LineWidthPt(s), s.Arrow, s.ArrowTail, s.LineStyle, s.FillStyle, s.IsFillHighlight, s.Locked, s.Note ?? "", s.FillScaleOverride, s.FillLineWidth, s.FillDotSize, s.ImageOutline, s.TextFrameColor, s.CloudIntensity, s.ExternalPattern);
+		return new StyleSnapshot(s.Color, s.FillColor, s.HatchColor, s.FillOpacity, LineWidthPt(s), s.Arrow, s.ArrowTail, s.LineStyle, s.FillStyle, s.UseCalibratedHatch, s.IsFillHighlight, s.Locked, s.Note ?? "", s.FillScaleOverride, s.FillScaleAt100Percent, s.FillLineWidth, s.FillDotSize, s.ImageOutline, s.TextFrameColor, s.CloudIntensity, s.ExternalPattern, s.Type == "line" ? s.ImportedPolylineStroke : null, s.TextLine);
 	}
 
 	private static void ApplyStyle(AnnotSpec s, StyleSnapshot v)
@@ -27984,13 +28264,18 @@ public sealed partial class MainWindow : Window
 		s.Arrow = v.Arrow;
 		s.ArrowTail = v.ArrowTail;
 		s.LineStyle = v.LineStyle;
+		s.TextLine = v.TextLine;
+		if (s.Type == "line")
+			s.ImportedPolylineStroke = v.ImportedLineStroke;
 		s.CloudIntensity = v.CloudIntensity;
 		s.FillStyle = v.FillStyle;
 		s.ExternalPattern = v.ExternalPattern;
+		s.UseCalibratedHatch = v.UseCalibratedHatch;
 		s.IsFillHighlight = v.IsFillHighlight;
 		s.Locked = v.Locked;
 		s.Note = v.Note;
 		s.FillScaleOverride = v.FillScaleOverride;
+		s.FillScaleAt100Percent = v.FillScaleAt100Percent;
 		s.FillLineWidth = v.FillLineWidth;
 		s.FillDotSize = v.FillDotSize;
 		s.ImageOutline = v.ImageOutline;
@@ -28087,13 +28372,17 @@ public sealed partial class MainWindow : Window
 				Thickness = after.Thickness
 			};
 		}
-		if (before.LineStyle != after.LineStyle)
+		if (before.LineStyle != after.LineStyle && (after.LineStyle != LineStyles.TextLine || TextLinePattern.Supports(member)))
 		{
 			styleSnapshot = styleSnapshot with
 			{
 				LineStyle = after.LineStyle
 			};
 		}
+		if (member.Type == "line" && before.ImportedLineStroke != after.ImportedLineStroke)
+			styleSnapshot = styleSnapshot with { ImportedLineStroke = after.ImportedLineStroke };
+		if (TextLinePattern.Supports(member) && before.TextLine != after.TextLine)
+			styleSnapshot = styleSnapshot with { TextLine = after.TextLine };
 		if (before.CloudIntensity != after.CloudIntensity)
 			styleSnapshot = styleSnapshot with { CloudIntensity = after.CloudIntensity };
 		if (before.Locked != after.Locked)
@@ -28126,11 +28415,12 @@ public sealed partial class MainWindow : Window
 					FillColor = after.FillColor
 				};
 			}
-			if (before.FillStyle != after.FillStyle)
+			if (before.FillStyle != after.FillStyle || before.UseCalibratedHatch != after.UseCalibratedHatch)
 			{
 				styleSnapshot = styleSnapshot with
 				{
-					FillStyle = after.FillStyle
+					FillStyle = after.FillStyle,
+					UseCalibratedHatch = after.UseCalibratedHatch
 				};
 			}
 			if (before.ExternalPattern != after.ExternalPattern)
@@ -28149,11 +28439,12 @@ public sealed partial class MainWindow : Window
 					IsFillHighlight = after.IsFillHighlight
 				};
 			}
-			if (before.FillScaleOverride != after.FillScaleOverride)
+			if (before.FillScaleOverride != after.FillScaleOverride || before.FillScaleAt100Percent != after.FillScaleAt100Percent)
 			{
 				styleSnapshot = styleSnapshot with
 				{
-					FillScaleOverride = after.FillScaleOverride
+					FillScaleOverride = after.FillScaleOverride,
+					FillScaleAt100Percent = after.FillScaleAt100Percent
 				};
 			}
 			if (before.FillLineWidth != after.FillLineWidth)
@@ -28401,7 +28692,7 @@ public sealed partial class MainWindow : Window
 			ApplyThicknessMm(selection, ThicknessFromSlider(e.NewValue));
 	}
 
-	private static double? TryParseThicknessMm(string? text)
+	private static double? TryParseThicknessMm(string? text, bool exact = false)
 	{
 		if (string.IsNullOrWhiteSpace(text))
 		{
@@ -28413,7 +28704,9 @@ public sealed partial class MainWindow : Window
 		if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double mm) &&
 			!double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out mm))
 			return null;
-		return double.IsFinite(mm) ? ThicknessPresetsMm[NearestThicknessPreset(mm)] : null;
+		if (!double.IsFinite(mm)) return null;
+		if (exact) return mm > 0 && mm <= ThicknessPresetsMm[^1] ? mm : null;
+		return ThicknessPresetsMm[NearestThicknessPreset(mm)];
 	}
 
 	private void CommitThicknessBox(bool rollback = false)
@@ -28422,7 +28715,8 @@ public sealed partial class MainWindow : Window
 			return;
 
 		string actualText = FormatMm(LineWidthPt(selection) / 72.0 * 25.4);
-		if (!rollback && PropThicknessBox.Text.Trim() != actualText && TryParseThicknessMm(PropThicknessBox.Text) is { } mm)
+		if (!rollback && PropThicknessBox.Text.Trim() != actualText &&
+			TryParseThicknessMm(PropThicknessBox.Text, exact: selection.LineStyle == LineStyles.TextLine) is { } mm)
 			ApplyThicknessMm(selection, mm);
 		else
 			RefreshThicknessControls(selection);
@@ -28455,26 +28749,77 @@ public sealed partial class MainWindow : Window
 		if (!_propUpdating && _selSpec != null)
 		{
 			double op = e.NewValue / 100.0;
-			PropFillOpacityLabel.Text = UiText.LF($"不透明度 {e.NewValue:F0}%");
+			bool shapeFill = HasShapeFillProperties(_selSpec) || GetSelectedAnnotationSet().Any(HasShapeFillProperties);
+			PropFillOpacityLabel.Text = shapeFill ? UiText.LF($"填充不透明度 {e.NewValue:F0}%") : UiText.LF($"不透明度 {e.NewValue:F0}%");
 			ApplyStyleEdit((StyleSnapshot s) => s with
 			{
 				FillOpacity = op
-			}, UiText.L("不透明度"));
+			}, shapeFill ? UiText.L("填充不透明度") : UiText.L("不透明度"), shapeFill ? HasShapeFillProperties : null);
 		}
 	}
 
 	private void PropHatch_SelectionChanged(object sender, SelectionChangedEventArgs e)
 	{
-		if (!_propUpdating && _selSpec != null && PropHatch.SelectedItem is ComboBoxItem { Tag: var tag } && tag is int)
+		if (!_propUpdating && _selSpec != null && PropHatch.SelectedItem is ComboBoxItem { Tag: int value })
 		{
-			ApplyStyleEdit((StyleSnapshot s) => s with
+			var style = (FillStyles)value;
+			ApplyStyleEdit(s =>
 			{
-				FillStyle = (FillStyles)(int)tag,
-				ExternalPattern = null,
-				FillScaleOverride = s.ExternalPattern == null ? s.FillScaleOverride : null,
-				FillLineWidth = s.ExternalPattern == null ? s.FillLineWidth : 0.8,
-				FillDotSize = s.ExternalPattern == null ? s.FillDotSize : 1
+				if (s.ExternalPattern == null && s.FillStyle == style)
+					return s;
+				var preset = HatchLibrary.FindCalibratedPreset(style);
+				double? newBaseScale = preset?.DefaultScale;
+				double oldBase = AnnotSpec.GetDefaultFillScale(s.FillStyle, s.FillScaleAt100Percent, s.UseCalibratedHatch);
+			double ratio = HatchLibrary.IsStandardDotPattern(s.FillStyle.ToString()) ? s.FillDotSize :
+				HatchLibrary.IsDotPattern(s.FillStyle.ToString()) ? 1 : (s.FillScaleOverride ?? oldBase) / oldBase;
+				double? newScale = ratio == 1 || HatchLibrary.IsDotPattern(style.ToString()) ? null :
+					AnnotSpec.GetDefaultFillScale(style, newBaseScale) * ratio;
+			double oldDefaultWidth = s.UseCalibratedHatch
+				? HatchLibrary.FindCalibratedPreset(s.FillStyle)?.DefaultLineWidth ?? 0.8f : 0.8;
+			double newWidth = s.ExternalPattern == null && Math.Abs(s.FillLineWidth - oldDefaultWidth) > 1e-6
+				? s.FillLineWidth : preset?.DefaultLineWidth ?? 0.8f;
+				return s with
+				{
+					FillStyle = style,
+					UseCalibratedHatch = preset != null,
+					ExternalPattern = null,
+					FillScaleOverride = newScale,
+					FillScaleAt100Percent = newBaseScale,
+				FillLineWidth = newWidth,
+					FillDotSize = HatchLibrary.IsStandardDotPattern(style.ToString()) ? ratio :
+						s.ExternalPattern != null || HatchLibrary.IsStandardDotPattern(s.FillStyle.ToString()) ? 1 : s.FillDotSize
+				};
 			}, UiText.L("填充图案"));
+		}
+	}
+
+	private ComboBoxItem? _importedLineStyleItem;
+
+	private void SelectAnnotationLineStyle(AnnotSpec selection)
+	{
+		var importedDashes = selection.ImportedPolylineStroke?.ActiveDashes(selection.LineStyle);
+		if (_importedLineStyleItem is { } item && selection.Type == "line" && importedDashes is { Length: > 0 } dashes)
+		{
+			string lengths = string.Join(" / ", dashes.Select(length => length.ToString("0.###", CultureInfo.CurrentCulture)));
+			string caption = UiText.LF($"PDF 原始节距（{lengths} pt）");
+			if (!Equals(item.Content, caption))
+			{
+				// WinUI caches the closed selection box content until the selected item changes.
+				// RefreshPropPanelCore suppresses property edits while we repopulate the selector.
+				if (PropLineStyle.SelectedItem == item)
+					PropLineStyle.SelectedIndex = -1;
+				item.Content = caption;
+			}
+			item.Visibility = Visibility.Visible;
+			item.IsEnabled = true;
+			PropLineStyle.SelectedItem = item;
+			return;
+		}
+		PropLineStyle.SelectedIndex = (int)selection.LineStyle;
+		if (_importedLineStyleItem is { } unused)
+		{
+			unused.Visibility = Visibility.Collapsed;
+			unused.IsEnabled = false;
 		}
 	}
 
@@ -28485,8 +28830,10 @@ public sealed partial class MainWindow : Window
 			int v = (int)tag;
 			ApplyStyleEdit((StyleSnapshot s) => s with
 			{
-				LineStyle = (LineStyles)v
-			}, UiText.L("线型"), (LineStyles)v == LineStyles.RevisionCloud ? RevisionCloudGeometry.Supports : null);
+				LineStyle = (LineStyles)v,
+				TextLine = (LineStyles)v == LineStyles.TextLine ? s.TextLine ?? PdfViewer.Services.Annotations.TextLineGlyphProvider.Default : null,
+				ImportedLineStroke = null
+			}, UiText.L("线型"), (LineStyles)v switch { LineStyles.RevisionCloud => RevisionCloudGeometry.Supports, LineStyles.TextLine => TextLinePattern.Supports, _ => null });
 		}
 	}
 
@@ -28520,74 +28867,26 @@ public sealed partial class MainWindow : Window
 
 	private void PopulateFillScales(AnnotSpec spec)
 	{
-		HatchPattern hatchPattern = spec.ExternalPattern ?? ((spec.FillStyle == FillStyles.None) ? null : HatchLibrary.Find(spec.FillStyle.ToString()));
-		string text = ((hatchPattern == null) ? "none" : (hatchPattern.Id + ":" + hatchPattern.TileW + ":" + hatchPattern.TileH));
-		bool embedded = hatchPattern?.PdfCell != null;
-		bool standardScalePresets = embedded || hatchPattern != null && HatchLibrary.HasStandardScalePresets(hatchPattern.Id);
-		bool customStandardScale = embedded
-			? spec.EffectiveFillScale is not (0.5 or 1 or 1.5 or 2)
-			: standardScalePresets && !HatchLibrary.IsRecommendedScale(hatchPattern!.Id, spec.EffectiveFillScale);
-		if (customStandardScale)
-			text += ":" + HatchLibrary.ScaleTag(spec.EffectiveFillScale);
-		bool flag = _fillScaleItemsKey != text;
-		if (flag)
+		bool adjustableScale = HasAdjustableHatchScale(spec);
+		PropFillScale.Visibility = adjustableScale ? Visibility.Visible : Visibility.Collapsed;
+		PropFillScale.IsEnabled = adjustableScale && !spec.Locked;
+		if (adjustableScale)
 		{
-			PropFillScale.Items.Clear();
-			_fillScaleItemsKey = text;
+			double percent = Math.Round(spec.FillScaleRatio * 100, 2);
+			if (!double.IsFinite(percent) || percent <= 0)
+				percent = 100;
+			// Existing PDFs can carry percentages outside Revu's editable range.
+			PropFillScale.Minimum = Math.Min(50, percent);
+			PropFillScale.Maximum = Math.Max(200, percent);
+			PropFillScale.Value = percent;
 		}
-		if (hatchPattern == null)
-		{
-			PropFillScale.IsEnabled = false;
-			PropFillScale.SelectedIndex = -1;
-			PopulateDotDensity(isDot: false, null);
-			return;
-		}
-		PropFillScale.IsEnabled = true;
-		if (standardScalePresets)
-		{
-			if (flag)
-			{
-				foreach (double scale in new[] { 0.5, 1, 1.5, 2 })
-					PropFillScale.Items.Add(MakeDoubleItem(scale.ToString("0%"), scale));
-				if (customStandardScale)
-					PropFillScale.Items.Add(MakeDoubleItem(spec.EffectiveFillScale.ToString("0.##%"), spec.EffectiveFillScale));
-			}
-			PropFillScale.SelectedIndex = NearestDoubleIndex(PropFillScale, spec.EffectiveFillScale);
-			PopulateDotDensity(isDot: false, null);
-			return;
-		}
-		if (HatchLibrary.IsDotPattern(hatchPattern.Id))
-		{
-			PropFillScale.IsEnabled = false;
-			if (flag)
-			{
-				PropFillScale.Items.Add(new ComboBoxItem
-				{
-					Content = UiText.L("固定（由点阵密度决定）"),
-					IsEnabled = false
-				});
-			}
-			PropFillScale.SelectedIndex = 0;
-			PopulateDotDensity(isDot: true, spec.EffectiveFillScale);
-			return;
-		}
-		var (num, num2) = HatchLibrary.RecommendedScales(hatchPattern);
-		if (flag)
-		{
-			PropFillScale.Items.Add(new ComboBoxItem
-			{
-				Content = UiText.LF($"默认（疏 {num2:F2}）"),
-				Tag = 0.0
-			});
-			PropFillScale.Items.Add(new ComboBoxItem
-			{
-				Content = UiText.LF($"密（{num:F2}）"),
-				Tag = num
-			});
-		}
-		PropFillScale.SelectedIndex = (spec.FillScaleOverride.HasValue ? 1 : 0);
-		PopulateDotDensity(isDot: false, null);
+		bool density = spec.ExternalPattern == null && HasShapeFillProperties(spec) && HatchLibrary.IsDotPattern(spec.FillStyle.ToString());
+		PopulateDotDensity(density, density ? spec.EffectiveFillScale : null);
 	}
+
+	private static bool HasAdjustableHatchScale(AnnotSpec spec) => HasShapeFillProperties(spec) &&
+		(spec.ExternalPattern != null || spec.FillStyle is not (FillStyles.None or FillStyles.Solid) &&
+		!HatchLibrary.IsDotPattern(spec.FillStyle.ToString()));
 
 	private void PopulateDotDensity(bool isDot, double? currentScale)
 	{
@@ -28656,16 +28955,30 @@ public sealed partial class MainWindow : Window
 		PropGeoH.Text = ((num4 - num2) / 2.834645669291339).ToString("F1");
 	}
 
-	private void PropFillScale_SelectionChanged(object sender, SelectionChangedEventArgs e)
+	private void PropFillScale_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs e)
 	{
-		if (!_propUpdating && _selSpec != null && PropFillScale.SelectedItem is ComboBoxItem { Tag: var tag } && tag is double)
+		if (_propUpdating || _selSpec == null || !sender.IsEnabled)
+			return;
+		if (!double.IsFinite(e.NewValue))
 		{
-			double v = (double)tag;
-			ApplyStyleEdit((StyleSnapshot s) => s with
-			{
-				FillScaleOverride = ((v <= 0.0) ? ((double?)null) : new double?(v))
-			}, UiText.L("图案比例"));
+			RefreshPropPanel();
+			return;
 		}
+		// Revu saves whole percentages even if a fractional value was typed.
+		double percent = Math.Round(Math.Clamp(e.NewValue, 50, 200), MidpointRounding.AwayFromZero);
+		ApplyStyleEdit(s =>
+		{
+			double basis = AnnotSpec.GetDefaultFillScale(s.FillStyle, s.FillScaleAt100Percent, s.UseCalibratedHatch);
+			double scale = basis * percent / 100;
+			return s with
+			{
+				FillScaleOverride = percent == 100 ? null : scale,
+				FillDotSize = HatchLibrary.IsStandardDotPattern(s.FillStyle.ToString())
+					? s.FillDotSize * scale / (s.FillScaleOverride ?? basis) : s.FillDotSize
+			};
+		}, UiText.L("图案比例"), HasAdjustableHatchScale);
+		if (percent != e.NewValue)
+			RefreshPropPanel();
 	}
 
 	private void PropFillLineWidth_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -28791,7 +29104,9 @@ public sealed partial class MainWindow : Window
 				UseSavedFillHighlight = true,
 				Arrow = a.Arrow.ToString(),
 				ArrowTail = a.ArrowTail.ToString(),
-				FillScale = a.FillScaleOverride,
+				FillScale = a.ExternalPattern == null ? a.FillScaleOverride : null,
+				FillScaleAt100Percent = a.ExternalPattern == null ? a.FillScaleAt100Percent : null,
+				UseCalibratedHatch = a.ExternalPattern == null && a.UseCalibratedHatch,
 				FillLineWidth = a.FillLineWidth,
 				FillDotSize = a.FillDotSize,
 				TextFrameColorArgb = (a.TextFrameColor.HasValue ? new int?((int)a.TextFrameColor.Value) : ((int?)null)),
@@ -28830,9 +29145,11 @@ public sealed partial class MainWindow : Window
 			a.Thickness = annoStyleDefault.Thickness;
 		}
 		if (annoStyleDefault.LineStyle != null && Enum.TryParse<LineStyles>(annoStyleDefault.LineStyle, out var result) &&
-			(result != LineStyles.RevisionCloud || RevisionCloudGeometry.Supports(a)))
+			(result != LineStyles.RevisionCloud || RevisionCloudGeometry.Supports(a)) &&
+			(result != LineStyles.TextLine || TextLinePattern.Supports(a)))
 		{
 			a.LineStyle = result;
+			if (result == LineStyles.TextLine) a.TextLine = PdfViewer.Services.Annotations.TextLineGlyphProvider.Default;
 		}
 		if (RevisionCloudGeometry.Supports(a))
 			a.CloudIntensity = annoStyleDefault.CloudIntensity;
@@ -28859,6 +29176,7 @@ public sealed partial class MainWindow : Window
 			if (annoStyleDefault.UseSavedFillPattern && Enum.TryParse<FillStyles>(annoStyleDefault.FillStyle, out var result2))
 			{
 				a.FillStyle = result2;
+				a.UseCalibratedHatch = annoStyleDefault.UseCalibratedHatch;
 			}
 			if (annoStyleDefault.FillColorArgb.HasValue)
 			{
@@ -28869,9 +29187,14 @@ public sealed partial class MainWindow : Window
 				a.HatchColor = (uint)annoStyleDefault.HatchColorArgb.Value;
 			}
 			a.FillOpacity = annoStyleDefault.FillOpacity;
-			if (annoStyleDefault.FillScale.HasValue && HatchLibrary.IsRecommendedScale(a.FillStyle.ToString(), annoStyleDefault.FillScale.Value))
+			string fillStyleId = a.FillStyle.ToString();
+			if (annoStyleDefault.FillScaleAt100Percent is double basis && double.IsFinite(basis) && basis > 0)
+				a.FillScaleAt100Percent = basis;
+			if (annoStyleDefault.FillScale is double scale && double.IsFinite(scale) && scale > 0 &&
+				a.FillStyle is not (FillStyles.None or FillStyles.Solid) &&
+				(!HatchLibrary.IsDotPattern(fillStyleId) || HatchLibrary.IsRecommendedScale(fillStyleId, scale)))
 			{
-				a.FillScaleOverride = annoStyleDefault.FillScale.Value;
+				a.FillScaleOverride = scale;
 			}
 			if (annoStyleDefault.FillLineWidth > 0.0)
 			{
@@ -32099,12 +32422,13 @@ public sealed partial class MainWindow : Window
 			CancelEraseDrawing();
 			return;
 		}
-		if (MultiPointAnnotationActive)
+		if (MultiPointAnnotationActive || _annotTool == CloudCalloutTool)
 		{
 			CancelMultiPointAnnotation();
 			return;
 		}
 		_polyPts.Clear();
+		_calloutCloudReady = false;
 		_polyHasHover = false;
 	}
 
@@ -38344,6 +38668,13 @@ public sealed partial class MainWindow : Window
 		{
 			if (_contentTextIme?.IsActive == true || _inlineTextIme?.IsActive == true || _findComposing || _findCompositionJustEnded)
 				return;
+			if (_geomDrag == GeomDrag.ExternalLine && CancelGeomDrag())
+			{
+				ContentHost.ReleasePointerCaptures();
+				UpdatePageCursor();
+				e.Handled = true;
+				return;
+			}
 			if (ClearCopiedSnapshotOutline())
 				e.Handled = true;
 			if (ClearExternalPointerSelection())
@@ -38435,7 +38766,7 @@ public sealed partial class MainWindow : Window
 					e.Handled = true;
 					if (!HandleBookmarkDeleteKey(vk) && !HandleThumbnailDeleteKey(vk) && !TryDeleteContentEditSelection() && !TryDeleteEmbeddedImageSelection())
 					{
-						if (MultiPointAnnotationActive)
+						if (MultiPointAnnotationActive || _calloutCloudReady)
 						{
 							if (vk == VirtualKey.Back)
 							{
@@ -39151,6 +39482,7 @@ public sealed partial class MainWindow : Window
 		}
 		PointerPoint currentPoint = e.GetCurrentPoint(Scroller);
 		Windows.Foundation.Point position = e.GetCurrentPoint(ContentHost).Position;
+		var externalSelection = ExternalPointerMarkup;
 		if (currentPoint.Properties.IsLeftButtonPressed)
 			ClearExternalPointerSelection();
 		if (currentPoint.Properties.IsLeftButtonPressed && !_spacePan &&
@@ -39238,15 +39570,19 @@ public sealed partial class MainWindow : Window
 			{
 				e.Handled = true;
 			}
-		else if (PointPickingAnnotationActive && _clickCount >= 2 && _polyPts.Count > 0 &&
-			!(_annotTool == "cloud" && (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
+			else if (PointPickingAnnotationActive && !IsArcTool(_annotTool) && _clickCount >= 2 && _polyPts.Count > 0 &&
+				!((_annotTool == "cloud" || CloudCalloutPickingVertices) && (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
 			{
 				AnnotMultiPointFinish();
 				e.Handled = true;
 			}
-		else if (_annotTool != null && AnnotPointerPressed(ToPagePt(position), (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
+			else if (_annotTool != null && AnnotPointerPressed(ToPagePt(position), (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
 			{
-				if (_inlineTextEditor == null)
+				if (_inlineTextEditor != null)
+				{
+					_inlineFocusPointer = e.Pointer.PointerId;
+				}
+				else if (_annotTool != null)
 				{
 					bool flag2 = DrawingPointerHost.CapturePointer(e.Pointer);
 					if (EraseRangeToolActive)
@@ -39259,23 +39595,29 @@ public sealed partial class MainWindow : Window
 						}
 					}
 				}
-				else
-				{
-					_inlineFocusPointer = e.Pointer.PointerId;
-				}
 				e.Handled = true;
 			}
-			else if (_clickCount >= 2 && OpenAnnotationPropertiesAt(position))
+			else if (_clickCount >= 2 && !ExternalLineEndpointAt(externalSelection, position).HasValue &&
+				OpenAnnotationPropertiesAt(position))
 			{
 				if (_inlineTextEditor != null)
 					_inlineFocusPointer = e.Pointer.PointerId;
+				e.Handled = true;
+			}
+			else if (TryBeginExternalLineMove(position, externalSelection))
+			{
+				_linkClick = null;
+				_geometryControlPointer = e.Pointer.PointerId;
+				if (!ContentHost.CapturePointer(e.Pointer))
+					CancelGeomDrag();
+				UpdatePageCursor(position);
 				e.Handled = true;
 			}
 			else if (StartHandReadingPointer(e, position, currentPoint.Position))
 			{
 				return;
 			}
-			else if (TryBeginGeomDrag(position))
+			else if (TryBeginGeomDrag(position, curveControlOverride: (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
 			{
 				if (_geomDrag == GeomDrag.Move)
 				{
@@ -39388,7 +39730,7 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
-		if (LineEndpointAt(contentPt) || (AnnotationMultiSelectionDown() && HitTestAnnot(contentPt) != null))
+		if (AnnotationEditControlAt(contentPt) || (AnnotationMultiSelectionDown() && HitTestAnnot(contentPt) != null))
 		{
 			return false;
 		}
@@ -39453,7 +39795,8 @@ public sealed partial class MainWindow : Window
 				_handReadingDocument == _doc && _handReadingPage == _page && CursorModeNow == CursorMode.Hand &&
 				_annotTool == null && !_contentEditOn && !_formatPainterActive && !TryPickAnnotAt(_handReadingContentPoint))
 			{
-				_ = ObserveReaderWorkAsync(PickExternalAnnotationFromHandAsync(_handReadingContentPoint), "HAND-ANNOTATION");
+				_ = ObserveReaderWorkAsync(PickExternalAnnotationFromHandAsync(_handReadingContentPoint, showProperties: true),
+					"HAND-ANNOTATION");
 			}
 			_handReadingDocument = null;
 		}
@@ -39531,7 +39874,8 @@ public sealed partial class MainWindow : Window
 		}
 		else
 		{
-			if (MoveBookmarkPick(position) || UpdateGeomDrag(position))
+			if (MoveBookmarkPick(position) ||
+				UpdateGeomDrag(position, curveAngleSnapOverride: (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0))
 			{
 				return;
 			}
@@ -39633,9 +39977,13 @@ public sealed partial class MainWindow : Window
 		}
 		else if (_geomDrag != GeomDrag.None)
 		{
-			EndGeomDrag(e.GetCurrentPoint(ContentHost).Position);
+			bool movedNativeLine = _geomDrag == GeomDrag.ExternalLine;
+			EndGeomDrag(e.GetCurrentPoint(ContentHost).Position,
+				curveAngleSnapOverride: (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0);
 			ReleaseReadingPointer(e);
 			UpdatePageCursor();
+			if (movedNativeLine)
+				e.Handled = true;
 		}
 		else if (_annotDragging || _markupPicking)
 		{

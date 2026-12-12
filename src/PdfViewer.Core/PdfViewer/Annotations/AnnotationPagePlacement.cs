@@ -39,6 +39,9 @@ public static class AnnotationPagePlacement
 		double angle = (source.Frame.CropPage.Turns - target.Frame.CropPage.Turns) * 90;
 		List<PdfPoint> pts = spec.Pts;
 		List<PdfPoint> list = pts.Select(M).ToList();
+		RevisionCloudGeometry.Outline? calloutCloud = spec.HasCallout && spec.Callout == AnnotationCallout.Cloud &&
+			spec.ImportedCloudOutline is { } template ? template.At(AnnotationCalloutGeometry.CloudShape(spec)) : null;
+		AnnotationCurveGeometry.Transform(spec, M);
 		if (spec.Type == "text" && pts.Count >= 2)
 		{
 			double num = spec.TextBoxWidth ?? Math.Abs(pts[1].X - pts[0].X);
@@ -50,8 +53,22 @@ public static class AnnotationPagePlacement
 				AnnotationPlacement.Rotate(new PdfPoint(pdfPoint.X + num * scale, pdfPoint.Y + num2 * scale), pdfPoint, spec.Rotation + angle),
 			];
 			if (spec.HasCallout)
+			{
 				list2.AddRange(list.Skip(AnnotationCalloutGeometry.KneeIndex));
+				if (spec.CalloutCloudContact is { } contact)
+					spec.CalloutCloudContact = AnnotationPlacement.Rotate(contact, new PdfPoint(0.5, 0.5), angle);
+				spec.CalloutArrowScale *= scale;
+				spec.CalloutCloudStrokeWidth *= scale;
+			}
 			spec.Pts = list2;
+			if (calloutCloud != null)
+			{
+				var shape = AnnotationCalloutGeometry.CloudShape(spec);
+				spec.ImportedCloudOutline = new(shape.Pts.ToArray(), calloutCloud.Curves.Select(curve =>
+					new WaveBezier(M(curve.Start), M(curve.Control1), M(curve.Control2), M(curve.End))).ToArray(),
+					RevisionCloudGeometry.Intensity(spec.CloudIntensity), spec.CalloutCloudStrokeWidth ?? spec.Thickness * scale,
+					calloutCloud.Protrusion * scale);
+			}
 			if (spec.TextBoxWidth.HasValue)
 			{
 				spec.TextBoxWidth = num * scale;
@@ -135,6 +152,7 @@ public static class AnnotationPagePlacement
 		spec.FillDotSize *= scale;
 		spec.FontSize *= scale;
 		spec.StampFrameWidth *= scale;
+		spec.FillScaleAt100Percent *= scale;
 		double? fillScaleOverride = spec.FillScaleOverride;
 		if (fillScaleOverride.HasValue)
 		{

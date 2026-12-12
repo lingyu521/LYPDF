@@ -23,10 +23,12 @@ public static class MultiplyFillPixels
 		{
 			return null;
 		}
-		double num2 = shape.Pts.Min((PdfPoint p) => p.X);
-		double num3 = shape.Pts.Min((PdfPoint p) => p.Y);
-		double num4 = shape.Pts.Max((PdfPoint p) => p.X);
-		double num5 = shape.Pts.Max((PdfPoint p) => p.Y);
+		var boundary = shape.Arc is { } arc
+			? AnnotationArcGeometry.Sample(arc).Append(arc.Center).ToArray() : AnnotationCurveGeometry.Sample(shape);
+		double num2 = boundary.Min(p => p.X);
+		double num3 = boundary.Min(p => p.Y);
+		double num4 = boundary.Max(p => p.X);
+		double num5 = boundary.Max(p => p.Y);
 		if (!(num4 > num2) || !(num5 > num3) || !double.IsFinite(num2 + num3 + num4 + num5))
 		{
 			return null;
@@ -42,9 +44,9 @@ public static class MultiplyFillPixels
 		}
 		byte[] array = new byte[checked(width * height * 4)];
 		bool flag = false;
-		bool flag2 = shape.Type == "polygon";
+		bool flag2 = shape.Type is "polygon" or "arc";
 		bool flag3 = shape.Type == "ellipse";
-		List<PdfPoint> points = (flag2 ? shape.Pts.Select(((MultiplyPixelMap)map).ToPixel).ToList() : null);
+		List<PdfPoint> points = (flag2 ? boundary.Select(map.ToPixel).ToList() : null);
 		bool[] array2 = (flag2 ? new bool[width] : null);
 		double num7 = (num2 + num4) / 2.0;
 		double num8 = (num3 + num5) / 2.0;

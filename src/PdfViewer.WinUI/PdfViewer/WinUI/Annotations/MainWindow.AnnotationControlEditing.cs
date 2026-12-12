@@ -1,5 +1,6 @@
 using System;
 using PdfViewer.Annotations;
+using Microsoft.UI.Xaml.Media;
 
 namespace PdfViewer.WinUI;
 
@@ -9,14 +10,51 @@ public sealed partial class MainWindow
 	private uint? _geometryControlPointer;
 
 	private static bool HasAnnotationVertexHandles(AnnotSpec annotation) =>
-		annotation.Type is "line" or "polyline" or "polygon" or "pen";
+		annotation.Type is "line" or "polyline" or "polygon" or "pen" or "arc";
 
 	private static int AnnotationVertexHandleCount(AnnotSpec annotation) =>
 		annotation.Type == "line" ? Math.Min(2, annotation.Pts.Count) : annotation.Pts.Count;
 
-	private bool LineEndpointAt(Windows.Foundation.Point point) =>
-		_doc is { IsDisposed: false, HasSignatures: false } && !_pageEditInFlight &&
-		_selSpec is { Type: "line" } && HitTestVertex(point) >= 0;
+	private static bool IsPatternedShape(AnnotSpec annotation) =>
+		annotation.Type is ("rect" or "ellipse" or "polygon") && annotation.Measurement == null &&
+		!RevisionCloudGeometry.IsCloud(annotation) &&
+		(annotation.ExternalPattern != null || annotation.FillStyle is not (FillStyles.None or FillStyles.Solid));
+
+	private bool IsPatternedGeometryPreview(AnnotSpec annotation) =>
+		_geomMoved && _geomDrag is (GeomDrag.Resize or GeomDrag.Vertex) &&
+		ReferenceEquals(_selSpec, annotation) && IsPatternedShape(annotation);
+
+	private static SolidColorBrush PatternedGeometryPreviewBrush(AnnotSpec shape)
+	{
+		uint color = PdfContentOps.A(shape.FillColor) > 0 ? shape.FillColor : shape.HatchColor;
+		double alpha = Math.Clamp(shape.FillOpacity, 0, 1) * PdfContentOps.A(color) / 255.0;
+		return new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(color, alpha * 0.22)));
+	}
+
+	private void RefreshCommittedGeometry(AnnotSpec? annotation)
+	{
+		if (annotation == null || !IsPatternedShape(annotation) || !TryRefreshAnnotationVisuals([annotation]))
+		{
+			RebuildAnnotLayer();
+			return;
+		}
+		InvalidateAnnotationControlSnap();
+		RefreshAnnoPanelList();
+		ScheduleAnnotationThumbRefresh();
+	}
+
+	private bool AnnotationEditControlAt(Windows.Foundation.Point point)
+	{
+		if (_doc is not { IsDisposed: false, HasSignatures: false } || _pageEditInFlight || _selSpec is not { } selected)
+			return false;
+		if (selected.Type is "line" or "arc")
+			return HitTestVertex(point) >= 0;
+		if (!AnnotationCurveGeometry.Supports(selected))
+			return false;
+		bool controlDown = AnnotationControlDown();
+		return (controlDown || selected.CurveSegments is { Count: > 0 }) &&
+			CanStartCurveControl(selected, HitTestVertex(point), controlDown);
+	}
 
 	private bool HitLineAnnotation(AnnotSpec annotation, double x, double y)
 	{
@@ -40,6 +78,9 @@ public sealed partial class MainWindow
 	private PdfPoint GeometryControlPoint(AnnotSpec annotation) => _geomDrag switch
 	{
 		GeomDrag.CalloutText => annotation.Pts[0],
+		GeomDrag.Vertex when _geomVertex >= CurveHandleBase => CurveHandlePosition(annotation, _geomVertex),
+		GeomDrag.Vertex when annotation.Arc is { } arc => (ArcEditHandle)_geomVertex == ArcEditHandle.Rotation
+			? ArcRotationGrip(arc) : AnnotationArcGeometry.EditHandlePoint(arc, (ArcEditHandle)_geomVertex),
 		GeomDrag.Vertex => annotation.HasCallout
 			? AnnotationCalloutGeometry.Controls(annotation)[_geomVertex] : annotation.Pts[_geomVertex],
 		_ => GetHandlePoints(annotation)[_geomHandle]
@@ -88,6 +129,8 @@ public sealed partial class MainWindow
 	private void ClearGeometryControlSnap()
 	{
 		_geometryControlPointer = null;
+		_curveHandleIndependentDrag = false;
+		_curveAnchorTogglePending = false;
 		if (!_snapIndicator.HasValue && _drawingSnapVisual == null)
 			return;
 		_snapIndicator = null;

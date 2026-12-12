@@ -15,11 +15,13 @@ public static partial class AnnotPdfWriter
 			throw new IOException("The revision cloud is missing its editable outline.");
 
 		var boundary = (polygon ? spec.Pts : spec.Pts.Take(2)).Select(ToPdfPoint).ToArray();
-		float left = (float)boundary.Min(p => p.X);
-		float bottom = (float)boundary.Min(p => p.Y);
-		float right = (float)boundary.Max(p => p.X);
-		float top = (float)boundary.Max(p => p.Y);
 		var outline = RevisionCloudGeometry.Create(spec);
+		var baseBoundary = outline == null && spec.CurveSegments is { Count: > 0 }
+			? AnnotationCurveGeometry.Sample(spec).Select(ToPdfPoint).ToArray() : boundary;
+		float left = (float)baseBoundary.Min(p => p.X);
+		float bottom = (float)baseBoundary.Min(p => p.Y);
+		float right = (float)baseBoundary.Max(p => p.X);
+		float top = (float)baseBoundary.Max(p => p.Y);
 		var curves = outline?.Curves.Select(curve => new WaveBezier(ToPdfPoint(curve.Start), ToPdfPoint(curve.Control1),
 			ToPdfPoint(curve.Control2), ToPdfPoint(curve.End))).ToArray();
 		float width = (float)Math.Max(ViewportZoomMath.DipToPt(0.5), spec.Thickness);
@@ -31,19 +33,22 @@ public static partial class AnnotPdfWriter
 				width, inset) == 0)
 			throw new IOException("Cannot write the standard PDF revision cloud border.");
 
-		SetColor(annotation, spec.Color, 0);
+		SetColor(annotation, spec.Color, 0, spec.ImportedCloudOutline == null ? (byte)255 : PdfContentOps.A(spec.Color));
 
 		if (polygon)
 		{
 			var vertices = boundary.Select(p => new PdfiumNative.FS_POINTF { x = (float)p.X, y = (float)p.Y }).ToArray();
 			if (PdfiumNative.FPDFAnnot_SetVertices(annotation, vertices, (ulong)vertices.Length) == 0)
 				throw new IOException("Cannot write revision cloud vertices.");
+			BluebeamCurveInterop.Write(annotation, spec, boundary, ToPdfPoint);
 		}
-		string basePath = polygon ? AnnotationStrokeGeometry.PdfPath(boundary, closed: true)
+		string basePath = polygon ? CurvedVertexPdfPath(spec, ToPdfPoint)
 			: ShapeStrokePdfPath(spec, left, bottom, right, top, spec.Type == "ellipse");
 		string strokePath = curves != null ? CloudPdfPath(curves) : basePath;
 		string operators = FormattableString.Invariant($"q {PdfContentOps.Rgb(spec.Color)} RG {width:F4} w 1 J 1 j {strokePath} S Q");
-		if (PdfiumNative.FPDFAnnot_SetAP(annotation, 0, operators) == 0)
+		if (spec.ImportedCloudOutline != null)
+			SetSharedStrokeAppearance(annotation, spec, operators);
+		else if (PdfiumNative.FPDFAnnot_SetAP(annotation, 0, operators) == 0)
 			throw new IOException("Cannot write the PDF revision cloud appearance.");
 
 		PdfPoint ToPdfPoint(PdfPoint point)

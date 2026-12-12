@@ -32,7 +32,7 @@ PDFium 构建基线：1348385bb7c8dbc0d667d4b00f038a1d4684a196。原文来源与
 | Microsoft.Web.WebView2 SDK 1.0.3179.45 | BSD-3-Clause；完整许可及第三方声明见 WebView2-SDK-LICENSE.txt / WebView2-SDK-NOTICE.txt。载荷包括 Microsoft.Web.WebView2.Core.dll、Microsoft.Web.WebView2.Core.Projection.dll 和 WebView2Loader.dll。安装器未附带或安装 Edge WebView2 Runtime。 |
 | WinUI 依赖包 1.8.250906003 | 按包的原始分发条款，不以源码仓库许可替代二进制许可；WinUI.txt |
 | Lucide SVG 图标 | ISC，涉及 Feather 派生的部分同时保留其 MIT 条款。运行所需的图标随应用分发，原文见 Lucide.txt。 |
-| Sarasa Fixed SC 更纱等宽简体中文字体 | 1.0.42，SIL OFL 1.1；Sarasa-Gothic.txt。常规、粗体合并为 TTC，字形和名称未改动，未删减字库；仅供软件 UI。来源、原始及打包哈希见随包 font-package.json |
+| Sarasa Fixed SC 更纱等宽简体中文字体 | 1.0.42，SIL OFL 1.1；Sarasa-Gothic.txt。常规、粗体合并为 TTC，字形和名称未改动，未删减字库；用于软件界面和新建文字线型的矢量字形。PDF 按标签保存绘制轮廓。字体按 SIL OFL 1.1 分发，随包保留版权声明及许可全文。来源、原始及打包哈希见随包 font-package.json |
 
 本项目许可证不对 Windows、Microsoft 平台运行时或系统字体作重新授权。第三方软件按其原文免责条款提供；保留要求的版权、许可、免责及 NOTICE。
 

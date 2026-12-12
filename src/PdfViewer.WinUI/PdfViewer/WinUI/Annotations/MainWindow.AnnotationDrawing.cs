@@ -280,6 +280,7 @@ public sealed partial class MainWindow
 			ApplyAnnotIconsAsync();
 		}
 		_polyPts.Clear();
+		_calloutCloudReady = false;
 		_polyHasHover = false;
 		_penPts.Clear();
 		_annotDragging = false;
@@ -327,6 +328,8 @@ public sealed partial class MainWindow
 		txtStatus.Text = text;
 		if (IsCalloutTool(tool))
 			TxtStatus.Text = CalloutPrompt();
+		if (IsArcTool(tool))
+			TxtStatus.Text = ArcDrawingPrompt();
 		if (tool == "cloud")
 			TxtStatus.Text = UiText.L("逐点绘制云线，按 Enter 闭合。按住 Ctrl 可拖出矩形云线");
 		if (tool == LassoTool)
@@ -346,6 +349,9 @@ public sealed partial class MainWindow
 		case "erasepolygon":
 		case "polyline":
 		case "polygon":
+			case CircularArcTool:
+			case EllipticalArcTool:
+			case SectorArcTool:
 			flag = true;
 			break;
 		default:
@@ -365,9 +371,13 @@ public sealed partial class MainWindow
 			"rect" => UiText.L("矩形"), 
 			"ellipse" => UiText.L("椭圆"), 
 			"line" => UiText.L("直线"), 
+			CircularArcTool => UiText.L("圆弧"),
+			EllipticalArcTool => UiText.L("椭圆弧"),
+			SectorArcTool => UiText.L("扇形"),
 			"pen" => UiText.L("自由笔"), 
 			"polyline" => UiText.L("折线"), 
 			"polygon" => UiText.L("多边形"), 
+			"textline" => UiText.L("文字线型"),
 			"cloud" => UiText.L("修订云线"),
 			ArrowCalloutTool => UiText.L("引线文本框"),
 			CloudCalloutTool => UiText.L("云线引注"),
@@ -402,15 +412,21 @@ public sealed partial class MainWindow
 			BeginMarquee(ToDip(new PdfPoint(pagePt.X, pagePt.Y)), pointerSelection: true, lasso: true);
 			return true;
 		}
-		bool startCloudRectangle = _annotTool == "cloud" && controlDown;
+		bool startCloudRectangle = controlDown && (_annotTool == "cloud" || CloudCalloutPickingVertices);
 		if (startCloudRectangle)
 		{
 			_polyPts.Clear();
 			_polyHasHover = false;
 			_multiPointRawHover = null;
 		}
-		PdfPoint pdfPoint = AssistDrawingPoint(new PdfPoint(pagePt.X, pagePt.Y), DrawingShiftDown);
-		if (IsCalloutTool(_annotTool) && _inlineTextEditor == null)
+		var rawPoint = new PdfPoint(pagePt.X, pagePt.Y);
+		PdfPoint pdfPoint = AssistDrawingPoint(rawPoint, DrawingShiftDown);
+		if (startCloudRectangle && _annotTool == CloudCalloutTool)
+		{
+			StartCalloutCloudRectangle(rawPoint, pdfPoint);
+			return true;
+		}
+		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && _inlineTextEditor == null)
 		{
 			PickCalloutPoint(pdfPoint);
 			return true;
@@ -460,10 +476,20 @@ public sealed partial class MainWindow
 		}
 		if (PointPickingAnnotationActive)
 		{
+			if (IsArcTool(_annotTool))
+			{
+				PickArcPoint(pdfPoint);
+				return true;
+			}
 			Scroller.Focus(FocusState.Programmatic);
 			if (NearPolygonStart(pdfPoint))
 			{
 				AnnotMultiPointFinish();
+				return true;
+			}
+			if (CloudCalloutPickingVertices && _polyPts.Count >= AnnotationCalloutGeometry.MaximumCloudVertices)
+			{
+				TxtStatus.Text = UiText.L("已达云线引注节点上限，按 Enter 闭合或撤回上一点。");
 				return true;
 			}
 			if (_polyPts.Count == 0 || Distance(_polyPts[^1], pdfPoint) * DrawingPixelsPerPoint >= 2.0)
@@ -508,7 +534,7 @@ public sealed partial class MainWindow
 		}
 		PdfPoint? snapIndicator = _snapIndicator;
 		PdfPoint pdfPoint = AssistDrawingPoint(new PdfPoint(pagePt.X, pagePt.Y), DrawingShiftDown);
-		if (IsCalloutTool(_annotTool) && _inlineTextEditor == null)
+		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && _inlineTextEditor == null)
 		{
 			PreviewCallout(pdfPoint);
 			if (!Nullable.Equals(snapIndicator, _snapIndicator))
@@ -571,7 +597,7 @@ public sealed partial class MainWindow
 			if (_annotDragging)
 			{
 				var raw = new PdfPoint(pagePt.X, pagePt.Y);
-				FinishCalloutCloud(double.IsFinite(raw.X) && double.IsFinite(raw.Y)
+				FinishCalloutCloudRectangle(double.IsFinite(raw.X) && double.IsFinite(raw.Y)
 					? AssistDrawingPoint(raw, DrawingShiftDown) : _annotFrom);
 			}
 			return;
@@ -637,7 +663,7 @@ public sealed partial class MainWindow
 		else
 		{
 			CommitSpec(annotSpec);
-			if (_annotTool == "cloud")
+			if (_annotTool is "cloud" or "textline")
 			{
 				SetCursorMode(CursorMode.Select);
 				SelectAnnot(annotSpec);
@@ -728,6 +754,16 @@ public sealed partial class MainWindow
 	{
 		if (FinishMeasurementDraft() || !PointPickingAnnotationActive)
 		{
+			return;
+		}
+		if (IsArcTool(_annotTool))
+		{
+			TxtStatus.Text = ArcDrawingPrompt();
+			return;
+		}
+		if (CloudCalloutPickingVertices)
+		{
+			FinishCalloutCloudPolygon();
 			return;
 		}
 		List<PdfPoint> list = _polyPts.ToList();
@@ -828,14 +864,14 @@ public sealed partial class MainWindow
 		PdfPoint pdfPoint = p1;
 		PdfPoint to = p2;
 		double drawingPixelsPerPoint = DrawingPixelsPerPoint;
-		bool flag = ((tool == "line" || tool == "text"));
+		bool flag = tool is "line" or "text" or "textline";
 		if (!DrawingConstraints.VisibleDrag(pdfPoint, to, drawingPixelsPerPoint, !flag))
 		{
 			return null;
 		}
 		AnnotSpec annotSpec = new AnnotSpec
 		{
-			Type = tool == "cloud" ? "rect" : tool,
+			Type = tool switch { "cloud" => "rect", "textline" => "line", _ => tool },
 			Color = _annotStroke,
 			FillColor = 0u,
 			HatchColor = ((_annotFill == 0) ? _annotStroke : _annotFill),
@@ -866,6 +902,11 @@ public sealed partial class MainWindow
 		}
 		if (tool == "cloud")
 			ConfigureRevisionCloud(annotSpec);
+		if (tool == "textline")
+		{
+			annotSpec.TextLine = PdfViewer.Services.Annotations.TextLineGlyphProvider.Default;
+			annotSpec.LineStyle = LineStyles.TextLine;
+		}
 		return annotSpec;
 	}
 
@@ -1100,6 +1141,9 @@ public sealed partial class MainWindow
 		case "polygon":
 			DrawPolygonAnnotation(s, num2);
 			break;
+		case "arc":
+			DrawArcAnnotation(s, num2);
+			break;
 		case "polyline":
 		case "pen":
 			DrawPolylineAnnotation(s, num2);
@@ -1234,14 +1278,16 @@ public sealed partial class MainWindow
 			double num10 = Math.Min(s.Pts[0].Y, s.Pts[1].Y) * num;
 			double num11 = Math.Abs(s.Pts[1].X - s.Pts[0].X) * num;
 			double num12 = Math.Abs(s.Pts[1].Y - s.Pts[0].Y) * num;
-			if (s.IsFillHighlight)
+			bool patternedPreview = IsPatternedGeometryPreview(s);
+			if (s.IsFillHighlight || patternedPreview)
 			{
-				TryDrawSharpMultiplyFill(s, num2);
+				if (!patternedPreview)
+					TryDrawSharpMultiplyFill(s, num2);
 				Shape shape2 = ((s.Type == "ellipse") ? ((Shape)new Ellipse()) : ((Shape)new Microsoft.UI.Xaml.Shapes.Rectangle()));
 				shape2.Width = num11;
 				shape2.Height = num12;
 				shape2.Opacity = num2;
-				shape2.Fill = new SolidColorBrush(ToColor(0u));
+				shape2.Fill = patternedPreview ? PatternedGeometryPreviewBrush(s) : new SolidColorBrush(ToColor(0u));
 				shape2.Stroke = new SolidColorBrush(ToColor(s.Color));
 				shape2.StrokeThickness = Math.Max(0.5, s.Thickness * num);
 				ApplyDash(shape2, s.LineStyle);
@@ -1305,7 +1351,10 @@ public sealed partial class MainWindow
 			break;
 		}
 		case "line":
-			DrawStroke(s, s.Pts, closed: false, num2);
+			if (s.LineStyle == LineStyles.TextLine && s.TextLine != null)
+				DrawTextLine(s, num2);
+			else
+				DrawStroke(s, s.Pts, closed: false, num2);
 			DrawArrow(s, num2);
 			break;
 		case "stamp":
@@ -1392,17 +1441,31 @@ public sealed partial class MainWindow
 			DrawStroke(spec, spec.Pts, closed: true, opacity);
 			return;
 		}
-		bool drawHatch = !spec.IsFillHighlight && (spec.FillStyle != FillStyles.None || spec.ExternalPattern != null);
+		bool patternedPreview = IsPatternedGeometryPreview(spec);
+		bool drawHatch = !patternedPreview && !spec.IsFillHighlight && (spec.FillStyle != FillStyles.None || spec.ExternalPattern != null);
 		bool separateStroke = drawHatch || UsesCustomClosedStroke(spec);
-		var polygon = new Polygon
+		var boundary = AnnotationCurveGeometry.Sample(spec);
+		Shape polygon;
+		if (spec.CurveSegments is { Count: > 0 })
+			polygon = CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, true, drawStroke: !separateStroke);
+		else
 		{
-			Stroke = separateStroke ? null : new SolidColorBrush(ToColor(spec.Color)),
-			StrokeThickness = Math.Max(0.5, ViewportZoomMath.PtToDip(spec.Thickness)),
-			Opacity = opacity
-		};
-		ApplyDash(polygon, spec.LineStyle);
+			var linear = new Polygon
+			{
+				Stroke = separateStroke ? null : new SolidColorBrush(ToColor(spec.Color)),
+				StrokeThickness = Math.Max(.5, ViewportZoomMath.PtToDip(spec.Thickness)), Opacity = opacity
+			};
+			ApplyDash(linear, spec.LineStyle);
+			foreach (var point in boundary)
+				linear.Points.Add(CalloutDip(point));
+			polygon = linear;
+		}
 		double fillOpacity = Math.Clamp(spec.FillOpacity, 0.0, 1.0);
-		if (spec.IsFillHighlight && spec.HasFillContent && spec.Pts.Count >= 3)
+		if (patternedPreview)
+		{
+			polygon.Fill = PatternedGeometryPreviewBrush(spec);
+		}
+		else if (spec.IsFillHighlight && spec.HasFillContent && spec.Pts.Count >= 3)
 		{
 			TryDrawSharpMultiplyFill(spec, opacity);
 		}
@@ -1411,23 +1474,33 @@ public sealed partial class MainWindow
 			polygon.Fill = new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(spec.FillColor,
 				fillOpacity * PdfContentOps.A(spec.FillColor) / 255.0)));
 		}
-		foreach (PdfPoint point in spec.Pts)
-			polygon.Points.Add(new(ViewportZoomMath.PtToDip(point.X), ViewportZoomMath.PtToDip(point.Y)));
 		AnnotLayer.Children.Add(polygon);
-		if (drawHatch && spec.Pts.Count >= 3)
+		if (drawHatch && boundary.Count >= 3)
 		{
-			double left = ViewportZoomMath.PtToDip(spec.Pts.Min(p => p.X));
-			double top = ViewportZoomMath.PtToDip(spec.Pts.Min(p => p.Y));
-			double width = ViewportZoomMath.PtToDip(spec.Pts.Max(p => p.X)) - left;
-			double height = ViewportZoomMath.PtToDip(spec.Pts.Max(p => p.Y)) - top;
+			double left = ViewportZoomMath.PtToDip(boundary.Min(p => p.X));
+			double top = ViewportZoomMath.PtToDip(boundary.Min(p => p.Y));
+			double width = ViewportZoomMath.PtToDip(boundary.Max(p => p.X)) - left;
+			double height = ViewportZoomMath.PtToDip(boundary.Max(p => p.Y)) - top;
 			AddHatch(spec, left, top, width, height, opacity * fillOpacity, ellipse: false);
 		}
 		if (separateStroke)
-			DrawStroke(spec, spec.Pts, closed: true, opacity);
+			DrawStroke(spec, boundary, closed: true, opacity);
 	}
 
 	private void DrawPolylineAnnotation(AnnotSpec spec, double opacity)
 	{
+		if (spec.LineStyle == LineStyles.TextLine && spec.TextLine != null)
+		{
+			DrawTextLine(spec, opacity);
+			DrawArrow(spec, opacity);
+			return;
+		}
+		if (spec.CurveSegments is { Count: > 0 })
+		{
+			AnnotLayer.Children.Add(CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, false));
+			DrawArrow(spec, opacity);
+			return;
+		}
 		bool pen = spec.Type == "pen";
 		var polyline = new Polyline
 		{
@@ -1438,7 +1511,15 @@ public sealed partial class MainWindow
 			StrokeEndLineCap = pen ? PenLineCap.Round : PenLineCap.Flat,
 			Opacity = opacity
 		};
-		ApplyDash(polyline, spec.LineStyle);
+		if (spec.ImportedPolylineStroke?.ActiveDashes(spec.LineStyle) is { Length: > 0 } dashes)
+		{
+			var collection = new DoubleCollection();
+			foreach (float dash in dashes)
+				collection.Add(ViewportZoomMath.PtToDip(dash) / polyline.StrokeThickness);
+			polyline.StrokeDashArray = collection;
+		}
+		else
+			ApplyDash(polyline, spec.LineStyle);
 		var points = spec.LineStyle == LineStyles.Wavy
 			? AnnotationStrokeGeometry.WaveWithEndings(spec, spec.Pts, closed: false) : spec.Pts;
 		foreach (PdfPoint point in points)
@@ -1934,7 +2015,7 @@ public sealed partial class MainWindow
 				array[i + 3] = b;
 			}
 		}
-		HatchPattern hatchPattern = s.ExternalPattern ?? HatchLibrary.Find(s.FillStyle.ToString());
+		HatchPattern hatchPattern = s.EffectiveHatchPattern;
 		if (hatchPattern == null || hatchPattern.TileW <= 0f || hatchPattern.TileH <= 0f || hatchPattern.Elements.Count == 0)
 		{
 			return array;
@@ -2273,7 +2354,9 @@ public sealed partial class MainWindow
 			{
 				AnnotationGrouping.Geometry geometry = before[item.Id];
 				AnnotationAlignmentMove delta = offsets[item.Id];
-				after.Add(item.Id, new AnnotationGrouping.Geometry(geometry.Points.Select((PdfPoint p) => new PdfPoint(p.X + delta.Dx, p.Y + delta.Dy)).ToList(), geometry.Quads?.Select((PdfRect q) => new PdfRect(q.X + delta.Dx, q.Y + delta.Dy, q.Width, q.Height)).ToList(), (item.Type == "stamp") ? new PdfRect(geometry.StampBox.X + delta.Dx, geometry.StampBox.Y + delta.Dy, geometry.StampBox.Width, geometry.StampBox.Height) : geometry.StampBox, geometry.StampOutline?.Select((List<PdfPoint> poly) => poly.Select((PdfPoint p) => new PdfPoint(p.X + delta.Dx, p.Y + delta.Dy)).ToList()).ToList()));
+				var moved = new AnnotSpec { Type = item.Type, Callout = item.Callout };
+				geometry.Apply(moved, delta.Dx, delta.Dy);
+				after.Add(item.Id, AnnotationGrouping.Geometry.Capture(moved));
 			}
 			string description = UiText.L(AlignmentCommands.Single(((AnnotationAlignmentCommand Command, string Label, string Icon) item) => item.Command == command).Label);
 			session.Undo.Push(new LambdaCommand(description, (IEntityResolver _) =>
@@ -2385,6 +2468,9 @@ public sealed partial class MainWindow
 		case "rect":
 		case "text":
 		case "ellipse":
+		case CircularArcTool:
+		case EllipticalArcTool:
+		case SectorArcTool:
 		case "polygon":
 		case "cloud":
 		case ArrowCalloutTool:
@@ -2412,7 +2498,7 @@ public sealed partial class MainWindow
 	private void RememberCompletedAnnotationCommand(AnnotSpec spec)
 	{
 		if (spec.Measurement == null && spec.PageMeasurementScale == null &&
-			(_annotTool == spec.Type || (_annotTool == "cloud" && RevisionCloudGeometry.IsCloud(spec)) ||
+			(_annotTool == spec.Type || (_annotTool == "textline" && spec.LineStyle == LineStyles.TextLine) || (_annotTool == "cloud" && RevisionCloudGeometry.IsCloud(spec)) ||
 			 (spec.HasCallout && IsCalloutTool(_annotTool))))
 		{
 			RememberAnnotationDrawingCommand(_annotTool);
@@ -2473,6 +2559,8 @@ public sealed partial class MainWindow
 				return false;
 			}
 			RememberAnnotationDrawingCommand(_annotTool);
+			if (_annotTool == CloudCalloutTool && _calloutCloudReady)
+				return true;
 			if (MultiPointAnnotationActive)
 			{
 				if (_polyPts.Count == 0)
@@ -2511,7 +2599,7 @@ public sealed partial class MainWindow
 
 	private bool TryUndoAnnotationDraft()
 	{
-		if (MultiPointAnnotationActive && !_measurementDrawing.HasValue && !_calibratingMeasurement)
+		if ((MultiPointAnnotationActive || _calloutCloudReady) && !_measurementDrawing.HasValue && !_calibratingMeasurement)
 		{
 			PdfDocument doc = _doc;
 			if (doc != null && !doc.IsDisposed && !_shutdownRequested && !_closePromptActive && !DialogHost.IsOpen && !(_inlineTextEditor != null) && !(_contentTextEditor != null) && !_contentEditOn && _bookmarkPick == null && !_formatPainterActive && _imageLeaderSource == null)

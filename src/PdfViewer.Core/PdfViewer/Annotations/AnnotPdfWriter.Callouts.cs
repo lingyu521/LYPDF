@@ -30,10 +30,14 @@ public static partial class AnnotPdfWriter
 		if (spec.HasCallout)
 			margin += 0.5 + Math.Max(!separateCloud ? cloud?.Protrusion ?? 0 : 0,
 				spec.LineStyle == LineStyles.Wavy ? Math.Max(2, strokeWidth * 1.5) : 0);
+		if (cloudShape != null && !separateCloud)
+			margin += Math.Max(0, cloudShape.Thickness - strokeWidth) / 2;
 		var cloudCorners = cloudShape == null ? [] : AnnotationCalloutGeometry.CloudCorners(spec);
+		var cloudBoundary = cloud == null && cloudShape is { CurveSegments.Count: > 0 }
+			? AnnotationCurveGeometry.Sample(cloudShape) : cloudCorners;
 		var layout = FreeTextLayout.Create(spec, frame.Select(ToPdf).ToArray(), margin,
 			leader.Concat(arrow).Concat(glyphs.SelectMany(contour => contour))
-				.Concat(separateCloud ? [] : cloudCorners).Select(ToPdf));
+				.Concat(separateCloud ? [] : cloudBoundary).Select(ToPdf));
 		var bounds = layout.Bounds;
 		if (PdfiumNative.FPDFAnnot_SetRect(annotation, ref bounds) == 0)
 			throw new IOException("Cannot write the PDF text annotation bounds.");
@@ -41,15 +45,15 @@ public static partial class AnnotPdfWriter
 
 		var ops = new StringBuilder();
 		if (leader.Length != 0)
-			Stroke(DrawPath(leader, false), spec.Color, styled: true);
+			Stroke(DrawPath(leader, false), spec.EffectiveCalloutStrokeColor, styled: true);
 		if (cloudShape != null && !separateCloud)
-			Stroke(CloudPath(), spec.Color, styled: false);
+			Stroke(CloudPath(), cloudShape.Color, styled: false, widthOverride: cloudShape.Thickness);
 		if (arrow.Count != 0)
 		{
 			if (spec.Arrow is ArrowStyles.Hollow or ArrowStyles.HollowCircle)
-				Stroke(Path(arrow, spec.Arrow == ArrowStyles.HollowCircle), spec.Color, styled: false);
+				Stroke(Path(arrow, spec.Arrow == ArrowStyles.HollowCircle), spec.EffectiveCalloutStrokeColor, styled: false);
 			else
-				Fill(Path(arrow, true), spec.Color);
+				Fill(Path(arrow, true), spec.EffectiveCalloutStrokeColor);
 		}
 		AppendFreeTextBackground(ops, spec, width, height, rotation);
 		if (spec.HasCallout && spec.TextFrame)
@@ -65,10 +69,10 @@ public static partial class AnnotPdfWriter
 			AppendFreeTextFrame(ops, spec, width, height, rotation);
 		SetFreeTextAppearance(annotation, spec, layout.Wrap(ops.Length == 0 ? "q Q" : ops.ToString()));
 
-		// PDF supports one bend. Use the actual side midpoint and the main
-		// bend for interchange. The saved appearance retains any vertical stub.
+		// PDF /CL starts at the target and ends on the text frame. Its bend
+		// and final segment use the same geometry as the saved appearance.
 		PdfiumNative.FS_POINTF[] standardLeader = leader.Length == 0 ? [] :
-			new[] { leader[^1], leader[^2], leader[0] }.Select(p =>
+			leader.Reverse().Select(p =>
 			{
 				var point = ToPdf(p);
 				return new PdfiumNative.FS_POINTF { x = (float)point.X, y = (float)point.Y };
@@ -76,41 +80,46 @@ public static partial class AnnotPdfWriter
 		string ending = spec.Arrow == ArrowStyles.Hollow ? "OpenArrow" : LineEndingName(spec.Arrow, IsFilledEnding(spec.Arrow));
 		var insets = layout.Insets;
 		if (PdfiumNative.FPDFAnnot_SetLypdfFreeTextLayout(annotation, in insets, Math.Clamp(spec.TextAlignment, 0, 2),
-			standardLeader, (nuint)standardLeader.Length, ending, RevuArrowScale(spec.Arrow, strokeWidth),
+			standardLeader, (nuint)standardLeader.Length, ending,
+			spec.Arrow == ArrowStyles.None ? 0 : (float?)spec.CalloutArrowScale ?? RevuArrowScale(spec.Arrow, strokeWidth),
 			layout.Rotation, layout.FormBox, layout.FormMatrix) == 0)
 			throw new IOException("Cannot write the PDF text annotation layout.");
 
 		if (separateCloud)
 			WriteCloudPart(page, annotation, spec, cloudShape!, cloud, cloudCorners.Select(ToPdf).ToArray(),
-				CloudPath(), strokeWidth);
+				cloudBoundary.Select(ToPdf).ToArray(), ToPdf, CloudPath());
 
 		PdfPoint ToPdf(PdfPoint point)
 		{
 			var (x, y) = PdfContentOps.PtsToPdfPt(point, width, height, rotation);
 			return new(x, y);
 		}
-		string CloudPath() => cloud == null ? Path(cloudCorners, true) : CloudPdfPath(cloud.Curves.Select(curve =>
+		string CloudPath() => cloud == null
+			? cloudShape is { CurveSegments.Count: > 0 } ? CurvedVertexPdfPath(cloudShape, ToPdf) : Path(cloudCorners, true)
+			: CloudPdfPath(cloud.Curves.Select(curve =>
 			new WaveBezier(ToPdf(curve.Start), ToPdf(curve.Control1), ToPdf(curve.Control2), ToPdf(curve.End))).ToArray());
 		string Path(IReadOnlyList<PdfPoint> points, bool closed) =>
 			AnnotationStrokeGeometry.PdfPath(points.Select(ToPdf).ToArray(), closed);
 		string DrawPath(IReadOnlyList<PdfPoint> points, bool closed) =>
 			Path(spec.LineStyle == LineStyles.Wavy ? AnnotationStrokeGeometry.Wave(points, closed, strokeWidth) : points, closed);
-		void Stroke(string path, uint color, bool styled) => ops.Append(FormattableString.Invariant(
-			$"q {PdfContentOps.Rgb(color)} RG {strokeWidth:F4} w 1 J 1 j {(styled ? PdfContentOps.DashOp(spec.LineStyle) : "")} {path} S Q "));
+		void Stroke(string path, uint color, bool styled, double? widthOverride = null) => ops.Append(FormattableString.Invariant(
+			$"q {PdfContentOps.Rgb(color)} RG {(widthOverride ?? strokeWidth):F4} w 1 J 1 j {(styled ? PdfContentOps.DashOp(spec.LineStyle) : "")} {path} S Q "));
 		void Fill(string path, uint color) => ops.Append($"q {PdfContentOps.Rgb(color)} rg {path} f Q ");
 	}
 
 	private static void WriteCloudPart(nint page, nint parent, AnnotSpec owner, AnnotSpec cloudShape,
-		RevisionCloudGeometry.Outline? cloud, PdfPoint[] corners, string path, double strokeWidth)
+		RevisionCloudGeometry.Outline? cloud, PdfPoint[] corners, PdfPoint[] boundary,
+		Func<PdfPoint, PdfPoint> toPdf, string path)
 	{
 		var child = PdfiumNative.FPDFPage_CreateAnnot(page, PdfiumNative.FPDF_ANNOT_POLYGON);
 		if (child == 0)
 			throw new IOException("Cannot create the PDF cloud outline.");
 		try
 		{
+			double strokeWidth = cloudShape.Thickness;
 			float outset = (float)((cloud?.Protrusion ?? 0) + strokeWidth / 2 + 0.5);
-			var rect = PdfContentOps.BBox((float)corners.Min(p => p.X) - outset, (float)corners.Min(p => p.Y) - outset,
-				(float)corners.Max(p => p.X) + outset, (float)corners.Max(p => p.Y) + outset);
+			var rect = PdfContentOps.BBox((float)boundary.Min(p => p.X) - outset, (float)boundary.Min(p => p.Y) - outset,
+				(float)boundary.Max(p => p.X) + outset, (float)boundary.Max(p => p.Y) + outset);
 			var points = corners.Select(p => new PdfiumNative.FS_POINTF { x = (float)p.X, y = (float)p.Y }).ToArray();
 			cloudShape.Created = owner.Created;
 			cloudShape.Author = owner.Author;
@@ -118,14 +127,15 @@ public static partial class AnnotPdfWriter
 			cloudShape.Locked = owner.Locked;
 			WriteIdentity(child, cloudShape);
 			WriteIsoCommonKeys(child, cloudShape);
-			SetColor(child, owner.Color, 0);
+			SetColor(child, cloudShape.Color, 0);
 			if (PdfiumNative.FPDFAnnot_SetRect(child, ref rect) == 0 ||
 				PdfiumNative.FPDFAnnot_SetVertices(child, points, (ulong)points.Length) == 0 ||
 				PdfiumNative.FPDFAnnot_SetCloudyBorder(child, (float)RevisionCloudGeometry.Intensity(owner.CloudIntensity),
 					(float)strokeWidth, 0) == 0)
 				throw new IOException("Cannot write the PDF cloud outline.");
+			BluebeamCurveInterop.Write(child, cloudShape, corners, toPdf);
 			SetAppearance(child, cloudShape, FormattableString.Invariant(
-				$"q {PdfContentOps.Rgb(owner.Color)} RG {strokeWidth:F4} w 1 J 1 j {path} S Q"));
+				$"q {PdfContentOps.Rgb(cloudShape.Color)} RG {strokeWidth:F4} w 1 J 1 j {path} S Q"));
 			AnnotationAppearanceInterop.RecordAppearance(child, cloudShape);
 			if (PdfiumNative.FPDFAnnot_StageLypdfCloudPart(parent, child) == 0)
 				throw new IOException("Cannot link the PDF cloud outline to its callout.");
@@ -135,7 +145,8 @@ public static partial class AnnotPdfWriter
 
 	private static void WriteFreeTextProperties(nint annotation, AnnotSpec spec, double strokeWidth)
 	{
-		uint outline = spec.TextFrame ? spec.EffectiveTextFrameColor : spec.Color;
+		uint outline = spec.TextFrame ? spec.EffectiveTextFrameColor :
+			spec.HasCallout ? spec.EffectiveCalloutStrokeColor : spec.Color;
 		double alpha = FreeTextBackgroundAlpha(spec);
 		if (alpha > 0)
 			SetColor(annotation, spec.FillColor, 0);

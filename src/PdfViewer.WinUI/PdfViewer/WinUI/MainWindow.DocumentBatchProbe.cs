@@ -76,6 +76,11 @@ public sealed partial class MainWindow
 			await RunAnnotationMoveProbeAsync(directory);
 			return;
 		}
+		if (Environment.GetEnvironmentVariable("LYPDF_HATCH_DRAG_PROBE") == "1")
+		{
+			await RunHatchDragProbeAsync(directory);
+			return;
+		}
 #endif
 		if (Environment.GetEnvironmentVariable("LYPDF_ASSEMBLY_PREVIEW_PROBE") == "1")
 		{

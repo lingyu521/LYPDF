@@ -34,6 +34,8 @@ public sealed class AnnoStyleDefault
 	public string? ArrowTail { get; set; }
 
 	public double? FillScale { get; set; }
+	public double? FillScaleAt100Percent { get; set; }
+	public bool UseCalibratedHatch { get; set; }
 
 	public double FillLineWidth { get; set; }
 

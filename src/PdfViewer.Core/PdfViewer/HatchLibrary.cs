@@ -11,6 +11,7 @@ namespace PdfViewer;
 public static class HatchLibrary
 {
 	private static List<HatchPattern>? _cache;
+	private static readonly Lazy<Dictionary<FillStyles, HatchPattern>> CalibratedPresets = new(BuildCalibratedPresets);
 
 	private const string EARTH_PAT = "*EARTH,地面\n0, 0, 0, 6.35, 6.35, 6.35, -6.35\n0, 0, 2.38125, 6.35, 6.35, 6.35, -6.35\n0, 0, 4.7625, 6.35, 6.35, 6.35, -6.35\n90, 0.79375, 5.55625, 6.35, 6.35, 6.35, -6.35\n90, 3.175, 5.55625, 6.35, 6.35, 6.35, -6.35\n90, 5.55625, 5.55625, 6.35, 6.35, 6.35, -6.35";
 
@@ -96,6 +97,55 @@ public static class HatchLibrary
 	{
 		return GetPatterns().FirstOrDefault((HatchPattern p) => p.Id == id);
 	}
+
+	public static HatchPattern? FindCalibratedPreset(FillStyles style) => CalibratedPresets.Value.GetValueOrDefault(style);
+
+	private static Dictionary<FillStyles, HatchPattern> BuildCalibratedPresets()
+	{
+		FillStyles[] styles = [
+			FillStyles.StandardBrick, FillStyles.DiagonalBrick, FillStyles.Horizontal, FillStyles.Vertical,
+			FillStyles.Diag135, FillStyles.Hatch, FillStyles.Grid, FillStyles.Weave,
+			FillStyles.StandardDots10, FillStyles.StandardDots20, FillStyles.StandardDots30
+		];
+		var patterns = BuiltinPatterns();
+		return styles.ToDictionary(style => style, style =>
+		{
+			var builtIn = patterns.First(pattern => pattern.Id == style.ToString());
+			// A staggered square lattice keeps the nearest neighbours on the diagonals.
+			float dotPeriod = style switch
+			{
+				FillStyles.StandardDots10 => 4.5f,
+				FillStyles.StandardDots20 => 3.0f,
+				FillStyles.StandardDots30 => 2.57f,
+				_ => 0
+			};
+			return new HatchPattern
+			{
+				Id = builtIn.Id,
+				Name = builtIn.Name,
+				TileW = dotPeriod > 0 ? dotPeriod : builtIn.TileW,
+				TileH = dotPeriod > 0 ? dotPeriod : builtIn.TileH,
+			DefaultLineWidth = style == FillStyles.Weave ? 0.98f : 1,
+				Elements = dotPeriod > 0
+				? [new HatchCircle { Cx = dotPeriod * 0.25f, Cy = dotPeriod * 0.25f, R = 0.5f },
+					new HatchCircle { Cx = dotPeriod * 0.75f, Cy = dotPeriod * 0.75f, R = 0.5f }]
+					: style == FillStyles.Weave ? BuildCalibratedWeave() : builtIn.Elements
+			};
+		});
+	}
+
+	// Keep the existing weave phase, clipping the stroke centerlines to the cell
+	// so neighbouring strokes meet at T joints without extending past them.
+	private static List<HatchElement> BuildCalibratedWeave() =>
+	[
+		new HatchLine { X1 = 0, Y1 = 18, X2 = 4.5f, Y2 = 13.5f },
+		new HatchLine { X1 = 0, Y1 = 9, X2 = 9, Y2 = 18 },
+		new HatchLine { X1 = 9, Y1 = 18, X2 = 18, Y2 = 9 },
+		new HatchLine { X1 = 0, Y1 = 0, X2 = 13.5f, Y2 = 13.5f },
+		new HatchLine { X1 = 4.5f, Y1 = 4.5f, X2 = 9, Y2 = 0 },
+		new HatchLine { X1 = 9, Y1 = 9, X2 = 18, Y2 = 0 },
+		new HatchLine { X1 = 18, Y1 = 9, X2 = 13.5f, Y2 = 4.5f }
+	];
 
 	private static HatchPattern? FromPat(string id, string name, string patText)
 	{
@@ -803,6 +853,22 @@ public static class HatchLibrary
 
 	public static bool HasStandardScalePresets(string fillStyleId) =>
 		fillStyleId == nameof(FillStyles.StandardBrick) || IsStandardDotPattern(fillStyleId);
+
+	public static double? SharedScaleAt100Percent(FillStyles style)
+	{
+		// Match the repeat spacing at Revu's 100% setting. Keep the local vectors
+		// and the legacy default for annotations saved before this setting existed.
+		double spacing = style switch
+		{
+			FillStyles.Horizontal or FillStyles.Vertical or FillStyles.Diag135 or FillStyles.Hatch or
+				FillStyles.Grid or FillStyles.DiagonalBrick or FillStyles.Weave => 18,
+			FillStyles.StandardDots10 => 3.2,
+			FillStyles.StandardDots20 => 2.1,
+			FillStyles.StandardDots30 => 1.8,
+			_ => 0
+		};
+		return spacing > 0 && Find(style.ToString()) is { } pattern ? spacing / pattern.TileW : null;
+	}
 
 	public static double DefaultScaleFor(string fillStyleId)
 	{

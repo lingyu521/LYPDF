@@ -9,6 +9,163 @@ namespace PdfViewer.Tests;
 public class TextAnnotationGeometryTests
 {
     [Theory]
+    [InlineData("<span style=\"font-family:Helvetica; font-size:12pt\">Note</span>", "Helvetica", 12)]
+    [InlineData("<span>Note</span>", "Helvetica", 12)]
+    [InlineData("<span style=\"font-family:Segoe UI Variable; font-size:10.5pt\">Polygon Cloud+</span>", "Segoe UI Variable", 10.5)]
+    [InlineData("<span style=\"font-family:Arial\"><span style=\"font-size:14pt\">Note</span></span>", "Arial", 14)]
+    [InlineData("Mixed <span style=\"font-size:14pt\">size</span>", null, 0)]
+    [InlineData("<span style=\"font-family:Arial\">A</span><span style=\"font-family:Helvetica\">B</span>", null, 0)]
+    [InlineData("<span style=\"color:#123456\">Note</span>", null, 0)]
+    [InlineData("<strong>Note</strong>", null, 0)]
+    public void RevuCalloutUsesTheUniformSourceTypeface(string run, string? family, double size)
+    {
+        string richText = $"""<body xmlns="http://www.w3.org/1999/xhtml"><p>{run}</p></body>""";
+        var recognized = BluebeamCalloutInterop.TryReadUniformTypeface(richText, ("Helvetica", 12), out var typeface);
+        Assert.Equal(family != null, recognized);
+        if (recognized)
+            Assert.Equal((family, size), typeface);
+    }
+
+    [Fact]
+    public void CloudCalloutMaintainsAnIndependentOutlineStroke()
+    {
+        var spec = new AnnotSpec
+        {
+            Type = "text", Callout = AnnotationCallout.Cloud, Color = 0xff303030,
+            CalloutStrokeColor = 0xff000000, Thickness = 1.4, CalloutCloudStrokeColor = 0xff202020,
+            CalloutCloudStrokeWidth = 2.8, Pts = [new(70, 20), new(180, 50), new(60, 37), new(20, 20), new(40, 50)]
+        };
+        var outline = AnnotationCalloutGeometry.CloudShape(spec);
+        Assert.Equal(0xff000000u, spec.EffectiveCalloutStrokeColor);
+        Assert.Equal(0xff202020u, outline.Color);
+        Assert.Equal(2.8, outline.Thickness);
+    }
+
+    [Theory]
+    [InlineData(CalloutAttachment.Left, -1, 0)]
+    [InlineData(CalloutAttachment.Right, 1, 0)]
+    [InlineData(CalloutAttachment.Top, 0, -1)]
+    [InlineData(CalloutAttachment.Bottom, 0, 1)]
+    public void EveryCalloutLandingUsesOneAlignedBend(CalloutAttachment side, int x, int y)
+    {
+        foreach (var callout in new[] { AnnotationCallout.Arrow, AnnotationCallout.Cloud })
+        {
+            var spec = new AnnotSpec
+            {
+                Type = "text", Callout = callout, TextBoxWidth = 120, TextBoxHeight = 60,
+                Pts = [new(210, 210), new(330, 270), new(180, 240), new(85, 85)]
+            };
+            if (callout == AnnotationCallout.Cloud)
+                spec.Pts.Add(new(135, 135));
+
+            AnnotationCalloutGeometry.SetAttachment(spec, side, 28);
+            var points = AnnotationCalloutGeometry.Leader(spec);
+            Assert.Equal(3, points.Length);
+            AssertPoint(points[0].Offset(28 * x, 28 * y), points[1]);
+
+            AnnotationCalloutGeometry.MoveControl(spec, 0, points[0].Offset(46 * x + 17 * y, 46 * y + 17 * x));
+            var adjusted = AnnotationCalloutGeometry.Leader(spec);
+            AssertPoint(points[0], adjusted[0]);
+            AssertPoint(points[0].Offset(46 * x, 46 * y), adjusted[1]);
+        }
+    }
+
+    [Fact]
+    public void ImportedShortTopLandingKeepsItsLengthAndPort()
+    {
+        var spec = new AnnotSpec
+        {
+            Type = "text", Callout = AnnotationCallout.Arrow, TextBoxWidth = 100, TextBoxHeight = 30,
+            CalloutPortPosition = new(.25, 0),
+            Pts = [new(200, 210), new(300, 240), new(228, 203), new(90, 120)]
+        };
+        var leader = AnnotationCalloutGeometry.Leader(spec);
+        AssertPoint(new(225, 210), leader[0]);
+        AssertPoint(new(225, 203), leader[1]);
+        AnnotationCalloutGeometry.MoveTextFrame(spec, 20, 10);
+        var moved = AnnotationCalloutGeometry.Leader(spec);
+        AssertPoint(leader[0].Offset(20, 10), moved[0]);
+        AssertPoint(leader[1].Offset(20, 10), moved[1]);
+        AssertPoint(leader[2], moved[2]);
+    }
+
+    [Fact]
+    public void ImportedCornerPortKeepsTheSideIndicatedByItsBend()
+    {
+        var spec = new AnnotSpec
+        {
+            Type = "text", Callout = AnnotationCallout.Arrow, TextBoxWidth = 100, TextBoxHeight = 30,
+            CalloutPortPosition = new(0, 0),
+            Pts = [new(200, 210), new(300, 240), new(200, 175), new(90, 120)]
+        };
+
+        AssertPoint(new(200, 175), AnnotationCalloutGeometry.Leader(spec)[1]);
+        spec.Pts[AnnotationCalloutGeometry.KneeIndex] = new(170, 210);
+        AssertPoint(new(170, 210), AnnotationCalloutGeometry.Leader(spec)[1]);
+    }
+
+    [Fact]
+    public void PolygonCloudKeepsAllItsIndependentVertexHandles()
+    {
+        var spec = CreatePolygonCloud();
+        var fixedBoundary = AnnotationCalloutGeometry.CloudCorners(spec);
+        Assert.True(spec.HasCallout && spec.HasPolygonCloud);
+        Assert.Equal(6, AnnotationCalloutGeometry.AttachmentControlIndex(spec));
+        Assert.Equal("polygon", AnnotationCalloutGeometry.CloudShape(spec).Type);
+        Assert.True(AnnotationCalloutGeometry.IsValidCloudPolygon(fixedBoundary));
+        Assert.NotNull(RevisionCloudGeometry.Create(AnnotationCalloutGeometry.CloudShape(spec)));
+
+        AnnotationCalloutGeometry.MoveTextFrame(spec, 20, 5);
+        Assert.Equal(fixedBoundary, AnnotationCalloutGeometry.CloudCorners(spec));
+        var movedFrame = TextAnnotationGeometry.Frame(spec);
+        AnnotationCalloutGeometry.MoveControl(spec, 2, new PdfPoint(185, 48));
+        var editedBoundary = AnnotationCalloutGeometry.CloudCorners(spec);
+        AssertPoint(new(185, 48), editedBoundary[1]);
+        Assert.Equal(fixedBoundary.Skip(2), editedBoundary.Skip(2));
+        Assert.Equal(movedFrame, TextAnnotationGeometry.Frame(spec));
+
+        AnnotationCalloutGeometry.MoveControl(spec, 2, editedBoundary[2]);
+        Assert.Equal(editedBoundary, AnnotationCalloutGeometry.CloudCorners(spec));
+    }
+
+    [Fact]
+    public void RotatingPolygonCloudToAnotherPageMapsCurvesAndLanding()
+    {
+        var spec = CreatePolygonCloud();
+        var shape = AnnotationCalloutGeometry.CloudShape(spec);
+        var outline = RevisionCloudGeometry.Create(shape)!;
+        spec.ImportedCloudOutline = new(shape.Pts.ToArray(), outline.Curves.ToArray(),
+            RevisionCloudGeometry.Intensity(spec.CloudIntensity), spec.Thickness, outline.Protrusion);
+        spec.CalloutPortPosition = new(0, .5);
+        var before = AnnotationCalloutGeometry.Leader(spec, outline);
+        var oldVertices = AnnotationCalloutGeometry.CloudCorners(spec);
+        OcrPageFrame page = new(0, 0, 600, 800, 0, 0, 600, 800, 0);
+        AnnotationPageFrame from = new(page, 2);
+        AnnotationPageFrame to = new(page with { Rotation = 1 }, 1);
+
+        AnnotationPagePlacement.Apply(spec, from, to);
+
+        var placed = AnnotationCalloutGeometry.CloudCorners(spec);
+        var rotated = RevisionCloudGeometry.Create(AnnotationCalloutGeometry.CloudShape(spec))!;
+        var after = AnnotationCalloutGeometry.Leader(spec, rotated);
+        Assert.Equal(outline.Curves.Count, rotated.Curves.Count);
+        for (int index = 0; index < oldVertices.Length; index++)
+            AssertPoint(AnnotationPagePlacement.Map(oldVertices[index], from, to), placed[index]);
+        AssertPoint(AnnotationPagePlacement.Map(outline.Curves[0].Control1, from, to), rotated.Curves[0].Control1);
+        for (int index = 0; index < 2; index++)
+            AssertPoint(AnnotationPagePlacement.Map(before[index], from, to), after[index]);
+        Assert.Equal(after[0].X, after[1].X, 8);
+    }
+
+    private static AnnotSpec CreatePolygonCloud() => new()
+    {
+        Type = "text", Callout = AnnotationCallout.Cloud, Thickness = 1,
+        TextBoxWidth = 100, TextBoxHeight = 44,
+        Pts = [new(240, 120), new(340, 164), new(216, 142),
+            new(30, 45), new(180, 45), new(116, 95), new(178, 146), new(32, 146)]
+    };
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
@@ -111,6 +268,55 @@ public class TextAnnotationGeometryTests
         Assert.Equal(300, copy.TextBoxMinWidth);
         Assert.Equal(240, copy.TextBoxMinHeight);
         AssertPoint(AnnotationPagePlacement.Map(glyph, source, target), TextAnnotationGeometry.GlyphOrigin(copy));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PdfCalloutContactsFollowThePagePlacement(int turns)
+    {
+        AnnotSpec cloud = new()
+        {
+            Type = "text", Callout = AnnotationCallout.Cloud,
+            Pts = [new(200, 220), new(300, 260), new(173, 230), new(50, 180), new(130, 235)],
+            TextBoxWidth = 100, TextBoxHeight = 40,
+            CalloutPortPosition = new(0, .25), CalloutCloudContact = new(1.04, .7)
+        };
+        PdfPoint[] before = AnnotationCalloutGeometry.Leader(cloud);
+        OcrPageFrame page = new(0, 0, 600, 800, 0, 0, 600, 800, 0);
+        AnnotationPageFrame source = new(page, 2);
+        AnnotationPageFrame target = new(page with { Rotation = turns }, 1);
+
+        AnnotationPagePlacement.Apply(cloud, source, target);
+
+        PdfPoint[] after = AnnotationCalloutGeometry.Leader(cloud);
+        for (int index = 0; index < before.Length; index++)
+            AssertPoint(AnnotationPagePlacement.Map(before[index], source, target), after[index]);
+    }
+
+    [Fact]
+    public void PdfCalloutArrowFollowsTheDestinationPageUnit()
+    {
+        AnnotSpec arrow = new()
+        {
+            Type = "text", Callout = AnnotationCallout.Arrow, Arrow = ArrowStyles.Hollow, Thickness = 1,
+            Pts = [new(200, 220), new(300, 260), new(173, 230), new(50, 180)],
+            TextBoxWidth = 100, TextBoxHeight = 40,
+            CalloutPortPosition = new(0, .25), CalloutArrowScale = 1.2
+        };
+        var before = AnnotationCalloutGeometry.Arrow(arrow, AnnotationCalloutGeometry.Leader(arrow));
+        OcrPageFrame page = new(0, 0, 600, 800, 0, 0, 600, 800, 0);
+        AnnotationPageFrame source = new(page, 2);
+        AnnotationPageFrame target = new(page with { Rotation = 1 }, 1);
+
+        AnnotationPagePlacement.Apply(arrow, source, target);
+
+        var after = AnnotationCalloutGeometry.Arrow(arrow, AnnotationCalloutGeometry.Leader(arrow));
+        Assert.Equal(2.4, arrow.CalloutArrowScale);
+        for (int index = 0; index < before.Count; index++)
+            AssertPoint(AnnotationPagePlacement.Map(before[index], source, target), after[index]);
     }
 
     private static void AssertPoint(PdfPoint expected, PdfPoint actual)

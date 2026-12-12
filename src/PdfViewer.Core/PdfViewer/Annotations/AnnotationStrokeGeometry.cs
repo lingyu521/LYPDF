@@ -69,7 +69,8 @@ public static class AnnotationStrokeGeometry
 
 	internal static double ArrowLength(double thickness) => Math.Max(8.0, thickness * 3.5);
 
-	public static List<PdfPoint> Arrow(IReadOnlyList<PdfPoint> points, ArrowStyles style, double thickness)
+	public static List<PdfPoint> Arrow(IReadOnlyList<PdfPoint> points, ArrowStyles style, double thickness,
+		double? length = null, bool open = false)
 	{
 		if (points.Count < 2 || style == ArrowStyles.None)
 		{
@@ -95,7 +96,7 @@ public static class AnnotationStrokeGeometry
 		{
 			return new List<PdfPoint>();
 		}
-		double num5 = ArrowLength(thickness);
+		double num5 = length is double value && double.IsFinite(value) && value > 0 ? value : ArrowLength(thickness);
 		double num6 = num2 / num4;
 		double num7 = num3 / num4;
 		double num8 = style switch
@@ -107,6 +108,8 @@ public static class AnnotationStrokeGeometry
 		PdfPoint item = new PdfPoint(end.X - num6 * num5, end.Y - num7 * num5);
 		PdfPoint item2 = new PdfPoint(item.X - num7 * num5 * num8, item.Y + num6 * num5 * num8);
 		PdfPoint item3 = new PdfPoint(item.X + num7 * num5 * num8, item.Y - num6 * num5 * num8);
+		if (open)
+			return new List<PdfPoint> { item2, end, item3 };
 		if (style != ArrowStyles.Half)
 		{
 			return new List<PdfPoint> { end, item2, item3 };

@@ -764,6 +764,21 @@ public static class PdfiumNative
 	internal static extern int FPDFAnnot_SetLypdfShapeInset(nint annot, float left, float top, float right, float bottom);
 
 	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfCircleArc(nint annot, float start, float end, float rotation, float inset);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_GetLypdfCircleArcFormBox(nint annot, out FS_RECTF box);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfCircleArcForm(nint annot, in FS_RECTF box, in FS_MATRIX matrix);
+
+	[DllImport("pdfium")]
+	internal static extern nuint FPDFAnnot_GetLypdfCurveHandles(nint annot, [Out] float[]? values, nuint capacity);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfCurveHandles(nint annot, [In] float[] values, nuint count);
+
+	[DllImport("pdfium")]
 	internal static extern int FPDFAnnot_SetLypdfHatchInfo(nint annot,
 		[MarshalAs(UnmanagedType.LPStr)] string name, [MarshalAs(UnmanagedType.LPStr)] string cell,
 		float width, float height, float scale, uint color, float opacity, int multiply);
@@ -783,9 +798,49 @@ public static class PdfiumNative
 		float startScale, float endScale);
 
 	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_TranslateLypdfStyledLine(nint annotation, float dx, float dy);
+
+	[DllImport("pdfium", EntryPoint = "FPDFAnnot_SetLypdfStyledLineEndpoints")]
+	internal static extern int FPDFAnnot_ProbeLypdfStyledLineEndpoints(nint annotation, nint start, nint end);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfStyledLineEndpoints(nint annotation, in FS_POINTF start, in FS_POINTF end);
+
+	[DllImport("pdfium", EntryPoint = "FPDFAnnot_SetLypdfStyledPolylineVertices")]
+	internal static extern int FPDFAnnot_ProbeLypdfStyledPolylineVertices(nint annotation, nint vertices, nuint count);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfStyledPolylineVertices(nint annotation, [In] FS_POINTF[] vertices, nuint count);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfStyledLineAppearance(nint annotation, float width, int red, int green, int blue);
+
+	[DllImport("pdfium")]
+	internal static extern float FPDFAnnot_GetLypdfRevuTextScale(nint annotation);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_MatchesLypdfTextLinePattern(nint annotation,
+		[MarshalAs(UnmanagedType.LPWStr)] string label, [MarshalAs(UnmanagedType.LPStr)] string family,
+		float em, float spacing, int dashed);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDFAnnot_SetLypdfTextLinePattern(nint annotation,
+		[MarshalAs(UnmanagedType.LPWStr)] string label, [MarshalAs(UnmanagedType.LPStr)] string family,
+		float em, float spacing, int dashed, [MarshalAs(UnmanagedType.LPStr)] string glyphOps, float width, float height);
+
+	[DllImport("pdfium")]
 	internal static extern int FPDFAnnot_SetLypdfFreeTextLayout(nint annot, in FS_RECTF insets, int alignment,
 		[In] FS_POINTF[] leader, nuint pointCount, [MarshalAs(UnmanagedType.LPStr)] string ending,
 		float endingScale, float rotation, [In] FS_RECTF[]? formBox, [In] FS_MATRIX[]? matrix);
+
+	[DllImport("pdfium")]
+	internal static extern nuint FPDFAnnot_GetLypdfAnnotationNumbers(nint annotation,
+		[MarshalAs(UnmanagedType.LPStr)] string dictionary, [MarshalAs(UnmanagedType.LPStr)] string key,
+		[Out] float[] values, nuint capacity);
+
+	[DllImport("pdfium")]
+	internal static extern nuint FPDFAnnot_GetLypdfAnnotationLineEndings(nint annotation,
+		[Out] int[] values, nuint capacity);
 
 	[DllImport("pdfium")]
 	internal static extern int FPDFAnnot_StageLypdfCloudPart(nint parent, nint part);

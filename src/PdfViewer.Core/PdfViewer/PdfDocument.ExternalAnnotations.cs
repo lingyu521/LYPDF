@@ -30,9 +30,23 @@ public sealed record ExternalPdfAnnotation(int Page, int Index, int Subtype, Pdf
 	public double? FillOpacity { get; init; }
 	public PdfMarkupLineStyle LineStyle { get; init; }
 	public bool CanEditContents { get; init; }
+	public (PdfPoint Start, PdfPoint End)? LineEndpoints { get; init; }
+	public bool CanTranslateAsWhole { get; init; }
+	public bool IsStyledLine { get; init; }
+	public string StyledLineName { get; init; } = string.Empty;
+	public double TextPatternScale { get; init; }
+	public bool CanEditLineEndpoints { get; init; }
+	public IReadOnlyList<PdfPoint>? PolylineVertices { get; init; }
+	public bool CanEditPolylineVertices { get; init; }
 	public bool IsLocked => (Flags & LockFlags) != 0;
+	public bool CanEditStyledLineAppearance => IsStyledLine && !IsLocked &&
+		(CanEditLineEndpoints || CanEditPolylineVertices);
 	public bool IsCadShxText => Subtype == PdfiumNative.FPDF_ANNOT_SQUARE &&
 		Author.Equals("AutoCAD SHX Text", StringComparison.OrdinalIgnoreCase);
+
+	internal bool MatchesSnapshot(ExternalPdfAnnotation other) =>
+		this with { PolylineVertices = other.PolylineVertices } == other &&
+		(PolylineVertices ?? []).SequenceEqual(other.PolylineVertices ?? []);
 }
 
 public enum PdfMarkupLineStyle
@@ -127,7 +141,7 @@ public sealed partial class PdfDocument
 		{
 			int index = group.Key;
 			var current = ReadExternalAnnotationsOnPage(index).ToDictionary(item => item.Index);
-			if (group.Any(item => !current.TryGetValue(item.Index, out var original) || original != item))
+			if (group.Any(item => !current.TryGetValue(item.Index, out var original) || !original.MatchesSnapshot(item)))
 				throw new InvalidOperationException("The annotation selection or its edit permissions have changed.");
 			nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, index);
 			if (page == 0)
@@ -183,6 +197,125 @@ public sealed partial class PdfDocument
 		finally { PdfiumNative.FPDF_ClosePage(page); }
 	}
 
+	// Apply only to a detached document snapshot with PdfiumGate held. The
+	// appearance and the Revu line style belong to the original PDF object.
+	public void TranslateExternalAnnotation(ExternalPdfAnnotation item, PdfPoint delta)
+	{
+		if (!item.CanTranslateAsWhole || !float.IsFinite((float)delta.X) || !float.IsFinite((float)delta.Y))
+			throw new InvalidOperationException("This PDF annotation cannot be moved.");
+
+		ChangeExternalStyledLine(item, (_, annotation) =>
+			PdfiumNative.FPDFAnnot_TranslateLypdfStyledLine(annotation, (float)delta.X, -(float)delta.Y) != 0);
+	}
+
+	public void SetExternalAnnotationLineEndpoints(ExternalPdfAnnotation item, PdfPoint start, PdfPoint end)
+	{
+		if (!item.CanEditLineEndpoints)
+			throw new InvalidOperationException("This PDF annotation's endpoints cannot be edited.");
+
+		ChangeExternalStyledLine(item, (page, annotation) =>
+		{
+			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds))
+				return false;
+			var first = new PdfiumNative.FS_POINTF { x = (float)(bounds.left + start.X), y = (float)(bounds.top - start.Y) };
+			var second = new PdfiumNative.FS_POINTF { x = (float)(bounds.left + end.X), y = (float)(bounds.top - end.Y) };
+			return PdfiumNative.FPDFAnnot_SetLypdfStyledLineEndpoints(annotation, in first, in second) != 0;
+		});
+	}
+
+	public void SetExternalAnnotationPolylineVertex(ExternalPdfAnnotation item, int index, PdfPoint target)
+	{
+		if (!item.CanEditPolylineVertices || item.PolylineVertices is not { } current ||
+			(uint)index >= (uint)current.Count)
+			throw new InvalidOperationException("This PDF annotation's vertices cannot be edited.");
+
+		ChangeExternalStyledLine(item, (page, annotation) =>
+		{
+			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds))
+				return false;
+			var vertices = new PdfiumNative.FS_POINTF[current.Count];
+			for (int i = 0; i < vertices.Length; i++)
+			{
+				var point = i == index ? target : current[i];
+				vertices[i] = new() { x = (float)(bounds.left + point.X), y = (float)(bounds.top - point.Y) };
+			}
+			return PdfiumNative.FPDFAnnot_SetLypdfStyledPolylineVertices(annotation, vertices, (nuint)vertices.Length) != 0;
+		});
+	}
+
+	// Call on a detached document snapshot with the PDFium gate held.
+	// The edit keeps the original PDF geometry and the Revu line style definition.
+	public void SetExternalStyledLineAppearance(ExternalPdfAnnotation item, double? lineWidth, uint? strokeColor)
+	{
+		if (!item.CanEditStyledLineAppearance)
+			throw new InvalidOperationException("This PDF annotation's line appearance cannot be edited.");
+		if (lineWidth is double width && (!double.IsFinite(width) || width is < 0.01 or > 20))
+			throw new ArgumentOutOfRangeException(nameof(lineWidth));
+		if (lineWidth == null && strokeColor == null)
+			return;
+
+		int red = -1;
+		int green = -1;
+		int blue = -1;
+		if (strokeColor is uint color)
+		{
+			red = (int)((color >> 16) & 255);
+			green = (int)((color >> 8) & 255);
+			blue = (int)(color & 255);
+		}
+
+		ChangeExternalStyledLine(item, (_, annotation) => PdfiumNative.FPDFAnnot_SetLypdfStyledLineAppearance(
+			annotation, (float)(lineWidth ?? -1), red, green, blue) != 0);
+	}
+
+	public AnnotSpec CustomizeExternalTextLine(ExternalPdfAnnotation item, TextLinePattern pattern)
+	{
+		if (!(item.TextPatternScale > 0) || !item.CanEditStyledLineAppearance || !pattern.IsValid())
+			throw new InvalidOperationException("Cannot edit this text line.");
+		AnnotSpec? adopted = null;
+		var (width, height) = GetMediaBox(item.Page);
+		ChangeExternalStyledLine(item, (_, annotation) =>
+		{
+			adopted = TextLineInterop.ReadGeometry(annotation, height, pattern);
+			if (adopted == null) return false;
+			// Existing standard fields, replies, annotation order and creation date stay on the same object.
+			if (PdfiumNative.FPDFAnnot_SetStringValue(annotation, "NM", adopted.Id) == 0 ||
+				PdfiumNative.FPDFAnnot_SetStringValue(annotation, "PV_Spec",
+					System.Text.Json.JsonSerializer.Serialize(adopted, AnnotPdfReader.JsonOptions)) == 0)
+				return false;
+			AnnotPdfWriter.WriteTextLineAppearance(annotation, adopted, width, height, 0);
+			AnnotationAppearanceInterop.RecordAppearance(annotation, adopted);
+			return true;
+		});
+		return adopted!;
+	}
+
+	private void ChangeExternalStyledLine(ExternalPdfAnnotation item, Func<nint, nint, bool> change)
+	{
+		if (!CanChangeExternalAnnotationLocks ||
+			!ReadExternalAnnotationsOnPage(item.Page).Any(candidate => candidate.MatchesSnapshot(item)))
+			throw new InvalidOperationException("This PDF annotation cannot be edited.");
+
+		nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, item.Page);
+		if (page == 0)
+			throw new IOException("Could not load the page containing the annotation.");
+		try
+		{
+			nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, item.Index);
+			if (annotation == 0)
+				throw new IOException("Could not open the identified annotation.");
+			try
+			{
+				if (!change(page, annotation))
+					throw new IOException("Could not edit the PDF annotation while preserving its line style.");
+			}
+			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
+		}
+		finally { PdfiumNative.FPDF_ClosePage(page); }
+		_readerAnnotationPages.Remove(item.Page);
+		_externalAnnotationInventory = null;
+	}
+
 	// Update selected fields on a private snapshot. Keep geometry, authorship,
 	// resources and unrelated appearance operators from the source document.
 	public void SetExternalAnnotationDetails(ExternalPdfAnnotation item, string subject, string? contents,
@@ -190,7 +323,7 @@ public sealed partial class PdfDocument
 	{
 		if (!CanChangeExternalAnnotationLocks || item.IsReply || item.IsLocked ||
 			(contents != null && !item.CanEditContents) ||
-			!ReadExternalAnnotationsOnPage(item.Page).Contains(item))
+			!ReadExternalAnnotationsOnPage(item.Page).Any(candidate => candidate.MatchesSnapshot(item)))
 			throw new InvalidOperationException("This PDF annotation's details are not editable.");
 		nint page = PdfiumNative.FPDF_LoadPageMetadata(DocPtr, item.Page);
 		if (page == 0)
@@ -308,7 +441,8 @@ public sealed partial class PdfDocument
 					int subtype = PdfiumNative.FPDFAnnot_GetSubtype(annot);
 					if (!IsMarkup(subtype))
 						continue;
-					if (appearance.SharedHatches.Contains(i))
+				if (appearance.SharedHatches.Contains(i) || appearance.SharedShapes.ContainsKey(i) ||
+					appearance.SharedShapeParts.Contains(i))
 					{
 						info.Managed.Add(i);
 						continue;
@@ -342,6 +476,22 @@ public sealed partial class PdfDocument
 					bool isGroupMember = hasParent && AnnotPdfReader.StringValue(annot, "RT", 32) == "Group";
 					int groupParent = isGroupMember ? parent : -1;
 					string author = AnnotPdfReader.StringValue(annot, "T", 8192);
+					(PdfPoint Start, PdfPoint End)? endpoints = null;
+					if (AllowsEditRecovery && hasBounds && !hasParent && subtype == PdfiumNative.FPDF_ANNOT_LINE &&
+						PdfiumNative.FPDFAnnot_TranslateLypdfStyledLine(annot, 0, 0) != 0 &&
+						PdfiumNative.FPDFAnnot_GetLine(annot, out var start, out var end) != 0)
+					{
+						endpoints = (new(start.x - pageBounds.left, pageBounds.top - start.y),
+							new(end.x - pageBounds.left, pageBounds.top - end.y));
+					}
+					bool isStyledLine = (subtype is PdfiumNative.FPDF_ANNOT_LINE or PdfiumNative.FPDF_ANNOT_POLYLINE) &&
+						PdfiumNative.FPDFAnnot_HasKey(annot, "LineStyle") != 0;
+					bool nativePolyline = subtype == PdfiumNative.FPDF_ANNOT_POLYLINE && isStyledLine;
+					var vertices = nativePolyline && AllowsEditRecovery && hasBounds && !hasParent &&
+						PdfiumNative.FPDFAnnot_TranslateLypdfStyledLine(annot, 0, 0) != 0
+							? ReadExternalPolylineVertices(annot, pageBounds) : null;
+					string styledLineName = subtype == PdfiumNative.FPDF_ANNOT_LINE || nativePolyline
+						? AnnotPdfReader.StringValue(annot, "LineStyleName", 1024) : string.Empty;
 					info.External.Add(new(index, i, subtype, area, AnnotPdfReader.StringValue(annot, "Subj", 8192),
 						AnnotPdfReader.StringValue(annot, "Contents", 65536), author, color)
 					{
@@ -356,6 +506,17 @@ public sealed partial class PdfDocument
 						StrokeOpacity = style.StrokeOpacity is >= 0 and <= 1 ? style.StrokeOpacity : null,
 						FillOpacity = style.FillOpacity is >= 0 and <= 1 ? style.FillOpacity : null,
 						LineStyle = (PdfMarkupLineStyle)style.LineStyle,
+						LineEndpoints = endpoints,
+						CanTranslateAsWhole = endpoints.HasValue || vertices != null,
+						IsStyledLine = isStyledLine,
+						StyledLineName = styledLineName,
+						TextPatternScale = styledLineName is "Gas" or "Hot Water"
+							? PdfiumNative.FPDFAnnot_GetLypdfRevuTextScale(annot) : 0,
+						CanEditLineEndpoints = endpoints.HasValue &&
+							PdfiumNative.FPDFAnnot_ProbeLypdfStyledLineEndpoints(annot, 0, 0) != 0,
+						PolylineVertices = vertices,
+						CanEditPolylineVertices = vertices != null &&
+							PdfiumNative.FPDFAnnot_ProbeLypdfStyledPolylineVertices(annot, 0, 0) != 0,
 						CanEditContents = (subtype is PdfiumNative.FPDF_ANNOT_TEXT or PdfiumNative.FPDF_ANNOT_SQUARE
 							or PdfiumNative.FPDF_ANNOT_CIRCLE or PdfiumNative.FPDF_ANNOT_POLYGON or PdfiumNative.FPDF_ANNOT_INK
 							or PdfiumNative.FPDF_ANNOT_HIGHLIGHT or PdfiumNative.FPDF_ANNOT_UNDERLINE
@@ -383,14 +544,33 @@ public sealed partial class PdfDocument
 		}
 		if (linkedParents.Count != 0)
 			for (int i = 0; i < info.External.Count; i++)
-				if (info.External[i] is { HasInvisibleCadShxAppearance: true } item && linkedParents.Contains(item.Index))
-					info.External[i] = item with { HasInvisibleCadShxAppearance = false };
+				if (info.External[i] is var item && linkedParents.Contains(item.Index) &&
+					(item.HasInvisibleCadShxAppearance || item.CanTranslateAsWhole))
+					info.External[i] = item with
+					{
+						HasInvisibleCadShxAppearance = false, CanTranslateAsWhole = false,
+						CanEditLineEndpoints = false, CanEditPolylineVertices = false
+					};
 		_readerAnnotationPages[index] = info;
 		return info;
 
 		// Links, widgets and subordinate popup windows have their own reader paths.
 		static bool IsMarkup(int subtype) => subtype is PdfiumNative.FPDF_ANNOT_TEXT or
 			(>= PdfiumNative.FPDF_ANNOT_FREETEXT and <= PdfiumNative.FPDF_ANNOT_INK) or 17 or 24 or 28;
+	}
+
+	private static IReadOnlyList<PdfPoint>? ReadExternalPolylineVertices(nint annotation, PdfiumNative.FS_RECTF bounds)
+	{
+		const ulong maxVertices = 512;
+		ulong count = PdfiumNative.FPDFAnnot_GetVertices(annotation, [], 0);
+		if (count is < 2 or > maxVertices)
+			return null;
+		var vertices = new PdfiumNative.FS_POINTF[(int)count];
+		if (PdfiumNative.FPDFAnnot_GetVertices(annotation, vertices, count) != count ||
+			vertices.Any(point => !float.IsFinite(point.x) || !float.IsFinite(point.y)))
+			return null;
+		return Array.AsReadOnly(vertices.Select(point =>
+			new PdfPoint(point.x - bounds.left, bounds.top - point.y)).ToArray());
 	}
 
 	internal AnnotationAppearanceUsage GetAnnotationAppearanceUsage(int index, nint page)

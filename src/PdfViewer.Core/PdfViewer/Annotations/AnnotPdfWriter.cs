@@ -122,6 +122,9 @@ public static partial class AnnotPdfWriter
 					case "line":
 						WriteLine(num3, a, pageW, pageH, pageRotate);
 						break;
+					case "arc":
+						WriteArc(num3, a, pageW, pageH, pageRotate);
+						break;
 					case "pen":
 						WriteInk(num3, a, pageW, pageH, pageRotate);
 						break;
@@ -209,6 +212,7 @@ public static partial class AnnotPdfWriter
 			"rect" => 5, 
 			"ellipse" => 6, 
 			"line" => PdfiumNative.FPDF_ANNOT_LINE,
+			"arc" => PdfiumNative.FPDF_ANNOT_CIRCLE,
 			"pen" => 15, 
 			"polyline" => 8, 
 			"polygon" => 7, 
@@ -307,18 +311,21 @@ public static partial class AnnotPdfWriter
 	private static void WriteSharedShapeStyle(nint annotation, AnnotSpec spec)
 	{
 		if (spec.Measurement != null || spec.PageMeasurementScale != null ||
-			spec.Type is not ("rect" or "ellipse" or "polygon" or "polyline" or "line") ||
+			spec.Type is not ("rect" or "ellipse" or "polygon" or "polyline" or "line" or "arc") ||
 			spec.LineStyle == LineStyles.RevisionCloud || (spec.LineStyle == LineStyles.Wavy && spec.Type is not ("line" or "polyline")) ||
 			!double.IsFinite(spec.Thickness) || spec.Thickness < 0)
 			return;
 
-		float[] dashes = PdfContentOps.DashLengths(spec.LineStyle).ToArray();
-		float fillOpacity = spec.Type is "rect" or "ellipse" or "polygon" && spec.HasFillContent &&
+		float[] dashes = spec.ImportedPolylineStroke?.ActiveDashes(spec.LineStyle) ??
+			PdfContentOps.DashLengths(spec.LineStyle).ToArray();
+		float fillOpacity = spec.Type is "rect" or "ellipse" or "polygon" or "arc" && spec.HasFillContent &&
 			spec.ExternalPattern == null && spec.FillStyle is FillStyles.None or FillStyles.Solid
 				? (float)(Math.Clamp(spec.FillOpacity, 0.0, 1.0) * PdfContentOps.A(spec.FillColor) / 255.0) : -1.0f;
 		if (PdfiumNative.FPDFAnnot_SetLypdfMarkupBorder(annotation, (float)spec.Thickness, dashes,
 			(nuint)dashes.Length, fillOpacity) == 0)
 			throw new IOException("Cannot write the shared PDF annotation style.");
+		if (fillOpacity >= 0 && spec.IsFillHighlight && PdfiumNative.FPDFAnnot_SetBlendMode(annotation, "Multiply") == 0)
+			throw new IOException("Cannot write the shared PDF fill blend mode.");
 	}
 
 	private static void WriteIsoCommonKeys(nint an, AnnotSpec a)
@@ -354,9 +361,7 @@ public static partial class AnnotPdfWriter
 
 	public static string PdfDate(DateTime dt)
 	{
-		DateTime dateTime = dt.ToUniversalTime();
-		CultureInfo invariantCulture = CultureInfo.InvariantCulture;
-		string text = string.Format((IFormatProvider?)invariantCulture, "D:{0:D4}{1:D2}{2:D2}{3:D2}{4:D2}{5:D2}", (ReadOnlySpan<object?>)[dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, dateTime.Minute, dateTime.Second]);
+		string text = dt.ToString("'D:'yyyyMMddHHmmss", CultureInfo.InvariantCulture);
 		int num = (int)Math.Round((dt - dt.ToUniversalTime()).TotalMinutes);
 		if (num == 0)
 		{
@@ -510,7 +515,7 @@ public static partial class AnnotPdfWriter
 		PdfiumNative.FPDFAnnot_SetBlendMode(an, "Multiply");
 		if (a.ExternalPattern == null && HatchLibrary.IsSimplePattern(a.FillStyle.ToString()))
 		{
-			HatchPattern hatchPattern = HatchLibrary.Find(a.FillStyle.ToString());
+			HatchPattern hatchPattern = a.EffectiveHatchPattern;
 			if (hatchPattern != null)
 			{
 				string cell_ops = HatchPatternOps.RenderCellOps(hatchPattern, a.HatchColor, a.FillColor, a.EffectiveFillScale, a.FillLineWidth, a.FillDotSize);
@@ -549,7 +554,7 @@ public static partial class AnnotPdfWriter
 			int num = (rotation % 4 + 4) % 4;
 			bool flag = ((num == 1 || num == 3));
 			bool rot = flag;
-			HatchPattern hatchPattern2 = a.ExternalPattern ?? HatchLibrary.Find(a.FillStyle.ToString());
+			HatchPattern hatchPattern2 = a.EffectiveHatchPattern;
 			string text3 = ((hatchPattern2 == null) ? "" : HatchPatternOps.RenderPatternOps(hatchPattern2, PdfContentOps.WithAlpha(a.HatchColor, Math.Min(1.0, a.FillOpacity + 0.15)), a.FillColor, a.EffectiveFillScale, a.FillLineWidth, a.FillDotSize, minX, minY, maxX, maxY, 0.0, 0.0, rot));
 			nint num2 = ((text3.Length == 0) ? IntPtr.Zero : PdfiumNative.FPDFPageObj_NewPatternFill(doc, isEllipse ? 1 : 0, array, array.Length, text3, (float)Math.Max(0.0, Math.Min(1.0, a.FillOpacity))));
 			int num3 = 0;
@@ -615,7 +620,7 @@ public static partial class AnnotPdfWriter
 
 	private static string PatternOps(AnnotSpec a, float l, float b, float r, float t, int rotation)
 	{
-		HatchPattern hatchPattern = a.ExternalPattern ?? HatchLibrary.Find(a.FillStyle.ToString());
+		HatchPattern hatchPattern = a.EffectiveHatchPattern;
 		if (hatchPattern == null)
 		{
 			return "";
@@ -639,6 +644,11 @@ public static partial class AnnotPdfWriter
 			throw new IOException("Cannot write the PDF line annotation bounds.");
 		SetColor(an, a.Color, 0);
 		WriteLineEndings(an, a, in start, in end);
+		if (a.LineStyle == LineStyles.TextLine)
+		{
+			WriteTextLineAppearance(an, a, pw, ph, rotation);
+			return;
+		}
 
 		string path;
 		if (a.LineStyle == LineStyles.Wavy)
@@ -654,7 +664,8 @@ public static partial class AnnotPdfWriter
 		{
 			path = $"{PdfContentOps.F(start.x)} {PdfContentOps.F(start.y)} m {PdfContentOps.F(end.x)} {PdfContentOps.F(end.y)} l ";
 		}
-		var appearance = FormattableString.Invariant($"q {PdfContentOps.Rgb(a.Color)} RG {a.Thickness:F2} w 1 J 1 j {PdfContentOps.DashOp(a.LineStyle)} {path}S Q");
+		int cap = a.UseFlatLineCaps ? 0 : 1;
+		var appearance = FormattableString.Invariant($"q {PdfContentOps.Rgb(a.Color)} RG {a.Thickness:F2} w {cap} J 1 j {PdfContentOps.DashOp(a)} {path}S Q");
 		if (a.Arrow != ArrowStyles.None || a.ArrowTail != ArrowStyles.None)
 			appearance += ArrowPdfPath(a, pw, ph, rotation);
 		SetAppearance(an, a, appearance);
@@ -669,12 +680,21 @@ public static partial class AnnotPdfWriter
 	private static void WriteLineEndings(nint annotation, AnnotSpec spec, in PdfiumNative.FS_POINTF start,
 		in PdfiumNative.FS_POINTF end)
 	{
-		bool filled = IsFilledEnding(spec.ArrowTail) || IsFilledEnding(spec.Arrow);
-		if (filled)
-			SetColor(annotation, spec.Color, 1);
+		var shared = spec.ImportedPolylineStroke;
+		var startEnding = shared?.ActiveEnding(spec.ArrowTail, start: true);
+		var endEnding = shared?.ActiveEnding(spec.Arrow, start: false);
+		uint startFill = startEnding == null ? (IsFilledEnding(spec.ArrowTail) ? spec.Color : 0) :
+			shared!.ResolveFill(startEnding, spec.Color);
+		uint endFill = endEnding == null ? (IsFilledEnding(spec.Arrow) ? spec.Color : 0) :
+			shared!.ResolveFill(endEnding, spec.Color);
+		uint fill = endFill != 0 ? endFill : startFill;
+		if (fill != 0)
+			SetColor(annotation, fill, 1, shared == null ? (byte)255 : PdfContentOps.A(spec.Color));
 		if (PdfiumNative.FPDFAnnot_SetLypdfLineEnds(annotation, in start, in end,
-			LineEndingName(spec.ArrowTail, filled), LineEndingName(spec.Arrow, filled),
-			RevuArrowScale(spec.ArrowTail, spec.Thickness), RevuArrowScale(spec.Arrow, spec.Thickness)) == 0)
+			startEnding?.Name ?? LineEndingName(spec.ArrowTail, fill != 0),
+			endEnding?.Name ?? LineEndingName(spec.Arrow, fill != 0),
+			startEnding == null ? RevuArrowScale(spec.ArrowTail, spec.Thickness) : (float)startEnding.Scale,
+			endEnding == null ? RevuArrowScale(spec.Arrow, spec.Thickness) : (float)endEnding.Scale) == 0)
 			throw new IOException("Cannot write the PDF line annotation endpoints.");
 	}
 
@@ -743,7 +763,8 @@ public static partial class AnnotPdfWriter
 		if (spec.Pts.Count < 2)
 			return;
 
-		bool openWave = !closed && spec.LineStyle == LineStyles.Wavy;
+		bool curved = spec.CurveSegments is { Count: > 0 };
+		bool openWave = !curved && !closed && spec.LineStyle == LineStyles.Wavy;
 		var pathPoints = openWave ? AnnotationStrokeGeometry.WaveWithEndings(spec, spec.Pts, false) : spec.Pts;
 		var vertices = (pathPoints.Count >= 2 ? pathPoints : spec.Pts).Select(point =>
 		{
@@ -755,29 +776,39 @@ public static partial class AnnotPdfWriter
 		PdfiumNative.FPDFAnnot_SetBorder(annotation, 0f, 0f, (float)spec.Thickness);
 
 		bool hasFill = closed && spec.HasFillContent;
-		SetColor(annotation, spec.Color, 0);
+		SetColor(annotation, spec.Color, 0, spec.ImportedPolylineStroke == null ? (byte)255 : PdfContentOps.A(spec.Color));
 		if (hasFill && PdfContentOps.A(spec.FillColor) > 0)
 			SetColor(annotation, PdfContentOps.Pack(PdfContentOps.R(spec.FillColor), PdfContentOps.G(spec.FillColor), PdfContentOps.B(spec.FillColor)), 1);
 		if (PdfiumNative.FPDFAnnot_SetVertices(annotation, vertices, (ulong)vertices.Length) == 0)
 			throw new IOException("Cannot write the PDF annotation vertices.");
+		if (curved)
+			BluebeamCurveInterop.Write(annotation, spec, vertices.Select(point => new PdfPoint(point.x, point.y)).ToArray(),
+				point => ToPdfPoint(point, width, height, rotation));
 		if (!closed)
 			WriteLineEndings(annotation, spec, in vertices[0], in vertices[^1]);
+		if (!closed && spec.LineStyle == LineStyles.TextLine)
+		{
+			WriteTextLineAppearance(annotation, spec, width, height, rotation);
+			return;
+		}
 
-		if (hasFill && WriteVectorPatternAppearance(annotation, document, spec, width, height, rotation, labelContours: labelContours))
+		if (hasFill && !curved && WriteVectorPatternAppearance(annotation, document, spec, width, height, rotation, labelContours: labelContours))
 			return;
 
 		var points = vertices.Select(point => new PdfPoint(point.x, point.y)).ToArray();
-		string shape = AnnotationStrokeGeometry.PdfPath(points, closed);
-		string outline = closed && spec.LineStyle == LineStyles.Wavy ? WavePdfPath(spec, spec.Pts, true, width, height, rotation) : shape;
+		string shape = curved ? CurvedVertexPdfPath(spec, point => ToPdfPoint(point, width, height, rotation))
+			: AnnotationStrokeGeometry.PdfPath(points, closed);
+		string outline = !curved && closed && spec.LineStyle == LineStyles.Wavy
+			? WavePdfPath(spec, spec.Pts, true, width, height, rotation) : shape;
 		string rgb = PdfContentOps.Rgb(spec.Color);
-		string dash = PdfContentOps.DashOp(spec.LineStyle);
+		string dash = PdfContentOps.DashOp(spec);
 		string stroke = FormattableString.Invariant($"q {rgb} RG {spec.Thickness:F2} w 1 J 1 j {dash} {outline}S Q ");
 		string label = labelContours is { Count: > 0 }
 			? $"q {rgb} rg {string.Concat(labelContours.Select(contour => AnnotationStrokeGeometry.PdfPath(contour, closed: true)))}f Q "
 			: "";
 
 		bool patterned = hasFill && (spec.ExternalPattern != null || spec.FillStyle is not (FillStyles.None or FillStyles.Solid));
-		if (patterned && (spec.ExternalPattern ?? HatchLibrary.Find(spec.FillStyle.ToString())) is { } pattern)
+		if (patterned && spec.EffectiveHatchPattern is { } pattern)
 		{
 			string cell = HatchPatternOps.RenderCellOps(pattern, spec.HatchColor, spec.FillColor, spec.EffectiveFillScale,
 				spec.FillLineWidth, spec.FillDotSize);
@@ -796,8 +827,7 @@ public static partial class AnnotPdfWriter
 			if (patterned)
 			{
 				ops.Append($"q {shape}W n ")
-					.Append(PatternOps(spec, vertices.Min(p => p.x), vertices.Min(p => p.y),
-						vertices.Max(p => p.x), vertices.Max(p => p.y), rotation))
+					.Append(PatternOps(spec, bounds.left, bounds.bottom, bounds.right, bounds.top, rotation))
 					.Append("Q ");
 			}
 			else
@@ -810,7 +840,24 @@ public static partial class AnnotPdfWriter
 		if (!closed)
 			ops.Append(ArrowPdfPath(spec, width, height, rotation));
 		ops.Append(label);
-		SetAppearance(annotation, spec, ops.ToString());
+		if (spec.ImportedPolylineStroke != null)
+			SetSharedStrokeAppearance(annotation, spec, ops.ToString());
+		else
+			SetAppearance(annotation, spec, ops.ToString());
+	}
+
+	private static void SetSharedStrokeAppearance(nint annotation, AnnotSpec spec, string operators)
+	{
+		byte alpha = PdfContentOps.A(spec.Color);
+		if (alpha == 255)
+		{
+			SetAppearance(annotation, spec, operators);
+			return;
+		}
+		if (PdfiumNative.FPDFAnnot_SetAPPattern(annotation, 0, "q /GS1 gs " + operators + " Q", "", 1, 1, "Normal",
+			alpha / 255f, "", 0, 0, 0, PdfContentOps.R(spec.Color) / 255f,
+			PdfContentOps.G(spec.Color) / 255f, PdfContentOps.B(spec.Color) / 255f) == 0)
+			throw new IOException("Cannot write the shared annotation opacity.");
 	}
 
 	private static void SetAppearance(nint annot, AnnotSpec spec, string ops)
@@ -889,10 +936,14 @@ public static partial class AnnotPdfWriter
 
 	private static string ArrowPdfPath(AnnotSpec spec, double pw, double ph, int rotation)
 	{
-		return Ending(spec.Pts, spec.Arrow) + Ending(spec.Pts.AsEnumerable().Reverse().ToList(), spec.ArrowTail);
-		string Ending(IReadOnlyList<PdfPoint> line, ArrowStyles style)
+		var points = AnnotationCurveGeometry.Sample(spec);
+		return Ending(points, spec.Arrow, false) + Ending(points.Reverse().ToList(), spec.ArrowTail, true);
+		string Ending(IReadOnlyList<PdfPoint> line, ArrowStyles style, bool start)
 		{
-			List<PdfPoint> list = AnnotationStrokeGeometry.Arrow(line, style, spec.Thickness).Select((PdfPoint p) =>
+			var shared = spec.ImportedPolylineStroke;
+			var ending = shared?.ActiveEnding(style, start);
+			var points = ending?.Shape(line, spec.Thickness) ?? AnnotationStrokeGeometry.Arrow(line, style, spec.Thickness);
+			List<PdfPoint> list = points.Select((PdfPoint p) =>
 			{
 				(float, float) tuple = PdfContentOps.PtsToPdfPt(p, pw, ph, rotation);
 				return new PdfPoint(tuple.Item1, tuple.Item2);
@@ -901,17 +952,26 @@ public static partial class AnnotPdfWriter
 			{
 				return "";
 			}
-			string text = FormattableString.Invariant($" q {PdfContentOps.Rgb(spec.Color)} RG {PdfContentOps.Rgb(spec.Color)} rg {Math.Max(0.5, spec.Thickness):F4} w ");
-			string text2 = AnnotationStrokeGeometry.PdfPath(list, closed: true);
-			bool flag = ((style == ArrowStyles.Hollow || style == ArrowStyles.HollowCircle));
-			return text + text2 + (flag ? "S Q " : "f Q ");
+			bool open = ending?.Open == true;
+			uint fill = ending == null ? spec.Color : shared!.ResolveFill(ending, spec.Color);
+			string text = FormattableString.Invariant($" q {PdfContentOps.Rgb(spec.Color)} RG {PdfContentOps.Rgb(fill)} rg {Math.Max(0.5, spec.Thickness):F4} w ");
+			string text2 = AnnotationStrokeGeometry.PdfPath(list, closed: !open);
+			bool outline = open || style is ArrowStyles.Hollow or ArrowStyles.HollowCircle;
+			return text + text2 + (outline ? "S Q " : "f Q ");
 		}
 	}
 
 	private static PdfiumNative.FS_RECTF StrokeBounds(AnnotSpec spec, double pw, double ph, int rotation,
 		IEnumerable<PdfPoint>? additionalPdfPoints = null)
 	{
-		List<(float, float)> source = (from p in spec.Pts.Concat(AnnotationStrokeGeometry.Arrow(spec.Pts, spec.Arrow, spec.Thickness)).Concat(AnnotationStrokeGeometry.Arrow(spec.Pts.AsEnumerable().Reverse().ToList(), spec.ArrowTail, spec.Thickness))
+		var shared = spec.ImportedPolylineStroke;
+		var points = AnnotationCurveGeometry.Sample(spec);
+		var reversed = points.Reverse().ToList();
+		var end = shared?.ActiveEnding(spec.Arrow, start: false)?.Shape(points, spec.Thickness)
+			?? AnnotationStrokeGeometry.Arrow(points, spec.Arrow, spec.Thickness);
+		var start = shared?.ActiveEnding(spec.ArrowTail, start: true)?.Shape(reversed, spec.Thickness)
+			?? AnnotationStrokeGeometry.Arrow(reversed, spec.ArrowTail, spec.Thickness);
+		List<(float, float)> source = (from p in spec.Pts.Concat(AnnotationCurveGeometry.BoundsPoints(spec)).Concat(end).Concat(start)
 			select PdfContentOps.PtsToPdfPt(p, pw, ph, rotation)).ToList();
 		if (additionalPdfPoints != null)
 			source.AddRange(additionalPdfPoints.Select(p => ((float)p.X, (float)p.Y)));
@@ -1080,9 +1140,9 @@ public static partial class AnnotPdfWriter
 		}
 	}
 
-	private static void SetColor(nint an, uint argb, int type)
+	private static void SetColor(nint an, uint argb, int type, byte alpha = 255)
 	{
-		PdfiumNative.FPDFAnnot_SetColor(an, type, PdfContentOps.R(argb), PdfContentOps.G(argb), PdfContentOps.B(argb), 255u);
+		PdfiumNative.FPDFAnnot_SetColor(an, type, PdfContentOps.R(argb), PdfContentOps.G(argb), PdfContentOps.B(argb), alpha);
 	}
 
 	private static string InlineImage(byte[] bgra, int pxW, int pxH, float dx, float dy, float dw, float dh, int rotation)
@@ -1349,7 +1409,7 @@ public static partial class AnnotPdfWriter
 	private static bool WriteVectorPatternAppearance(nint an, nint doc, AnnotSpec a, double pw, double ph, int rotation,
 		IReadOnlyList<PdfPoint[]>? labelContours = null)
 	{
-		HatchPattern hatchPattern = a.ExternalPattern ?? HatchLibrary.Find(a.FillStyle.ToString());
+		HatchPattern hatchPattern = a.EffectiveHatchPattern;
 		bool flag = doc == IntPtr.Zero || hatchPattern == null;
 		if (!flag)
 		{
@@ -1374,7 +1434,8 @@ public static partial class AnnotPdfWriter
 		float r = points.Max((PdfiumNative.FS_POINTF p) => p.x);
 		float b = points.Min((PdfiumNative.FS_POINTF p) => p.y);
 		float t = points.Max((PdfiumNative.FS_POINTF p) => p.y);
-		if (PdfContentOps.A(a.FillColor) > 0)
+		bool groupFill = BluebeamHatchInterop.Supports(a) && BluebeamHatchInterop.HasOpaqueHatchBackground(a);
+		if (!groupFill && PdfContentOps.A(a.FillColor) > 0)
 		{
 			nint num = Shape();
 			PdfiumNative.FPDFPath_SetDrawMode(num, 1, stroke: false);
@@ -1398,11 +1459,13 @@ public static partial class AnnotPdfWriter
 			PdfHatchCell.Parse(externalCell, hatchPattern.TileW, hatchPattern.TileH) is { } validatedCell)
 		{
 			string cellOps = PdfHatchCell.Paint(validatedCell.Operators, a.HatchColor, a.EffectiveFillScale);
+			if (groupFill)
+				cellOps = PdfHatchCell.WithBackground(cellOps, a.FillColor, num2, num3);
 			num6 = PdfiumNative.FPDFPageObj_NewTilingPatternFill(doc, polygon ? 2 : (ellipse ? 1 : 0),
 				points, points.Length, cellOps, (float)num2, (float)num3, (float)num5 / 255f,
 				a.IsFillHighlight ? "Multiply" : "Normal");
 		}
-		else if (num4 <= 25000.0)
+		else if (!groupFill && num4 <= 25000.0)
 		{
 			string draw_ops = HatchPatternOps.RenderAlignedExpandedOps(hatchPattern, a.HatchColor, a.EffectiveFillScale, a.FillLineWidth, a.FillDotSize, r - l, t - b);
 			num6 = PdfiumNative.FPDFPageObj_NewPatternFill(doc, polygon ? 2 : (ellipse ? 1 : 0), points, points.Length, draw_ops, 1f);
@@ -1420,6 +1483,8 @@ public static partial class AnnotPdfWriter
 		else
 		{
 			string cell_ops = HatchPatternOps.RenderAlignedCellOps(hatchPattern, a.HatchColor, a.EffectiveFillScale, a.FillLineWidth, a.FillDotSize, t - b);
+			if (groupFill)
+				cell_ops = PdfHatchCell.WithBackground(cell_ops, a.FillColor, num2, num3);
 			num6 = PdfiumNative.FPDFPageObj_NewTilingPatternFill(doc, polygon ? 2 : (ellipse ? 1 : 0), points, points.Length, cell_ops, (float)num2, (float)num3, (float)num5 / 255f, a.IsFillHighlight ? "Multiply" : "Normal");
 		}
 		Append(num6);

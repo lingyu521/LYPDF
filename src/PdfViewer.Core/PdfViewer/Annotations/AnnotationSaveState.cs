@@ -97,7 +97,8 @@ public sealed class AnnotationSaveState
 	// Call on a private edit snapshot while holding the native gate. The source
 	// state must describe this snapshot, even during document-level undo.
 	public Delta Apply(PdfDocument snapshot, AnnotationSaveState desired,
-		IReadOnlyDictionary<int, List<AnnotSpec>> annotations, AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets)
+		IReadOnlyDictionary<int, List<AnnotSpec>> annotations, AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets,
+		Func<AnnotSpec, AnnotSpec>? prepareWrite = null)
 	{
 		var edits = new List<PageEdit>();
 		foreach (int index in _pages.Keys.Union(desired._pages.Keys))
@@ -121,6 +122,9 @@ public sealed class AnnotationSaveState
 			var changed = pending.Values.Where(item => existing.TryGetValue(item.Id, out var original) &&
 				(!original.Matches(item) || reencode?.Contains(item.Id) == true))
 				.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+			if (prepareWrite != null)
+				specs = specs.Select(spec => changed.Contains(spec.Id) || !existing.ContainsKey(spec.Id)
+					? prepareWrite(spec) : spec).ToList();
 			var fresh = specs.Where(item => !existing.ContainsKey(item.Id)).ToArray();
 			edits.Add(new(index, existing, deleted, changed, specs, fresh));
 		}
@@ -142,7 +146,8 @@ public sealed class AnnotationSaveState
 		try
 		{
 			int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
-			HashSet<int>? sharedHatches = null;
+			AnnotationAppearanceUsage? appearance = null;
+			var replacedParts = new HashSet<int>();
 			var positions = new Dictionary<string, int>(StringComparer.Ordinal);
 			var pageOrder = new string?[count];
 			bool syncClouds = !combineCloudAppearance && edit.Writes.Any(spec => spec.Callout == AnnotationCallout.Cloud);
@@ -157,13 +162,21 @@ public sealed class AnnotationSaveState
 					string id = AnnotPdfReader.StringValue(handle, "NM", idLimit);
 					if (!existing.ContainsKey(id))
 						continue;
-					if (!AnnotPdfReader.HasOwnedMetadata(handle) &&
-						!(sharedHatches ??= snapshot.GetAnnotationAppearanceUsage(index, page).SharedHatches).Contains(i))
+					bool owned = AnnotPdfReader.HasOwnedMetadata(handle);
+					bool hasCloudPart = AnnotPdfReader.HasCloudPart(handle);
+					bool editing = changed.Contains(id) || deleted.Contains(id);
+					if (!owned || (hasCloudPart || PdfiumNative.FPDFAnnot_HasKey(handle, "ITEx") != 0) && editing)
+						appearance ??= snapshot.GetAnnotationAppearanceUsage(index, page);
+					int partIndex = -1;
+					bool sharedShape = appearance != null && appearance.SharedShapes.TryGetValue(i, out partIndex);
+					if (!owned && !sharedShape && appearance?.SharedHatches.Contains(i) != true)
 						continue;
 					if (!positions.TryAdd(id, i))
 						throw new IOException("An editable annotation ID is ambiguous on this PDF page.");
 					pageOrder[i] = id;
-					syncClouds |= AnnotPdfReader.HasCloudPart(handle);
+					if (editing && sharedShape && partIndex >= 0)
+						replacedParts.Add(partIndex);
+					syncClouds |= hasCloudPart;
 				}
 				finally { PdfiumNative.FPDFPage_CloseAnnot(handle); }
 			}
@@ -178,7 +191,7 @@ public sealed class AnnotationSaveState
 				int slot = positions[spec.Id];
 				bool sharedHatch = BluebeamHatchInterop.Supports(spec);
 				bool recoverHatch = sharedHatch &&
-					(sharedHatches ??= snapshot.GetAnnotationAppearanceUsage(index, page).SharedHatches).Contains(slot);
+					(appearance ??= snapshot.GetAnnotationAppearanceUsage(index, page)).SharedHatches.Contains(slot);
 				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance);
 				if (sharedHatch)
 					BluebeamHatchInterop.PreserveUnchangedTile(page, slot, PdfiumNative.FPDFPage_GetAnnotCount(page) - 1,
@@ -187,10 +200,13 @@ public sealed class AnnotationSaveState
 					throw new IOException("Unable to replace an editable annotation in place.");
 			}
 			for (int i = count - 1; i >= 0; i--)
-				if (pageOrder[i] is { } id && deleted.Contains(id) && PdfiumNative.FPDFPage_RemoveAnnot(page, i) == 0)
+				if ((replacedParts.Contains(i) || pageOrder[i] is { } id && deleted.Contains(id)) &&
+					PdfiumNative.FPDFPage_RemoveAnnot(page, i) == 0)
 					throw new IOException("Unable to remove a deleted editable annotation.");
 			foreach (var spec in fresh)
 				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance);
+			if (replacedParts.Count != 0)
+				pageOrder = pageOrder.Where((_, slot) => !replacedParts.Contains(slot)).ToArray();
 			RestorePageOrder(page, desired, pageOrder, deleted, fresh);
 			if (syncClouds)
 				AnnotPdfWriter.SyncCloudParts(page);

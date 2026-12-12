@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace PdfViewer.Annotations;
@@ -66,6 +67,23 @@ public static class PdfContentOps
 			LineStyles.LongDashDotDot => "[14 4 2 4 2 4] 0 d", 
 			_ => "", 
 		};
+	}
+
+	internal static string DashOp(AnnotSpec spec) =>
+		spec.ImportedPolylineStroke?.ActiveDashes(spec.LineStyle) is { Length: > 0 } dashes
+			? "[" + string.Join(" ", dashes.Select(FormatDashLength)) + "] 0 d"
+			: DashOp(spec.LineStyle);
+
+	private static string FormatDashLength(float value)
+	{
+		string text = value.ToString("G9", Inv);
+		int exponent = text.IndexOf('E');
+		if (exponent < 0)
+			return text;
+		// The validated dash lengths are nonnegative and at most 10000.
+		// Expand very small values because PDF numbers do not allow exponents.
+		int decimalPlaces = -int.Parse(text.AsSpan(exponent + 1), Inv);
+		return "0." + new string('0', decimalPlaces - 1) + text[..exponent].Replace(".", "");
 	}
 
 	public static ReadOnlySpan<float> DashLengths(LineStyles style) => style switch

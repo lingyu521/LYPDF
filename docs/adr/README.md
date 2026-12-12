@@ -17,7 +17,7 @@ ADR 记录项目为什么采用某个方案、比较过什么，以及什么情�
 | [0009](0009-consent-based-diagnostics.md) | 本地诊断与用户确认上报 | 内测验收 |
 | [0010](0010-shared-drawing-frame-contract.md) | 阅读器与草签工具共享图框契约 | 图框字段支持跨图幅复制读取区域，书签与目录共用图框读取 |
 | [0011](0011-apache-desktop-release.md) | Apache 桌面版和可核对的本地发行 | 历史候选，已由 ADR-0013 替代 |
-| [0012](0012-annotation-preview-and-assets.md) | 批注预览、差量保存、资源复用与互通 | 测试发布分支，含套索、引注和三种形状的标准及自定义填充互通 |
+| [0012](0012-annotation-preview-and-assets.md) | 批注预览、差量保存、资源复用与互通 | 测试发布分支。含实线与虚线、引注、弧与曲线段、填充、九种 Bluebeam 复杂线型的编辑，以及使用随包字体、保留既有外观的自定义文字线型 |
 | [0013](0013-gpl-desktop-release.md) | GPLv3 桌面候选与对应源码交付 | gpl-desktop 本地首发候选 |
 | [0014](0014-framework-dependent-setup.md) | Windows 共享运行库与联网安装引导 | GPLv3 桌面内测候选 |
 | [0015](0015-github-private-update-check.md) | 私有 GitHub 更新检查与同版本构建号 | Windows 内测版 |

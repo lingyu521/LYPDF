@@ -2,7 +2,89 @@
 
 #include <map>
 
+#include "core/fpdfapi/parser/cpdf_number.h"
 #include "core/fpdfapi/parser/cpdf_string.h"
+
+extern "C" FPDF_EXPORT size_t FPDF_CALLCONV
+FPDFAnnot_GetLypdfAnnotationNumbers(FPDF_ANNOTATION handle,
+                                    FPDF_BYTESTRING dictionary_key,
+                                    FPDF_BYTESTRING key,
+                                    float* values,
+                                    size_t capacity) {
+  auto* annotation = CPDFAnnotContextFromFPDFAnnotation(handle);
+  if (!annotation || !dictionary_key || !key || !values ||
+      capacity < 1 || capacity > 16)
+    return 0;
+  auto* dictionary = annotation->GetAnnotDict();
+  // Only the border dictionary is needed as a nested source.
+  if (*dictionary_key && ByteStringView(dictionary_key) != "BS")
+    return 0;
+  auto border = *dictionary_key ? dictionary->GetDictFor(dictionary_key) : nullptr;
+  if (*dictionary_key && !border)
+    return 0;
+  auto object = (border ? border.Get() : dictionary)->GetDirectObjectFor(key);
+  if (!object)
+    return 0;
+  // SAFETY: caller supplies capacity writable floats, bounded above.
+  auto output = UNSAFE_BUFFERS(pdfium::span(values, capacity));
+  if (object->IsNumber()) {
+    float value = object->GetNumber();
+    if (!std::isfinite(value))
+      return 0;
+    output[0] = value;
+    return 1;
+  }
+  const auto* array = object->AsArray();
+  if (!array || array->size() > capacity)
+    return 0;
+  for (size_t index = 0; index < array->size(); ++index) {
+    auto number = array->GetNumberAt(index);
+    if (!number || !std::isfinite(number->GetNumber()))
+      return 0;
+    output[index] = number->GetNumber();
+  }
+  return array->size();
+}
+
+namespace {
+
+int LypdfLineEndingCode(ByteStringView name) {
+  constexpr std::array<ByteStringView, 10> endings = {
+      "None", "Square", "Circle", "Diamond", "OpenArrow", "ClosedArrow",
+      "Butt", "ROpenArrow", "RClosedArrow", "Slash"};
+  auto found = std::ranges::find(endings, name);
+  return found == endings.end() ? 10 : static_cast<int>(found - endings.begin());
+}
+
+}  // namespace
+
+extern "C" FPDF_EXPORT size_t FPDF_CALLCONV
+FPDFAnnot_GetLypdfAnnotationLineEndings(FPDF_ANNOTATION handle,
+                                       int* values,
+                                       size_t capacity) {
+  auto* annotation = CPDFAnnotContextFromFPDFAnnotation(handle);
+  if (!annotation || !values || capacity < 1 || capacity > 2)
+    return 0;
+  auto object = annotation->GetAnnotDict()->GetDirectObjectFor("LE");
+  if (!object)
+    return 0;
+  // SAFETY: caller supplies capacity writable entries, bounded above.
+  auto output = UNSAFE_BUFFERS(pdfium::span(values, capacity));
+  if (object->IsName()) {
+    output[0] = LypdfLineEndingCode(object->GetString().AsStringView());
+    return 1;
+  }
+  const auto* array = object->AsArray();
+  if (!array || array->size() > capacity)
+    return 0;
+  for (size_t index = 0; index < array->size(); ++index) {
+    auto name = array->GetDirectObjectAt(index);
+    if (!name || !name->IsName())
+      return 0;
+    output[index] = LypdfLineEndingCode(name->GetString().AsStringView());
+  }
+  return array->size();
+}
 
 extern "C" FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
 FPDFAnnot_SetLypdfFreeTextLayout(FPDF_ANNOTATION handle,

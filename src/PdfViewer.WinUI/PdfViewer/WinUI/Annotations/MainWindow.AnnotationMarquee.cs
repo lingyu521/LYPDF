@@ -146,6 +146,9 @@ public sealed partial class MainWindow
 			{
 				SelectAnnot(null);
 				TxtStatus.Text = UiText.L("已清除选择");
+				if (_marqueeUsesPointerRules && !_marqueeHasTravel && CursorModeNow == CursorMode.Select)
+					_ = ObserveReaderWorkAsync(PickExternalAnnotationFromReadingAsync(_marqueeStartOnScreen,
+						CursorMode.Select, showProperties: true), "SELECT-STYLED-LINE");
 			}
 			return;
 		}
@@ -279,6 +282,8 @@ public sealed partial class MainWindow
 
 		switch (annotation.Type)
 		{
+			case "arc":
+				return Path(ArcSelectionPath(annotation), annotation.HasFillContent, annotation.HasFillContent, radius);
 			case "line":
 			case "pen":
 			case "polyline":
@@ -288,7 +293,8 @@ public sealed partial class MainWindow
 				if (points.Count == 0)
 					break;
 				bool closed = annotation.Type is "rect" or "ellipse" or "polygon";
-				var original = annotation.Type is "rect" or "ellipse" ? ShapeOutline(annotation) : points;
+				var original = annotation.Type is "rect" or "ellipse" ? ShapeOutline(annotation) :
+					annotation.CurveSegments is { Count: > 0 } ? AnnotationCurveGeometry.Sample(annotation).ToList() : points;
 				var outline = RevisionCloudGeometry.Create(annotation)?.Sample().ToList() ??
 					(annotation.LineStyle == LineStyles.Wavy ? AnnotationStrokeGeometry.WaveWithEndings(annotation, original, closed) : original);
 				bool filled = closed && annotation.HasFillContent && annotation.FillOpacity > 0;
@@ -297,16 +303,16 @@ public sealed partial class MainWindow
 					return !containsOnly;
 				if (annotation.Type is "line" or "polyline")
 				{
-					if (Decide(Arrow(points, annotation.Arrow)) ||
-						(annotation.ArrowTail != ArrowStyles.None && Decide(Arrow(points.AsEnumerable().Reverse().ToArray(), annotation.ArrowTail))))
+					if (Decide(Arrow(original, annotation.Arrow)) ||
+						(annotation.ArrowTail != ArrowStyles.None && Decide(Arrow(original.AsEnumerable().Reverse().ToArray(), annotation.ArrowTail))))
 						return !containsOnly;
 				}
 				break;
 			case "text" when points.Count >= 2:
 				if (annotation.HasCallout)
 				{
-					var cloud = annotation.Callout == AnnotationCallout.Cloud
-						? RevisionCloudGeometry.Create(AnnotationCalloutGeometry.CloudShape(annotation)) : null;
+					var cloudShape = annotation.Callout == AnnotationCallout.Cloud ? AnnotationCalloutGeometry.CloudShape(annotation) : null;
+					var cloud = cloudShape == null ? null : RevisionCloudGeometry.Create(cloudShape);
 					var leader = AnnotationCalloutGeometry.Leader(annotation, cloud);
 					var route = annotation.LineStyle == LineStyles.Wavy
 						? AnnotationStrokeGeometry.Wave(leader, closed: false, annotation.Thickness) : (IReadOnlyList<PdfPoint>)leader;
@@ -319,10 +325,11 @@ public sealed partial class MainWindow
 						if (Decide(Path(ending, annotation.Arrow != ArrowStyles.Hollow, filledArrow, radius)))
 							return !containsOnly;
 					}
-					if (annotation.Callout == AnnotationCallout.Cloud)
+					if (cloudShape != null)
 					{
-						var boundary = AnnotationCalloutGeometry.CloudCorners(annotation);
-						if (Decide(Path(cloud?.Sample().ToArray() ?? boundary, closed: true, stroke: radius)))
+						var boundary = cloudShape.CurveSegments is { Count: > 0 } ? AnnotationCurveGeometry.Sample(cloudShape)
+							: AnnotationCalloutGeometry.CloudCorners(annotation);
+						if (Decide(Path(cloud?.Sample().ToArray() ?? boundary, closed: true, stroke: cloudShape.Thickness / 2)))
 							return !containsOnly;
 					}
 				}

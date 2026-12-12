@@ -18,6 +18,20 @@ public sealed class PdfHatchCellTests
 		Assert.IsType<HatchLine>(Assert.Single(first.Elements));
 	}
 
+	[Fact]
+	public void OnlyMatchingFullTileBackgroundIsSeparatedFromTheEditableHatch()
+	{
+		const uint yellow = 0xffffff00u;
+		const string redHatch = "1 0 0 RG 1 w 0 3 m 8 7 l S";
+		string combined = PdfHatchCell.WithBackground(redHatch, yellow, 8, 8);
+		var foreground = PdfHatchCell.Parse(combined, 8, 8, yellow);
+		Assert.NotNull(foreground);
+		Assert.Equal(PdfHatchCell.Parse(redHatch, 8, 8)!.Identity, foreground.Identity);
+		Assert.Equal(0xffff0000u, foreground.Color);
+		Assert.Null(PdfHatchCell.Parse(combined, 8, 8, 0xff0000ffu));
+		Assert.Null(PdfHatchCell.Parse(PdfHatchCell.WithBackground(redHatch, yellow, 7, 8), 8, 8, yellow));
+	}
+
 	[Theory]
 	[InlineData("/Other Do 1 w 0 3 m 8 7 l S")]
 	[InlineData("0 0 m 8 8 l S 0 0 1 RG 1 0 m 8 7 l S")]

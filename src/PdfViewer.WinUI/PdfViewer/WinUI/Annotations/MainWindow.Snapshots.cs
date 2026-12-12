@@ -737,6 +737,11 @@ public sealed partial class MainWindow
 			DrawCloudStroke(spec, cloud, opacity);
 			return;
 		}
+		if (spec.CurveSegments is { Count: > 0 } && spec.LineStyle != LineStyles.Wavy)
+		{
+			AnnotLayer.Children.Add(CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, closed));
+			return;
+		}
 		Polyline polyline = new Polyline
 		{
 			Stroke = new SolidColorBrush(ToColor(spec.Color)),
@@ -757,34 +762,48 @@ public sealed partial class MainWindow
 		{
 			polyline.Points.Add(new Windows.Foundation.Point(item.X * 1.3333333333333333, item.Y * 1.3333333333333333));
 		}
-		if (spec.LineStyle != LineStyles.Wavy)
-		{
+		if (spec.Type == "line" && spec.ImportedPolylineStroke?.ActiveDashes(spec.LineStyle) is { Length: > 0 } dashes)
+			ApplyDash(polyline, dashes);
+		else if (spec.LineStyle != LineStyles.Wavy)
 			ApplyDash(polyline, spec.LineStyle);
-		}
 		AnnotLayer.Children.Add(polyline);
 	}
 
 	private void DrawArrow(AnnotSpec spec, double opacity)
 	{
-		DrawLineEnding(spec.Pts, spec.Arrow, spec, opacity);
-		DrawLineEnding(spec.Pts.AsEnumerable().Reverse().ToList(), spec.ArrowTail, spec, opacity);
+		var points = AnnotationCurveGeometry.Sample(spec);
+		DrawLineEnding(points, spec.Arrow, spec, opacity);
+		DrawLineEnding(points.Reverse().ToList(), spec.ArrowTail, spec, opacity, start: true);
 	}
 
-	private void DrawLineEnding(IReadOnlyList<PdfPoint> line, ArrowStyles style, AnnotSpec spec, double opacity)
+	private void DrawLineEnding(IReadOnlyList<PdfPoint> line, ArrowStyles style, AnnotSpec spec, double opacity,
+		bool start = false)
 	{
-		List<PdfPoint> list = AnnotationStrokeGeometry.Arrow(line, style, spec.Thickness);
+		var shared = spec.ImportedPolylineStroke;
+		var ending = shared?.ActiveEnding(style, start);
+		List<PdfPoint> list = ending?.Shape(line, spec.Thickness) ??
+			AnnotationStrokeGeometry.Arrow(line, style, spec.Thickness);
 		if (list.Count == 0)
 		{
 			return;
 		}
-		SolidColorBrush solidColorBrush = new SolidColorBrush(ToColor(spec.Color));
+		var stroke = new SolidColorBrush(ToColor(spec.Color));
+		double width = Math.Max(0.5, ViewportZoomMath.PtToDip(spec.Thickness));
+		if (ending?.Open == true)
+		{
+			var arrow = new Polyline { Stroke = stroke, StrokeThickness = width, Opacity = opacity };
+			foreach (PdfPoint point in list)
+				arrow.Points.Add(new(ViewportZoomMath.PtToDip(point.X), ViewportZoomMath.PtToDip(point.Y)));
+			AnnotLayer.Children.Add(arrow);
+			return;
+		}
+		uint fill = ending == null ? spec.Color : shared!.ResolveFill(ending, spec.Color);
 		bool flag = ((style == ArrowStyles.Hollow || style == ArrowStyles.HollowCircle));
-		bool flag2 = flag;
 		Polygon polygon = new Polygon
 		{
-			Fill = (flag2 ? null : solidColorBrush),
-			Stroke = (flag2 ? solidColorBrush : null),
-			StrokeThickness = Math.Max(0.5, spec.Thickness * 1.3333333333333333),
+			Fill = flag ? null : new SolidColorBrush(ToColor(fill)),
+			Stroke = flag ? stroke : null,
+			StrokeThickness = width,
 			Opacity = opacity
 		};
 		foreach (PdfPoint item in list)

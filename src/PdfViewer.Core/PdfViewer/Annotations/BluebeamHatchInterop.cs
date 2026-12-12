@@ -56,32 +56,29 @@ internal static class BluebeamHatchInterop
 	};
 
 	internal static bool Supports(AnnotSpec spec) =>
-		(spec.Type switch { "rect" or "ellipse" => spec.Pts.Count >= 2, "polygon" => spec.Pts.Count >= 3, _ => false }) &&
+		(spec.Type switch { "rect" or "ellipse" => spec.Pts.Count >= 2, "polygon" => spec.Pts.Count >= 3,
+			"arc" => AnnotationArcGeometry.IsValid(spec.Arc), _ => false }) &&
 		spec.Measurement == null && spec.PageMeasurementScale == null && spec.Rotation == 0 &&
 		spec.LineStyle == LineStyles.Solid && (spec.ExternalPattern?.PdfCell != null ||
 			spec.ExternalPattern == null && (Name(spec.FillStyle) != null || LypdfStyles.Contains(spec.FillStyle))) &&
-		PdfContentOps.A(spec.HatchColor) > 0 && spec.FillOpacity > 0;
+		PdfContentOps.A(spec.HatchColor) > 0 && spec.FillOpacity >= 0;
 
 	internal static bool Write(nint annotation, AnnotSpec spec, double? preferredRatio = null)
 	{
 		if (!Supports(spec))
 			return false;
-		float opacity = (float)(Math.Clamp(spec.FillOpacity, 0, 1) * PdfContentOps.A(spec.HatchColor) / 255.0);
 		if (spec.ExternalPattern != null || LypdfStyles.Contains(spec.FillStyle))
 		{
 			if (DescribeCustom(spec) is not { } custom)
 				return false;
-			string name = custom.Name.All(c => c <= 127) ? custom.Name : "Imported hatch";
-			WriteTile(name, PdfHatchCell.Paint(custom.Cell.Operators, spec.HatchColor), custom.Width, custom.Height, custom.Scale);
-			if (name != custom.Name && PdfiumNative.FPDFAnnot_SetStringValue(annotation, "PatternName", custom.Name) == 0)
-				throw new IOException("Cannot write the PDF hatch name.");
+			WriteTile(annotation, spec, custom.Name, PdfHatchCell.Paint(custom.Cell.Operators, spec.HatchColor), custom.Width, custom.Height, custom.Scale);
 			return true;
 		}
-		if (HatchLibrary.Find(spec.FillStyle.ToString()) is not { } pattern)
+		if (spec.EffectiveHatchPattern is not { } pattern)
 			return false;
 		double effectiveScale = spec.EffectiveFillScale;
-		double ratio = preferredRatio ?? effectiveScale / HatchLibrary.DefaultScaleFor(pattern.Id);
-		if (ratio is < 0.025 or > 64)
+		double ratio = preferredRatio ?? spec.FillScaleRatio;
+		if (!double.IsFinite(ratio) || ratio is < 0.025 or > 64)
 			ratio = 1;
 		double baseScale = effectiveScale / ratio;
 		float width = (float)(pattern.TileW * baseScale);
@@ -94,16 +91,25 @@ internal static class BluebeamHatchInterop
 		// if it cannot be represented by the shared line-and-dot tile.
 		if (cell.Length == 0 || cell.Length > 64 * 1024)
 			return false;
-		WriteTile(Name(spec.FillStyle)!, cell, width, height, ratio);
+		WriteTile(annotation, spec, Name(spec.FillStyle)!, cell, width, height, ratio);
 		return true;
-
-		void WriteTile(string name, string operators, float tileWidth, float tileHeight, double tileScale)
-		{
-			if (PdfiumNative.FPDFAnnot_SetLypdfHatchInfo(annotation, name, operators, tileWidth, tileHeight,
-				(float)tileScale, spec.HatchColor, opacity, spec.IsFillHighlight ? 1 : 0) == 0)
-				throw new IOException("Cannot write the editable PDF hatch.");
-		}
 	}
+
+	private static void WriteTile(nint annotation, AnnotSpec spec, string name, string operators, float width, float height, double scale)
+	{
+		float opacity = (float)(Math.Clamp(spec.FillOpacity, 0, 1) * PdfContentOps.A(spec.HatchColor) / 255.0);
+		string asciiName = name.All(c => c <= 127) ? name : "Imported hatch";
+		if (HasOpaqueHatchBackground(spec))
+			operators = PdfHatchCell.WithBackground(operators, spec.FillColor, width, height);
+		if (PdfiumNative.FPDFAnnot_SetLypdfHatchInfo(annotation, asciiName, operators, width, height,
+			(float)scale, spec.HatchColor, opacity, spec.IsFillHighlight ? 1 : 0) == 0)
+			throw new IOException("Cannot write the editable PDF hatch.");
+		if (asciiName != name && PdfiumNative.FPDFAnnot_SetStringValue(annotation, "PatternName", name) == 0)
+			throw new IOException("Cannot write the PDF hatch name.");
+	}
+
+	internal static bool HasOpaqueHatchBackground(AnnotSpec spec) =>
+		PdfContentOps.A(spec.FillColor) == byte.MaxValue && PdfContentOps.A(spec.HatchColor) == byte.MaxValue;
 
 	internal static CustomTile? DescribeCustom(AnnotSpec spec)
 	{
@@ -118,8 +124,8 @@ internal static class BluebeamHatchInterop
 		if (!LypdfStyles.Contains(spec.FillStyle) || HatchLibrary.Find(spec.FillStyle.ToString()) is not { } local ||
 			local.Elements.Count == 0 || local.Elements.Any(element => element is not (HatchLine or HatchCircle)))
 			return null;
-		double baseScale = HatchLibrary.DefaultScaleFor(local.Id);
-		double ratio = spec.EffectiveFillScale / baseScale;
+		double baseScale = spec.DefaultFillScale;
+		double ratio = spec.FillScaleRatio;
 		if (ratio is < 0.025 or > 64 || !double.IsFinite(ratio))
 			return null;
 		float width = (float)(local.TileW * baseScale);
@@ -156,6 +162,7 @@ internal static class BluebeamHatchInterop
 		string? type = PdfiumNative.FPDFAnnot_GetSubtype(annotation) switch
 		{
 			PdfiumNative.FPDF_ANNOT_SQUARE => "rect",
+			PdfiumNative.FPDF_ANNOT_CIRCLE when BluebeamArcInterop.IsCandidate(annotation) => "arc",
 			PdfiumNative.FPDF_ANNOT_CIRCLE => "ellipse",
 			PdfiumNative.FPDF_ANNOT_POLYGON => "polygon",
 			_ => null
@@ -176,10 +183,10 @@ internal static class BluebeamHatchInterop
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "BE") == 0;
 		if (!defaultBorder && (style.LineStyle != (int)PdfMarkupLineStyle.Solid || style.Width is < 0 or > 200))
 			return null;
-		if (PdfHatchCell.Read(annotation, hatch.TileWidth, hatch.TileHeight) is not { } cell)
+		if (PdfHatchCell.Read(annotation, hatch.TileWidth, hatch.TileHeight, style.Fill) is not { } cell)
 			return null;
-		bool stock = Standard.TryGetValue(name, out var fillStyle) &&
-			(StockCells[fillStyle] == cell.Identity || MatchesPreviousStock(previous, name, hatch, cell));
+		bool nativeStockTile = IsStockCell(name, cell, out var fillStyle);
+		bool stock = nativeStockTile || Standard.ContainsKey(name) && MatchesPreviousStock(previous, name, hatch, cell);
 		if (!stock)
 			fillStyle = FillStyles.None;
 		// LYPDF advertised the older one-dot preset under the 10% name.
@@ -206,22 +213,27 @@ internal static class BluebeamHatchInterop
 			Elements = cell.Elements,
 			PdfCell = cell.Operators
 		} : null;
-		if ((external ?? HatchLibrary.Find(fillStyle.ToString())) is not { } pattern)
+		var calibratedPreset = nativeStockTile || previous?.UseCalibratedHatch == true
+			? HatchLibrary.FindCalibratedPreset(fillStyle) : null;
+		if ((external ?? calibratedPreset ?? HatchLibrary.Find(fillStyle.ToString())) is not { } pattern)
 			return null;
 		string id = AnnotPdfReader.StringValue(annotation, "NM", 512);
 		if (string.IsNullOrWhiteSpace(id) || !double.IsFinite(pageHeight))
 			return null;
 
 		// Revu repeats several dots in an 18-point cell. The local standard
-		// presets use one dot per cell and the same nominal coverage.
+		// presets represent the same density with a smaller repeating unit.
 		bool standardDots = HatchLibrary.IsStandardDotPattern(pattern.Id);
 		bool stockDots = stock && (standardDots || fillStyle == FillStyles.Dots) && Math.Abs(hatch.TileWidth - 18) < 0.01 &&
 			Math.Abs(hatch.TileHeight - 18) < 0.01;
-		double scale = embedded || stockDots && standardDots ? hatch.Scale :
-			hatch.Scale * (stockDots ? hatch.TileWidth / 6.0 : hatch.TileWidth) / pattern.TileW;
+		double baseScale = embedded ? 1 : nativeStockTile && calibratedPreset != null ? calibratedPreset.DefaultScale :
+			stockDots && standardDots ? HatchLibrary.SharedScaleAt100Percent(fillStyle) ?? 1 : hatch.TileWidth / pattern.TileW;
+		double scale = hatch.Scale * baseScale;
 		if (scale < 0.0001 || scale > 128 || pattern.TileW * scale < 0.5 || pattern.TileH * scale < 0.5)
 			return null;
-		var spec = previous ?? new AnnotSpec();
+		var spec = type == "arc" ? BluebeamArcInterop.Read(annotation, pageHeight, previous, allowHatch: true) : previous ?? new AnnotSpec();
+		if (spec == null)
+			return null;
 		bool sameStyle = previous?.FillStyle == fillStyle && previous?.ExternalPattern?.Id == external?.Id;
 		var rect = hatch.Shape;
 		List<PdfPoint>? points = type == "polygon" ? ReadVertices(annotation, pageHeight) :
@@ -230,7 +242,10 @@ internal static class BluebeamHatchInterop
 			return null;
 		spec.Id = id;
 		spec.Type = type;
-		spec.Pts = points;
+		if (type != "arc")
+			spec.Pts = points;
+		if (type == "polygon" && !BluebeamCurveInterop.Read(annotation, spec, pageHeight))
+			return null;
 		spec.Rotation = 0;
 		spec.Color = style.StrokeOpacity >= 0 ? PdfContentOps.WithAlpha(style.Stroke, style.StrokeOpacity) : style.Stroke;
 		spec.Thickness = defaultBorder ? 1 : style.Width;
@@ -241,13 +256,18 @@ internal static class BluebeamHatchInterop
 		spec.IsFillHighlight = hatch.Multiply != 0;
 		spec.FillStyle = fillStyle;
 		spec.ExternalPattern = external;
-		double defaultScale = embedded ? 1 : HatchLibrary.DefaultScaleFor(pattern.Id);
-		spec.FillScaleOverride = HatchLibrary.ScaleTag(scale) == HatchLibrary.ScaleTag(defaultScale) ? null : scale;
-		if (!sameStyle)
-		{
+		spec.UseCalibratedHatch = calibratedPreset != null && !embedded;
+		double defaultScale = AnnotSpec.GetDefaultFillScale(fillStyle, null, spec.UseCalibratedHatch);
+		spec.FillScaleAt100Percent = spec.UseCalibratedHatch || baseScale != defaultScale ? baseScale : null;
+		spec.FillScaleOverride = hatch.Scale == 1 ? null : scale;
+		if (nativeStockTile && calibratedPreset != null)
+			spec.FillLineWidth = calibratedPreset.DefaultLineWidth;
+		else if (!sameStyle)
 			spec.FillLineWidth = embedded ? cell.LineWidth : 0.8 / scale;
-			spec.FillDotSize = stockDots ? hatch.Scale : 1;
-		}
+		if (stockDots && nativeStockTile)
+			spec.FillDotSize = hatch.Scale;
+		else if (!sameStyle)
+			spec.FillDotSize = 1;
 		spec.Locked = (flags & (AnnotPdfWriter.ANNOT_LOCKED | AnnotPdfWriter.ANNOT_LOCKEDCONTENTS)) != 0;
 		spec.Author = AnnotPdfReader.StringValue(annotation, "T", 8192);
 		spec.Subject = AnnotPdfReader.StringValue(annotation, "Subj", 8192);
@@ -260,15 +280,18 @@ internal static class BluebeamHatchInterop
 	private static bool IsName(string? name) =>
 		!string.IsNullOrWhiteSpace(name) && name.Length <= 256 && !name.Any(char.IsControl);
 
+	private static bool IsStockCell(string name, PdfHatchCell cell, out FillStyles style) =>
+		Standard.TryGetValue(name, out style) && StockCells[style] == cell.Identity;
+
 	private static bool MatchesPreviousStock(AnnotSpec? previous, string name,
 		PdfiumNative.NativeSharedHatchInfo hatch, PdfHatchCell cell)
 	{
 		if (previous is not { ExternalPattern: null } || Name(previous.FillStyle) != name ||
-			HatchLibrary.Find(previous.FillStyle.ToString()) is not { } pattern)
+			previous.EffectiveHatchPattern is not { } pattern)
 			return false;
 		double baseScale = hatch.TileWidth / pattern.TileW;
 		string ops = HatchPatternOps.RenderCellOps(pattern, previous.HatchColor, 0, baseScale,
-			previous.FillLineWidth, previous.FillDotSize / hatch.Scale);
+			previous.FillLineWidth, previous.FillDotSize / previous.FillScaleRatio);
 		return PdfHatchCell.Parse(ops, hatch.TileWidth, hatch.TileHeight)?.Identity == cell.Identity;
 	}
 
@@ -301,27 +324,41 @@ internal static class BluebeamHatchInterop
 			var previous = AnnotPdfReader.ReadOwnedAnnotation(source, assets);
 			if (recoverFromPdf)
 				previous = Read(source, pageHeight, previous);
-			if (previous == null || previous.FillStyle != desired.FillStyle ||
-				previous.ExternalPattern?.Id != desired.ExternalPattern?.Id ||
-				previous.EffectiveFillScale != desired.EffectiveFillScale || previous.FillDotSize != desired.FillDotSize ||
-				previous.FillLineWidth != desired.FillLineWidth || previous.FillColor != desired.FillColor ||
-				previous.FillOpacity != desired.FillOpacity || previous.IsFillHighlight != desired.IsFillHighlight)
+			if (previous == null || previous.FillStyle != desired.FillStyle || previous.UseCalibratedHatch != desired.UseCalibratedHatch ||
+				previous.ExternalPattern?.Id != desired.ExternalPattern?.Id || previous.DefaultFillScale != desired.DefaultFillScale ||
+				previous.FillLineWidth != desired.FillLineWidth ||
+				(previous.FillDotSize != desired.FillDotSize &&
+					Math.Abs(previous.FillDotSize / previous.FillScaleRatio - desired.FillDotSize / desired.FillScaleRatio) > 1E-6))
 				return;
 			nint replacement = PdfiumNative.FPDFPage_GetAnnot(page, stagedIndex);
 			if (replacement == 0)
 				return;
 			try
 			{
-				if (previous.HatchColor != desired.HatchColor)
+				bool scaleChanged = previous.EffectiveFillScale != desired.EffectiveFillScale;
+				bool colorChanged = previous.HatchColor != desired.HatchColor;
+				if (scaleChanged || colorChanged || previous.FillColor != desired.FillColor)
 				{
-					// A recolored local tile can keep the incoming scale. Revu's
-					// percentage and the pattern matrix must stay in agreement.
-					if (Write(replacement, desired, hatch.Scale))
+					double ratio = scaleChanged ? desired.FillScaleRatio : hatch.Scale;
+					string name = AnnotPdfReader.StringValue(source, "PatternName", 514);
+					if (Supports(desired) && ratio is >= 0.025 and <= 64 && IsName(name) &&
+						PdfHatchCell.Read(source, hatch.TileWidth, hatch.TileHeight, previous.FillColor) is { } cell &&
+						(previous.ExternalPattern?.PdfCell != null || IsStockCell(name, cell, out _)))
+					{
+						string operators = PdfHatchCell.Paint(cell.Operators, desired.HatchColor);
+						WriteTile(replacement, desired, name, operators, hatch.TileWidth, hatch.TileHeight, ratio);
+						AnnotationAppearanceInterop.RecordAppearance(replacement, desired);
+					}
+					else if (Write(replacement, desired, scaleChanged ? null : hatch.Scale))
 						AnnotationAppearanceInterop.RecordAppearance(replacement, desired);
 					return;
 				}
 				bool keepAppearance = previous.Color == desired.Color && previous.Thickness == desired.Thickness &&
-					previous.LineStyle == desired.LineStyle && previous.Pts.SequenceEqual(desired.Pts);
+					previous.LineStyle == desired.LineStyle && previous.Pts.SequenceEqual(desired.Pts) &&
+					previous.Arc == desired.Arc &&
+					(previous.CurveSegments ?? []).SequenceEqual(desired.CurveSegments ?? []) &&
+					previous.FillColor == desired.FillColor && previous.FillOpacity == desired.FillOpacity &&
+					previous.IsFillHighlight == desired.IsFillHighlight;
 				if (PdfiumNative.FPDFAnnot_CopyLypdfHatchTile(source, replacement, keepAppearance ? 1 : 0) != 0)
 					AnnotationAppearanceInterop.RecordAppearance(replacement, desired);
 			}

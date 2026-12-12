@@ -70,6 +70,11 @@ public sealed partial class MainWindow
 
 	private void RefreshCloudProperties(AnnotSpec annotation, bool containsLockedAnnotations)
 	{
+		if (PropLineStyle.Items[(int)LineStyles.TextLine] is ComboBoxItem textOption)
+		{
+			textOption.IsEnabled = TextLinePattern.Supports(annotation);
+			textOption.Visibility = textOption.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+		}
 		bool supported = RevisionCloudGeometry.Supports(annotation);
 		if (PropLineStyle.Items[(int)LineStyles.RevisionCloud] is ComboBoxItem option)
 		{
@@ -102,7 +107,7 @@ public sealed partial class MainWindow
 		RevisionCloudGeometry.IsCloud(annotation) || annotation is { HasCallout: true, Callout: AnnotationCallout.Cloud };
 
 	private static bool HasShapeFillProperties(AnnotSpec annotation) =>
-		(annotation.Type is "rect" or "ellipse" or "polygon") && !RevisionCloudGeometry.IsCloud(annotation);
+		(annotation.Type is "rect" or "ellipse" or "polygon" or "arc") && !RevisionCloudGeometry.IsCloud(annotation);
 
 	private static void ConfigureRevisionCloud(AnnotSpec annotation)
 	{

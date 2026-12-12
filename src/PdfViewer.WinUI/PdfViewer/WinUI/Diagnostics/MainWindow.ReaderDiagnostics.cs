@@ -517,16 +517,15 @@ public sealed partial class MainWindow
 						PropLineColor, PropLineStyle, PropFillColor, PropHatch, PropHatchColor, PropFillScale, PropFillLineWidth, PropNote, PropSetDefault, PropDelete,
 						PropThicknessBox
 					});
-					PropFillScale.StartBringIntoView();
+					PropHatch.StartBringIntoView();
 					await Settle();
-					IExpandCollapseProvider popup = (IExpandCollapseProvider)new ComboBoxAutomationPeer(PropFillScale).GetPattern(PatternInterface.ExpandCollapse);
+					IExpandCollapseProvider popup = (IExpandCollapseProvider)new ComboBoxAutomationPeer(PropHatch).GetPattern(PatternInterface.ExpandCollapse);
 					popup.Expand();
 					await Settle();
-					RegionCheck(PropFillScale.IsDropDownOpen, "property dropdown opens next to scrollbar");
-					int selectedIndex = PropFillScale.SelectedIndex;
-					PropFillScale.SelectedIndex = ((selectedIndex == 0) ? 1 : 0);
+					RegionCheck(PropHatch.IsDropDownOpen, "pattern dropdown opens next to scrollbar");
+					PropHatch.SelectedItem = PropHatch.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, (int)FillStyles.Grid));
 					popup.Collapse();
-					RegionCheck(PropFillScale.SelectedIndex != selectedIndex, "property dropdown changes value");
+					RegionCheck(spec.FillStyle == FillStyles.Grid, "pattern dropdown changes the selected annotation");
 					await SaveTypographyImageAsync(SidePanel, $"properties-middle-{theme}-{width}");
 					PropScroll.ChangeView(null, PropScroll.ScrollableHeight, null, disableAnimation: true);
 					await Settle();
@@ -2166,29 +2165,32 @@ public sealed partial class MainWindow
 				FillStyles fill = array2[j];
 				PropHatch.SelectedItem = PropHatch.Items.OfType<ComboBoxItem>().Single((ComboBoxItem comboBoxItem) => object.Equals(comboBoxItem.Tag, (int)fill));
 				await Task.Delay(35);
-				ComboBox combo = ((fill == FillStyles.Dots) ? PropDotDensity : PropFillScale);
-				object first = combo.Items[0];
+				bool isDot = fill == FillStyles.Dots;
+				object? first = isDot ? PropDotDensity.Items[0] : null;
 				for (int i2 = 0; i2 < 12; i2++)
 				{
-					combo.StartBringIntoView();
-					RootGrid.UpdateLayout();
-					IExpandCollapseProvider expandCollapseProvider = (IExpandCollapseProvider)new ComboBoxAutomationPeer(combo).GetPattern(PatternInterface.ExpandCollapse);
-					expandCollapseProvider.Expand();
-					combo.SelectedIndex = ((combo.SelectedIndex == 0) ? 1 : 0);
-					expandCollapseProvider.Collapse();
-					await Task.Delay(30);
-					count++;
-					RegionCheck(first == combo.Items[0], "density item identity retained while selecting");
-					double num;
-					if (fill == FillStyles.Dots)
+					if (isDot)
 					{
-						num = HatchLibrary.DotDensityScale((DotDensity)(int)((ComboBoxItem)combo.SelectedItem).Tag);
+						PropDotDensity.StartBringIntoView();
+						RootGrid.UpdateLayout();
+						IExpandCollapseProvider popup = (IExpandCollapseProvider)new ComboBoxAutomationPeer(PropDotDensity).GetPattern(PatternInterface.ExpandCollapse);
+						popup.Expand();
+						PropDotDensity.SelectedIndex = PropDotDensity.SelectedIndex == 0 ? 1 : 0;
+						popup.Collapse();
+						double scale = HatchLibrary.DotDensityScale((DotDensity)(int)((ComboBoxItem)PropDotDensity.SelectedItem).Tag);
+						RegionCheck(first == PropDotDensity.Items[0] && Math.Abs(spec.EffectiveFillScale - scale) < 1E-05,
+							"density choice reaches the annotation model");
 					}
 					else
 					{
-						num = ((combo.SelectedIndex == 0) ? HatchLibrary.RecommendedScales(HatchLibrary.Find(fill.ToString())).sparse : ((double)((ComboBoxItem)combo.SelectedItem).Tag));
+						PropFillScale.StartBringIntoView();
+						RootGrid.UpdateLayout();
+						double percent = i2 % 2 == 0 ? 137 : 75;
+						PropFillScale.Value = percent;
+						RegionCheck(Math.Abs(spec.FillScaleRatio * 100 - percent) < 1E-05, "percentage reaches the annotation model");
 					}
-					RegionCheck(Math.Abs(spec.EffectiveFillScale - num) < 1E-05, "density reaches annotation model");
+					await Task.Delay(30);
+					count++;
 				}
 			}
 			StyleSnapshot edited = CaptureStyle(spec);

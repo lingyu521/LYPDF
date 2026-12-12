@@ -147,7 +147,7 @@ public sealed partial class MainWindow
 			await VerifyAnnotationLineWidthsAsync(directory);
 			File.WriteAllText(result, JsonSerializer.Serialize(new { Passed = true, Saved = 5, Legacy = 2,
 				InlineProperties = true, DialogCancel = true, DialogConfirm = true, FillHighlight = true,
-				ActualLineWidths = true, ThinLineWidthPresets = new[] { 0.15, 0.2, 0.3, 0.4 } }));
+				ActualLineWidths = true, LineWidthUnit = PropThicknessUnit.Text, ThinLineWidthPresets = new[] { 0.15, 0.2, 0.3, 0.4 } }));
 			Environment.Exit(0);
 		}
 		catch (Exception error)
@@ -190,6 +190,10 @@ public sealed partial class MainWindow
 		spec.Thickness = 0.27 / 25.4 * 72.0;
 		SelectAnnot(spec);
 		RefreshPropPanel();
+		RootGrid.UpdateLayout();
+		RegionCheck(PropThicknessUnit.Text == "mm" && PropThicknessUnit.ActualWidth > 0 &&
+			PropThicknessUnit.TransformToVisual(PropThicknessBox).TransformPoint(default).X >= PropThicknessBox.ActualWidth,
+			"show the unit to the right of the editable line width");
 		RegionCheck(PropThicknessBox.Text == FormatMm(0.27), "the readout preserves a width between slider stops");
 		double original = spec.Thickness;
 		CommitThicknessBox();

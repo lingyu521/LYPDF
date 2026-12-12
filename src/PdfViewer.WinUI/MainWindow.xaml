@@ -2771,6 +2771,31 @@
                                                 <loc:TextExtension Key="S_86de52d17820" />
                                             </TextBlock.Text>
                                         </TextBlock>
+                                        <StackPanel x:Name="PropTextLineGroup" Spacing="6" Visibility="Collapsed">
+                                            <TextBox x:Name="PropTextLineLabel" MaxLength="128"
+                                                     GotFocus="TextLineField_GotFocus" LostFocus="TextLineField_LostFocus" KeyDown="TextLineField_KeyDown" />
+                                            <ComboBox x:Name="PropTextLineConnector" HorizontalAlignment="Stretch"
+                                                      SelectionChanged="TextLineConnector_Changed" />
+                                            <TextBox x:Name="PropTextLineSpacing" MaxLength="16"
+                                                     GotFocus="TextLineField_GotFocus" LostFocus="TextLineField_LostFocus" KeyDown="TextLineField_KeyDown" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="PropStyledLineGroup" Spacing="6" Visibility="Collapsed">
+                                            <TextBox x:Name="PropStyledLineName" IsReadOnly="True">
+                                                <TextBox.Header>
+                                                    <loc:TextExtension Key="S_14eb4ff0a114" />
+                                                </TextBox.Header>
+                                            </TextBox>
+                                            <TextBox x:Name="PropStyledLineWidth" TextAlignment="Right"
+                                                     MaxLength="24" GotFocus="PropStyledLineWidth_GotFocus"
+                                                     LostFocus="PropStyledLineWidth_LostFocus"
+                                                     KeyDown="PropStyledLineWidth_KeyDown" />
+                                            <ComboBox x:Name="PropStyledLineColor" HorizontalAlignment="Stretch"
+                                                      SelectionChanged="PropStyledLineColor_SelectionChanged">
+                                                <ComboBox.Header>
+                                                    <loc:TextExtension Key="S_a65778cd9221" />
+                                                </ComboBox.Header>
+                                            </ComboBox>
+                                        </StackPanel>
                                         <StackPanel
                                             x:Name="AnnoPropsBlock"
                                             Spacing="6"
@@ -2975,12 +3000,13 @@
                                                 x:Name="PropThicknessLabel"
                                                 Style="{StaticResource PropCaptionTextBlockStyle}">
                                                 <TextBlock.Text>
-                                                    <loc:TextExtension Key="S_6ecc3cebc924" />
+                                                    <loc:TextExtension Key="S_aa2e1d5b8882" />
                                                 </TextBlock.Text>
                                             </TextBlock>
                                             <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <Slider
@@ -2995,9 +3021,17 @@
                                                     Grid.Column="1"
                                                     Width="62"
                                                     VerticalAlignment="Center"
+                                                    AutomationProperties.HelpText="mm"
                                                     KeyDown="PropThicknessBox_KeyDown" LostFocus="PropThicknessBox_LostFocus"
                                                     FontSize="{StaticResource UiCompactFontSize}"
                                                     TextAlignment="Right" />
+                                                <TextBlock
+                                                    x:Name="PropThicknessUnit"
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource PropCaptionTextBlockStyle}"
+                                                    AutomationProperties.AccessibilityView="Raw"
+                                                    Text="mm" />
                                             </Grid>
                                             <ContentControl
                                                 x:Name="PropLineStyleGroup"
@@ -3071,15 +3105,19 @@
                                                         x:Name="PropHatchColor"
                                                         HorizontalAlignment="Stretch"
                                                         SelectionChanged="PropHatchColor_SelectionChanged" />
-                                                    <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
-                                                        <TextBlock.Text>
-                                                            <loc:TextExtension Key="S_e4d533fd5e49" />
-                                                        </TextBlock.Text>
-                                                    </TextBlock>
-                                                    <ComboBox
+                                                    <NumberBox
                                                         x:Name="PropFillScale"
                                                         HorizontalAlignment="Stretch"
-                                                        SelectionChanged="PropFillScale_SelectionChanged" />
+                                                        Minimum="50" Maximum="200" SmallChange="1" LargeChange="10"
+                                                        SpinButtonPlacementMode="Inline" ValidationMode="InvalidInputOverwritten"
+                                                        ValueChanged="PropFillScale_ValueChanged">
+                                                        <NumberBox.Header>
+                                                            <loc:TextExtension Key="S_8d218b2d6fd1" />
+                                                        </NumberBox.Header>
+                                                        <AutomationProperties.Name>
+                                                            <loc:TextExtension Key="S_8d218b2d6fd1" />
+                                                        </AutomationProperties.Name>
+                                                    </NumberBox>
                                                     <StackPanel
                                                         x:Name="PropDotDensityGroup"
                                                         Spacing="6"
@@ -3260,6 +3298,13 @@
                                 <loc:TextExtension Key="S_45db71d9e7a4" />
                             </ToolTipService.ToolTip>
                         </ToggleButton>
+                        <ToggleButton x:Name="TglAnnotTextLine" Width="36" Click="AnnotTool_Click" Content="─T─" Tag="textline" />
+                        <ToggleButton x:Name="TglAnnotArc"
+                            Width="36" Click="AnnotTool_Click" Content="⌒" Tag="arc" />
+                        <ToggleButton x:Name="TglAnnotEllipseArc"
+                            Width="36" Click="AnnotTool_Click" Content="◠" Tag="ellipsearc" />
+                        <ToggleButton x:Name="TglAnnotSector"
+                            Width="36" Click="AnnotTool_Click" Content="◔" Tag="arcsector" />
                         <ToggleButton
                             x:Name="TglAnnotPolyline"
                             Width="36"

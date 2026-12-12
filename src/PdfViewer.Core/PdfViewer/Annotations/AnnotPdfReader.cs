@@ -168,7 +168,10 @@ public static class AnnotPdfReader
 
 	private static AnnotSpec? ValidOwnedSpec(nint annot, AnnotSpec? spec)
 	{
-		if (spec?.Pts == null || string.IsNullOrWhiteSpace(spec.Id) || spec.Id != StringValue(annot, "NM"))
+		if (spec?.Pts == null || string.IsNullOrWhiteSpace(spec.Id) || spec.Id != StringValue(annot, "NM") ||
+			spec.Type == "arc" && !AnnotationArcGeometry.IsValid(spec.Arc) ||
+			spec.LineStyle == LineStyles.TextLine && (!TextLinePattern.Supports(spec) || spec.TextLine?.IsValid() != true) ||
+			!AnnotationCurveGeometry.IsValid(spec))
 			return null;
 		spec.HasLegacyInkLine = spec.Type == "line" && spec.Measurement == null && spec.Pts.Count >= 2 &&
 			PdfiumNative.FPDFAnnot_GetSubtype(annot) == PdfiumNative.FPDF_ANNOT_INK;
@@ -297,7 +300,7 @@ public static class AnnotPdfReader
 				var ids = new HashSet<string>(StringComparer.Ordinal);
 				for (int j = 0; j < PdfiumNative.FPDFPage_GetAnnotCount(num); j++)
 				{
-					if (appearance.Native.Contains(j))
+					if (appearance.Native.Contains(j) || appearance.SharedShapeParts.Contains(j))
 						continue;
 					nint num2 = PdfiumNative.FPDFPage_GetAnnot(num, j);
 					if (num2 == IntPtr.Zero)
@@ -307,7 +310,9 @@ public static class AnnotPdfReader
 					try
 					{
 						AnnotSpec? spec = ReadOwnedAnnotation(num2, assets);
-						if (appearance.SharedHatches.Contains(j))
+						if (appearance.SharedShapes.TryGetValue(j, out int partIndex))
+							spec = AnnotationAppearanceInterop.ReadSharedShape(num, num2, partIndex, pageHeight, spec);
+						else if (appearance.SharedHatches.Contains(j))
 							spec = BluebeamHatchInterop.Read(num2, pageHeight, spec);
 						if (spec != null && ids.Add(spec.Id))
 						{

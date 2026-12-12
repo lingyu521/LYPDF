@@ -25,7 +25,7 @@ internal static class HatchRenderer
 		{
 			return null;
 		}
-		HatchPattern hatchPattern = s.ExternalPattern ?? HatchLibrary.Find(s.FillStyle.ToString());
+		HatchPattern hatchPattern = s.EffectiveHatchPattern;
 		if (hatchPattern == null || hatchPattern.TileW <= 0f || hatchPattern.TileH <= 0f || hatchPattern.Elements.Count == 0)
 		{
 			return null;
@@ -39,7 +39,8 @@ internal static class HatchRenderer
 		{
 			return null;
 		}
-		if (s.Type != "polygon" && HatchVector.EstimateGeomCount(hatchPattern, w, h, num) <= 6000)
+		bool clipPath = s.Type is "polygon" or "arc";
+		if (!clipPath && HatchVector.EstimateGeomCount(hatchPattern, w, h, num) <= 6000)
 		{
 			try
 			{
@@ -87,13 +88,15 @@ internal static class HatchRenderer
 			unsupportedWarned = true;
 			Logger.Info($"[HATCH] pid={Environment.ProcessId} 图案 {s.FillStyle} 含栅格化不支持的图元类型 ⇒ 该类图元不显示（矩形/多边形/线段/圆不受影响）");
 		}
-		if (s.Type == "polygon" && s.Pts.Count >= 3)
+		if (clipPath && s.Pts.Count >= 3)
 		{
-			double num8 = s.Pts.Min((PdfPoint p) => p.X);
-			double num9 = s.Pts.Min((PdfPoint p) => p.Y);
-			double pageWidth = s.Pts.Max((PdfPoint p) => p.X) - num8;
-			double pageHeight = s.Pts.Max((PdfPoint p) => p.Y) - num9;
-			PolygonFillGeometry.ClipBgra(array, num4, num5, s.Pts, num8, num9, pageWidth, pageHeight);
+			var boundary = s.Arc is { } arc
+				? AnnotationArcGeometry.Sample(arc).Append(arc.Center).ToArray() : AnnotationCurveGeometry.Sample(s);
+			double num8 = boundary.Min(p => p.X);
+			double num9 = boundary.Min(p => p.Y);
+			double pageWidth = boundary.Max(p => p.X) - num8;
+			double pageHeight = boundary.Max(p => p.Y) - num9;
+			PolygonFillGeometry.ClipBgra(array, num4, num5, boundary, num8, num9, pageWidth, pageHeight);
 		}
 		WriteableBitmap writeableBitmap = new WriteableBitmap(num4, num5);
 		PixelWriter.Copy(writeableBitmap, array);

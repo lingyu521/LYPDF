@@ -8,5 +8,6 @@ public enum LineStyles
 	LongDashDot,
 	LongDashDotDot,
 	Wavy,
-	RevisionCloud
+	RevisionCloud,
+	TextLine
 }

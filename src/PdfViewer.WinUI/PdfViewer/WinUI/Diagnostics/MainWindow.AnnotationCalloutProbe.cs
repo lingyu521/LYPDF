@@ -20,7 +20,11 @@ public sealed partial class MainWindow
 		var pdf = Path.Combine(directory, "annotation-callouts.pdf");
 		try
 		{
-			PdfBlankDocument.WriteNew(pdf, 595, 700, 1);
+			string fixture = Path.Combine(directory, "neutral-callout-source.pdf");
+			if (File.Exists(fixture))
+				File.Copy(fixture, pdf);
+			else
+				await Task.Run(() => PdfBlankDocument.WriteNew(pdf, 595, 700, 1));
 			RegionCheck(await OpenPdfAsync(pdf), "open callout fixture");
 			SetContinuousReading(false);
 			GoToFitPage(0);
@@ -56,9 +60,9 @@ public sealed partial class MainWindow
 			Drag(plain, grip, Mid(frame[0], frame[1]));
 			VerifyAttachment(plain, CalloutAttachment.Top, 0, 1);
 			var previousElbow = AnnotationCalloutGeometry.Controls(plain)[0];
-			Drag(plain, 0, previousElbow.Offset(-28, 21));
-			RegionCheck(Close(AnnotationCalloutGeometry.Controls(plain)[0], previousElbow.Offset(-28, 0)),
-				"lengthen the horizontal shelf after connecting at the top");
+			Drag(plain, 0, previousElbow.Offset(-21, -28));
+			RegionCheck(Close(AnnotationCalloutGeometry.Controls(plain)[0], previousElbow.Offset(0, -28)),
+				"lengthen the vertical landing after connecting at the top");
 			Drag(plain, grip, Mid(frame[3], frame[2]));
 			VerifyAttachment(plain, CalloutAttachment.Bottom, 3, 2);
 			UndoAnnot();
@@ -93,7 +97,7 @@ public sealed partial class MainWindow
 				$"apply textbox fill, got {plain.FillColor:X8} at {plain.FillOpacity}; {TxtStatus.Text}");
 
 			AnnotTool_Click(TglAnnotCloudCallout, new RoutedEventArgs());
-			Pick(90, 290);
+			Pick(90, 290, controlDown: true);
 			AnnotPointerMoved((215, 420));
 			AnnotPointerReleased((215, 420));
 			Pick(340, 470);
@@ -174,7 +178,7 @@ public sealed partial class MainWindow
 			File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, ToolIcons = 3, ArrowControls = 2,
 				CloudCorners = 4, FrameHandles = 8, UndoRedo = true, LineAndFill = true, ConcaveLasso = true,
 				AddSelection = true, Cancel = true, SaveReadback = true, InlineLeader = true,
-				FixedTargets = true, HorizontalShelf = true, AttachmentSides = 4, Pdf = pdf }));
+				FixedTargets = true, OrthogonalLanding = true, AttachmentSides = 4, Pdf = pdf }));
 			Environment.Exit(0);
 		}
 		catch (Exception error)
@@ -183,7 +187,8 @@ public sealed partial class MainWindow
 			Environment.Exit(1);
 		}
 
-		void Pick(double x, double y) => RegionCheck(AnnotPointerPressed((x, y)), "pick a drawing point");
+		void Pick(double x, double y, bool controlDown = false) =>
+			RegionCheck(AnnotPointerPressed((x, y), controlDown), "pick a drawing point");
 
 		AnnotSpec FinishText(string value)
 		{
@@ -257,8 +262,10 @@ public sealed partial class MainWindow
 		{
 			var frame = TextAnnotationGeometry.Frame(spec);
 			var leader = AnnotationCalloutGeometry.Leader(spec);
-			RegionCheck(spec.CalloutAttachment == side && Close(leader[0], Mid(frame[a], frame[b])) &&
-				Math.Abs(leader[^2].Y - leader[^3].Y) < 0.001, $"attach at the {side} midpoint with a horizontal shelf");
+			bool isVertical = side is CalloutAttachment.Top or CalloutAttachment.Bottom;
+			RegionCheck(spec.CalloutAttachment == side && leader.Length == 3 && Close(leader[0], Mid(frame[a], frame[b])) &&
+				Math.Abs(isVertical ? leader[1].X - leader[0].X : leader[1].Y - leader[0].Y) < 0.001,
+				$"attach at the {side} midpoint with an orthogonal landing");
 		}
 	}
 }

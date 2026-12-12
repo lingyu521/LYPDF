@@ -41,7 +41,7 @@ internal sealed class PdfHatchCell
 		Identity = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes($"{Number(width)} {Number(height)} {operators}")));
 	}
 
-	internal static PdfHatchCell? Read(nint annotation, float width, float height)
+	internal static PdfHatchCell? Read(nint annotation, float width, float height, uint background)
 	{
 		uint size = PdfiumNative.FPDFAnnot_GetLypdfHatchData(annotation, null, 0, out _);
 		if (size is 0 or > MaxBytes)
@@ -50,14 +50,14 @@ internal sealed class PdfHatchCell
 		if (PdfiumNative.FPDFAnnot_GetLypdfHatchData(annotation, raw, size, out int flate) != size)
 			return null;
 		if (flate == 0)
-			return Parse(Encoding.ASCII.GetString(raw), width, height);
+			return Parse(Encoding.ASCII.GetString(raw), width, height, background);
 		try
 		{
 			using var source = new MemoryStream(raw, writable: false);
 			using var inflater = new ZLibStream(source, CompressionMode.Decompress);
 			byte[] decoded = new byte[MaxBytes + 1];
 			int written = inflater.ReadAtLeast(decoded, decoded.Length, false);
-			return written > MaxBytes ? null : Parse(Encoding.ASCII.GetString(decoded, 0, written), width, height);
+			return written > MaxBytes ? null : Parse(Encoding.ASCII.GetString(decoded, 0, written), width, height, background);
 		}
 		catch (InvalidDataException) { return null; }
 	}
@@ -70,7 +70,10 @@ internal sealed class PdfHatchCell
 		return $"{transform}{rgb} RG {rgb} rg {operators}";
 	}
 
-	internal static PdfHatchCell? Parse(string text, float width, float height)
+	internal static string WithBackground(string operators, uint color, double width, double height) =>
+		$"{PdfContentOps.Rgb(color)} rg 0 0 {Number(width)} {Number(height)} re f {operators}";
+
+	internal static PdfHatchCell? Parse(string text, float width, float height, uint background = 0)
 	{
 		if (text.Length is 0 or > MaxBytes || !float.IsFinite(width) || !float.IsFinite(height) ||
 			width is < 0.05f or > 4096f || height is < 0.05f or > 4096f)
@@ -88,6 +91,7 @@ internal sealed class PdfHatchCell
 		uint strokeColor = 0xff000000;
 		uint fillColor = 0xff000000;
 		uint? paintedColor = null;
+		int backgroundPathEnd = -1;
 
 		foreach (string op in text.Split(Whitespace, StringSplitOptions.RemoveEmptyEntries))
 		{
@@ -98,6 +102,7 @@ internal sealed class PdfHatchCell
 				operands[used++] = value;
 				continue;
 			}
+			bool fullBackgroundRectangle = false;
 			switch (op)
 			{
 				case "RG" or "rg" or "G" or "g":
@@ -134,6 +139,9 @@ internal sealed class PdfHatchCell
 					break;
 				case "re":
 					if (used != 4 || (segments += 4) > MaxSegments) return null;
+					fullBackgroundRectangle = paths.Count == 0 && canonical.Length == 0 && background != 0 &&
+						fillColor == background && Math.Abs(operands[0]) < 0.0001 && Math.Abs(operands[1]) < 0.0001 &&
+						Math.Abs(operands[2] - width) < 0.0001 && Math.Abs(operands[3] - height) < 0.0001;
 					var p = Point(0);
 					double x = p.X + operands[2], y = p.Y + operands[3];
 					if (Math.Abs(x) > maxCoordinate || Math.Abs(y) > maxCoordinate)
@@ -145,6 +153,17 @@ internal sealed class PdfHatchCell
 					break;
 				case "S" or "s" or "f" or "F" or "f*" or "B" or "B*" or "b" or "b*":
 					if (used != 0 || current == null) return null;
+					if (op == "f" && canonical.Length == backgroundPathEnd && fillColor == background)
+					{
+						// Revu writes an optional full-cell background before the hatch.
+						// Only remove a background that agrees with the annotation's /IC.
+						canonical.Clear();
+						paths.Clear();
+						current = null;
+						backgroundPathEnd = -1;
+						background = 0;
+						continue;
+					}
 					bool stroke = op is "S" or "s" or "B" or "B*" or "b" or "b*";
 					bool fill = op is not ("S" or "s");
 					if (paths.Count > 1 && op.EndsWith('*'))
@@ -173,6 +192,8 @@ internal sealed class PdfHatchCell
 			for (int i = 0; i < used; i++)
 				canonical.Append(Number(operands[i])).Append(' ');
 			canonical.Append(op).Append(' ');
+			if (fullBackgroundRectangle)
+				backgroundPathEnd = canonical.Length;
 			used = 0;
 		}
 		return used != 0 || paths.Count != 0 || elements.Count == 0 || paintedColor == null

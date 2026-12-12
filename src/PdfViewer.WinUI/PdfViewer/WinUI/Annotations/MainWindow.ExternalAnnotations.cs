@@ -28,7 +28,11 @@ public sealed partial class MainWindow
 		selection.Document == _doc && selection.Version == _doc.ContentVersion && selection.Markup.Page == _page
 			? selection.Markup : null;
 
-	private async Task PickExternalAnnotationFromHandAsync(Windows.Foundation.Point point)
+	private Task PickExternalAnnotationFromHandAsync(Windows.Foundation.Point point, bool showProperties = false) =>
+		PickExternalAnnotationFromReadingAsync(point, CursorMode.Hand, showProperties);
+
+	private async Task PickExternalAnnotationFromReadingAsync(Windows.Foundation.Point point, CursorMode mode,
+		bool showProperties)
 	{
 		if (!InContentBox(point))
 			return;
@@ -36,25 +40,32 @@ public sealed partial class MainWindow
 		if (await HitExternalAnnotationAsync(point, includeInvisibleCadText: false) is not { } hit ||
 			press != _externalPointerPress || hit.Target.Session != _s || hit.Target.Document != _doc ||
 			hit.Target.Version != _doc.ContentVersion || hit.Annotation.Page != _page ||
-			CursorModeNow != CursorMode.Hand || _annotTool != null || _contentEditOn || _dragging || _selSpec != null)
+			CursorModeNow != mode || _annotTool != null || _contentEditOn || _dragging || _selSpec != null ||
+			(mode == CursorMode.Select && !hit.Annotation.IsStyledLine))
 			return;
-		_externalPointerSelection = (_doc, hit.Target.Version, hit.Annotation);
-		DrawExternalPointerSelection();
-		SyncAnnotationListSelection();
+		SetExternalPointerMarkup(_doc, hit.Annotation);
+		if (showProperties)
+			ShowExternalStyledLineProperties();
 		string title = string.IsNullOrWhiteSpace(hit.Annotation.Subject) ? ExternalAnnotationKind(hit.Annotation.Subtype) : hit.Annotation.Subject;
 		TxtStatus.Text = UiText.LF($"已选中批注：{title}");
 	}
 
-	private bool ClearExternalPointerSelection()
+	private void SetExternalPointerMarkup(PdfDocument document, ExternalPdfAnnotation markup)
+	{
+		_externalPointerSelection = (document, document.ContentVersion, markup);
+		DrawExternalPointerSelection();
+		SyncAnnotationListSelection();
+		RefreshPropPanel();
+	}
+
+	private bool ClearExternalPointerSelection(bool keepListSelection = false)
 	{
 		_externalPointerPress++;
 		if (_externalPointerSelection is not { } selection)
 			return false;
 		_externalPointerSelection = null;
-		if (_externalPointerFrame != null)
-			AnnotLayer.Children.Remove(_externalPointerFrame);
-		_externalPointerFrame = null;
-		if (selection.Document == _doc && AnnoListPanel != null)
+		RemoveExternalPointerAdornments();
+		if (!keepListSelection && selection.Document == _doc && AnnoListPanel != null)
 		{
 			bool updating = _annoPanelUpdating;
 			_annoPanelUpdating = true;
@@ -67,20 +78,28 @@ public sealed partial class MainWindow
 			}
 			finally { _annoPanelUpdating = updating; }
 		}
+		RefreshPropPanel();
 		return true;
 	}
 
 	private void DrawExternalPointerSelection()
 	{
+		RemoveExternalPointerAdornments();
+		if (_selSpec != null || ExternalPointerMarkup is not { } markup)
+			return;
+		var area = markup.Area;
+		_externalPointerFrame = CreateAnnotationSelectionFrame(area.X, area.Y, area.X + area.Width, area.Y + area.Height);
+		AnnotLayer.Children.Add(_externalPointerFrame);
+		AddExternalLineControls(markup);
+		PositionExternalPointerAdornments(markup);
+	}
+
+	private void RemoveExternalPointerAdornments()
+	{
 		if (_externalPointerFrame != null)
 			AnnotLayer.Children.Remove(_externalPointerFrame);
 		_externalPointerFrame = null;
-		if (_selSpec != null || ExternalPointerMarkup is not { Area: var area })
-			return;
-		_externalPointerFrame = CreateAnnotationSelectionFrame(area.X, area.Y, area.X + area.Width, area.Y + area.Height);
-		Canvas.SetLeft(_externalPointerFrame, ViewportZoomMath.PtToDip(area.X));
-		Canvas.SetTop(_externalPointerFrame, ViewportZoomMath.PtToDip(area.Y));
-		AnnotLayer.Children.Add(_externalPointerFrame);
+		RemoveExternalLineControls();
 	}
 
 	private IReadOnlyList<ExternalPdfAnnotation> ExternalAnnotationsForCurrentDocument()
@@ -277,7 +296,7 @@ public sealed partial class MainWindow
 		if (!colorOptions.Fill)
 			AddDetail("填充颜色", ColorText(item.FillColor));
 		AddDetail("线宽", item.LineWidth?.ToString("0.##", CultureInfo.InvariantCulture) is { } width ? width + " pt" : null);
-		AddDetail("线型", item.LineStyle switch
+		AddDetail("线型", !string.IsNullOrWhiteSpace(item.StyledLineName) ? item.StyledLineName : item.LineStyle switch
 		{
 			PdfMarkupLineStyle.Solid => UiText.L("实线"),
 			PdfMarkupLineStyle.Dashed => UiText.L("虚线"),
@@ -347,12 +366,14 @@ public sealed partial class MainWindow
 	}
 
 	private async Task<bool> ApplyExternalAnnotationChangeAsync(PdfDocument document, ExternalPdfAnnotation[] selection,
-		bool fromList, string command, Action<PdfDocument> change)
+		bool fromList, string command, Action<PdfDocument> change, bool restorePointerSelection = false,
+		Func<AnnotSpec?>? adoptedAnnotation = null)
 	{
 		if (!AnnotationOrderAvailable || _doc != document || !document.CanChangeExternalAnnotationLocks)
 			return false;
 		var session = _s;
 		int version = document.ContentVersion;
+		int initialPress = _externalPointerPress;
 		_pageEditInFlight = true;
 		try
 		{
@@ -373,16 +394,36 @@ public sealed partial class MainWindow
 				});
 			}
 			var after = before with { Pdf = changed };
+			var adopted = adoptedAnnotation?.Invoke();
+			if (adopted != null)
+			{
+				int page = selection.Single().Page;
+				var pages = new Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)>(before.Annotations);
+				if (!pages.TryGetValue(page, out var entries)) entries = ([], []);
+				if (pages.Values.Any(p => p.Members.Any(s => s.Id == adopted.Id)))
+					throw new IOException("Duplicate annotation identity.");
+				pages[page] = (entries.List, [.. entries.Members, adopted]);
+				after = after with { Annotations = pages, Values = System.Text.Json.JsonSerializer.Serialize(
+					pages.ToDictionary(p => p.Key, p => p.Value.Members), AnnotPdfReader.JsonOptions) };
+			}
+			bool applied = false;
 			await RestoreDocumentHistoryFrameAsync(session, after, document, version, () =>
 			{
+				applied = true;
 				_externalAnnotationOrder = null;
 				session.Undo.RegisterHeavyType(typeof(DocumentSnapshotCommand));
 				session.Undo.Push(new DocumentSnapshotCommand(command,
 					() => RestoreAsync(after), () => RestoreAsync(before)));
 				SyncTabs();
-			});
-			await RestoreSelectionAsync();
-			return true;
+			}, preserveCurrentPage: restorePointerSelection);
+			if (applied)
+				await RestoreSelectionAsync(document, restorePointerSelection ? selection.Single() : null, initialPress);
+			if (applied && adopted != null && session == _s && initialPress == _externalPointerPress && selection[0].Page == _page)
+			{
+				SelectAnnot(adopted);
+				ShowPointerAnnotationProperties();
+			}
+			return applied;
 		}
 		catch (Exception error)
 		{
@@ -398,13 +439,16 @@ public sealed partial class MainWindow
 
 		async Task RestoreAsync(DocumentHistoryFrame frame)
 		{
-			await RestoreDocumentHistoryFrameAsync(session, frame);
-			await RestoreSelectionAsync();
+			var previous = session.Doc;
+			var pointer = session == _s ? ExternalPointerMarkup : null;
+			int press = _externalPointerPress;
+			await RestoreDocumentHistoryFrameAsync(session, frame, preserveCurrentPage: restorePointerSelection);
+			await RestoreSelectionAsync(previous, pointer, press);
 		}
 
-		async Task RestoreSelectionAsync()
+		async Task RestoreSelectionAsync(PdfDocument? previous, ExternalPdfAnnotation? pointer, int press)
 		{
-			if (!fromList || session != _s || _doc is not { IsDisposed: false } live)
+			if ((!fromList && !restorePointerSelection) || session != _s || _doc is not { IsDisposed: false } live)
 				return;
 			using (await PdfiumGate.EnterAsync())
 			{
@@ -415,6 +459,17 @@ public sealed partial class MainWindow
 			if (_doc != live || session != _s)
 				return;
 			RefreshAnnotationRows();
+			if (restorePointerSelection)
+			{
+				if (_externalPointerPress != press)
+					pointer = _externalPointerSelection is { } latest &&
+						(latest.Document == previous || latest.Document == live) ? latest.Markup : null;
+				if (_selSpec == null && pointer is { } original && original.Page == _page &&
+					live.LoadedExternalAnnotations?.FirstOrDefault(item => item.Page == original.Page &&
+						item.Index == original.Index && item.Subtype == original.Subtype) is { } moved)
+					SetExternalPointerMarkup(live, moved);
+				return;
+			}
 			var slots = selection.Select(item => (item.Page, item.Index)).ToHashSet();
 			bool updating = _annoPanelUpdating;
 			_annoPanelUpdating = true;

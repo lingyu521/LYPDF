@@ -12,7 +12,7 @@ if ([regex]::Matches($text, [regex]::Escape($anchor)).Count -ne 1) {
 }
 $lineEnding = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
 $base = $text
-foreach ($name in 'lypdf_annotation_save.inc','lypdf_annotation_assets.inc','lypdf_annotation_cloud_border.inc','lypdf_annotation_interop.inc','lypdf_annotation_freetext.inc','lypdf_annotation_hatch.inc') {
+foreach ($name in 'lypdf_annotation_save.inc','lypdf_annotation_assets.inc','lypdf_annotation_cloud_border.inc','lypdf_annotation_interop.inc','lypdf_annotation_freetext.inc','lypdf_annotation_hatch.inc','lypdf_annotation_curves.inc') {
     $original = Join-Path $PSScriptRoot "patches/$name"
     $target = Join-Path $source "fpdfsdk/$name"
     if (!(Test-Path -LiteralPath $target) -or
