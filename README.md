@@ -10,6 +10,8 @@
 
 [English](README.en.md) · [所有版本](https://github.com/lingyu521/LYPDF/releases) · [问题反馈](https://github.com/lingyu521/LYPDF/issues)
 
+![LYPDF 冷灰色主题实机截图，打开含门洞校审和量测示例的社区阅览室图纸集。](docs/assets/screenshots/lypdf-review-cool-gray.zh.png)
+
 **目录**
 
 [1 OCR 特训版](#paddleocr-ly-特训版) · [2 AEC 交付](#aec-图纸交付流程) · [3 PDF 编辑](#pdf-编辑) · [4 PDF 查阅](#pdf-查阅) · [5 专业校审](#专业校审)
@@ -137,7 +139,7 @@
 
 用「矢量快照」框选构造节点或局部平面，复制后在 LYPDF 中按 `Ctrl+V` 粘贴为矢量批注，便于随校审批注一同保存。在其他应用中可将快照粘贴为图片。图纸校审时，快照可用于把相关详图附在意见旁边。
 
-![入口门槛剖面原图，以及从同一剖面生成的矢量快照和图片批注](docs/assets/lypdf-architect-threshold.png)
+![入口门槛剖面原图，以及从同一剖面生成的矢量快照和图片批注](docs/assets/lypdf-architect-threshold.zh.svg)
 
 <a name="矢量染色"></a>
 <a name="染色与扁平化"></a>
@@ -300,7 +302,7 @@
 
 逐点绘制走廊路线或分段复核边线。绘制后可增删节点，支持的线段可以转换为曲线。可按需要设置两端的样式。
 
-![六个建筑局部展示直线箭头、折线、文字线型、圆弧、椭圆弧及扇形批注。](docs/assets/lypdf-architect-circulation-zh.png)
+![六个建筑局部展示直线箭头、折线、文字线型、圆弧、椭圆弧及扇形批注。](docs/assets/lypdf-architect-circulation.zh.svg)
 
 <a name="矩形多边形扇形"></a>
 
@@ -334,7 +336,7 @@
 
 对可选取的 PDF 文字，用下划线指出待核内容，用删除线标出拟删文字，用波浪线提出疑问，用高亮强调重点。标记沿所选文字的方向布置，可直接用于门窗表、材料表和设计说明。
 
-![A-601 门表展示四种文字审改，用不同标记区分删改、待核与重点。](docs/assets/lypdf-architect-door-schedule.png)
+![A-601 门表展示四种文字审改，用不同标记区分删改、待核与重点。](docs/assets/lypdf-architect-door-schedule.zh.svg)
 
 <a name="引线文本框云线引注"></a>
 <a name="圈改与说明"></a>
@@ -344,7 +346,7 @@
 
 用引线文本框把问题指向一个点，用云线引注把问题关联到一个范围。拖动文本框排版时，箭头所指位置或云线范围保持原位。
 
-![D-02 门洞的云线引注圈出开启范围，D-01 门槛的引线文本框指向收口。](docs/assets/lypdf-architect-plan-review.png)
+![D-02 门洞的云线引注圈出开启范围，D-01 门槛的引线文本框指向收口。](docs/assets/lypdf-architect-plan-review.zh.svg)
 
 <a name="线型与填充图案"></a>
 <a name="图形与填充"></a>
@@ -354,7 +356,7 @@
 
 通过属性面板调整线宽、虚实和颜色。矩形、椭圆、多边形等可设实色或斜线、方格、砖墙、点阵等图案，并调整适用的图案颜色、比例和填充透明度。图案填充便于区分铺装、地垫和修补范围。已与 Bluebeam Revu 20 双向复测 11 种标准填充。 [版本验收记录](docs/releases/1.0.0-beta.2.md)
 
-![A-102 矩形框出门槛，多边形斜线填充勾画入口地垫边界。](docs/assets/lypdf-architect-floor-finishes.png)
+![A-102 矩形框出门槛，多边形斜线填充勾画入口地垫边界。](docs/assets/lypdf-architect-floor-finishes.zh.svg)
 
 <a name="格式刷"></a>
 
@@ -440,7 +442,7 @@
 
 沿房间或铺装边界圈定多边形面积，或依次拾取两边上的点及共用顶点测角。测量可保存为可编辑的批注。
 
-![A-104 沿墙内表面量出研讨室的净尺寸、周长和面积，右侧示意折线测长和三点测角。](docs/assets/lypdf-architect-room-measurements.png)
+![A-104 沿墙内表面量出研讨室的净尺寸、周长和面积，右侧示意折线测长和三点测角。](docs/assets/lypdf-architect-room-measurements.zh.svg)
 
 *例图中的研讨室净尺寸为 3415 × 3415 mm，按边界量出的面积为 11.66 m²，周长为 13.66 m。*
 
@@ -506,7 +508,7 @@
 | 正片叠底 | 叠加后变深 | 浅蓝／浅橙、浅红／浅绿、浅紫／黄绿 |
 | 滤色 | 叠加后变亮 | 深蓝／棕黄、酒红／深绿、深紫／橄榄绿 |
 
-![D-02 门在旧版、修订版及正片叠底图中的位置对照](docs/assets/lypdf-architect-door-comparison.png)
+![D-02 门在旧版、修订版及正片叠底图中的位置对照](docs/assets/lypdf-architect-door-comparison.zh.svg)
 
 *自制示例中，D-02 门洞沿隔墙移动 510 mm，门宽与开启方向一致。浅紫标出旧门位，黄绿标出新门位。*
 
@@ -594,11 +596,11 @@
 
 ### 12.1 三种界面主题与实机截图
 
-可在「文件 → 设置 → 外观与字体」或标题栏「主题」切换。浅色以浅底深字为主，深色以深底浅字为主，冷灰色采用蓝灰面板和浅蓝焦点色。「跟随系统」随 Windows 的明暗模式切换。下图为同一窗口尺寸的 Win11 实机启动页，点击可查看原图。
+可在「文件 → 设置 → 外观与字体」或标题栏「主题」切换。浅色以浅底深字为主，深色以深底浅字为主，冷灰色采用蓝灰面板和浅蓝焦点色。「跟随系统」随 Windows 的明暗模式切换。下图为相同窗口尺寸下的 Win11 实机审图界面，点击可查看原图。
 
 | 浅色 | 深色 | 冷灰色 |
 | :---: | :---: | :---: |
-| [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF 浅色主题启动页">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF 深色主题启动页">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF 冷灰色主题启动页">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
+| [<img src="docs/assets/screenshots/lypdf-review-light.zh.png" width="240" alt="LYPDF 浅色主题审图界面">](docs/assets/screenshots/lypdf-review-light.zh.png) | [<img src="docs/assets/screenshots/lypdf-review-dark.zh.png" width="240" alt="LYPDF 深色主题审图界面">](docs/assets/screenshots/lypdf-review-dark.zh.png) | [<img src="docs/assets/screenshots/lypdf-review-cool-gray.zh.png" width="240" alt="LYPDF 冷灰色主题审图界面">](docs/assets/screenshots/lypdf-review-cool-gray.zh.png) |
 
 <a name="应用图标与-pdf-文件图标"></a>
 <a name="图标方案"></a>

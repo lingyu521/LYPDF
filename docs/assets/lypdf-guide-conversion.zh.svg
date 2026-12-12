@@ -1,187 +1,154 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" xml:lang="zh" role="img" aria-labelledby="title desc">
-<title id="title">图纸导出的三类输出</title><desc id="desc">DWG 或 DXF 尽可能保留可转换的矢量几何；图片和纯图 PDF 均保存渲染画面。</desc>
-<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
-<rect x="0.5" y="0.5" width="899" height="235" rx="12" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
-<rect x="16" y="16" width="278" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="28" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
-<text x="38" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">DWG / DXF</text>
-<rect x="69" y="65" width="173" height="105" rx="4" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
-<line x1="69" y1="92" x2="242" y2="92" stroke="#dce4f0" stroke-width="0.8" stroke-linecap="round"/>
-<line x1="69" y1="118" x2="242" y2="118" stroke="#dce4f0" stroke-width="0.8" stroke-linecap="round"/>
-<line x1="69" y1="144" x2="242" y2="144" stroke="#dce4f0" stroke-width="0.8" stroke-linecap="round"/>
-<path d="M89 146h48v-25h31v-24h43" fill="none" stroke="#235c9f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="86.5" y="143.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#235c9f" stroke-width="1.25"/>
-<rect x="134.5" y="143.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#235c9f" stroke-width="1.25"/>
-<rect x="134.5" y="118.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#235c9f" stroke-width="1.25"/>
-<rect x="165.5" y="118.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#235c9f" stroke-width="1.25"/>
-<rect x="165.5" y="94.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#235c9f" stroke-width="1.25"/>
-<rect x="208.5" y="94.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#235c9f" stroke-width="1.25"/>
-<text x="39" y="202" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">可转换的几何进入 CAD</text>
-<rect x="311" y="16" width="278" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="323" y="29" width="3" height="15" rx="1.5" fill="#166c72" stroke-width="1"/>
-<text x="333" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">图片</text>
-<rect x="371" y="65" width="158" height="105" rx="4" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
-<rect x="406" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="90" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="406" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="98" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="98" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="98" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="98" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="406" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="106" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="106" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="106" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="406" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="114" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="114" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="114" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="114" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="114" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="406" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="122" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="122" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="406" y="130" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="130" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="130" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="130" width="8" height="8" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="130" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="406" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="414" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="422" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="430" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="438" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="446" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="454" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="462" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="470" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="478" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="486" y="138" width="8" height="8" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<text x="334" y="202" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">按设定分辨率输出像素图</text>
-<rect x="606" y="16" width="278" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="618" y="29" width="3" height="15" rx="1.5" fill="#945416" stroke-width="1"/>
-<text x="628" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">纯图 PDF</text>
-<path d="M722 70h60l10 10v84h-70Z" fill="#ffffff" stroke="#798ca7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M782 70v10h10" fill="none" stroke="#798ca7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M697 62h60l10 10v90h-70Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M757 62v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="705" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="91" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="705" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="96" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="96" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="96" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="96" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="705" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="101" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="101" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="101" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="705" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="106" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="106" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="106" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="106" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="106" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="705" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="111" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="111" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="705" y="116" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="116" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="116" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="116" width="5" height="5" rx="0" fill="#235c9f" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="116" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="705" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="710" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="715" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="720" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="725" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="730" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="735" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="740" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="745" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="750" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<rect x="755" y="121" width="5" height="5" rx="0" fill="#ffffff" stroke="#dce4f0" stroke-width="0.55"/>
-<text x="629" y="202" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">保留 PDF 分页，每页为图像</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 454" width="1200" height="454" xml:lang="zh" role="img" aria-labelledby="title desc">
+<title id="title">同一份工程 PDF 的三种导出方式</title><desc id="desc">CAD 提取矢量几何，图片按 DPI 导出，纯图 PDF 保留图纸尺寸和可见批注外观。</desc>
+<g font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif" stroke-linejoin="round" stroke-linecap="round">
+<rect x="1" y="1" width="1198" height="452" fill="white" stroke="#d6dfe9" stroke-width="2" rx="12"/>
+<text x="32" y="48" font-size="26" fill="#172b42" font-weight="700" text-anchor="start">同一份工程 PDF 的三种导出方式</text>
+<text x="1168" y="48" font-size="21" fill="#5151b7" font-weight="650" text-anchor="end">A-201  /  B</text>
+<path d="M1 72H1199" stroke="#d6dfe9" stroke-width="1.5" fill="none"/>
+<path d="M400 99V423M800 99V423" stroke="#d6dfe9" stroke-width="1.5" fill="none"/>
+<g transform="translate(56 125) scale(1.07)">
+<path d="M-2 50H270M36 2V171M224 2V171" stroke="#adbed0" stroke-width="1.1" fill="none" stroke-dasharray="13 5 2 5"/>
+<path d="M36 23H224M31 28l10 -10M219 28l10 -10M132 16V31" stroke="#536b82" stroke-width="1.15" fill="none"/>
+<rect x="6" y="44" width="75" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M10 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M20 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M30 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M40 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M50 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M60 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M70 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="185" y="44" width="78" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M189 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M199 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M209 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M219 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M229 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M239 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M249 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="27" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M27 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="215" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M215 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="30" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<rect x="218" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M3 151H30M3 156H30M230 151H264M230 156H264M42 155H218" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<path d="M80 44v12h5V44ZM186 44v12h-5V44Z" stroke="#172b42" stroke-width="1.4" fill="white"/>
+<path d="M85 56v48h4V56ZM181 56v48h-4V56Z" stroke="#5151b7" stroke-width="1.8" fill="white"/>
+<path d="M85 104A48 48 0 0 0 133 56A48 48 0 0 0 181 104" stroke="#5151b7" stroke-width="1.5" fill="none"/>
+<path d="M85 56H181" stroke="#536b82" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+<path d="M55 130H211M201 126l10 4-10 4" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="82" y="53" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+<rect x="82" y="101" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+<rect x="130" y="53" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+<rect x="178" y="53" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+<rect x="178" y="101" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+<rect x="116" y="87" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+<rect x="144" y="87" width="6" height="6" fill="white" stroke="#5151b7" stroke-width="2" rx="0"/>
+</g>
+<path d="M59 307V273M59 307H93M54 279l5 -6 5 6M87 302l6 5 -6 5" stroke="#5151b7" stroke-width="1.8" fill="none"/>
+<rect x="456" y="120" width="266" height="169" fill="white" stroke="#536b82" stroke-width="1.5" rx="0"/>
+<g transform="translate(476 131) scale(0.84)">
+<path d="M-2 50H270M36 2V171M224 2V171" stroke="#adbed0" stroke-width="1.1" fill="none" stroke-dasharray="13 5 2 5"/>
+<path d="M36 23H224M31 28l10 -10M219 28l10 -10M132 16V31" stroke="#536b82" stroke-width="1.15" fill="none"/>
+<rect x="6" y="44" width="75" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M10 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M20 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M30 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M40 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M50 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M60 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M70 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="185" y="44" width="78" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M189 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M199 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M209 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M219 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M229 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M239 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M249 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="27" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M27 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="215" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M215 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="30" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<rect x="218" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M3 151H30M3 156H30M230 151H264M230 156H264M42 155H218" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<path d="M80 44v12h5V44ZM186 44v12h-5V44Z" stroke="#172b42" stroke-width="1.4" fill="white"/>
+<path d="M85 56v48h4V56ZM181 56v48h-4V56Z" stroke="#172b42" stroke-width="1.8" fill="white"/>
+<path d="M85 104A48 48 0 0 0 133 56A48 48 0 0 0 181 104" stroke="#172b42" stroke-width="1.5" fill="none"/>
+<path d="M85 56H181" stroke="#536b82" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+<path d="M55 130H211M201 126l10 4-10 4" stroke="#536b82" stroke-width="1.2" fill="none"/>
+</g>
+<path d="M452 130V116h14" stroke="#5151b7" stroke-width="2.5" fill="none"/>
+<path d="M726 130V116h-14" stroke="#5151b7" stroke-width="2.5" fill="none"/>
+<path d="M452 279V293h14" stroke="#5151b7" stroke-width="2.5" fill="none"/>
+<path d="M726 279V293h-14" stroke="#5151b7" stroke-width="2.5" fill="none"/>
+<path d="M624 214L676 187M624 214L683 297" stroke="#5151b7" stroke-width="1.8" fill="none" stroke-dasharray="4 4"/>
+<circle cx="624" cy="214" r="12" fill="none" stroke="#5151b7" stroke-width="2"/>
+<circle cx="704" cy="247" r="64" fill="white" stroke="#5151b7" stroke-width="2.5"/>
+<path d="M668 210V284M667 209H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<path d="M680 210V284M667 221H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<path d="M692 210V284M667 233H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<path d="M704 210V284M667 245H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<path d="M716 210V284M667 257H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<path d="M728 210V284M667 269H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<path d="M740 210V284M667 281H741" stroke="#dbe0ed" stroke-width="1" fill="none"/>
+<rect x="668" y="269" width="12" height="12" fill="#5151b7" stroke="none" stroke-width="0" rx="0"/>
+<rect x="680" y="269" width="12" height="12" fill="#5151b7" stroke="none" stroke-width="0" rx="0"/>
+<rect x="692" y="257" width="12" height="12" fill="#5151b7" stroke="none" stroke-width="0" rx="0"/>
+<rect x="704" y="245" width="12" height="12" fill="#5151b7" stroke="none" stroke-width="0" rx="0"/>
+<rect x="716" y="233" width="12" height="12" fill="#5151b7" stroke="none" stroke-width="0" rx="0"/>
+<rect x="728" y="209" width="12" height="12" fill="#5151b7" stroke="none" stroke-width="0" rx="0"/>
+<rect x="900" y="99" width="236" height="168" fill="#e9ebfa" stroke="#536b82" stroke-width="1.5" rx="0"/>
+<rect x="890" y="109" width="236" height="168" fill="white" stroke="#536b82" stroke-width="1.5" rx="0"/>
+<g transform="translate(880 119) scale(0.75)">
+<rect x="0" y="0" width="315" height="223" fill="white" stroke="#536b82" stroke-width="2" rx="2"/>
+<rect x="10" y="10" width="295" height="203" fill="white" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<g transform="translate(26 15) scale(0.98)">
+<path d="M-2 50H270M36 2V171M224 2V171" stroke="#adbed0" stroke-width="1.1" fill="none" stroke-dasharray="13 5 2 5"/>
+<path d="M36 23H224M31 28l10 -10M219 28l10 -10M132 16V31" stroke="#536b82" stroke-width="1.15" fill="none"/>
+<rect x="6" y="44" width="75" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M10 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M20 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M30 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M40 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M50 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M60 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M70 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="185" y="44" width="78" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M189 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M199 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M209 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M219 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M229 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M239 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M249 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="27" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M27 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="215" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M215 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="30" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<rect x="218" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M3 151H30M3 156H30M230 151H264M230 156H264M42 155H218" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<path d="M80 44v12h5V44ZM186 44v12h-5V44Z" stroke="#172b42" stroke-width="1.4" fill="white"/>
+<path d="M85 56v48h4V56ZM181 56v48h-4V56Z" stroke="#172b42" stroke-width="1.8" fill="white"/>
+<path d="M85 104A48 48 0 0 0 133 56A48 48 0 0 0 181 104" stroke="#172b42" stroke-width="1.5" fill="none"/>
+<path d="M85 56H181" stroke="#536b82" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+<path d="M55 130H211M201 126l10 4-10 4" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<path d="M66 40q0 -16 16 -13q8 -13 20 -3q10 -12 21 -2q13 -12 22 0q14 -12 21 0q13 -8 21 4q21 -2 16 16q12 8 0 20q13 11 -1 21q8 13 -4 21q-1 17 -19 13q-11 12 -21 2q-14 12 -24 0q-13 10 -23 0q-11 10 -24 -2q-18 6 -22 -12q-13 -7 -3 -19q-12 -16 -1 -24q-13 -14 5 -22Z" stroke="#c93742" stroke-width="2.5" fill="none"/>
+</g>
+<path d="M163 213V176H305M163 194H305M222 194V213M272 194V213" stroke="#172b42" stroke-width="1.5" fill="none"/>
+<path d="M173 185H269M173 204H201M234 204H251M283 204H294" stroke="#5151b7" stroke-width="3" fill="none"/>
+<path d="M23 189H94M23 199H69" stroke="#536b82" stroke-width="2" fill="none"/>
+</g>
+<path d="M880 297V313M1116 297V313M880 305H1116M875 310l10 -10M1111 310l10 -10" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<text x="200" y="356" font-size="24" fill="#172b42" font-weight="650" text-anchor="middle">DWG / DXF</text>
+<text x="200" y="391" font-size="19" fill="#536b82" font-weight="500" text-anchor="middle">提取可转换的矢量路径</text>
+<text x="200" y="422" font-size="19" fill="#008678" font-weight="600" text-anchor="middle">回到 CAD 继续编辑</text>
+<text x="600" y="356" font-size="24" fill="#172b42" font-weight="650" text-anchor="middle">图片</text>
+<text x="600" y="391" font-size="19" fill="#536b82" font-weight="500" text-anchor="middle">按指定 DPI 渲染图像</text>
+<text x="600" y="422" font-size="19" fill="#008678" font-weight="600" text-anchor="middle">PNG / JPG / BMP / TIF</text>
+<text x="1000" y="356" font-size="24" fill="#172b42" font-weight="650" text-anchor="middle">纯图 PDF</text>
+<text x="1000" y="391" font-size="19" fill="#536b82" font-weight="500" text-anchor="middle">保留图幅和可见批注外观</text>
+<text x="1000" y="422" font-size="19" fill="#008678" font-weight="600" text-anchor="middle">每一页都是图像</text>
 </g></svg>

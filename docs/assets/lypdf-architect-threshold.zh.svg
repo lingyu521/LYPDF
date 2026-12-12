@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="474" viewBox="0 0 1200 474" xml:lang="zh" role="img" aria-labelledby="title desc">
+<title id="title">门槛节点与矢量快照</title><desc id="desc">对照入口门槛剖面、矢量快照与图片批注。</desc>
+<defs>
+<pattern id="wall" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#dae2ec"/><path d="M-1 1L1 -1M0 9L9 0M8 10L10 8" stroke="#abb9c9" stroke-width=".9"/></pattern>
+<pattern id="tile" patternUnits="userSpaceOnUse" width="70" height="56"><path d="M0 0H70V56H0Z" stroke="#bfccd9" stroke-width="1.5" fill="#f6f8fc"/></pattern>
+<pattern id="mat" patternUnits="userSpaceOnUse" width="15" height="15"><rect width="15" height="15" fill="#e0f5ef" fill-opacity=".72"/><path d="M-1 1L1 -1M0 15L15 0M14 16L16 14" stroke="#008678" stroke-width="1.7"/></pattern>
+<pattern id="concrete" patternUnits="userSpaceOnUse" width="52" height="34"><rect width="52" height="34" fill="#e3eaf0"/><path d="M8 6l9 3-4 5zM32 24l4-6 4 8zM3 22l2-2M25 14h2M28 30l1-2M42 5v2M9 29h2M46 17l1 2" fill="none" stroke="#8899ae" stroke-width="1.1"/></pattern>
+<pattern id="bedding" patternUnits="userSpaceOnUse" width="12" height="8"><rect width="12" height="8" fill="#f1f4f7"/><path d="M2 2h2M8 6h2" stroke="#99a8b8" stroke-width="1.4"/></pattern>
+</defs>
+<g font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<rect x="1" y="1" width="1198" height="472" rx="12" fill="#ffffff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" font-size="26" fill="#172b42" font-weight="700" text-anchor="start">门槛节点与矢量快照</text>
+<text x="1168" y="47" font-size="21" fill="#5151b7" font-weight="650" text-anchor="end">4/A-501   ·   D-01</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<path d="M713 72L713 473" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<text x="32" y="114" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">01</text>
+<text x="74" y="114" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">入口门槛剖面</text>
+<g transform="translate(56 206) scale(1)">
+<rect x="0" y="105" width="600" height="54" rx="0" fill="url(#concrete)" stroke="#172b42" stroke-width="2"/>
+<rect x="0" y="70" width="600" height="35" rx="0" fill="url(#bedding)" stroke="#172b42" stroke-width="1.3"/>
+<rect x="0" y="54" width="284" height="16" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="1.7"/>
+<rect x="316" y="54" width="284" height="16" rx="0" fill="#e2eaf3" stroke="#172b42" stroke-width="1.7"/>
+<path d="M78 54L78 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M185 54L185 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M432 54L432 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M435 54L435 70" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M547 54L547 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M550 54L550 70" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M318 62L349 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M323 65L353 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<path d="M434 62L465 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M439 65L469 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<path d="M549 62L580 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M554 65L584 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<rect x="284" y="54" width="32" height="51" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="1.2"/>
+<path d="M284 54H316V61H304V90H296V61H284Z" fill="#5b6d83" stroke="#172b42" stroke-width="1.7"/>
+<path d="M286 0V44H314V0M290 0V40H310V0" fill="none" stroke="#5b6d83" stroke-width="1.6" stroke-dasharray="6 4"/>
+<path d="M300 -4L300 110" fill="none" stroke="#9cabbf" stroke-width="1" stroke-dasharray="14 3 3 3"/>
+<path d="M0 54L600 54" fill="none" stroke="#172b42" stroke-width="2.6"/>
+<path d="M0 159L600 159" fill="none" stroke="#172b42" stroke-width="2.6"/>
+</g>
+<path d="M92 244h28l-14 16z" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+<path d="M86 244L187 244" fill="none" stroke="#172b42" stroke-width="1.4"/>
+<text x="134" y="236" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="middle">±0.000</text>
+<path d="M530 244h28l-14 16z" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+<path d="M524 244L625 244" fill="none" stroke="#172b42" stroke-width="1.4"/>
+<text x="572" y="236" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="middle">±0.000</text>
+<path d="M441 166H412L358 263" fill="none" stroke="#c93742" stroke-width="2.5"/>
+<circle cx="358" cy="263" r="4" stroke="#c93742" fill="#c93742" stroke-width="2"/>
+<rect x="441" y="144" width="224" height="44" rx="3" fill="#fffafa" stroke="#c93742" stroke-width="2.2"/>
+<text x="553" y="173" font-size="20" fill="#c93742" font-weight="600" text-anchor="middle">复核两侧完成面齐平</text>
+<path d="M170 269L170 402" fill="none" stroke="#5b6d83" stroke-width="1.5"/>
+<circle cx="170" cy="269" r="3" stroke="#5b6d83" fill="#5b6d83" stroke-width="2"/>
+<text x="170" y="431" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="middle">入口铺装</text>
+<path d="M536 269L536 402" fill="none" stroke="#5b6d83" stroke-width="1.5"/>
+<circle cx="536" cy="269" r="3" stroke="#5b6d83" fill="#5b6d83" stroke-width="2"/>
+<text x="536" y="431" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="middle">阅览室地面</text>
+<text x="742" y="114" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">02</text>
+<text x="784" y="114" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">矢量快照</text>
+<g transform="translate(765 138) scale(0.63)">
+<rect x="0" y="105" width="600" height="54" rx="0" fill="url(#concrete)" stroke="#172b42" stroke-width="2"/>
+<rect x="0" y="70" width="600" height="35" rx="0" fill="url(#bedding)" stroke="#172b42" stroke-width="1.3"/>
+<rect x="0" y="54" width="284" height="16" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="1.7"/>
+<rect x="316" y="54" width="284" height="16" rx="0" fill="#e2eaf3" stroke="#172b42" stroke-width="1.7"/>
+<path d="M78 54L78 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M185 54L185 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M432 54L432 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M435 54L435 70" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M547 54L547 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M550 54L550 70" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M318 62L349 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M323 65L353 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<path d="M434 62L465 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M439 65L469 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<path d="M549 62L580 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M554 65L584 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<rect x="284" y="54" width="32" height="51" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="1.2"/>
+<path d="M284 54H316V61H304V90H296V61H284Z" fill="#5b6d83" stroke="#172b42" stroke-width="1.7"/>
+<path d="M286 0V44H314V0M290 0V40H310V0" fill="none" stroke="#5b6d83" stroke-width="1.6" stroke-dasharray="6 4"/>
+<path d="M300 -4L300 110" fill="none" stroke="#9cabbf" stroke-width="1" stroke-dasharray="14 3 3 3"/>
+<path d="M0 54L600 54" fill="none" stroke="#172b42" stroke-width="2.6"/>
+<path d="M0 159L600 159" fill="none" stroke="#172b42" stroke-width="2.6"/>
+</g>
+<path d="M739 259L1173 259" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<text x="742" y="298" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">03</text>
+<text x="784" y="298" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">图片批注与引线</text>
+<g transform="translate(805 336) scale(0.53)">
+<rect x="0" y="105" width="600" height="54" rx="0" fill="url(#concrete)" stroke="#172b42" stroke-width="2"/>
+<rect x="0" y="70" width="600" height="35" rx="0" fill="url(#bedding)" stroke="#172b42" stroke-width="1.3"/>
+<rect x="0" y="54" width="284" height="16" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="1.7"/>
+<rect x="316" y="54" width="284" height="16" rx="0" fill="#e2eaf3" stroke="#172b42" stroke-width="1.7"/>
+<path d="M78 54L78 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M185 54L185 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M432 54L432 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M435 54L435 70" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M547 54L547 70" fill="none" stroke="#172b42" stroke-width="1.3"/>
+<path d="M550 54L550 70" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M318 62L349 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M323 65L353 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<path d="M434 62L465 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M439 65L469 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<path d="M549 62L580 62" fill="none" stroke="#9cabbf" stroke-width="1.4"/>
+<path d="M554 65L584 65" fill="none" stroke="#9cabbf" stroke-width="0.9"/>
+<rect x="284" y="54" width="32" height="51" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="1.2"/>
+<path d="M284 54H316V61H304V90H296V61H284Z" fill="#5b6d83" stroke="#172b42" stroke-width="1.7"/>
+<path d="M286 0V44H314V0M290 0V40H310V0" fill="none" stroke="#5b6d83" stroke-width="1.6" stroke-dasharray="6 4"/>
+<path d="M300 -4L300 110" fill="none" stroke="#9cabbf" stroke-width="1" stroke-dasharray="14 3 3 3"/>
+<path d="M0 54L600 54" fill="none" stroke="#172b42" stroke-width="2.6"/>
+<path d="M0 159L600 159" fill="none" stroke="#172b42" stroke-width="2.6"/>
+</g>
+<rect x="791" y="320" width="347" height="115" rx="1" fill="none" stroke="#008678" stroke-width="3"/>
+<path d="M791 375H770L749 410M749 410L750 394M749 410L763 402" fill="none" stroke="#008678" stroke-width="2.8"/>
+</g>
+</svg>

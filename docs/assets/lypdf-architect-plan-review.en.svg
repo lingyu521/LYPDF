@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="492" viewBox="0 0 1200 492" role="img" xml:lang="en" aria-labelledby="title desc" font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<title id="title">Cloud callouts and text leaders</title><desc id="desc">The cloud encloses the D-02 swing. The leader points to the D-01 floor joint.</desc>
+<defs><pattern id="cut" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f1"/><path d="M0 8L8 0" stroke="#b8c6d4" stroke-width="1.1"/></pattern><pattern id="tile" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M0 38V0H38" stroke="#cedae6" stroke-width="1.4" fill="none"/></pattern></defs>
+<rect x="1" y="1" width="1198" height="490" rx="12" fill="#fff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" text-anchor="start" font-size="26" font-weight="700" fill="#172b42">Cloud callouts and text leaders</text>
+<text x="1168" y="47" text-anchor="end" font-size="22" font-weight="650" fill="#5151b7">A-101</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M600 72L600 491" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<text x="32" y="115" text-anchor="start" font-size="22" font-weight="650" fill="#172b42">D-02   Seminar room entrance</text>
+<text x="632" y="115" text-anchor="start" font-size="22" font-weight="650" fill="#172b42">D-01   Entrance threshold</text>
+<path d="M157 129L157 426" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M43 408L555 408" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<circle cx="55" cy="408" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="55" y="415" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">B</text>
+<circle cx="157" cy="446" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="157" y="453" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">3</text>
+<rect x="140" y="138" width="34" height="58" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="140" y="356" width="34" height="65" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="174" y="394" width="368" height="27" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<path d="M174 394V421" fill="none" stroke="#172b42" stroke-width="1.8"/>
+<path d="M174 390H531M178 356V390M178 140V196" fill="none" stroke="#526984" stroke-width="1"/>
+<rect x="145" y="196" width="29" height="6" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.6"/>
+<rect x="145" y="350" width="29" height="6" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.6"/>
+<rect x="174" y="202" width="148" height="7" rx="0" fill="#fff" stroke="#172b42" stroke-width="2.1"/>
+<path d="M174 350A148 148 0 0 0 322 202" fill="none" stroke="#172b42" stroke-width="1.9" stroke-dasharray="8 4"/>
+<circle cx="174" cy="202" r="3" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+<path d="M114 171a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 29.0 0.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 0.0 29.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 -29.0 0.0a14.5 14.5 0 0 1 0.0 -29.0a14.5 14.5 0 0 1 0.0 -29.0a14.5 14.5 0 0 1 0.0 -29.0a14.5 14.5 0 0 1 0.0 -29.0a14.5 14.5 0 0 1 0.0 -29.0a14.5 14.5 0 0 1 0.0 -29.0a14.5 14.5 0 0 1 0.0 -29.0Z" fill="none" stroke="#c93742" stroke-width="3"/>
+<path d="M360 273L389 273" fill="none" stroke="#c93742" stroke-width="2.3"/>
+<rect x="389" y="231" width="180" height="84" rx="3" fill="#fff9f9" stroke="#c93742" stroke-width="2.2"/>
+<text x="479" y="264" text-anchor="middle" font-size="21" font-weight="650" fill="#c93742">Check clear</text>
+<text x="479" y="293" text-anchor="middle" font-size="21" font-weight="650" fill="#c93742">opening width</text>
+<path d="M652 336L1144 336" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M893 140L893 395" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<rect x="656" y="353" width="479" height="56" rx="0" fill="url(#tile)" stroke="none" stroke-width="1"/>
+<rect x="652" y="319" width="88" height="34" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="1046" y="319" width="88" height="34" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="740" y="319" width="8" height="30" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.7"/>
+<rect x="1038" y="319" width="8" height="30" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.7"/>
+<rect x="748" y="174" width="8" height="145" rx="0" fill="#fff" stroke="#172b42" stroke-width="2.1"/>
+<rect x="1030" y="174" width="8" height="145" rx="0" fill="#fff" stroke="#172b42" stroke-width="2.1"/>
+<path d="M748 174A145 145 0 0 1 893 319A145 145 0 0 1 1038 174" fill="none" stroke="#172b42" stroke-width="1.9" stroke-dasharray="8 4"/>
+<path d="M748 333H1038M748 340H1038" fill="none" stroke="#172b42" stroke-width="2"/>
+<path d="M652 315H742M1044 315H1134M652 357H741M1044 357H1134" fill="none" stroke="#526984" stroke-width="1"/>
+<circle cx="748" cy="319" r="3" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+<circle cx="1038" cy="319" r="3" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+<rect x="651" y="417" width="268" height="51" rx="3" fill="#f5f5ff" stroke="#5151b7" stroke-width="2.25"/>
+<text x="785" y="450" text-anchor="middle" font-size="21" font-weight="650" fill="#5151b7">Align floor finishes</text>
+<path d="M785 417V396H835" fill="none" stroke="#5151b7" stroke-width="2.3"/>
+<path d="M835 396L893 338" fill="none" stroke="#5151b7" stroke-width="2.35"/>
+<path d="M886.6 350.4L893 338L880.6 344.4Z" fill="#5151b7" stroke="#5151b7" stroke-width="1"/>
+<text x="1043" y="449" text-anchor="middle" font-size="21" font-weight="650" fill="#5151b7">4/A-501</text>
+<path d="M1004 455L1082 455" fill="none" stroke="#5151b7" stroke-width="1.7"/>
+</svg>

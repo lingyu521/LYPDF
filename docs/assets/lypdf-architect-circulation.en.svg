@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="625" viewBox="0 0 1200 625" xml:lang="en" role="img" aria-labelledby="title desc">
+<title id="title">Drawing markups and line styles</title><desc id="desc">Arrow, polyline, text line style, circular arc, elliptical arc and filled sector.</desc>
+<defs>
+<pattern id="wall" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#dae2ec"/><path d="M-1 1L1 -1M0 9L9 0M8 10L10 8" stroke="#abb9c9" stroke-width=".9"/></pattern>
+<pattern id="tile" patternUnits="userSpaceOnUse" width="70" height="56"><path d="M0 0H70V56H0Z" stroke="#bfccd9" stroke-width="1.5" fill="#f6f8fc"/></pattern>
+<pattern id="mat" patternUnits="userSpaceOnUse" width="15" height="15"><rect width="15" height="15" fill="#e0f5ef" fill-opacity=".72"/><path d="M-1 1L1 -1M0 15L15 0M14 16L16 14" stroke="#008678" stroke-width="1.7"/></pattern>
+<pattern id="concrete" patternUnits="userSpaceOnUse" width="52" height="34"><rect width="52" height="34" fill="#e3eaf0"/><path d="M8 6l9 3-4 5zM32 24l4-6 4 8zM3 22l2-2M25 14h2M28 30l1-2M42 5v2M9 29h2M46 17l1 2" fill="none" stroke="#8899ae" stroke-width="1.1"/></pattern>
+<pattern id="bedding" patternUnits="userSpaceOnUse" width="12" height="8"><rect width="12" height="8" fill="#f1f4f7"/><path d="M2 2h2M8 6h2" stroke="#99a8b8" stroke-width="1.4"/></pattern>
+</defs>
+<g font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<rect x="1" y="1" width="1198" height="623" rx="12" fill="#ffffff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" font-size="26" fill="#172b42" font-weight="700" text-anchor="start">Drawing markups and line styles</text>
+<text x="1168" y="47" font-size="21" fill="#5151b7" font-weight="650" text-anchor="end">A-101   ·   A-102</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<path d="M400 72L400 624" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<path d="M800 72L800 624" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<path d="M1 348L1199 348" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<g transform="translate(0 72) scale(1)">
+<text x="27" y="43" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">01</text>
+<text x="69" y="43" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Line arrow</text>
+<text x="27" y="74" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="start">Corridor direction</text>
+<g transform="translate(37 98) scale(1)">
+<rect x="67" y="26" width="258" height="102" rx="0" fill="url(#tile)" stroke="none" stroke-width="0"/>
+<rect x="67" y="6" width="258" height="20" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="2.2"/>
+<rect x="67" y="128" width="258" height="20" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="2.2"/>
+<path d="M16 26L65 26" fill="none" stroke="#5b6d83" stroke-width="1.4"/>
+<path d="M16 128L65 128" fill="none" stroke="#5b6d83" stroke-width="1.4"/>
+<path d="M28 19L28 135" fill="none" stroke="#172b42" stroke-width="1.4"/>
+<path d="M22 32L34 20" fill="none" stroke="#172b42" stroke-width="2.3"/>
+<path d="M22 134L34 122" fill="none" stroke="#172b42" stroke-width="2.3"/>
+<g transform="translate(20 77) rotate(-90)">
+<text x="0" y="0" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="middle">1800</text>
+</g>
+<path d="M96 77L276 77" fill="none" stroke="#5151b7" stroke-width="5"/>
+<path d="M298 77L270 67L274 77L270 87Z" fill="#5151b7" stroke="#5151b7" stroke-width="1"/>
+</g>
+</g>
+<g transform="translate(400 72) scale(1)">
+<text x="27" y="43" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">02</text>
+<text x="69" y="43" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Polyline</text>
+<text x="27" y="74" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="start">Route around a corner</text>
+<g transform="translate(37 98) scale(1)">
+<path d="M15 34H285V153H191V103H15Z" fill="url(#tile)" stroke="none" stroke-width="0"/>
+<path d="M15 10H309V153H285V34H15Z" fill="url(#wall)" stroke="#172b42" stroke-width="2"/>
+<path d="M15 103H191V153H167V127H15Z" fill="url(#wall)" stroke="#172b42" stroke-width="2"/>
+<path d="M42 69H238V132" fill="none" stroke="#c93742" stroke-width="4.7" stroke-dasharray="13 6"/>
+<path d="M238 150L229 126L238 130L247 126Z" fill="#c93742" stroke="#c93742" stroke-width="1"/>
+<circle cx="42" cy="69" r="4" stroke="#c93742" fill="#c93742" stroke-width="2"/>
+<circle cx="238" cy="69" r="5" stroke="#c93742" fill="#ffffff" stroke-width="3"/>
+</g>
+</g>
+<g transform="translate(800 72) scale(1)">
+<text x="27" y="43" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">03</text>
+<text x="69" y="43" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Text line style</text>
+<text x="27" y="74" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="start">Floor repair boundary</text>
+<g transform="translate(37 98) scale(1)">
+<rect x="0" y="7" width="326" height="143" rx="0" fill="#f7f9fc" stroke="#9cabbf" stroke-width="1.2"/>
+<path d="M0 7.0L326 7.0" fill="none" stroke="#9cabbf" stroke-width="1"/>
+<path d="M34 7.0L34 42.75" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M118 7.0L118 42.75" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M202 7.0L202 42.75" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M286 7.0L286 42.75" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M0 42.75L326 42.75" fill="none" stroke="#9cabbf" stroke-width="1"/>
+<path d="M76 42.75L76 78.5" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M160 42.75L160 78.5" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M244 42.75L244 78.5" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M0 78.5L326 78.5" fill="none" stroke="#9cabbf" stroke-width="1"/>
+<path d="M34 78.5L34 114.25" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M118 78.5L118 114.25" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M202 78.5L202 114.25" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M286 78.5L286 114.25" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M0 114.25L326 114.25" fill="none" stroke="#9cabbf" stroke-width="1"/>
+<path d="M76 114.25L76 150.0" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M160 114.25L160 150.0" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M244 114.25L244 150.0" fill="none" stroke="#9cabbf" stroke-width="1.1"/>
+<path d="M1 78L325 78" fill="none" stroke="#008678" stroke-width="3.6" stroke-dasharray="11 6"/>
+<rect x="30" y="65" width="64" height="26" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
+<text x="62" y="85" font-size="19" fill="#008678" font-weight="650" text-anchor="middle">LIMIT</text>
+<rect x="131" y="65" width="64" height="26" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
+<text x="163" y="85" font-size="19" fill="#008678" font-weight="650" text-anchor="middle">LIMIT</text>
+<rect x="232" y="65" width="64" height="26" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
+<text x="264" y="85" font-size="19" fill="#008678" font-weight="650" text-anchor="middle">LIMIT</text>
+</g>
+</g>
+<g transform="translate(0 348) scale(1)">
+<text x="27" y="43" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">04</text>
+<text x="69" y="43" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Circular arc</text>
+<text x="27" y="74" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="start">Inner face of a curved wall</text>
+<g transform="translate(37 98) scale(1)">
+<path d="M50 155V138A130 130 0 0 1 180 8H284V35H180A103 103 0 0 0 77 138V155Z" fill="url(#wall)" stroke="#172b42" stroke-width="2.5"/>
+<path d="M63 155V138A117 117 0 0 1 180 21H295" fill="none" stroke="#9cabbf" stroke-width="1.2" stroke-dasharray="14 5 3 5"/>
+<path d="M77 138H180V35" fill="none" stroke="#9cabbf" stroke-width="1.4" stroke-dasharray="7 4"/>
+<path d="M163 138H197M180 121V155" fill="none" stroke="#5b6d83" stroke-width="1.4"/>
+<path d="M77 138A103 103 0 0 1 180 35" fill="none" stroke="#5151b7" stroke-width="5"/>
+<circle cx="77" cy="138" r="4" stroke="#5151b7" fill="#ffffff" stroke-width="2"/>
+<circle cx="180" cy="35" r="4" stroke="#5151b7" fill="#ffffff" stroke-width="2"/>
+</g>
+</g>
+<g transform="translate(400 348) scale(1)">
+<text x="27" y="43" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">05</text>
+<text x="69" y="43" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Elliptical arc</text>
+<text x="27" y="74" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="start">Arched window profile</text>
+<g transform="translate(37 98) scale(1)">
+<path d="M44 151V92A119 78 0 0 1 282 92V151" fill="none" stroke="#172b42" stroke-width="2"/>
+<path d="M52 151V92A111 69 0 0 1 274 92V151" fill="none" stroke="#172b42" stroke-width="1.4"/>
+<path d="M61 151V92A102 60 0 0 1 265 92V151" fill="none" stroke="#172b42" stroke-width="1.4"/>
+<rect x="30" y="148" width="266" height="9" rx="0" fill="#dde5ef" stroke="#172b42" stroke-width="1.7"/>
+<rect x="107" y="42" width="6" height="106" rx="0" fill="#e7edf1" stroke="#5b6d83" stroke-width="1.4"/>
+<rect x="160" y="32" width="6" height="116" rx="0" fill="#e7edf1" stroke="#5b6d83" stroke-width="1.4"/>
+<rect x="213" y="42" width="6" height="106" rx="0" fill="#e7edf1" stroke="#5b6d83" stroke-width="1.4"/>
+<rect x="61" y="90" width="204" height="6" rx="0" fill="#e7edf1" stroke="#5b6d83" stroke-width="1.4"/>
+<path d="M44 92A119 78 0 0 1 282 92" fill="none" stroke="#008678" stroke-width="5"/>
+<circle cx="44" cy="92" r="4" stroke="#008678" fill="#ffffff" stroke-width="2"/>
+<circle cx="282" cy="92" r="4" stroke="#008678" fill="#ffffff" stroke-width="2"/>
+</g>
+</g>
+<g transform="translate(800 348) scale(1)">
+<text x="27" y="43" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">06</text>
+<text x="69" y="43" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Filled sector</text>
+<text x="27" y="74" font-size="19" fill="#5b6d83" font-weight="500" text-anchor="start">D-02 door swing</text>
+<g transform="translate(37 98) scale(1)">
+<rect x="89" y="0" width="33" height="24" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="2.2"/>
+<rect x="89" y="135" width="33" height="24" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="2.2"/>
+<rect x="85" y="21" width="42" height="10" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<rect x="85" y="128" width="42" height="10" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<rect x="122" y="31" width="97" height="6" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<path d="M122 31H219A97 97 0 0 1 122 128Z" fill="#f9a26d50" stroke="#c93742" stroke-width="3.6"/>
+<text x="58" y="88" font-size="19" fill="#5b6d83" font-weight="650" text-anchor="middle">D-02</text>
+<path d="M105 31L105 128" fill="none" stroke="#5b6d83" stroke-width="1.2" stroke-dasharray="8 4"/>
+</g>
+</g>
+</g>
+</svg>

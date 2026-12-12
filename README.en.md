@@ -10,6 +10,8 @@ Sign in with a GitHub account that has access to the repository.
 
 [简体中文](README.md) · [All releases](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
+![LYPDF in Cool Gray on Windows, showing the sample reading room drawing set with a doorway review note and example measurements.](docs/assets/screenshots/lypdf-review-cool-gray.en.png)
+
 **Contents**
 
 [1 OCR](#paddleocr-ly-fine-tuned-edition) · [2 AEC delivery](#aec-drawing-delivery-workflow) · [3 PDF editing](#pdf-editing) · [4 PDF reading](#pdf-reading) · [5 Drawing review](#drawing-review)
@@ -138,7 +140,7 @@ Select the page thumbnail and choose **Rotate page right** or **Rotate page left
 
 Capture a construction detail or part of a plan with **Vector Snapshot**. Press `Ctrl+V` in LYPDF to paste it as a vector markup that can be saved with the review file. Paste into another app to use it as an image. This is useful for placing a reference detail beside a review comment.
 
-![An entry threshold section alongside a vector snapshot and an image markup made from that same detail](docs/assets/lypdf-architect-threshold.png)
+![An entry threshold section alongside a vector snapshot and an image markup made from that same detail](docs/assets/lypdf-architect-threshold.en.svg)
 
 <a name="vector-tinting"></a>
 <a name="tinting-and-flattening"></a>
@@ -302,7 +304,7 @@ Use lines and arrows to indicate direction, circular arcs to trace curved walls,
 
 Plot a corridor route or trace a boundary one vertex at a time. After drawing, you can add or remove nodes, convert supported segments to curves, and choose line endings.
 
-![Six architectural details show a line arrow, a polyline, a labeled line, a circular arc, an elliptical arc, and a filled sector.](docs/assets/lypdf-architect-circulation.png)
+![Six architectural details show a line arrow, a polyline, a labeled line, a circular arc, an elliptical arc, and a filled sector.](docs/assets/lypdf-architect-circulation.en.svg)
 
 <a name="rectangles-polygons-and-sectors"></a>
 
@@ -336,7 +338,7 @@ Place a comment in a clear area of the drawing. Set the font, size, text color, 
 
 Select PDF text and underline it for review, strike it out to propose deletion, add a squiggly underline for a question, or highlight it for emphasis. The markup follows the selected text's direction, which is useful in schedules and design notes.
 
-![Four text markups on the A-601 door schedule distinguish deletions, review items, and emphasis.](docs/assets/lypdf-architect-door-schedule.png)
+![Four text markups on the A-601 door schedule distinguish deletions, review items, and emphasis.](docs/assets/lypdf-architect-door-schedule.en.svg)
 
 <a name="text-callouts-and-cloud-callouts"></a>
 <a name="revision-clouds-and-notes"></a>
@@ -346,7 +348,7 @@ Select PDF text and underline it for review, strike it out to propose deletion, 
 
 Use a text callout to point to a door threshold or other precise location, or a cloud callout to attach a note to a larger revision area. When you reposition the text box, the arrow target or cloud stays in place.
 
-![A cloud callout surrounds the D-02 door and swing, while an arrow points to the joint at the D-01 threshold.](docs/assets/lypdf-architect-plan-review.png)
+![A cloud callout surrounds the D-02 door and swing, while an arrow points to the joint at the D-01 threshold.](docs/assets/lypdf-architect-plan-review.en.svg)
 
 <a name="line-styles-and-hatch-patterns"></a>
 <a name="shapes-and-fills"></a>
@@ -356,7 +358,7 @@ Use a text callout to point to a door threshold or other precise location, or a 
 
 Use the properties pane to adjust line width, dash style, and color. Shapes such as rectangles, ellipses, and polygons can use solid fills or patterns such as hatching, grids, brick, and dots. Adjust applicable pattern colors, scales, and fill opacity to distinguish finishes, mats, and areas needing rework. Round-trip testing with Bluebeam Revu 20 covered 11 standard hatch patterns. [Release test notes in Chinese](docs/releases/1.0.0-beta.2.md)
 
-![On A-102, a rectangle encloses the threshold and a hatched polygon traces the entrance mat.](docs/assets/lypdf-architect-floor-finishes.png)
+![On A-102, a rectangle encloses the threshold and a hatched polygon traces the entrance mat.](docs/assets/lypdf-architect-floor-finishes.en.svg)
 
 <a name="format-painter"></a>
 
@@ -443,7 +445,7 @@ Follow successive points to measure the total length of a corridor or service ro
 
 Trace a room or paved area to measure its polygon area. To measure an angle, pick a point on each side with the shared vertex as the second point. Measurements can be saved as editable markups.
 
-![On A-104, dimensions from the internal wall faces show the seminar room's net size, perimeter, and area. Polyline length and three-point angle appear alongside.](docs/assets/lypdf-architect-room-measurements.png)
+![On A-104, dimensions from the internal wall faces show the seminar room's net size, perimeter, and area. Polyline length and three-point angle appear alongside.](docs/assets/lypdf-architect-room-measurements.en.svg)
 
 *The example room measures 3415 × 3415 mm internally, with an area of 11.66 m² and a perimeter of 13.66 m.*
 
@@ -510,7 +512,7 @@ Check fixed references such as sheet borders or grids before reading differences
 | Multiply | Darker | Light blue / light orange, light red / light green, light violet / yellow-green |
 | Screen | Lighter | Deep blue / ochre, burgundy / deep green, deep violet / olive green |
 
-![Door D-02 in the baseline, revised plan, and Multiply overlay](docs/assets/lypdf-architect-door-comparison.png)
+![Door D-02 in the baseline, revised plan, and Multiply overlay](docs/assets/lypdf-architect-door-comparison.en.svg)
 
 *In this original example, the opening moves 510 mm along the partition. Its width and swing direction stay the same. Violet shows the previous position and yellow-green shows the new one.*
 
@@ -598,11 +600,11 @@ Specify a folder and select one of your locally saved title-block schemes. Check
 
 ### 12.1 Three themes on Windows 11
 
-Use **File → Settings → Appearance and Fonts** or the **Theme** control in the title bar. Light uses dark text on light surfaces, Dark reverses the palette, and Cool Gray uses blue-gray surfaces with a pale blue focus indicator. **System** follows the Windows light or dark setting. The screenshots show the Win11 start page at the same window size. Select an image to open the full-size view.
+Use **File → Settings → Appearance and Fonts** or the **Theme** control in the title bar. Light uses dark text on light surfaces, Dark reverses the palette, and Cool Gray uses blue-gray surfaces with a pale blue focus indicator. **System** follows the Windows light or dark setting. The Windows 11 screenshots show the same sample drawing at the same window size. Select an image to open the full-size view.
 
 | Light | Dark | Cool Gray |
 | :---: | :---: | :---: |
-| [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF start page in the Light theme">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF start page in the Dark theme">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF start page in the Cool Gray theme">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
+| [<img src="docs/assets/screenshots/lypdf-review-light.en.png" width="240" alt="LYPDF drawing view in the Light theme">](docs/assets/screenshots/lypdf-review-light.en.png) | [<img src="docs/assets/screenshots/lypdf-review-dark.en.png" width="240" alt="LYPDF drawing view in the Dark theme">](docs/assets/screenshots/lypdf-review-dark.en.png) | [<img src="docs/assets/screenshots/lypdf-review-cool-gray.en.png" width="240" alt="LYPDF drawing view in the Cool Gray theme">](docs/assets/screenshots/lypdf-review-cool-gray.en.png) |
 
 <a name="app-and-pdf-file-icons"></a>
 <a name="icon-schemes"></a>

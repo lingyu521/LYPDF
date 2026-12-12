@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="523" viewBox="0 0 1200 523" role="img" xml:lang="en" aria-labelledby="title desc" font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<title id="title">D-02 opening relocation</title><desc id="desc">Violet marks the old opening and yellow-green the new one, shifted by 510 mm.</desc>
+<defs><pattern id="cut" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f1"/><path d="M0 8L8 0" stroke="#b8c6d4" stroke-width="1.1"/></pattern><pattern id="tile" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M0 38V0H38" stroke="#cedae6" stroke-width="1.4" fill="none"/></pattern></defs>
+<rect x="1" y="1" width="1198" height="521" rx="12" fill="#fff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" text-anchor="start" font-size="26" font-weight="700" fill="#172b42">D-02 opening relocation</text>
+<text x="1168" y="47" text-anchor="end" font-size="22" font-weight="650" fill="#5151b7">A-101</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M400 72L400 451" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M800 72L800 451" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M1 451L1199 451" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<g transform="translate(0 0)">
+<text x="30" y="115" text-anchor="start" font-size="22" font-weight="650" fill="#172b42">A   Baseline</text>
+<text x="369" y="115" text-anchor="end" font-size="19" font-weight="650" fill="#526984">REV 01</text>
+<path d="M34 151L368 151" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M34 415L368 415" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M121 128L121 437" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<circle cx="40" cy="151" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="40" y="158" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">A</text>
+<circle cx="40" cy="415" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="40" y="422" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">B</text>
+<rect x="109" y="133" width="24" height="50" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="109" y="303" width="24" height="129" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="133" y="183" width="120" height="5.5" rx="0" fill="#fff" stroke="#172b42" stroke-width="2.5"/>
+<path d="M133 303.0A120 120 0 0 0 253 183.0" fill="none" stroke="#172b42" stroke-width="2.5"/>
+<circle cx="133" cy="183.0" r="2.8" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+</g>
+<g transform="translate(400 0)">
+<text x="30" y="115" text-anchor="start" font-size="22" font-weight="650" fill="#172b42">B   Revised</text>
+<text x="369" y="115" text-anchor="end" font-size="19" font-weight="650" fill="#526984">REV 02</text>
+<path d="M34 151L368 151" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M34 415L368 415" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M121 128L121 437" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<circle cx="40" cy="151" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="40" y="158" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">A</text>
+<circle cx="40" cy="415" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="40" y="422" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">B</text>
+<rect x="109" y="133" width="24" height="111.2" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="109" y="364.2" width="24" height="67.8" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="133" y="244.2" width="120" height="5.5" rx="0" fill="#fff" stroke="#172b42" stroke-width="2.5"/>
+<path d="M133 364.2A120 120 0 0 0 253 244.2" fill="none" stroke="#172b42" stroke-width="2.5"/>
+<circle cx="133" cy="244.2" r="2.8" fill="#172b42" stroke="#172b42" stroke-width="1.5"/>
+</g>
+<g transform="translate(800 0)">
+<text x="30" y="115" text-anchor="start" font-size="22" font-weight="650" fill="#172b42">Multiply overlay</text>
+<path d="M34 151L368 151" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M34 415L368 415" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M121 128L121 437" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<circle cx="40" cy="151" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="40" y="158" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">A</text>
+<circle cx="40" cy="415" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="40" y="422" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">B</text>
+<rect x="109" y="133" width="24" height="50" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="109" y="364.2" width="24" height="67.8" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="109" y="183" width="24" height="61.2" rx="0" fill="#eff7dd" stroke="#88b932" stroke-width="2"/>
+<rect x="109" y="303" width="24" height="61.2" rx="0" fill="#f3eaff" stroke="#ae80eb" stroke-width="2"/>
+<rect x="133" y="183" width="120" height="5.5" rx="0" fill="#fff" stroke="#ae80eb" stroke-width="2.5"/>
+<path d="M133 303A120 120 0 0 0 253 183" fill="none" stroke="#ae80eb" stroke-width="2.5" stroke-dasharray="8 3"/>
+<circle cx="133" cy="183" r="2.8" fill="#ae80eb" stroke="#ae80eb" stroke-width="1.5"/>
+<rect x="133" y="244.2" width="120" height="5.5" rx="0" fill="#fff" stroke="#88b932" stroke-width="2.5"/>
+<path d="M133 364.2A120 120 0 0 0 253 244.2" fill="none" stroke="#88b932" stroke-width="2.5"/>
+<circle cx="133" cy="244.2" r="2.8" fill="#88b932" stroke="#88b932" stroke-width="1.5"/>
+<path d="M260 183H334M260 244.2H334M324 172V255M318 189l12 -12M318 250.2l12 -12" fill="none" stroke="#5151b7" stroke-width="1.9"/>
+<text x="339" y="220" text-anchor="start" font-size="19" font-weight="650" fill="#5151b7">510</text>
+</g>
+<path d="M36 487L73 487" fill="none" stroke="#ae80eb" stroke-width="5"/>
+<text x="89" y="494" text-anchor="start" font-size="20" font-weight="600" fill="#526984">Previous</text>
+<path d="M245 487L282 487" fill="none" stroke="#88b932" stroke-width="5"/>
+<text x="298" y="494" text-anchor="start" font-size="20" font-weight="600" fill="#526984">Revised</text>
+<path d="M439 487L476 487" fill="none" stroke="#172b42" stroke-width="5"/>
+<text x="492" y="494" text-anchor="start" font-size="20" font-weight="600" fill="#526984">Unchanged</text>
+<text x="1168" y="495" text-anchor="end" font-size="23" font-weight="650" fill="#172b42">Shift along partition   510 mm</text>
+</svg>

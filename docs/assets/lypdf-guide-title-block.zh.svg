@@ -1,53 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" xml:lang="zh" role="img" aria-labelledby="title desc">
-<title id="title">图框字段到图纸集导航</title><desc id="desc">A-201 示例图框的图号、图名、版次和专业用于页面标签、书签和图纸目录。</desc>
-<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
-<rect x="0.5" y="0.5" width="899" height="235" rx="12" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
-<rect x="16" y="16" width="280" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="28" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
-<text x="38" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">在图框样板中定位字段</text>
-<rect x="319" y="16" width="232" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="331" y="29" width="3" height="15" rx="1.5" fill="#166c72" stroke-width="1"/>
-<text x="341" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">读取并复核字段</text>
-<rect x="574" y="16" width="310" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="586" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
-<text x="596" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">用于图纸集导航与目录</text>
-<rect x="39" y="63" width="234" height="134" rx="0" fill="#ffffff" stroke="#596982" stroke-width="1"/>
-<line x1="49" y1="80" x2="99" y2="80" stroke="#798ca7" stroke-width="1.2" stroke-linecap="round"/>
-<line x1="49" y1="86" x2="75" y2="86" stroke="#798ca7" stroke-width="1.2" stroke-linecap="round"/>
-<path d="M69 118h57v19h60v-38h43" fill="none" stroke="#596982" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="102" y="150" width="170" height="46" rx="0" fill="#f3f6fc" stroke="#596982" stroke-width="1"/>
-<rect x="111" y="156" width="150" height="14" rx="0" fill="#eaf2fd" stroke="#235c9f" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="116" y="167" fill="#182840" font-size="10.5" font-weight="400" text-anchor="start">阅览室入口详图</text>
-<rect x="111" y="176" width="68" height="13" rx="0" fill="#e7f6f3" stroke="#166c72" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="115" y="186" fill="#166c72" font-size="10" font-weight="650" text-anchor="start">A-201</text>
-<rect x="185" y="176" width="28" height="13" rx="0" fill="#e7f6f3" stroke="#166c72" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="189" y="186" fill="#166c72" font-size="10" font-weight="650" text-anchor="start">B</text>
-<rect x="219" y="176" width="42" height="13" rx="0" fill="#e7f6f3" stroke="#166c72" stroke-width="1" stroke-dasharray="4 3"/>
-<text x="223" y="186" fill="#166c72" font-size="10" font-weight="650" text-anchor="start">ARCH</text>
-<line x1="299" y1="139" x2="316" y2="139" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="316" y1="139" x2="309.93" y2="142.48" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="316" y1="139" x2="309.93" y2="135.52" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="554" y1="139" x2="571" y2="139" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="571" y1="139" x2="564.93" y2="142.48" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="571" y1="139" x2="564.93" y2="135.52" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<text x="334" y="77" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">图号</text>
-<text x="397" y="77" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">A-201</text>
-<line x1="334" y1="88" x2="535" y2="88" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="334" y="109" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">图名</text>
-<text x="397" y="109" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">阅览室入口详图</text>
-<line x1="334" y1="120" x2="535" y2="120" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="334" y="141" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">版本</text>
-<text x="397" y="141" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">B</text>
-<line x1="334" y1="152" x2="535" y2="152" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="334" y="173" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">专业</text>
-<text x="397" y="173" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">ARCH</text>
-<rect x="591" y="63" width="276" height="37" rx="5" fill="#f3f6fc" stroke-width="1"/>
-<text x="601" y="76" fill="#45566d" font-size="11.5" font-weight="400" text-anchor="start">页面标签</text>
-<text x="601" y="93" fill="#182840" font-size="12" font-weight="650" text-anchor="start">A-201</text>
-<rect x="591" y="109" width="276" height="37" rx="5" fill="#f3f6fc" stroke-width="1"/>
-<text x="601" y="122" fill="#45566d" font-size="11.5" font-weight="400" text-anchor="start">书签</text>
-<text x="601" y="139" fill="#182840" font-size="12" font-weight="650" text-anchor="start">A-201 · 阅览室入口详图</text>
-<rect x="591" y="155" width="276" height="37" rx="5" fill="#f3f6fc" stroke-width="1"/>
-<text x="601" y="168" fill="#45566d" font-size="11.5" font-weight="400" text-anchor="start">图纸集目录</text>
-<text x="601" y="185" fill="#182840" font-size="12" font-weight="650" text-anchor="start">A-201  /  B  /  ARCH  →  CSV</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 488" width="1200" height="488" xml:lang="zh" role="img" aria-labelledby="title desc">
+<title id="title">读取图框并生成图纸目录</title><desc id="desc">逐项核对图名、专业、图号和版次，用同一组字段生成书签、页面标签和目录。</desc>
+<g font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif" stroke-linejoin="round" stroke-linecap="round">
+<rect x="1" y="1" width="1198" height="486" fill="white" stroke="#d6dfe9" stroke-width="2" rx="12"/>
+<text x="32" y="48" font-size="26" fill="#172b42" font-weight="700" text-anchor="start">读取图框并生成图纸目录</text>
+<text x="1168" y="48" font-size="21" fill="#5151b7" font-weight="650" text-anchor="end">A-201  /  B</text>
+<path d="M1 72H1199" stroke="#d6dfe9" stroke-width="1.5" fill="none"/>
+<rect x="32" y="102" width="524" height="354" fill="#fbfcfe" stroke="#172b42" stroke-width="2" rx="0"/>
+<g transform="translate(158 108) scale(0.95)">
+<path d="M-2 50H270M36 2V171M224 2V171" stroke="#adbed0" stroke-width="1.1" fill="none" stroke-dasharray="13 5 2 5"/>
+<path d="M36 23H224M31 28l10 -10M219 28l10 -10M132 16V31" stroke="#536b82" stroke-width="1.15" fill="none"/>
+<rect x="6" y="44" width="75" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M10 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M20 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M30 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M40 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M50 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M60 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M70 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="185" y="44" width="78" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M189 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M199 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M209 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M219 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M229 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M239 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M249 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="27" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M27 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="215" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M215 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="30" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<rect x="218" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M3 151H30M3 156H30M230 151H264M230 156H264M42 155H218" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<path d="M80 44v12h5V44ZM186 44v12h-5V44Z" stroke="#172b42" stroke-width="1.4" fill="white"/>
+<path d="M85 56v48h4V56ZM181 56v48h-4V56Z" stroke="#172b42" stroke-width="1.8" fill="white"/>
+<path d="M85 104A48 48 0 0 0 133 56A48 48 0 0 0 181 104" stroke="#172b42" stroke-width="1.5" fill="none"/>
+<path d="M85 56H181" stroke="#536b82" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+<path d="M55 130H211M201 126l10 4-10 4" stroke="#536b82" stroke-width="1.2" fill="none"/>
+</g>
+<path d="M58 134H149M58 144H110M438 240H531M438 251H495" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<path d="M59 225h66M92 192v66" stroke="#536b82" stroke-width="1.3" fill="none"/>
+<circle cx="92" cy="225" r="24" fill="none" stroke="#536b82" stroke-width="1.5"/>
+<path d="M92 195L82 246L92 233Z" stroke="#172b42" stroke-width="1.3" fill="#172b42"/>
+<path d="M92 195L102 246L92 233Z" stroke="#172b42" stroke-width="1.3" fill="none"/>
+<path d="M32 279H556M32 361H556M244 361V456M424 361V456" stroke="#172b42" stroke-width="1.8" fill="none"/>
+<text x="47" y="307" font-size="19" fill="#536b82" font-weight="500" text-anchor="start">图名</text>
+<rect x="47" y="316" width="494" height="35" fill="#efefff" stroke="none" stroke-width="0" rx="0"/>
+<path d="M47 316h494v35h-494Z" stroke="#5151b7" stroke-width="1.6" fill="none" stroke-dasharray="6 4"/>
+<text x="57" y="341" font-size="21" fill="#5151b7" font-weight="650" text-anchor="start">阅览室入口详图</text>
+<rect x="47" y="405" width="182" height="35" fill="#efefff" stroke="none" stroke-width="0" rx="0"/>
+<path d="M47 405h182v35h-182Z" stroke="#5151b7" stroke-width="1.6" fill="none" stroke-dasharray="6 4"/>
+<text x="57" y="430" font-size="21" fill="#5151b7" font-weight="650" text-anchor="start">ARCH</text>
+<rect x="260" y="405" width="148" height="35" fill="#efefff" stroke="none" stroke-width="0" rx="0"/>
+<path d="M260 405h148v35h-148Z" stroke="#5151b7" stroke-width="1.6" fill="none" stroke-dasharray="6 4"/>
+<text x="270" y="430" font-size="21" fill="#5151b7" font-weight="650" text-anchor="start">A-201</text>
+<rect x="440" y="405" width="101" height="35" fill="#efefff" stroke="none" stroke-width="0" rx="0"/>
+<path d="M440 405h101v35h-101Z" stroke="#5151b7" stroke-width="1.6" fill="none" stroke-dasharray="6 4"/>
+<text x="450" y="430" font-size="21" fill="#5151b7" font-weight="650" text-anchor="start">B</text>
+<text x="47" y="391" font-size="19" fill="#536b82" font-weight="500" text-anchor="start">专业</text>
+<text x="260" y="391" font-size="19" fill="#536b82" font-weight="500" text-anchor="start">图号</text>
+<text x="440" y="391" font-size="19" fill="#536b82" font-weight="500" text-anchor="start">版次</text>
+<path d="M580 284H633m-9 -8 9 8-9 8" stroke="#5151b7" stroke-width="2.6" fill="none"/>
+<g transform="translate(665 124) scale(1)">
+<path d="M0 1H32L46 15V51H0ZM32 1V15H46" stroke="#5151b7" stroke-width="2.3" fill="#f5f5ff"/>
+<path d="M11 26H34M11 36H26" stroke="#5151b7" stroke-width="2.3" fill="none"/>
+</g>
+<text x="738" y="138" font-size="20" fill="#536b82" font-weight="500" text-anchor="start">页面标签</text>
+<text x="738" y="178" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">A-201</text>
+<path d="M661 212H1163" stroke="#d6dfe9" stroke-width="1.4" fill="none"/>
+<g transform="translate(665 243) scale(1)">
+<path d="M5 1H41V51L23 38L5 51Z" stroke="#5151b7" stroke-width="2.3" fill="#ededff"/>
+</g>
+<text x="738" y="257" font-size="20" fill="#536b82" font-weight="500" text-anchor="start">书签</text>
+<text x="738" y="297" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">A-201 · 阅览室入口详图</text>
+<path d="M661 334H1163" stroke="#d6dfe9" stroke-width="1.4" fill="none"/>
+<g transform="translate(665 365) scale(1)">
+<path d="M0 5H48V48H0ZM0 20H48M0 34H48M15 20V48M33 20V48" stroke="#008678" stroke-width="2.3" fill="#f0fbf8"/>
+</g>
+<text x="738" y="379" font-size="20" fill="#536b82" font-weight="500" text-anchor="start">图纸集目录</text>
+<text x="738" y="419" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">A-201  /  B  /  ARCH   →   CSV</text>
 </g></svg>

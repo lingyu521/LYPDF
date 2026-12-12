@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="544" viewBox="0 0 1200 544" role="img" xml:lang="en" aria-labelledby="title desc" font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<title id="title">Seminar room dimensions and area</title><desc id="desc">Internal dimensions 3415 × 3415 mm, area 11.66 m², perimeter 13.66 m.</desc>
+<defs><pattern id="cut" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f1"/><path d="M0 8L8 0" stroke="#b8c6d4" stroke-width="1.1"/></pattern><pattern id="tile" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M0 38V0H38" stroke="#cedae6" stroke-width="1.4" fill="none"/></pattern></defs>
+<rect x="1" y="1" width="1198" height="542" rx="12" fill="#fff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" text-anchor="start" font-size="26" font-weight="700" fill="#172b42">Seminar room dimensions and area</text>
+<text x="1168" y="47" text-anchor="end" font-size="22" font-weight="650" fill="#5151b7">A-104</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M581 72L581 543" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M150 120L150 517" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M46 173L524 173" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<path d="M46 486L524 486" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+<circle cx="51" cy="173" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="51" y="180" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">A</text>
+<circle cx="51" cy="486" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="51" y="493" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">B</text>
+<circle cx="150" cy="511" r="16" fill="#fff" stroke="#526984" stroke-width="1.4"/>
+<text x="150" y="518" text-anchor="middle" font-size="19" font-weight="600" fill="#526984">3</text>
+<path d="M140 152H473V236H452V183H160V357H140ZM140 442H160V475H452V422H473V496H140Z" fill="url(#cut)" stroke="#172b42" stroke-width="2.2"/>
+<rect x="452" y="236" width="21" height="186" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.8"/>
+<path d="M458 236V422M466 236V422M452 241H473M452 417H473M452 326H473M452 332H473" fill="none" stroke="#526984" stroke-width="1.25"/>
+<rect x="140" y="357" width="20" height="4" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.4"/>
+<rect x="140" y="438" width="20" height="4" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.4"/>
+<rect x="160" y="361" width="77" height="4" rx="0" fill="#fff" stroke="#172b42" stroke-width="1.7"/>
+<path d="M160 438A77 77 0 0 0 237 361" fill="none" stroke="#526984" stroke-width="1.6" stroke-dasharray="6 3"/>
+<rect x="264" y="260" width="48" height="39" rx="10" fill="#fff" stroke="#9fb2c6" stroke-width="1.45"/>
+<rect x="265" y="261" width="46" height="8" rx="4" fill="#f7f9fc" stroke="#9fb2c6" stroke-width="1.1"/>
+<rect x="264" y="369" width="48" height="39" rx="10" fill="#fff" stroke="#9fb2c6" stroke-width="1.45"/>
+<rect x="265" y="399" width="46" height="8" rx="4" fill="#f7f9fc" stroke="#9fb2c6" stroke-width="1.1"/>
+<rect x="330" y="260" width="48" height="39" rx="10" fill="#fff" stroke="#9fb2c6" stroke-width="1.45"/>
+<rect x="331" y="261" width="46" height="8" rx="4" fill="#f7f9fc" stroke="#9fb2c6" stroke-width="1.1"/>
+<rect x="330" y="369" width="48" height="39" rx="10" fill="#fff" stroke="#9fb2c6" stroke-width="1.45"/>
+<rect x="331" y="399" width="46" height="8" rx="4" fill="#f7f9fc" stroke="#9fb2c6" stroke-width="1.1"/>
+<rect x="248" y="284" width="156" height="99" rx="5" fill="#fff" stroke="#9fb2c6" stroke-width="1.6"/>
+<rect x="160" y="183" width="292" height="292" fill="#008678" fill-opacity=".09" stroke="#008678" stroke-width="3"/>
+<text x="326" y="326" text-anchor="middle" font-size="20" font-weight="600" fill="#008678">Seminar room</text>
+<text x="326" y="356" text-anchor="middle" font-size="26" font-weight="700" fill="#008678">11.66 m²</text>
+<rect x="156" y="179" width="8" height="8" rx="0" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<rect x="156" y="471" width="8" height="8" rx="0" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<rect x="448" y="179" width="8" height="8" rx="0" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<rect x="448" y="471" width="8" height="8" rx="0" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<path d="M160 174V117.0M452 174V117.0" fill="none" stroke="#c93742" stroke-width="1.15"/>
+<path d="M149 126H463 M155 131l10 -10 M447 131l10 -10" fill="none" stroke="#c93742" stroke-width="2"/>
+<text x="306.0" y="118" text-anchor="middle" font-size="20" font-weight="650" fill="#c93742">3415 mm</text>
+<path d="M151 183H94.0M151 475H94.0" fill="none" stroke="#c93742" stroke-width="1.15"/>
+<path d="M104 174V484 M99 188l10 -10 M99 480l10 -10" fill="none" stroke="#c93742" stroke-width="2"/>
+<text x="95" y="329.0" text-anchor="middle" font-size="20" font-weight="650" fill="#c93742" transform="rotate(-90 95 329.0)">3415 mm</text>
+<text x="615" y="127" text-anchor="start" font-size="21" font-weight="550" fill="#526984">Clear width × depth</text>
+<text x="1167" y="127" text-anchor="end" font-size="24" font-weight="650" fill="#172b42">3415 × 3415 mm</text>
+<path d="M615 147L1167 147" fill="none" stroke="#d6dfe9" stroke-width="1.2"/>
+<text x="615" y="187" text-anchor="start" font-size="21" font-weight="550" fill="#526984">Net area</text>
+<text x="1167" y="187" text-anchor="end" font-size="24" font-weight="650" fill="#008678">11.66 m²</text>
+<path d="M615 207L1167 207" fill="none" stroke="#d6dfe9" stroke-width="1.2"/>
+<text x="615" y="247" text-anchor="start" font-size="21" font-weight="550" fill="#526984">Closed perimeter</text>
+<text x="1167" y="247" text-anchor="end" font-size="24" font-weight="650" fill="#008678">13.66 m</text>
+<path d="M615 267L1167 267" fill="none" stroke="#d6dfe9" stroke-width="1.2"/>
+<text x="615" y="318" text-anchor="start" font-size="21" font-weight="650" fill="#172b42">Polyline length</text>
+<text x="918" y="318" text-anchor="start" font-size="21" font-weight="650" fill="#172b42">Three-point angle</text>
+<path d="M887 300L887 511" fill="none" stroke="#d6dfe9" stroke-width="1.25"/>
+<path d="M630 483H725V411H838" fill="none" stroke="#008678" stroke-width="3.4"/>
+<circle cx="630" cy="483" r="4.5" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<circle cx="725" cy="483" r="4.5" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<circle cx="725" cy="411" r="4.5" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<circle cx="838" cy="411" r="4.5" fill="#fff" stroke="#008678" stroke-width="2.5"/>
+<text x="736" y="383" text-anchor="middle" font-size="22" font-weight="650" fill="#008678">L = 1.01 m</text>
+<path d="M1140 482H949L1072 359" fill="none" stroke="#c93742" stroke-width="3"/>
+<path d="M1037 482A88 88 0 0 0 1011.225 419.775" fill="none" stroke="#c93742" stroke-width="2.2"/>
+<circle cx="1140" cy="482" r="4.5" fill="#fff" stroke="#c93742" stroke-width="2.5"/>
+<circle cx="949" cy="482" r="4.5" fill="#fff" stroke="#c93742" stroke-width="2.5"/>
+<circle cx="1072" cy="359" r="4.5" fill="#fff" stroke="#c93742" stroke-width="2.5"/>
+<text x="1052" y="441" text-anchor="start" font-size="24" font-weight="650" fill="#c93742">45°</text>
+</svg>

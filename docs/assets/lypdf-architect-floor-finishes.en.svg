@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="482" viewBox="0 0 1200 482" xml:lang="en" role="img" aria-labelledby="title desc">
+<title id="title">Entrance mat and threshold finishes</title><desc id="desc">Ellipse at the jamb, diagonal hatch at the entrance mat and a rectangle around the threshold.</desc>
+<defs>
+<pattern id="wall" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#dae2ec"/><path d="M-1 1L1 -1M0 9L9 0M8 10L10 8" stroke="#abb9c9" stroke-width=".9"/></pattern>
+<pattern id="tile" patternUnits="userSpaceOnUse" width="70" height="56"><path d="M0 0H70V56H0Z" stroke="#bfccd9" stroke-width="1.5" fill="#f6f8fc"/></pattern>
+<pattern id="mat" patternUnits="userSpaceOnUse" width="15" height="15"><rect width="15" height="15" fill="#e0f5ef" fill-opacity=".72"/><path d="M-1 1L1 -1M0 15L15 0M14 16L16 14" stroke="#008678" stroke-width="1.7"/></pattern>
+<pattern id="concrete" patternUnits="userSpaceOnUse" width="52" height="34"><rect width="52" height="34" fill="#e3eaf0"/><path d="M8 6l9 3-4 5zM32 24l4-6 4 8zM3 22l2-2M25 14h2M28 30l1-2M42 5v2M9 29h2M46 17l1 2" fill="none" stroke="#8899ae" stroke-width="1.1"/></pattern>
+<pattern id="bedding" patternUnits="userSpaceOnUse" width="12" height="8"><rect width="12" height="8" fill="#f1f4f7"/><path d="M2 2h2M8 6h2" stroke="#99a8b8" stroke-width="1.4"/></pattern>
+</defs>
+<g font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<rect x="1" y="1" width="1198" height="480" rx="12" fill="#ffffff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" font-size="26" fill="#172b42" font-weight="700" text-anchor="start">Entrance mat and threshold finishes</text>
+<text x="1168" y="47" font-size="21" fill="#5151b7" font-weight="650" text-anchor="end">A-102   ·   D-01</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<path d="M460 72L460 481" fill="none" stroke="#d6dfe9" stroke-width="1.4"/>
+<text x="32" y="114" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">01</text>
+<text x="74" y="114" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Wall return and window jamb</text>
+<text x="491" y="114" font-size="20" fill="#5151b7" font-weight="700" text-anchor="start">02</text>
+<text x="533" y="114" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Entrance mat and threshold</text>
+<g transform="translate(56 145) scale(1)">
+<rect x="68" y="39" width="297" height="253" rx="0" fill="url(#tile)" stroke="none" stroke-width="0"/>
+<path d="M33 4H252V39H68V177H33Z" fill="url(#wall)" stroke="#172b42" stroke-width="2.6"/>
+<path d="M24 177V-5H252M77 177V48H252" fill="none" stroke="#5b6d83" stroke-width="1.4"/>
+<path d="M38 177L38 288" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M46 177L46 288" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M54 177L54 288" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M63 177L63 288" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M252 9L375 9" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M252 18L375 18" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M252 26L375 26" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<path d="M252 34L375 34" fill="none" stroke="#5b6d83" stroke-width="1.3"/>
+<rect x="34" y="177" width="33" height="10" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<rect x="34" y="274" width="33" height="14" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<rect x="252" y="5" width="12" height="33" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<rect x="350" y="5" width="14" height="33" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<path d="M4 22L378 22" fill="none" stroke="#9cabbf" stroke-width="1" stroke-dasharray="16 4 3 4"/>
+<path d="M50 -14L50 304" fill="none" stroke="#9cabbf" stroke-width="1" stroke-dasharray="16 4 3 4"/>
+<ellipse cx="51" cy="182" rx="46" ry="34" fill="none" stroke="#5151b7" stroke-width="3.5"/>
+<path d="M97 182L147 131H333" fill="none" stroke="#5151b7" stroke-width="2.4"/>
+<rect x="140" y="96" width="204" height="32" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
+<text x="242" y="119" font-size="20" fill="#5151b7" font-weight="600" text-anchor="middle">Check jamb trim</text>
+</g>
+<g transform="translate(491 139) scale(1)">
+<rect x="0" y="0" width="418" height="256" rx="0" fill="url(#tile)" stroke="none" stroke-width="0"/>
+<path d="M41 18H316V73H388V253H41Z" fill="url(#mat)" stroke="#008678" stroke-width="3.3"/>
+<rect x="0" y="258" width="82" height="32" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="2.4"/>
+<rect x="4" y="262" width="13" height="24" rx="0" fill="#c1cdd8" stroke="#172b42" stroke-width="1.1"/>
+<rect x="336" y="258" width="82" height="32" rx="0" fill="url(#wall)" stroke="#172b42" stroke-width="2.4"/>
+<rect x="340" y="262" width="13" height="24" rx="0" fill="#c1cdd8" stroke="#172b42" stroke-width="1.1"/>
+<rect x="81" y="252" width="11" height="42" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2.3"/>
+<rect x="326" y="252" width="11" height="42" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2.3"/>
+<rect x="92" y="258" width="234" height="32" rx="0" fill="#ffffff" stroke="#5b6d83" stroke-width="1.4"/>
+<path d="M92 274L326 274" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<path d="M92 280L326 280" fill="none" stroke="#5b6d83" stroke-width="1"/>
+<rect x="92" y="141" width="6" height="117" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<rect x="320" y="141" width="6" height="117" rx="0" fill="#ffffff" stroke="#172b42" stroke-width="2"/>
+<path d="M92 141A117 117 0 0 1 209 258A117 117 0 0 1 326 141" fill="none" stroke="#172b42" stroke-width="1.8"/>
+<rect x="72" y="245" width="275" height="56" rx="0" fill="none" stroke="#c93742" stroke-width="3"/>
+<path d="M209 0L209 317" fill="none" stroke="#9cabbf" stroke-width="1" stroke-dasharray="14 5 3 5"/>
+<path d="M316 73L447 41H673" fill="none" stroke="#008678" stroke-width="2.3"/>
+<circle cx="316" cy="73" r="4" stroke="#008678" fill="#008678" stroke-width="2"/>
+<text x="455" y="30" font-size="20" fill="#008678" font-weight="650" text-anchor="start">Mat perimeter</text>
+<path d="M347 273L449 209H673" fill="none" stroke="#c93742" stroke-width="2.3"/>
+<circle cx="347" cy="273" r="4" stroke="#c93742" fill="#c93742" stroke-width="2"/>
+<text x="455" y="197" font-size="20" fill="#c93742" font-weight="650" text-anchor="start">Threshold trim</text>
+</g>
+</g>
+</svg>

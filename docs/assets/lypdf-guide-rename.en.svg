@@ -1,46 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" xml:lang="en" role="img" aria-labelledby="title desc">
-<title id="title">Copy and rename single-sheet PDFs</title><desc id="desc">Match the sheet size, review extracted fields, and create a new copy with a configurable name.</desc>
-<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
-<rect x="0.5" y="0.5" width="899" height="235" rx="12" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
-<rect x="16" y="16" width="266" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="28" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
-<text x="38" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">Match sheet size to template</text>
-<rect x="306" y="16" width="270" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="318" y="29" width="3" height="15" rx="1.5" fill="#166c72" stroke-width="1"/>
-<text x="328" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">Read and review title block</text>
-<rect x="600" y="16" width="284" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
-<rect x="612" y="29" width="3" height="15" rx="1.5" fill="#945416" stroke-width="1"/>
-<text x="622" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">Build the name and copy</text>
-<path d="M38 69h58l10 10v68h-68Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M96 69v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="72.0" y="142" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A3</text>
-<text x="122" y="86" fill="#182840" font-size="15" font-weight="650" text-anchor="start">sheet-08.pdf</text>
-<text x="122" y="110" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">A3 page size</text>
-<text x="122" y="133" fill="#235c9f" font-size="13" font-weight="650" text-anchor="start">Use the A3 template</text>
-<line x1="40" y1="162" x2="258" y2="162" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="39" y="192" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">Source PDF stays in place</text>
-<line x1="285" y1="123" x2="302" y2="123" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="302" y1="123" x2="295.93" y2="126.48" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="302" y1="123" x2="295.93" y2="119.52" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="579" y1="123" x2="596" y2="123" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="596" y1="123" x2="589.93" y2="126.48" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="596" y1="123" x2="589.93" y2="119.52" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
-<text x="323" y="76" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">Discipline</text>
-<text x="405" y="76" fill="#182840" font-size="14" font-weight="650" text-anchor="start">ARCH</text>
-<line x1="324" y1="86" x2="559" y2="86" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="323" y="103" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">Sheet no.</text>
-<text x="405" y="103" fill="#182840" font-size="14" font-weight="650" text-anchor="start">A-201</text>
-<line x1="324" y1="113" x2="559" y2="113" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="323" y="130" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">Revision</text>
-<text x="405" y="130" fill="#182840" font-size="14" font-weight="650" text-anchor="start">B</text>
-<line x1="324" y1="140" x2="559" y2="140" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="323" y="157" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">Title</text>
-<text x="405" y="157" fill="#182840" font-size="14" font-weight="650" text-anchor="start">Entry detail</text>
-<line x1="324" y1="167" x2="559" y2="167" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
-<text x="323" y="192" fill="#166c72" font-size="13" font-weight="650" text-anchor="start">Verify against the drawing</text>
-<text x="617" y="79" fill="#945416" font-size="13" font-weight="650" text-anchor="start">Discipline_Sheet_Revision_Title</text>
-<rect x="616" y="92" width="250" height="46" rx="6" fill="#faeddc" stroke-width="1"/>
-<text x="626" y="120" fill="#182840" font-size="13.5" font-weight="650" text-anchor="start">ARCH_A-201_B_Entry-detail.pdf</text>
-<text x="617" y="168" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">Preview the name before copying</text>
-<text x="617" y="192" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">Choose or reorder the fields</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 472" width="1200" height="472" xml:lang="en" role="img" aria-labelledby="title desc">
+<title id="title">Copy and rename a single-sheet PDF</title><desc id="desc">Match the A3 template, check the fields and preview the new file name before copying.</desc>
+<g font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif" stroke-linejoin="round" stroke-linecap="round">
+<rect x="1" y="1" width="1198" height="470" fill="white" stroke="#d6dfe9" stroke-width="2" rx="12"/>
+<text x="32" y="48" font-size="26" fill="#172b42" font-weight="700" text-anchor="start">Copy and rename a single-sheet PDF</text>
+<text x="1168" y="48" font-size="21" fill="#5151b7" font-weight="650" text-anchor="end">A-201  /  B</text>
+<path d="M1 72H1199" stroke="#d6dfe9" stroke-width="1.5" fill="none"/>
+<g transform="translate(57 109) scale(0.86)">
+<rect x="0" y="0" width="315" height="223" fill="white" stroke="#536b82" stroke-width="2" rx="2"/>
+<rect x="10" y="10" width="295" height="203" fill="white" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<g transform="translate(26 15) scale(0.98)">
+<path d="M-2 50H270M36 2V171M224 2V171" stroke="#adbed0" stroke-width="1.1" fill="none" stroke-dasharray="13 5 2 5"/>
+<path d="M36 23H224M31 28l10 -10M219 28l10 -10M132 16V31" stroke="#536b82" stroke-width="1.15" fill="none"/>
+<rect x="6" y="44" width="75" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M10 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M20 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M30 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M40 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M50 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M60 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M70 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="185" y="44" width="78" height="12" fill="#c5d0dc" stroke="#172b42" stroke-width="1.6" rx="0"/>
+<path d="M189 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M199 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M209 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M219 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M229 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M239 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<path d="M249 55l10 -10" stroke="#879bb2" stroke-width="1" fill="none"/>
+<rect x="27" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M27 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="215" y="40" width="18" height="20" fill="#a6b7c9" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M215 40l18 20m-18 0l18 -20" stroke="#536b82" stroke-width="1.2" fill="none"/>
+<rect x="30" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<rect x="218" y="60" width="12" height="97" fill="#dce3eb" stroke="#172b42" stroke-width="1.5" rx="0"/>
+<path d="M3 151H30M3 156H30M230 151H264M230 156H264M42 155H218" stroke="#536b82" stroke-width="1.5" fill="none"/>
+<path d="M80 44v12h5V44ZM186 44v12h-5V44Z" stroke="#172b42" stroke-width="1.4" fill="white"/>
+<path d="M85 56v48h4V56ZM181 56v48h-4V56Z" stroke="#172b42" stroke-width="1.8" fill="white"/>
+<path d="M85 104A48 48 0 0 0 133 56A48 48 0 0 0 181 104" stroke="#172b42" stroke-width="1.5" fill="none"/>
+<path d="M85 56H181" stroke="#536b82" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+<path d="M55 130H211M201 126l10 4-10 4" stroke="#536b82" stroke-width="1.2" fill="none"/>
+</g>
+<path d="M163 213V176H305M163 194H305M222 194V213M272 194V213" stroke="#172b42" stroke-width="1.5" fill="none"/>
+<path d="M173 185H269M173 204H201M234 204H251M283 204H294" stroke="#5151b7" stroke-width="3" fill="none"/>
+<path d="M23 189H94M23 199H69" stroke="#536b82" stroke-width="2" fill="none"/>
+</g>
+<rect x="197" y="260" width="123" height="34" fill="none" stroke="#5151b7" stroke-width="2.8" rx="0"/>
+<text x="193" y="337" font-size="23" fill="#172b42" font-weight="650" text-anchor="middle">sheet-08.pdf</text>
+<path d="M354 215H413m-9 -8 9 8-9 8" stroke="#5151b7" stroke-width="2.6" fill="none"/>
+<g transform="translate(464 125) scale(1)">
+<circle cx="0" cy="0" r="15" fill="white" stroke="#008678" stroke-width="2.2"/>
+<path d="M-7 0l5 5 10 -11" stroke="#008678" stroke-width="2.5" fill="none"/>
+</g>
+<text x="495" y="132" font-size="22" fill="#172b42" font-weight="650" text-anchor="start">Match the A3 template and verify the field order</text>
+<text x="521.0" y="197" font-size="20" fill="#536b82" font-weight="500" text-anchor="middle">Discipline</text>
+<rect x="449" y="214" width="144" height="56" fill="#f1f1ff" stroke="#d3d1ef" stroke-width="1.4" rx="5"/>
+<text x="521.0" y="249" font-size="22" fill="#5151b7" font-weight="650" text-anchor="middle">ARCH</text>
+<text x="604" y="248" font-size="24" fill="#5151b7" font-weight="650" text-anchor="middle">_</text>
+<text x="680.0" y="197" font-size="20" fill="#536b82" font-weight="500" text-anchor="middle">Sheet no.</text>
+<rect x="615" y="214" width="130" height="56" fill="#f1f1ff" stroke="#d3d1ef" stroke-width="1.4" rx="5"/>
+<text x="680.0" y="249" font-size="22" fill="#5151b7" font-weight="650" text-anchor="middle">A-201</text>
+<text x="756" y="248" font-size="24" fill="#5151b7" font-weight="650" text-anchor="middle">_</text>
+<text x="827.5" y="197" font-size="20" fill="#536b82" font-weight="500" text-anchor="middle">Revision</text>
+<rect x="767" y="214" width="121" height="56" fill="#f1f1ff" stroke="#d3d1ef" stroke-width="1.4" rx="5"/>
+<text x="827.5" y="249" font-size="22" fill="#5151b7" font-weight="650" text-anchor="middle">B</text>
+<text x="899" y="248" font-size="24" fill="#5151b7" font-weight="650" text-anchor="middle">_</text>
+<text x="1040.0" y="197" font-size="20" fill="#536b82" font-weight="500" text-anchor="middle">Title</text>
+<rect x="910" y="214" width="260" height="56" fill="#f1f1ff" stroke="#d3d1ef" stroke-width="1.4" rx="5"/>
+<text x="1040.0" y="249" font-size="19" fill="#5151b7" font-weight="650" text-anchor="middle">Reading room entry detail</text>
+<path d="M809 293V346m-8 -9 8 9 8 -9" stroke="#5151b7" stroke-width="2.5" fill="none"/>
+<rect x="32" y="366" width="1136" height="78" fill="#edf9f6" stroke="#c3e2da" stroke-width="1.4" rx="7"/>
+<path d="M55 422V388H74L80 394H100V422ZM55 400H100" stroke="#008678" stroke-width="2" fill="white"/>
+<text x="119" y="413" font-size="21" fill="#008678" font-weight="650" text-anchor="start">Copy in new folder</text>
+<path d="M356 385V426" stroke="#afdbd0" stroke-width="1.5" fill="none"/>
+<text x="384" y="414" font-size="24" fill="#172b42" font-weight="650" text-anchor="start">ARCH_A-201_B_Reading room entry detail.pdf</text>
 </g></svg>

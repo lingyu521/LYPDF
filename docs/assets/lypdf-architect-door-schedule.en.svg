@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="465" viewBox="0 0 1200 465" role="img" xml:lang="en" aria-labelledby="title desc" font-family="Segoe UI,Microsoft YaHei,Arial,sans-serif">
+<title id="title">Door schedule markups and clear width</title><desc id="desc">D-02 has a 1000 mm opening and an 870 mm clear width.</desc>
+<defs><pattern id="cut" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#e2e8f1"/><path d="M0 8L8 0" stroke="#b8c6d4" stroke-width="1.1"/></pattern><pattern id="tile" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M0 38V0H38" stroke="#cedae6" stroke-width="1.4" fill="none"/></pattern></defs>
+<rect x="1" y="1" width="1198" height="463" rx="12" fill="#fff" stroke="#d6dfe9" stroke-width="2"/>
+<text x="32" y="48" text-anchor="start" font-size="26" font-weight="700" fill="#172b42">Door schedule markups and clear width</text>
+<text x="1168" y="47" text-anchor="end" font-size="22" font-weight="650" fill="#5151b7">A-601</text>
+<path d="M1 72L1199 72" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<path d="M696 72L696 464" fill="none" stroke="#d6dfe9" stroke-width="1.5"/>
+<rect x="32" y="108" width="632" height="52" rx="0" fill="#eef3f8" stroke="none" stroke-width="1"/>
+<rect x="32" y="108" width="632" height="250" rx="0" fill="none" stroke="#526984" stroke-width="1.5"/>
+<path d="M32 160L664 160" fill="none" stroke="#526984" stroke-width="1.2"/>
+<path d="M32 226L664 226" fill="none" stroke="#526984" stroke-width="1.2"/>
+<path d="M32 292L664 292" fill="none" stroke="#526984" stroke-width="1.2"/>
+<path d="M125 108L125 358" fill="none" stroke="#526984" stroke-width="1.2"/>
+<path d="M343 108L343 358" fill="none" stroke="#526984" stroke-width="1.2"/>
+<text x="78" y="141" text-anchor="middle" font-size="19" font-weight="650" fill="#526984">Mark</text>
+<text x="234" y="141" text-anchor="middle" font-size="19" font-weight="650" fill="#526984">W × H (mm)</text>
+<text x="362" y="141" text-anchor="start" font-size="19" font-weight="650" fill="#526984">Review note</text>
+<text x="78" y="200" text-anchor="middle" font-size="21" font-weight="600" fill="#172b42">D-01</text>
+<text x="234" y="200" text-anchor="middle" font-size="21" font-weight="500" fill="#172b42">1800 × 2400</text>
+<text x="78" y="266" text-anchor="middle" font-size="21" font-weight="600" fill="#172b42">D-02</text>
+<text x="234" y="266" text-anchor="middle" font-size="21" font-weight="500" fill="#172b42">1000 × 2100</text>
+<text x="78" y="332" text-anchor="middle" font-size="21" font-weight="600" fill="#172b42">D-03</text>
+<text x="234" y="332" text-anchor="middle" font-size="21" font-weight="500" fill="#172b42">900 × 2100</text>
+<rect x="358" y="242" width="206" height="31" rx="0" fill="#ffed99" stroke="none" stroke-width="1"/>
+<text x="362" y="200" text-anchor="start" font-size="21" font-weight="500" fill="#172b42">Replace raised sill</text>
+<text x="362" y="266" text-anchor="start" font-size="21" font-weight="500" fill="#172b42">Confirm clear width</text>
+<text x="362" y="332" text-anchor="start" font-size="21" font-weight="500" fill="#172b42">Check frame finish</text>
+<path d="M359 193L534 193" fill="none" stroke="#c93742" stroke-width="2.6"/>
+<path d="M360 338L534 338" fill="none" stroke="#008678" stroke-width="2.8"/>
+<text x="36" y="411" text-anchor="start" font-size="21" font-weight="500" fill="#172b42">D-01   Coordinate adjacent floor finishes</text>
+<path d="M226 417q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0q4 -6 8 0t8 0" fill="none" stroke="#c93742" stroke-width="2.3"/>
+<text x="724" y="116" text-anchor="start" font-size="22" font-weight="650" fill="#172b42">D-02   Clear opening</text>
+<rect x="874" y="142" width="38" height="43" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="874" y="385" width="38" height="48" rx="0" fill="url(#cut)" stroke="#172b42" stroke-width="2"/>
+<rect x="880" y="185" width="32" height="9" rx="0" fill="#fff" stroke="#172b42" stroke-width="2"/>
+<rect x="880" y="376" width="32" height="9" rx="0" fill="#fff" stroke="#172b42" stroke-width="2"/>
+<rect x="912" y="194" width="182" height="8" rx="0" fill="#fff" stroke="#172b42" stroke-width="2"/>
+<path d="M912 376A182 182 0 0 0 1094 194" fill="none" stroke="#172b42" stroke-width="2" stroke-dasharray="8 4"/>
+<path d="M873 185H778.0M873 385H778.0" fill="none" stroke="#5151b7" stroke-width="1.15"/>
+<path d="M788 176V394 M783 190l10 -10 M783 390l10 -10" fill="none" stroke="#5151b7" stroke-width="2"/>
+<text x="779" y="285.0" text-anchor="middle" font-size="20" font-weight="650" fill="#5151b7" transform="rotate(-90 779 285.0)">1000 mm</text>
+<path d="M914 202H993.0M914 376H993.0" fill="none" stroke="#c93742" stroke-width="1.15"/>
+<path d="M983 193V385 M978 207l10 -10 M978 381l10 -10" fill="none" stroke="#c93742" stroke-width="2"/>
+<text x="974" y="289.0" text-anchor="middle" font-size="20" font-weight="650" fill="#c93742" transform="rotate(-90 974 289.0)">870 mm</text>
+<path d="M893 130L893 445" fill="none" stroke="#9fb2c6" stroke-width="1.1" stroke-dasharray="18 5 3 5"/>
+</svg>
