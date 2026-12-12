@@ -2,260 +2,671 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**A Windows PDF workspace for architecture, engineering and construction (AEC).** LYPDF aims to match the quality of Bluebeam Revu in drawing review, calibrated measurement and markup collaboration. Work with CAD and BIM exports and scanned drawings to prepare review sets, verify revisions and assemble drawings for issue.
-
-Reading, markups, measurements and offline OCR run locally. These tools are available without an account or activation.
+**A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
 [简体中文](README.md) · [Private beta downloads](https://github.com/lingyu521/LYPDF/releases) · [Report an issue](https://github.com/lingyu521/LYPDF/issues)
 
-[1 OCR engine](#paddleocr-ly-fine-tuned-edition) · [2.1 Title-block recognition and page navigation](#title-block-recognition-and-page-navigation) · **[2.2.1 Drawing markup gallery](#drawing-markups)** · [2.2.2 Markup management](#markup-management) · [2.3.1 PDF comparison](#compare-pdf-pages) · [2.4.1 Tinting and flattening](#tinting-and-flattening)
+**Contents**
+
+[1 OCR](#paddleocr-ly-fine-tuned-edition) · [2 AEC delivery](#aec-drawing-delivery-workflow) · [3 PDF editing](#pdf-editing) · [4 PDF reading](#pdf-reading) · [5 Drawing review](#drawing-review)
+
+[6 Measurement](#engineering-measurement) · [7 Snapping](#snapping) · [8 Comparison](#drawing-comparison) · [9 Hyperlinks](#hyperlinks) · [10 Conversion](#format-conversion)
+
+[11 Batch tools and MCP](#local-batch-processing-and-mcp) · [12 Themes and icons](#themes-and-icon-styles) · [13 Installation](#installation-and-updates) · [14 Delivery checks](#checks-before-issuing-drawings) · [15 Feedback and license](#feedback-and-licensing)
 
 <a name="paddleocr-ly-fine-tuned-edition"></a>
 
 ## 1 PaddleOCR LY Fine-Tuned Edition
 
-LYPDF bundles **PaddleOCR LY Fine-Tuned Edition** (`ppocrv6-shx-small`, model pack 0.4.0). The model is trained on SHX lettering common in CAD drawings and runs locally and offline with ONNX Runtime.
+<a name="recognize-shx-lettering-in-cad-drawings"></a>
 
-Run OCR on an entire scanned page or a selected area. For title blocks, LYPDF uses extractable PDF text where available and runs OCR on field regions as needed. The desktop app and local MCP tools share the same model. [Model and deployment notes in Simplified Chinese](docs/adr/0007-offline-ocr-and-model-packs.md)
+### 1.1 Recognize SHX lettering in CAD drawings
+
+LYPDF includes PaddleOCR LY Fine-Tuned Edition (`ppocrv6-shx-small`, model pack 0.4.0). Trained on SHX lettering commonly found in engineering drawings, the model runs locally and offline through ONNX Runtime. It can recognize outlined lettering in a PDF and identifiers or titles in scanned drawings. For title blocks, LYPDF first extracts available PDF text and uses OCR on the defined field regions when needed. The desktop app and local MCP share this model. [Model and deployment notes in Simplified Chinese](docs/adr/0007-offline-ocr-and-model-packs.md)
+
+<a name="recognize-a-whole-page-or-a-region"></a>
+
+### 1.2 Recognize a whole page or a region
+
+Open the **OCR** menu and choose **Recognize Current Page** or **Recognize Text in Region**. Select a region for a title block, schedule, or revision table. Check drawing numbers, revision marks, and discipline codes against the page when the scan is faint, low-resolution, or contains similar-looking characters.
 
 <a name="aec-drawing-delivery-workflow"></a>
 
 ## 2 AEC drawing delivery workflow
 
-![Export PDFs from CAD or BIM, prepare a review set and review the drawings. Approved drawings are issued, distributed and archived. If changes are requested, revise the source, export a new PDF, compare the revisions and return to review.](docs/assets/lypdf-aec-workflow.en.svg)
+After exporting a PDF from CAD or BIM, check the title-block data, file names, and page order before sending the set to discipline reviewers. Incorporate review comments in the source drawings, export a new PDF, and compare revisions. Issue the approved revision and archive it with the review and distribution records.
 
+![Illustrated drawing workflow from export and preparation through review, revision, comparison, issue, and archiving.](docs/assets/lypdf-aec-workflow.en.svg)
+
+<a name="title-block-recognition-and-drawing-set-navigation"></a>
 <a name="title-block-recognition-and-page-navigation"></a>
+<a name="21-title-block-recognition-and-page-navigation"></a>
 
-### 2.1 Title-block recognition and page navigation
+### 2.1 Title-block recognition and drawing set navigation
 
-- **Read title-block fields.** In **Title-block template definition**, set the regions for the drawing number, title, revision and discipline for each sheet size. In **Drawings → Export drawing set index**, choose your own scheme before extraction. Run recognition in parallel, preview and rotate sheets, and review the fields row by row. Export the checked register as CSV.
-- **Create bookmarks and page labels in batches.** Check the pages to include in the register and choose **Generate Bookmarks** or **Generate page labels**. Pick the fields, their order and a separator, then preview the names before applying them. A bookmark named “Drawing number · Title” jumps to the corresponding sheet. A page label can show the drawing number on the thumbnail and name the single-sheet PDF when splitting a set.
-- **Rename single-sheet PDFs in batches.** In **Rename single-page drawings**, extract the same fields using your selected scheme. Review the results, then apply the default `Discipline_Number_Revision_Title` naming format or choose your own.
+<a name="define-title-block-templates-and-match-sheet-formats"></a>
 
-<a name="review-drawings"></a>
+#### 2.1.1 Define title-block templates and match sheet formats
 
-### 2.2 Review drawings
+In **Title-block template definition**, create a scheme with field regions for drawing number, title, revision, and discipline for each sheet format. For a mixed set, select the scheme in **Export drawing set index**, run **Check paper / match templates**, and inspect unmatched pages in the preview.
 
-- **Navigate large, multidisciplinary drawings.** Use tabs to switch between architectural, structural and building services sheets. Navigate with continuous scrolling, thumbnails and bookmarks, then adjust PDF layer visibility or show page line weights as needed. LYpdfium is based on Google PDFium. It renders the visible area in tiles at the requested zoom and caches rendered areas to reduce repeat work.
+<a name="read-title-block-information"></a>
 
-<a name="drawing-markups"></a>
+#### 2.1.2 Read title block information
 
-#### 2.2.1 Drawing markups
+After matching formats, choose **Read title block information** to collect fields from the set. The workflow supports multithreaded reading. Rerun it after changing the selected template or reading orientation. Use the page preview to check missing or uncertain results and correct them in the table.
 
-Choose a tool from **Markups** or the markup toolbar and mark up the drawing directly. Select a markup to adjust its styling in the properties pane or drag its control points on the sheet.
+![A fictional title block with marked regions for drawing number, title, revision, and discipline and examples of generated metadata.](docs/assets/lypdf-guide-title-block.en.svg)
 
-These detail views come from an original community reading room drawing set. Each view includes the wall lines, door IDs, dimensions, or detail references needed to understand the markup. The markups were saved and read back through LYPDF.
+<a name="create-bookmarks-and-page-labels"></a>
 
-[2.2.1.1 Revision clouds and notes](#revision-clouds-and-notes) · [2.2.1.2 Text review](#text-review) · [2.2.1.3 Shapes and fills](#shapes-and-fills) · [2.2.1.4 Lines and curves](#lines-and-curves) · [2.2.1.5 References and stamps](#references-and-stamps) · [2.2.1.6 Measurements](#measuring-drawings)
+#### 2.1.3 Create bookmarks and page labels
 
-<a name="revision-clouds-and-notes"></a>
+Select the reviewed pages and choose **Generate Bookmarks** or **Generate page labels**. Set the fields, their order, and the separator. A bookmark such as “drawing number · title” gives reviewers a direct jump to the drawing. A drawing number also works well as a thumbnail page label or as a file name when splitting the set.
 
-##### 2.2.1.1 Revision clouds and notes
+<a name="export-the-drawing-set-index"></a>
 
-| Tool | Architectural review use |
-| --- | --- |
-| **Revision cloud** | Circle a changed doorway, partition or detail. Draw a polygon and press `Enter` to close it, or hold `Ctrl` and drag a rectangle. Adjust the cloud intensity as needed. The original drawing stays visible inside the cloud. |
-| **Cloud callout** | Combine a revision outline and a comment in one markup. For example, circle a door and add “Confirm door swing.” Move the text box to arrange the note while the cloud stays in place. |
-| **Text callout** | Point to a threshold, a wall corner or a specific control point. Move the text box independently of the arrow tip. The landing can attach to any of the four sides and stays horizontal or vertical. |
-| **Text box** | Add notes in open space on the sheet. Set the font, size, color, border, background, and horizontal and vertical alignment. Double-click to edit the text. |
+#### 2.1.4 Export the drawing set index
 
-![Two doorway details. A cloud callout encloses the D-02 seminar door and swing, and a leader points to the D-01 entrance transition.](docs/assets/lypdf-architect-plan-review.png)
+Choose **Export CSV** to write the reviewed fields to a spreadsheet-compatible file. Use the index to issue a drawing list, check for missing sheets, or compare delivery sets. Before issuing, compare the CSV with the final PDF page order and revision marks.
 
-*The cloud on A-101 encloses the D-02 opening and swing. The D-01 leader identifies the entrance transition and references detail 4/A-501.*
+<a name="rename-single-page-drawings"></a>
 
-<a name="text-review"></a>
+### 2.2 Rename single-page drawings
 
-##### 2.2.1.2 Text review
+1. **Check formats and match templates.** Select the folder of single-page PDFs and a title-block scheme, then run **Check paper / match templates**.
+2. **Read title block information.** Read the discipline, drawing number, revision, and title in a batch.
+3. **Review the results.** Inspect flagged rows against the drawing preview. Change the template, read again, or correct individual fields as needed.
+4. **Customize the file name.** In **Filename composition**, arrange the fields and pick a separator. Use `discipline_number_revision_title` or follow your project's naming convention.
+5. **Confirm the preview and run.** Choose **Copy and rename in a new folder** or **Rename in place**. The copy option keeps the sources and stops if a destination name already exists.
 
-Mark selectable PDF text with **Highlight** for key items, **Underline** for text to check, **Strikethrough** for proposed deletions, and **Squiggly** for questions or items to confirm. The mark follows the selected text's direction, which is useful in door and window schedules, finish schedules and drawing notes.
+![A fictional single-sheet renaming example showing format matching, title-block reading, field review, and file-name composition.](docs/assets/lypdf-guide-rename.en.svg)
 
-![Door schedule A-601 as marked for review. The notes use strikethrough, highlighting, underlining, and a squiggly line. The D-02 inset distinguishes the opening width from the clear width.](docs/assets/lypdf-architect-door-schedule.png)
+<a name="prepare-for-issue-and-archive"></a>
+<a name="prepare-the-issue-set-and-archive"></a>
+<a name="24-prepare-the-issue-set-and-archive"></a>
 
-*A-601 uses the door marks from the plan. D-02 has a 1000 mm opening and an 870 mm effective clear width at the illustrated frame and open leaf.*
+### 2.3 Prepare for issue and archive
 
-<a name="shapes-and-fills"></a>
+Before issue, check page order, the drawing index, file names, and revisions. Keep the review copy, issued set, and issue log as required by the project so recipients can identify the issued revision.
 
-##### 2.2.1.3 Shapes and fills
+<a name="stamps-visible-signatures-and-seals"></a>
 
-- **Rectangle, ellipse and polygon.** Frame a straight wall segment or floor finish area with a rectangle, circle a window jamb with an ellipse, or trace an irregular finish boundary vertex by vertex with a polygon. Adjust the border and fill. Choose a pattern such as diagonal hatch, grid, brick or dots, then set its color, scale and opacity.
-- **Revision cloud, freehand pen and text box.** Use a cloud to enclose a doorway revision, a pen stroke for a quick mark on a detail, and a text box to specify a finish alignment or edge condition.
+#### 2.3.1 Stamps, visible signatures, and seals
 
-![Exterior corner and entry finish details. An ellipse locates the window jamb, a rectangle marks the D-01 threshold, and a hatched polygon follows the entrance mat.](docs/assets/lypdf-architect-floor-finishes.png)
+Choose an existing stamp or import an authorized signature or seal image as a PDF or image stamp. Preview its location on the page, then click to place it. PDF stamps can retain their vector appearance, and image stamps can retain transparency.
 
-*A-102 shows the window jamb at left and the entry threshold and mat at right. The door swings remain legible through the fill.*
+For an already signed PDF, open **Certificate signatures** to inspect the signature and its verification results. Use your approved signing workflow for issue sets that require a verifiable certificate signature, and retain the signed original for verification. The stamp tool places the visible signature or seal artwork on the page. [Document editing and original-file protection in Simplified Chinese](docs/adr/0004-document-transactions-and-recovery.md)
 
-<a name="lines-and-curves"></a>
+<a name="pdf-editing"></a>
 
-##### 2.2.1.4 Lines and curves
+## 3 PDF editing
 
-- **Line with arrow, polyline and text line.** Show the direction of travel with an arrow and draw a route with turns as a polyline. Adjust line width, dash style and endpoints. A text line repeats a custom label along a line or polyline, with settings for label spacing and the style and width of the connecting strokes.
-- **Circular arc, elliptical arc and filled sector.** Trace a curved wall, mark an elliptical opening head, or show the area swept by a door. Drag control points to adjust the geometry. Add or remove vertices on polylines and polygons, and edit curved segments on supported polylines, polygons and cloud callouts.
+Save a working copy before editing page content, assembling drawings, or adding issue marks. Choose **Edit PDF**, the advanced editing tools, or the page thumbnail menu according to the task.
 
-![Six architectural markup details showing a corridor direction arrow, a polyline around a turn, a floor-finish limit, a circular wall, an elliptical window head, and the D-02 door swing.](docs/assets/lypdf-architect-circulation.png)
+![A fictional door detail showing how to tint a touched vector object and erase a portion of an auxiliary line.](docs/assets/lypdf-guide-editing.en.svg)
 
-*The colored strokes and fill are markups saved to the PDF. The gray linework is the original architectural underlay.*
+<a name="edit-pdf-mode"></a>
 
+### 3.1 Edit PDF mode
+
+Open **Edit PDF** and filter page objects by text, images, graphics, or groups. Choose paragraph or single-line editing for supported native text, and select another font if needed. Outlined lettering generally appears as graphic objects. OCR can recover the text for reference.
+
+<a name="merge-split-and-organize-pages"></a>
+<a name="assemble-the-deliverables"></a>
+<a name="242-assemble-the-deliverables"></a>
+
+### 3.2 Merge, split, and organize pages
+
+Add source PDFs, preview the pages, and arrange the order before merging. Split by page or range, and use page labels to name individual output PDFs. From the thumbnail menu, you can also copy pages, insert an external PDF or blank pages, and replace pages. When the source contains certificate signatures, retain the signed original and follow the prompt to prepare a static copy before merging or splitting.
+
+<a name="rotate-individual-pages"></a>
+
+### 3.3 Rotate individual pages
+
+Select the page thumbnail and choose **Rotate page right** or **Rotate page left** to change its orientation in 90° steps. Save the PDF to keep the new orientation. For a temporary reading adjustment, use [Rotate the view](#45-rotate-the-view).
+
+<a name="vector-snapshots"></a>
 <a name="references-and-stamps"></a>
+<a name="2215-references-and-stamps"></a>
 
-##### 2.2.1.5 References and stamps
+### 3.4 Vector snapshots
 
-- **Image and leader.** Insert a site photo, material sample or detail image, and use a leader to point to its location on the sheet.
-- **Vector snapshot.** Paste a selected PDF region onto another page to review a plan alongside an enlarged detail. The snapshot retains supported vector content from the selection.
-- **Custom stamp.** Use a PDF or image to create a stamp such as “For Review.” Save frequently used stamps in your local stamp library.
-- **Link annotation.** Make a detail reference clickable and link it to another page in the same PDF or a web address.
+Capture a construction detail or part of a plan with **Vector Snapshot**. Press `Ctrl+V` in LYPDF to paste it as a vector markup that can be saved with the review file. Paste into another app to use it as an image. This is useful for placing a reference detail beside a review comment.
 
-![Entry threshold section A-501 with both finish levels aligned, a vector snapshot, an inserted detail image with a leader, and a coordination stamp.](docs/assets/lypdf-architect-threshold.png)
+![An entry threshold section alongside a vector snapshot and an image markup made from that same detail](docs/assets/lypdf-architect-threshold.png)
 
-*Detail 4/A-501 shows the D-01 floor transition. The right column shows a vector snapshot and an image of that same section.*
+<a name="vector-tinting"></a>
+<a name="tinting-and-flattening"></a>
+<a name="241-tinting-and-flattening"></a>
 
-<a name="measuring-drawings"></a>
+### 3.5 Vector tinting
 
-##### 2.2.1.6 Measuring drawings
+<a name="tint-whole-pages"></a>
 
-Calibrate with two points and a known dimension, or set a scale in **Measurement settings**. Set it for an entire document or page by page. Snapping helps pick points on drawing geometry and markup control points. Set metric or imperial units and display precision separately for lengths and areas. Lengths can round to `1`, `5` or `10 mm` for display while retaining the raw measurement.
+#### 3.5.1 Tint whole pages
 
-Use **length, horizontal projection or vertical projection** to check dimensions, **polyline length** for a route, **closed perimeter or polygon area** for a closed boundary, and **three-point angle** for a turn. Each result is an editable markup with measurement properties in the properties pane.
+Choose the page range, then apply one color or replace a particular source color. Preview the change and check that fills and fine lines remain distinguishable.
 
-![Enlarged seminar plan A-104 with clear dimensions at the inside wall faces and a measured room area. The right column includes a closed perimeter, a polyline length, and a three-point angle.](docs/assets/lypdf-architect-room-measurements.png)
+<a name="tint-by-layer"></a>
 
-*The clear dimensions on A-104 are 3415 × 3415 mm, giving a displayed area of 11.66 m². The perimeter uses the same closed boundary. The polyline and three-point angle are separate calibrated examples.*
+#### 3.5.2 Tint by layer
+
+In the layers panel, select the unlocked layers you want to tint. For example, highlight the layers associated with a revision while retaining the original colors of the locked layers.
+
+<a name="tint-a-region"></a>
+
+#### 3.5.3 Tint a region
+
+**Tint enclosed objects** acts on objects that fall entirely inside the selection. **Tint touched objects** recolors an entire intersecting object, including the parts outside the selection. Pick the command based on how the objects cross the boundary.
+
+<a name="erase-page-content"></a>
+
+### 3.6 Erase page content
+
+Erasing applies to page content within the selected area. Check the boundary before applying it, especially where thin lines touch or cross the area.
+
+<a name="rectangular-erase"></a>
+
+#### 3.6.1 Rectangular erase
+
+Drag a rectangle and release to apply the erasure. Use it for rectangular areas such as a single title-block cell. Press `Esc` before applying to cancel.
+
+<a name="polygonal-erase"></a>
+
+#### 3.6.2 Polygonal erase
+
+Place vertices around the target area. Double-click or press `Enter` to apply, or press `Esc` to cancel. Use the polygon to follow irregular edges and avoid adjoining lines.
+
+<a name="copy-and-paste-in-place"></a>
+
+### 3.7 Copy and paste in place
+
+Copy a markup and press `Ctrl+Shift+V` on a target page to paste at its original page position. Use it to carry review markups between aligned revisions of the same sheet format. Check the placement on the target drawing after pasting.
+
+<a name="add-watermarks"></a>
+
+### 3.8 Add watermarks
+
+Add a text or image watermark to the selected pages and set its size, rotation, opacity, and position. You can tile the watermark or place it behind the page content. Preview the result before saving. A short watermark such as “For Review” or “Superseded” can mark a set's intended use.
+
+<a name="add-headers-and-footers"></a>
+
+### 3.9 Add headers and footers
+
+In **Headers and Footers**, select a page range and a position. Enter issue information or insert fields such as `{page}`, `{file}`, and `{date}`. Check the preview for overlap with the drawing border or title block.
+
+<a name="pdf-reading"></a>
+
+## 4 PDF reading
+
+Start in **Fit Page** to locate the part of a large drawing you need, then zoom in. Use tabs, thumbnails, bookmarks, and the layers panel to find the relevant sheets and discipline content.
+
+![Reading layouts showing single-page navigation, a two-page spread, and continuous reading.](docs/assets/lypdf-guide-reading.en.svg)
+
+<a name="selection-and-hand-tools"></a>
+
+### 4.1 Selection and hand tools
+
+Use the selection pointer to select native text or click a markup. With the hand tool, drag to pan the drawing, which is useful after zooming in. You can also click a markup with the hand tool.
+
+<a name="single-page-and-two-page-views"></a>
+
+### 4.2 Single-page and two-page views
+
+Use **Single Page** to focus on one drawing, or **Two Pages** to see adjacent pages in the same PDF. A site plan and the index immediately after it can be viewed side by side.
+
+<a name="continuous-reading"></a>
+
+### 4.3 Continuous reading
+
+Continuous reading stacks consecutive pages vertically. The mouse wheel zooms, and `Ctrl` plus the wheel scrolls vertically. Select a thumbnail to jump directly to a sheet.
+
+<a name="fit-page-fit-width-and-zoom"></a>
+
+### 4.4 Fit Page, Fit Width, and zoom
+
+Choose **Fit Page** to see the whole drawing, **Fit Width** to fill the reading area horizontally, or set the zoom level for closer inspection. Use the calibrated scale in [Engineering measurement](#6-engineering-measurement) to determine drawing dimensions.
+
+<a name="rotate-the-view"></a>
+
+### 4.5 Rotate the view
+
+Rotate the view to make a sideways drawing or title block easier to read. This changes the on-screen view and leaves the saved page orientation as set in the document. To persist a rotation, use [Rotate individual pages](#33-rotate-individual-pages) from the thumbnail menu.
+
+<a name="find-text"></a>
+
+### 4.6 Find text
+
+Search for a drawing number, equipment tag, or keyword to find its page and location. Search relies on text available in the PDF. Use OCR on a relevant page or region when you need to read scanned or outlined lettering.
+
+<a name="ignore-line-weights"></a>
+
+### 4.7 Ignore line weights
+
+Show page strokes as fine lines to see crowded linework, endpoints, and intersections more clearly. Saving preserves the original stroke weights. Fills, text, images, and markups retain their normal display.
+
+<a name="drawing-grid"></a>
+
+### 4.8 Drawing grid
+
+<a name="show-the-grid"></a>
+
+#### 4.8.1 Show the grid
+
+Press `F7` to show a drawing grid for paper-space positioning. The visible grid becomes less dense when you zoom out.
+
+<a name="snap-to-the-grid"></a>
+
+#### 4.8.2 Snap to the grid
+
+Press `F9` to snap to grid intersections in operations that support snapping. Page-content snaps take priority. Grid display and snapping can be toggled independently.
+
+<a name="set-the-grid-spacing"></a>
+
+#### 4.8.3 Set the grid spacing
+
+Right-click the grid toggle or open the drawing grid settings. Enter the spacing in paper millimetres. The grid starts at the top left of the page, and snapping uses the configured spacing.
+
+<a name="drawing-review"></a>
+<a name="review-drawings"></a>
+<a name="22-review-drawings"></a>
+
+## 5 Drawing review
+
+Use markups to record the location, issue, and response directly on a sheet. The examples use door, flooring, and room details from an original community reading room plan.
+
+<a name="markup-toolbox"></a>
+<a name="drawing-markups"></a>
+<a name="221-drawing-markups"></a>
+
+### 5.1 Markup toolbox
+
+Choose a tool in the Markup menu or toolbar. Select a markup to adjust its appearance in the properties pane or edit supported shapes using their handles.
+
+<a name="lines-circular-arcs-elliptical-arcs-and-freehand-pen"></a>
+<a name="lines-and-curves"></a>
+<a name="2214-lines-and-curves"></a>
+
+#### 5.1.1 Lines, circular arcs, elliptical arcs, and freehand pen
+
+Use lines and arrows to indicate direction, circular arcs to trace curved walls, and elliptical arcs to follow arched window heads. Use the freehand pen for quick sketches and hand-drawn marks.
+
+<a name="polylines"></a>
+
+#### 5.1.2 Polylines
+
+Plot a corridor route or trace a boundary one vertex at a time. After drawing, you can add or remove nodes, convert supported segments to curves, and choose line endings.
+
+![Six architectural details show a line arrow, a polyline, a labeled line, a circular arc, an elliptical arc, and a filled sector.](docs/assets/lypdf-architect-circulation.png)
+
+<a name="rectangles-polygons-and-sectors"></a>
+
+#### 5.1.3 Rectangles, polygons, and sectors
+
+Draw a rectangle around a wall or threshold, trace an irregular material boundary with a polygon, or mark a door swing with a filled sector. Use ellipses to circle details such as a window frame.
+
+<a name="revision-clouds"></a>
+
+#### 5.1.4 Revision clouds
+
+Draw a revision cloud around the current change. Place points and press `Enter` to close the cloud, or hold `Ctrl` while dragging to draw a rectangular cloud. Adjust the cloud intensity while keeping the drawing visible inside its boundary.
+
+<a name="text-line-patterns"></a>
+
+#### 5.1.5 Text line patterns
+
+Repeat custom text along a line or polyline to identify a discipline boundary, the limits of a review, or a service route. Set the label spacing and adjust the pattern and width of the connecting line. The test notes list the line patterns and conditions checked in another PDF viewer. [Text line compatibility tests in Chinese](docs/development/sarasa-text-line-compatibility.md)
+
+<a name="text-boxes"></a>
+
+#### 5.1.6 Text boxes
+
+Place a comment in a clear area of the drawing. Set the font, size, text color, outline, background, and horizontal or vertical alignment. Double-click a text box to edit its contents.
+
+<a name="underline-strikeout-squiggly-underline-and-highlight"></a>
+<a name="text-review"></a>
+<a name="2212-text-review"></a>
+
+#### 5.1.7 Underline, strikeout, squiggly underline, and highlight
+
+Select PDF text and underline it for review, strike it out to propose deletion, add a squiggly underline for a question, or highlight it for emphasis. The markup follows the selected text's direction, which is useful in schedules and design notes.
+
+![Four text markups on the A-601 door schedule distinguish deletions, review items, and emphasis.](docs/assets/lypdf-architect-door-schedule.png)
+
+<a name="text-callouts-and-cloud-callouts"></a>
+<a name="revision-clouds-and-notes"></a>
+<a name="2211-revision-clouds-and-notes"></a>
+
+#### 5.1.8 Text callouts and cloud callouts
+
+Use a text callout to point to a door threshold or other precise location, or a cloud callout to attach a note to a larger revision area. When you reposition the text box, the arrow target or cloud stays in place.
+
+![A cloud callout surrounds the D-02 door and swing, while an arrow points to the joint at the D-01 threshold.](docs/assets/lypdf-architect-plan-review.png)
+
+<a name="line-styles-and-hatch-patterns"></a>
+<a name="shapes-and-fills"></a>
+<a name="2213-shapes-and-fills"></a>
+
+#### 5.1.9 Line styles and hatch patterns
+
+Use the properties pane to adjust line width, dash style, and color. Shapes such as rectangles, ellipses, and polygons can use solid fills or patterns such as hatching, grids, brick, and dots. Adjust applicable pattern colors, scales, and fill opacity to distinguish finishes, mats, and areas needing rework. Round-trip testing with Bluebeam Revu 20 covered 11 standard hatch patterns. [Release test notes in Chinese](docs/releases/1.0.0-beta.2.md)
+
+![On A-102, a rectangle encloses the threshold and a hatched polygon traces the entrance mat.](docs/assets/lypdf-architect-floor-finishes.png)
+
+<a name="format-painter"></a>
+
+#### 5.1.10 Format painter
+
+Use the eyedropper to pick up the appearance of one markup, then click another to apply the compatible properties. For example, use the same outline and fill on all markups for a particular finish. Press `Esc` to exit the tool.
+
+<a name="flatten-markups"></a>
+
+#### 5.1.11 Flatten markups
+
+Flatten the document from the Markup menu, or right-click to flatten a selected markup. LYPDF adds supported markup appearances to the `LY-Marks` layer as page content and saves the PDF. Flattening the entire document can also clear eligible AutoCAD SHX auxiliary markups while retaining the lettering in the page content. Flatten a copy for issue and keep the editable copy for review.
 
 <a name="markup-management"></a>
+<a name="222-markup-management"></a>
 
-#### 2.2.2 Markup management
+### 5.2 Markup management
 
-- **Select and arrange.** Use a selection rectangle or the lasso to select multiple markups. Group, align, lock and reorder supported objects. Use Format Painter to reuse styling or paste a markup in place. Eligible markups can be applied to selected pages from the context menu.
-- **Track review comments.** Search, filter and sort the markup list at the bottom of the window. Select a row to locate its markup on the sheet. The list shows the type, author, creation time and page. Edit measurement categories and units directly in the list.
-- **Record notes and replies.** Attach a note to a markup and add or delete replies under it. New markups and replies use your Windows username by default. Set an alternative author name in Settings. For issue sets, choose how to package the markups for the recipient. [Flattening](#tinting-and-flattening)
-- **Link to a detail.** Use **Document → Links** to draw a link over a detail reference and jump to a page in the same PDF or to a web address. Use **Manage Links** to review, edit or delete link annotations.
+<a name="markup-list-filters-and-sorting"></a>
 
+#### 5.2.1 Markup list, filters, and sorting
+
+Use the Markup List at the bottom of the window to search by keyword, filter entries, or sort by column. Select an entry to locate its markup on the drawing. This is useful when several disciplines review the same sheet.
+
+<a name="markup-properties-authors-and-replies"></a>
+
+#### 5.2.2 Markup properties, authors, and replies
+
+Select a markup to view or change its available properties. The list shows the type, author, creation time, and page. Open a note and add or remove replies to keep responses with the original markup. The author name is configurable in Settings.
+
+<a name="groups-alignment-and-stacking-order"></a>
+
+#### 5.2.3 Groups, alignment, and stacking order
+
+Use a marquee or lasso to select markups. Group the items that describe one issue, and lock or reorder applicable objects. For example, move a filled shape behind a note to keep the text readable.
+
+<a name="alignment-and-distribution-tools"></a>
+
+### 5.3 Alignment and distribution tools
+
+On the same page, select at least two markups or groups to align their edges or centers. Select at least three to distribute them horizontally or vertically with equal gaps. Use these tools to align note boxes or space a series of callouts.
+
+<a name="engineering-measurement"></a>
+<a name="measuring-drawings"></a>
+<a name="2216-measuring-drawings"></a>
+
+## 6 Engineering measurement
+
+<a name="scale-units-and-precision"></a>
+
+### 6.1 Scale, units, and precision
+
+<a name="global-scale-per-page-scale-and-calibration"></a>
+
+#### 6.1.1 Global scale, per-page scale, and calibration
+
+Set a known `1:n` ratio in Measurement Settings. When sheets in the same PDF use different scales, enable per-page settings and calibrate the current sheet using two endpoints and their known distance. Confirm the scale against a dimension on the drawing before taking measurements.
+
+<a name="metric-and-imperial-units-precision-and-length-rounding"></a>
+
+#### 6.1.2 Metric and imperial units, precision, and length rounding
+
+Choose metric or imperial units and set display precision separately for lengths and areas. Lengths can be rounded to the nearest `1`, `5`, or `10 mm` before display in the chosen units. The original measured value is retained.
+
+<a name="length-perimeter-area-and-angle"></a>
+
+### 6.2 Length, perimeter, area, and angle
+
+<a name="straight-line-length-and-horizontal-or-vertical-projection"></a>
+
+#### 6.2.1 Straight-line length and horizontal or vertical projection
+
+Measure the straight-line distance between two points or take only the horizontal or vertical projection. Use these tools to verify a clear doorway width, a span in plan, or a height in elevation.
+
+<a name="polyline-length-and-closed-perimeter"></a>
+
+#### 6.2.2 Polyline length and closed perimeter
+
+Follow successive points to measure the total length of a corridor or service route. Use the perimeter tool to check the length around an enclosed space.
+
+<a name="polygon-area-and-three-point-angle"></a>
+
+#### 6.2.3 Polygon area and three-point angle
+
+Trace a room or paved area to measure its polygon area. To measure an angle, pick a point on each side with the shared vertex as the second point. Measurements can be saved as editable markups.
+
+![On A-104, dimensions from the internal wall faces show the seminar room's net size, perimeter, and area. Polyline length and three-point angle appear alongside.](docs/assets/lypdf-architect-room-measurements.png)
+
+*The example room measures 3415 × 3415 mm internally, with an area of 11.66 m² and a perimeter of 13.66 m.*
+
+<a name="measurement-properties-and-categorized-takeoff"></a>
+
+### 6.3 Measurement properties and categorized takeoff
+
+<a name="names-categories-and-units"></a>
+
+#### 6.3.1 Names, categories, and units
+
+In the properties pane, assign a name, category, and unit to a measurement, such as “Seminar room floor / Flooring / m².” The Markup List supports filtering by measurement type, category, and unit and searching by name. You can edit the category and unit in the list.
+
+<a name="filtering-and-totaling-measurements-in-the-same-units"></a>
+
+#### 6.3.2 Filtering and totaling measurements in the same units
+
+Filter the list to “Flooring” and `m²`, locate each measurement on the drawing, verify its boundary, and record the values in a takeoff table. For example, `11.66 m²` for the seminar room and `3.24 m²` for the entry give `14.90 m²` in total. Record doorway clear widths and wall lengths separately by purpose and unit.
+
+<a name="snapping"></a>
+
+## 7 Snapping
+
+Enable **page-content snapping** while drawing or measuring to pick intersections, endpoints, midpoints, and positions along vector segments. Snap settings let you adjust sensitivity. When targets lie close to one another, use the status bar to confirm which target was picked.
+
+With **markup control points** enabled, you can also snap to endpoints, vertices, frame handles, and the four quadrant points on an ellipse. Grid snap places geometry at regular intervals and has its own setting.
+
+![Three snap examples distinguish a PDF vector endpoint, an existing markup control point, and a grid intersection.](docs/assets/lypdf-guide-snapping.en.svg)
+
+<a name="drawing-comparison"></a>
 <a name="compare-revisions-and-re-review"></a>
+<a name="23-compare-revisions-and-re-review"></a>
 
-### 2.3 Compare revisions and re-review
+## 8 Drawing comparison
 
-When changes are requested, export a new PDF from CAD or BIM. Overlay the revised sheet with the previous review copy, verify each requested change, then submit the sheet for re-review.
-
+<a name="compare-two-pdf-pages"></a>
 <a name="compare-pdf-pages"></a>
+<a name="231-compare-pdf-pages"></a>
 
-#### 2.3.1 Compare PDF pages
+### 8.1 Compare two PDF pages
 
-Open **Document → Compare PDF Pages**. Set the older version as **A · Reference Document** and the revised version as **B · Comparison Document**. Each side can use an open document with its current edits or an external PDF. Match the drawing number and enter its page number on each side. Choose the alignment and colors, then select **Compare**. Use the controls at the top right to switch modes or revisit the settings.
+Use **Document → Compare PDF Pages** to overlay two revisions of the same sheet. Use the overlay during re-review to check changes to openings, walls, service routes, or annotations.
 
-| Page alignment | When to use it |
+<a name="select-and-align-pages"></a>
+
+#### 8.1.1 Select and align pages
+
+Set the previous issue as **A · Baseline** and the revised issue as **B · Comparison**. Either side can use an open document or an external PDF. Use the drawing number to find each page, then choose the alignment.
+
+| Alignment | Use it when |
 | --- | --- |
-| **Center · Actual Size 1:1** | Centers both pages at their physical sizes. Use when the sheets share a drawing scale and a centered print layout. |
-| **Scale to Fit · Fit B to A** | Scales B proportionally to fit within A's page. Use when the same drawing was output on different paper sizes. |
-| **Top Left · Actual Size 1:1** | Keeps both physical page sizes and aligns their upper-left corners. Use when the two sheets share an upper-left print reference. |
+| Center · Physical 1:1 | The sheets use the same scale and share a page center. |
+| Fit B to A proportionally | The same drawing was published on different paper sizes. |
+| Top left · Physical 1:1 | Both sheets use the same top-left reference. |
 
-Check fixed references such as the drawing border or grid lines before reading the colors. **The A color marks content only in the reference, the B color marks content only in the revision, and the blended color marks overlaps.** Choose a preset or set each color individually.
+<a name="blend-modes-and-color-presets"></a>
 
-| Display mode | Overlap | Color presets (A / B) |
+#### 8.1.2 Blend modes and color presets
+
+Check fixed references such as sheet borders or grids before reading differences. Color A identifies content unique to the baseline, color B identifies content unique to the revised sheet, and their blend indicates overlap. Select a preset or adjust the colors separately.
+
+| Blend mode | Overlap | Presets (A / B) |
 | --- | --- | --- |
-| **Multiply** | Darker | Light blue / light orange, light red / light green, light violet / yellow-green |
-| **Screen** | Lighter | Deep blue / ochre, burgundy / deep green, deep violet / olive green |
+| Multiply | Darker | Light blue / light orange, light red / light green, light violet / yellow-green |
+| Screen | Lighter | Deep blue / ochre, burgundy / deep green, deep violet / olive green |
 
-![A-101 seminar door D-02 in Rev 01, Rev 02, and the Multiply overlay. Violet marks the original door position and yellow-green marks the revised position.](docs/assets/lypdf-architect-door-comparison.png)
+![Door D-02 in the baseline, revised plan, and Multiply overlay](docs/assets/lypdf-architect-door-comparison.png)
 
-*D-02 moves 510 mm along the partition on a common plan reference, with its width and swing direction unchanged. The right panel was exported from LYPDF with the Light violet / yellow-green preset and a 0 mm difference threshold.*
+*In this original example, the opening moves 510 mm along the partition. Its width and swing direction stay the same. Violet shows the previous position and yellow-green shows the new one.*
 
-**Difference threshold.** `0 mm` shows all differences. Increasing the threshold slightly can help nearby edges overlap when small differences in plot precision cause doubled lines. Return to `0 mm` to inspect fine changes closely.
+<a name="review-differences-and-export"></a>
 
-**Export the comparison.** Use the **Document** menu to save the current comparison page as a separate PDF for review or archiving.
+#### 8.1.3 Review differences and export
 
-- **Raster PDF** uses the selected DPI and captures the color overlay with the current difference threshold. Use it to share a result for viewing.
-- **Vector PDF** retains supported vector geometry for close inspection at high zoom and uses the chosen page alignment. The pixel-based threshold applies to the preview and raster export. Dense drawings can produce larger files that take longer to open, so a raster PDF can be more practical for recipients who only need to view the result.
+Use a difference threshold of `0 mm` to show every detected difference. Raise it if minor output precision differences produce doubled edges, and return to `0 mm` to inspect fine changes. Raster PDF export uses the selected DPI and reflects the displayed threshold. Vector PDF export retains supported vector objects and the selected page alignment. The pixel threshold applies to the preview and raster output. For a dense sheet whose recipients only need to review it, use the raster option.
 
-<a name="prepare-the-issue-set-and-archive"></a>
+<a name="hyperlinks"></a>
 
-### 2.4 Prepare the issue set and archive
+## 9 Hyperlinks
 
-Once the review is complete, check the sheet revisions, page order and drawing register before the authorized project team issues the set. Record the issue date, revisions and recipients. Keep the issued set and review records in the project archive.
+<a name="link-annotations"></a>
 
-<a name="tinting-and-flattening"></a>
+### 9.1 Link annotations
 
-#### 2.4.1 Tinting and flattening
+<a name="detail-references-and-document-links"></a>
 
-- **Tint pages or layers.** In **Advanced Editing → Tinting**, choose the pages to process and preview a uniform color or a replacement for a specified source color. Use the **Layers** pane to limit tinting to selected unlocked layers.
-- **Tint objects in an area.** **Tint enclosed objects** changes objects entirely inside the selection. **Tint touched objects** changes every intersecting object in full, including portions outside the selection.
-- **Flatten markups.** Flatten the current document from **Markups**, or right-click a selected markup to flatten it. The visible appearance of supported markups is written into the `LY-Marks` layer and saved to the current PDF. You can flatten a delivery copy and keep the review file editable. Whole-document flattening can also remove eligible AutoCAD SHX helper annotations while retaining the visible lettering on the page.
+#### 9.1.1 Detail references and document links
 
-<a name="assemble-the-deliverables"></a>
+With **New Link**, draw the clickable region around a detail reference and specify a destination page in the PDF. For example, link `4/A-501` on the plan to the threshold section. After assembling or reordering sheets, open the output and test the important references. [Door threshold reference example](#revision-clouds-and-notes)
 
-#### 2.4.2 Assemble the deliverables
+<a name="web-links-and-link-management"></a>
 
-- **Assemble and split drawing sets.** Insert, replace and rotate pages, merge PDFs or split a set into single sheets. To reference a detail on another sheet, paste a vector snapshot as a PDF markup.
-- **Exchange markups with other reviewers.** Tests with Bluebeam Revu 20 covered round trips for 11 standard hatches, arcs and selected curve controls. The latest beta build also covers dragging endpoints, saving and reopening GAS, HW and a Chinese text line in Revu. Editability and regenerated appearance depend on the markup type, the receiving viewer's version and the fonts available to it. [Text-line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.2.md)
-- **Bring suitable PDF content back into CAD.** DWG and DXF export preserve vector geometry, layers and extractable text where possible, with sheet borders as the basis for the layout. Outlined lettering can be exported as vector geometry where paths are extractable. Images remain images, and results for complex objects depend on the drawing. [CAD export design notes](docs/adr/0006-cad-export-worker.md)
+#### 9.1.2 Web links and link management
+
+A link can also point to a web address. **Manage Links** lists links on the current page or throughout the document. Use it to locate links, open destinations, edit supported links, redraw clickable regions, or delete selected link annotations in batches. The list is also useful for checking destinations before issue.
+
+<a name="format-conversion"></a>
+
+## 10 Format conversion
+
+<a name="export-and-conversion"></a>
+
+### 10.1 Export and conversion
+
+Choose an output in the **File** menu according to how the result will be used. Return drawing geometry to CAD, render sheet images for another document, or preserve sheet sizes in an image-only PDF for review.
+
+![An engineering PDF exported as DWG or DXF, page images, and an image-only PDF](docs/assets/lypdf-guide-conversion.en.svg)
+
+<a name="export-dwg-and-dxf"></a>
+
+#### 10.1.1 Export DWG and DXF
+
+In **Export CAD (DWG/DXF)**, choose the pages and scale. The output retains extractable paths, usable text, and mappable layers where possible. Outlined lettering can export as vector paths. Sheets are laid out by their borders in one millimeter-based model space. Use scale `1` for paper-size output, then verify a known dimension before using the geometry. Review the conversion report and deliver referenced image assets alongside the CAD file and report. [CAD export notes](docs/adr/0006-cad-export-worker.md)
+
+<a name="export-page-images"></a>
+
+#### 10.1.2 Export page images
+
+Select pages, DPI, and PNG, JPG, BMP, or TIF in the image export dialog. Produce a single image, separate page files, or a vertical strip. The render uses the specified resolution directly. Choose DPI for the intended view size when the output needs to show fine lettering.
+
+<a name="create-an-image-only-pdf"></a>
+
+#### 10.1.3 Create an image-only PDF
+
+Render selected pages into a new PDF at the selected DPI. Physical page sizes and the visible appearance of markups carry through. The new pages consist of images. For later text searches, navigation by bookmarks, or signature verification, use the corresponding original PDF.
 
 <a name="local-batch-processing-and-mcp"></a>
+<a name="3-local-batch-processing-and-mcp"></a>
 
-## 3 Local batch processing and MCP
+## 11 Local batch processing and MCP
 
-A connected agent can call the PDF tools you authorize through local MCP. For example, supply a folder and your own title-block scheme, review the proposed names, then copy the renamed PDFs to an authorized output folder. An external agent's handling of tool results depends on that agent and service's settings. [MCP guide in Simplified Chinese](docs/mcp/LYPDF-MCP使用说明书.md) · [Privacy notice](licenses/PRIVACY-NOTICE.md)
+<a name="connect-to-a-worker-or-an-open-window"></a>
+
+### 11.1 Connect to a worker or an open window
+
+An agent on the Windows PC can use local stdio to call authorized LYPDF tools. Worker mode handles files in approved folders. Window mode works with a selected desktop session. The user grants read and output access separately. The agent client and its service settings govern their handling of returned text and previews. [MCP guide in Simplified Chinese](docs/mcp/LYPDF-MCP使用说明书.md) · [Privacy notice](licenses/PRIVACY-NOTICE.md)
+
+<a name="read-title-blocks-in-batches-and-rename-drawing-copies"></a>
+
+### 11.2 Read title blocks in batches and rename drawing copies
+
+Specify a folder and select one of your locally saved title-block schemes. Check the matched sheet sizes, reading orientations, and proposed names before committing. MCP copies the single-sheet PDFs to an authorized output folder and leaves the originals at their original paths. [2.2 Desktop renaming workflow](#rename-single-page-drawings)
 
 <a name="themes-and-icon-styles"></a>
+<a name="4-themes-and-icon-styles"></a>
 
-## 4 Themes and icon styles
+## 12 Themes and icon styles
 
-Choose a theme in **File → Settings → Appearance and Fonts** or use **Theme** in the title bar. **System** follows the Windows light or dark setting.
-
-| Interface theme | Palette |
-| --- | --- |
-| **Light** | Dark text on light surfaces for well-lit workspaces. |
-| **Dark** | Light text on dark surfaces for reviewing drawings in low light. |
-| **Cool Gray** | Blue-gray window and panel surfaces (`#323B41`, `#3F4951`) with pale blue selection and focus indicators (`#8AB4F8`). The window uses a solid backdrop. |
-
+<a name="three-themes-on-windows-11"></a>
 <a name="windows-11-screenshots"></a>
+<a name="41-windows-11-screenshots"></a>
 
-### 4.1 Windows 11 screenshots
+### 12.1 Three themes on Windows 11
 
-The LYPDF 1.0.0-beta.2 start page on Windows 11, captured at the same window size in all three themes. Click an image to view it at full size.
+Use **File → Settings → Appearance and Fonts** or the **Theme** control in the title bar. Light uses dark text on light surfaces, Dark reverses the palette, and Cool Gray uses blue-gray surfaces with a pale blue focus indicator. **System** follows the Windows light or dark setting. The screenshots show the Win11 start page at the same window size. Select an image to open the full-size view.
 
 | Light | Dark | Cool Gray |
 | :---: | :---: | :---: |
 | [<img src="docs/assets/screenshots/lypdf-theme-light.jpg" width="240" alt="LYPDF start page in the Light theme">](docs/assets/screenshots/lypdf-theme-light.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-dark.jpg" width="240" alt="LYPDF start page in the Dark theme">](docs/assets/screenshots/lypdf-theme-dark.jpg) | [<img src="docs/assets/screenshots/lypdf-theme-cool-gray.jpg" width="240" alt="LYPDF start page in the Cool Gray theme">](docs/assets/screenshots/lypdf-theme-cool-gray.jpg) |
 
+<a name="app-and-pdf-file-icons"></a>
 <a name="icon-schemes"></a>
+<a name="42-icon-schemes"></a>
 
-### 4.2 Icon schemes
+### 12.2 App and PDF file icons
 
-**Icon scheme** previews both the app icon and the PDF file icon. **Violet is the default. Coral, Ice Blue and Green are the three alternatives.** Saving applies the scheme to the LYPDF window and to PDF file icons associated with LYPDF.
+Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Coral, Ice Blue, and Green are available as alternatives. Saving applies the scheme to the LYPDF window and PDF file icons associated with LYPDF.
 
 |  | Violet (default) | Coral | Ice Blue | Green |
 | --- | :---: | :---: | :---: | :---: |
-| App icon | <img src="Resources/IconLibrary/schemes/violet/app-preview.png" width="54" height="54" alt="Violet App icon"> | <img src="Resources/IconLibrary/schemes/coral/app-preview.png" width="54" height="54" alt="Coral App icon"> | <img src="Resources/IconLibrary/schemes/ice-blue/app-preview.png" width="54" height="54" alt="Ice Blue App icon"> | <img src="Resources/IconLibrary/schemes/green/app-preview.png" width="54" height="54" alt="Green App icon"> |
+| App icon | <img src="Resources/IconLibrary/schemes/violet/app-preview.png" width="54" height="54" alt="Violet app icon"> | <img src="Resources/IconLibrary/schemes/coral/app-preview.png" width="54" height="54" alt="Coral app icon"> | <img src="Resources/IconLibrary/schemes/ice-blue/app-preview.png" width="54" height="54" alt="Ice Blue app icon"> | <img src="Resources/IconLibrary/schemes/green/app-preview.png" width="54" height="54" alt="Green app icon"> |
 | PDF file icon | <img src="Resources/IconLibrary/schemes/violet/pdf-preview.png" width="54" height="54" alt="Violet PDF file icon"> | <img src="Resources/IconLibrary/schemes/coral/pdf-preview.png" width="54" height="54" alt="Coral PDF file icon"> | <img src="Resources/IconLibrary/schemes/ice-blue/pdf-preview.png" width="54" height="54" alt="Ice Blue PDF file icon"> | <img src="Resources/IconLibrary/schemes/green/pdf-preview.png" width="54" height="54" alt="Green PDF file icon"> |
 
 <a name="installation-and-updates"></a>
+<a name="5-installation-and-updates"></a>
 
-## 5 Installation and updates
+## 13 Installation and updates
 
-| Platform | Current beta coverage |
+<a name="supported-platforms-and-setup"></a>
+
+### 13.1 Supported platforms and setup
+
+| Platform | Beta coverage |
 | --- | --- |
-| **Windows 11 x64** | Verified installation, upgrade, launch, PDF opening and uninstallation. |
-| **Windows 10 22H2 x64** | User compatibility testing. Results for the current installer depend on the actual PC. |
+| Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
+| Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-1. Sign in to GitHub with an account that has access to the repository. Get the Windows x64 installer, corresponding source ZIP and `SHA256SUMS.txt` from [private beta Releases](https://github.com/lingyu521/LYPDF/releases).
-2. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 Runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Installation can run offline when both are present.
-3. Use **Help → Check for updates** to check manually or enable the startup reminder. Checking a private release requires a GitHub token with read access to the repository. The download button opens the release page in your browser so you can download and run the installer.
+Sign in with a GitHub account that can access the private repository to obtain the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Private beta downloads](https://github.com/lingyu521/LYPDF/releases)
+
+<a name="check-for-updates"></a>
+
+### 13.2 Check for updates
+
+Open **Help → Check for updates** to check manually or enable the startup reminder. A GitHub token with repository read access is required to check private releases. The download button opens the release page so you can download and run the installer after reviewing it.
 
 <a name="checks-before-issuing-drawings"></a>
+<a name="6-checks-before-issuing-drawings"></a>
 
-## 6 Checks before issuing drawings
+## 14 Checks before issuing drawings
 
-- Calibrate against a known dimension before relying on a measurement. Print scaling, PDF vector precision and the snapped point all affect readings.
-- Review extracted disciplines, drawing numbers, revisions, titles and page order. Use copies to check the results of batch operations such as merging, renaming and flattening.
-- Retain digitally signed originals for signature verification. If a signature restricts editing, save an unsigned editing copy.
-- Open the deliverable in the recipient's software and verify the page count, scale, layers, fonts and any markups they need to edit.
+<a name="drawing-font-and-viewer-compatibility"></a>
+
+### 14.1 Drawing, font, and viewer compatibility
+
+Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.2.md)
+
+<a name="verify-deliverables-and-retain-originals"></a>
+
+### 14.2 Verify deliverables and retain originals
+
+Open merged, flattened, or exported files in the recipient's software. Check page count, page labels, important links, scale, layers, fonts, and markups the recipient needs to edit. Retain the review set and any certificate-signed originals for verification. Save separate copies for distribution.
 
 <a name="feedback-and-licensing"></a>
+<a name="7-feedback-and-licensing"></a>
 
-## 7 Feedback and licensing
+## 15 Feedback and licensing
 
-Open **Help → About → Report an issue**. Include the app version and build number, your Windows version, steps to reproduce and a sanitized sample you have permission to share. [GitHub Issues](https://github.com/lingyu521/LYPDF/issues)
+<a name="report-an-issue"></a>
 
-The official desktop edition is free for personal, organizational and commercial use. Original desktop code the rights holder can license is offered under GPL-3.0-only. If you distribute a covered binary, provide its corresponding source or a qualifying way to obtain it under GPLv3. Third-party works and historical copies retain their respective terms.
+### 15.1 Report an issue
 
-[GNU GPLv3 text](LICENSE) · [Corresponding source](docs/legal/SOURCE-AVAILABILITY.md) · [Project licensing](docs/legal/PROJECT-LICENSING.md) · [Third-party notices](docs/legal/THIRD-PARTY-NOTICES.md) · [Build instructions](docs/development/publishing.md) · [Architecture decisions](docs/adr/README.md)
+Open **Help → About → Report an issue**. Include the LYPDF version and build number, Windows version, steps to reproduce, and a sanitized sample you have permission to share. [GitHub Issues](https://github.com/lingyu521/LYPDF/issues)
 
-Author　王凌宇Lucian · 270350257@qq.com
+<a name="software-license-and-third-party-notices"></a>
+
+### 15.2 Software license and third-party notices
+
+The official desktop edition is free for personal, organizational, and commercial use. Original desktop code the rights holder can license is offered under GPL-3.0-only. Distributors of covered binaries must provide corresponding source or a qualifying means of obtaining it under GPLv3. Third-party materials and historical copies retain their respective terms. [GNU GPLv3 text](LICENSE) · [Corresponding source](docs/legal/SOURCE-AVAILABILITY.md) · [Project licensing](docs/legal/PROJECT-LICENSING.md) · [Third-party notices](docs/legal/THIRD-PARTY-NOTICES.md) · [Build instructions](docs/development/publishing.md) · [Architecture decisions](docs/adr/README.md)
+
+Author　王凌宇Lucian

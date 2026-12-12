@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" xml:lang="en" role="img" aria-labelledby="title desc">
+<title id="title">Title block fields for drawing-set navigation</title><desc id="desc">A fictional A-201 title block supplies a page label, bookmark and drawing index row.</desc>
+<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
+<rect x="0.5" y="0.5" width="899" height="235" rx="12" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
+<rect x="16" y="16" width="280" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="28" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
+<text x="38" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">Locate fields in the template</text>
+<rect x="319" y="16" width="232" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="331" y="29" width="3" height="15" rx="1.5" fill="#166c72" stroke-width="1"/>
+<text x="341" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">Read and check fields</text>
+<rect x="574" y="16" width="310" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="586" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
+<text x="596" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">Set navigation and index</text>
+<rect x="39" y="63" width="234" height="134" rx="0" fill="#ffffff" stroke="#596982" stroke-width="1"/>
+<line x1="49" y1="80" x2="99" y2="80" stroke="#798ca7" stroke-width="1.2" stroke-linecap="round"/>
+<line x1="49" y1="86" x2="75" y2="86" stroke="#798ca7" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M69 118h57v19h60v-38h43" fill="none" stroke="#596982" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="102" y="150" width="170" height="46" rx="0" fill="#f3f6fc" stroke="#596982" stroke-width="1"/>
+<rect x="111" y="156" width="150" height="14" rx="0" fill="#eaf2fd" stroke="#235c9f" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="116" y="167" fill="#182840" font-size="10.5" font-weight="400" text-anchor="start">Reading room entry detail</text>
+<rect x="111" y="176" width="68" height="13" rx="0" fill="#e7f6f3" stroke="#166c72" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="115" y="186" fill="#166c72" font-size="10" font-weight="650" text-anchor="start">A-201</text>
+<rect x="185" y="176" width="28" height="13" rx="0" fill="#e7f6f3" stroke="#166c72" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="189" y="186" fill="#166c72" font-size="10" font-weight="650" text-anchor="start">B</text>
+<rect x="219" y="176" width="42" height="13" rx="0" fill="#e7f6f3" stroke="#166c72" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="223" y="186" fill="#166c72" font-size="10" font-weight="650" text-anchor="start">ARCH</text>
+<line x1="299" y1="139" x2="316" y2="139" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="316" y1="139" x2="309.93" y2="142.48" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="316" y1="139" x2="309.93" y2="135.52" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="554" y1="139" x2="571" y2="139" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="571" y1="139" x2="564.93" y2="142.48" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="571" y1="139" x2="564.93" y2="135.52" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<text x="334" y="77" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">Sheet no.</text>
+<text x="397" y="77" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">A-201</text>
+<line x1="334" y1="88" x2="535" y2="88" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="334" y="109" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">Title</text>
+<text x="397" y="109" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">Reading room entry detail</text>
+<line x1="334" y1="120" x2="535" y2="120" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="334" y="141" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">Revision</text>
+<text x="397" y="141" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">B</text>
+<line x1="334" y1="152" x2="535" y2="152" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="334" y="173" fill="#45566d" font-size="12" font-weight="400" text-anchor="start">Discipline</text>
+<text x="397" y="173" fill="#182840" font-size="11.75" font-weight="650" text-anchor="start">ARCH</text>
+<rect x="591" y="63" width="276" height="37" rx="5" fill="#f3f6fc" stroke-width="1"/>
+<text x="601" y="76" fill="#45566d" font-size="11.5" font-weight="400" text-anchor="start">Page label</text>
+<text x="601" y="93" fill="#182840" font-size="12" font-weight="650" text-anchor="start">A-201</text>
+<rect x="591" y="109" width="276" height="37" rx="5" fill="#f3f6fc" stroke-width="1"/>
+<text x="601" y="122" fill="#45566d" font-size="11.5" font-weight="400" text-anchor="start">Bookmark</text>
+<text x="601" y="139" fill="#182840" font-size="12" font-weight="650" text-anchor="start">A-201 · Reading room entry detail</text>
+<rect x="591" y="155" width="276" height="37" rx="5" fill="#f3f6fc" stroke-width="1"/>
+<text x="601" y="168" fill="#45566d" font-size="11.5" font-weight="400" text-anchor="start">Drawing index</text>
+<text x="601" y="185" fill="#182840" font-size="12" font-weight="650" text-anchor="start">A-201  /  B  /  ARCH  →  CSV</text>
+</g></svg>

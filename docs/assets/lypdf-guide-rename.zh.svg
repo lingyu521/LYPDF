@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" xml:lang="zh" role="img" aria-labelledby="title desc">
+<title id="title">单张图纸复制重命名</title><desc id="desc">检查图幅，核对识别的图框字段，再按自定义字段组合生成新副本。</desc>
+<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
+<rect x="0.5" y="0.5" width="899" height="235" rx="12" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
+<rect x="16" y="16" width="266" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="28" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
+<text x="38" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">检查图幅并匹配样板</text>
+<rect x="306" y="16" width="270" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="318" y="29" width="3" height="15" rx="1.5" fill="#166c72" stroke-width="1"/>
+<text x="328" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">读取并校对图框信息</text>
+<rect x="600" y="16" width="284" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="612" y="29" width="3" height="15" rx="1.5" fill="#945416" stroke-width="1"/>
+<text x="622" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">按字段组合写入副本</text>
+<path d="M38 69h58l10 10v68h-68Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M96 69v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="72.0" y="142" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A3</text>
+<text x="122" y="86" fill="#182840" font-size="15" font-weight="650" text-anchor="start">sheet-08.pdf</text>
+<text x="122" y="110" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">A3 页面</text>
+<text x="122" y="133" fill="#235c9f" font-size="13" font-weight="650" text-anchor="start">采用 A3 图框样板</text>
+<line x1="40" y1="162" x2="258" y2="162" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="39" y="192" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">源 PDF 仍在原位置</text>
+<line x1="285" y1="123" x2="302" y2="123" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="302" y1="123" x2="295.93" y2="126.48" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="302" y1="123" x2="295.93" y2="119.52" stroke="#235c9f" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="579" y1="123" x2="596" y2="123" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="596" y1="123" x2="589.93" y2="126.48" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="596" y1="123" x2="589.93" y2="119.52" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
+<text x="323" y="76" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">专业</text>
+<text x="405" y="76" fill="#182840" font-size="14" font-weight="650" text-anchor="start">ARCH</text>
+<line x1="324" y1="86" x2="559" y2="86" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="323" y="103" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">图号</text>
+<text x="405" y="103" fill="#182840" font-size="14" font-weight="650" text-anchor="start">A-201</text>
+<line x1="324" y1="113" x2="559" y2="113" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="323" y="130" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">版本</text>
+<text x="405" y="130" fill="#182840" font-size="14" font-weight="650" text-anchor="start">B</text>
+<line x1="324" y1="140" x2="559" y2="140" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="323" y="157" fill="#45566d" font-size="12.5" font-weight="400" text-anchor="start">图名</text>
+<text x="405" y="157" fill="#182840" font-size="14" font-weight="650" text-anchor="start">入口详图</text>
+<line x1="324" y1="167" x2="559" y2="167" stroke="#d3ddea" stroke-width="1" stroke-linecap="round"/>
+<text x="323" y="192" fill="#166c72" font-size="13" font-weight="650" text-anchor="start">以图纸为准逐项复核</text>
+<text x="617" y="79" fill="#945416" font-size="13" font-weight="650" text-anchor="start">专业_图号_版本_图名</text>
+<rect x="616" y="92" width="250" height="46" rx="6" fill="#faeddc" stroke-width="1"/>
+<text x="626" y="120" fill="#182840" font-size="13.5" font-weight="650" text-anchor="start">ARCH_A-201_B_入口详图.pdf</text>
+<text x="617" y="168" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">预览文件名，再生成副本</text>
+<text x="617" y="192" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">改用其他字段或调整排列顺序</text>
+</g></svg>

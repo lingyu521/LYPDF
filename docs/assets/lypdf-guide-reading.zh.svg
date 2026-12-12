@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="236" viewBox="0 0 900 236" xml:lang="zh" role="img" aria-labelledby="title desc">
+<title id="title">PDF 页面显示方式</title><desc id="desc">相同的工程页可在单页、双页和连续阅读中按不同方式排列。</desc>
+<g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Arial, sans-serif">
+<rect x="0.5" y="0.5" width="899" height="235" rx="12" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
+<rect x="16" y="16" width="278" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="28" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
+<text x="38" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">单页显示</text>
+<rect x="44" y="57" width="222" height="125" rx="5" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
+<path d="M127 65h46l10 10v96h-56Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M173 65v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="155.0" y="166" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A-201</text>
+<path d="M138 84h33v10h-12v20h-21" fill="none" stroke="#235c9f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="43" y="204" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">单张图纸占据视图</text>
+<rect x="311" y="16" width="278" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="323" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
+<text x="333" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">双页显示</text>
+<rect x="339" y="57" width="222" height="125" rx="5" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
+<path d="M375 72h60l10 10v82h-70Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M435 72v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="410.0" y="159" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A-201</text>
+<path d="M390 96h39v14h-13v17h-26" fill="none" stroke="#235c9f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M453 72h60l10 10v82h-70Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M513 72v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="488.0" y="159" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A-202</text>
+<path d="M468 96h39v14h-13v17h-26" fill="none" stroke="#235c9f" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="338" y="204" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">两页并排查阅</text>
+<rect x="606" y="16" width="278" height="204" rx="9" fill="#ffffff" stroke="#d3ddea" stroke-width="1"/>
+<rect x="618" y="29" width="3" height="15" rx="1.5" fill="#235c9f" stroke-width="1"/>
+<text x="628" y="42" fill="#182840" font-size="16" font-weight="650" text-anchor="start">连续阅读</text>
+<rect x="634" y="57" width="222" height="125" rx="5" fill="#f3f6fc" stroke="#d3ddea" stroke-width="1"/>
+<path d="M704 64h56l10 10v41h-66Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 64v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="737.0" y="110" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A-201</text>
+<path d="M715 78h28v9h-12v8h-16" fill="none" stroke="#235c9f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M704 120h56l10 10v41h-66Z" fill="#eaf2fd" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 120v10h10" fill="none" stroke="#235c9f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="737.0" y="166" fill="#235c9f" font-size="10" font-weight="650" text-anchor="middle">A-202</text>
+<path d="M715 134h28v9h-12v8h-16" fill="none" stroke="#235c9f" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="809" y1="85" x2="809" y2="152" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="809" y1="152" x2="805.52" y2="145.93" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
+<line x1="809" y1="152" x2="812.48" y2="145.93" stroke="#166c72" stroke-width="1.6" stroke-linecap="round"/>
+<text x="633" y="204" fill="#45566d" font-size="13" font-weight="400" text-anchor="start">上下滚动查对相邻页面</text>
+</g></svg>
