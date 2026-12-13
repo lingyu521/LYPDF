@@ -2,9 +2,11 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.3 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797100977067/LYPDF-1.0.0-beta.3-Home2-win-x64-gplv3-internal-setup.exe)**
+**[Download LYPDF 1.0.0-beta.3 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797172189486/LYPDF-1.0.0-beta.3-setup.exe)**
 
-No sign-in is needed. This beta installer is unsigned. Check it against `SHA256SUMS.txt` on the same release page before running it.
+[Build 1797172189486 and corresponding source](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797172189486/SHA256SUMS.txt) · [Previous build 1797100977067](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+
+No sign-in is needed. This beta installer is unsigned. Verify the SHA-256 checksum before running it.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -633,15 +635,15 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486)
 
 <a name="check-for-updates"></a>
 
 ### 13.2 Check for updates
 
-Visit [GitHub Releases](https://github.com/lingyu521/LYPDF/releases) for the latest beta. The published beta.3 build 1797100977067 still prompts for a token in the app. Use the website directly. No token is needed.
+Starting with beta.3 build 1797172189486, open **Help → Check for updates** to check for releases anonymously. Automatic checks at startup are off by default. You choose when to open the release page and download an update.
 
-The main branch supports anonymous update checks. Open **Help → Check for updates** to check manually, enable startup reminders or remove a token stored by an older build. Download opens the release page in your browser.
+If an older build asks for a token, download the new installer directly from [GitHub Releases](https://github.com/lingyu521/LYPDF/releases). After upgrading, you can remove a previously stored local token in **Check for updates**.
 
 <a name="checks-before-issuing-drawings"></a>
 <a name="6-checks-before-issuing-drawings"></a>

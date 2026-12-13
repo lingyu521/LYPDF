@@ -1,8 +1,10 @@
 <h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
-**[直接下载 LYPDF 1.0.0-beta.3 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797100977067/LYPDF-1.0.0-beta.3-Home2-win-x64-gplv3-internal-setup.exe)**
+**[直接下载 LYPDF 1.0.0-beta.3 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797172189486/LYPDF-1.0.0-beta.3-setup.exe)**
 
-无需登录即可下载。此测试版安装包尚未签名，运行前请核对同一发布页的 `SHA256SUMS.txt`。
+[构建 1797172189486 与对应源码](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797172189486/SHA256SUMS.txt) · [上一构建 1797100977067](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+
+无需登录即可下载。此测试版安装包尚未签名，运行前请核对 SHA-256。
 
 **面向建筑、工程与施工（AEC）的 Windows PDF 阅读器。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
 
@@ -627,15 +629,15 @@
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486)
 
 <a name="检查更新"></a>
 
 ### 13.2 检查更新
 
-可在 [GitHub Releases](https://github.com/lingyu521/LYPDF/releases) 查看最新测试版。已发布的 beta.3（构建 1797100977067）仍会在应用内提示输入令牌，直接使用网页即可，无需创建令牌。
+从 beta.3 构建 1797172189486 起，在「帮助 → 检查更新」中即可匿名查询新版。启动时自动检查默认关闭，可手动开启。发现更新后，由你决定是否前往发布页下载。
 
-当前主线源码已支持匿名检查。在「帮助 → 检查更新」中可手动检查或开启启动提醒，下载前由你确认。旧版保存的令牌可以在同一窗口移除。
+如果旧版仍提示输入令牌，请直接从 [GitHub Releases](https://github.com/lingyu521/LYPDF/releases) 下载新版，无需创建令牌。升级后可在「检查更新」窗口移除旧版保存在本机的令牌。
 
 <a name="使用与交付注意事项"></a>
 <a name="6-使用与交付注意事项"></a>
