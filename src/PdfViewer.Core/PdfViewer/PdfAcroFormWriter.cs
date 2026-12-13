@@ -109,7 +109,8 @@ public static class PdfAcroFormWriter
 				.Append("\n%%EOF");
 			byte[] bytes3 = Encoding.ASCII.GetBytes(stringBuilder.ToString());
 			memoryStream.Write(bytes3, 0, bytes3.Length);
-			File.WriteAllBytes(pdfPath, memoryStream.ToArray());
+			using (var output = new FileStream(pdfPath, FileMode.Create, FileAccess.Write, FileShare.None))
+				memoryStream.WriteTo(output);
 			return true;
 		}
 		catch (Exception ex)

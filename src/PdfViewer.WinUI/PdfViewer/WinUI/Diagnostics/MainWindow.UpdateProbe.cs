@@ -28,24 +28,21 @@ public sealed partial class MainWindow
 				?? throw new InvalidOperationException("The published build metadata is missing.");
 			_updatePreferences = new UpdatePreferences(directory);
 			await VerifyAboutIssueLinkAsync();
-			if (File.Exists(Path.Combine(directory, "live-private-repository")))
+			if (File.Exists(Path.Combine(directory, "live-public-repository")))
 			{
-				string token = _updatePreferences.SavedToken()
-					?? throw new InvalidOperationException("The isolated Windows credential is unavailable.");
-				var currentResult = await _releaseUpdates.CheckAsync(current, token, CancellationToken.None);
-				var olderResult = await _releaseUpdates.CheckAsync(current with { Number = current.Number - 1 }, token, CancellationToken.None);
+				var currentResult = await _releaseUpdates.CheckAsync(current, CancellationToken.None);
+				var olderResult = await _releaseUpdates.CheckAsync(current with { Number = current.Number - 1 }, CancellationToken.None);
 				RegionCheck(currentResult.Status == UpdateCheckStatus.Current &&
-					olderResult.Release?.Build == current, $"The private release must exactly match the installed build ({currentResult.Status}, {olderResult.Status}).");
-				File.WriteAllText(evidence, JsonSerializer.Serialize(new { Passed = true, AboutIssueLink = true, LivePrivateRepository = true, Current = current, Download = olderResult.Release!.Page.AbsoluteUri }));
+					olderResult.Release?.Build == current, $"The public release must exactly match the installed build ({currentResult.Status}, {olderResult.Status}).");
+				File.WriteAllText(evidence, JsonSerializer.Serialize(new { Passed = true, AboutIssueLink = true, LivePublicRepository = true, Current = current, Download = olderResult.Release!.Page.AbsoluteUri }));
 				Environment.Exit(0);
 				return;
 			}
 
-			const string syntheticToken = "github_pat_sample_only";
 			long next = current.Number + 1;
 			string tag = FormattableString.Invariant($"v{current.Version}-build.{next}");
 			string target = "https://github.com/lingyu521/LYPDF/releases/tag/" + tag;
-			var handler = new UpdateProbeHandler(syntheticToken,
+			var handler = new UpdateProbeHandler(
 				JsonSerializer.Serialize(new[]
 				{
 					Item(current.Version, next + 10, draft: true),
@@ -69,17 +66,13 @@ public sealed partial class MainWindow
 			var body = (StackPanel)_updateDialog!.Content;
 			T Find<T>(string tagName) where T : FrameworkElement =>
 				Visuals(body).OfType<T>().Single(item => Equals(item.Tag, tagName));
-			var status = Find<TextBlock>("updateStatus");
-			await RegionWaitAsync(() => status.Text == UiText.L("请先保存可读取私有仓库的 GitHub 令牌。"), "missing credentials are explained without a request");
-			RegionCheck(handler.Requests == 0, "opening the dialog without a credential does not call GitHub");
-			Find<PasswordBox>("updateToken").Password = syntheticToken;
-			Invoke(Find<Button>("updateSaveToken"));
+			RegionCheck(!Visuals(body).OfType<PasswordBox>().Any(), "public checks never prompt for credentials");
 			var download = Find<Button>("updateDownload");
 			await RegionWaitAsync(() => download.Visibility == Visibility.Visible && download.ActualWidth > 20 &&
 				download.ActualHeight > 20 && handler.Requests == 1, "a new build with the same version displays a download button");
-			RegionCheck(_updatePreferences.SavedToken() == syntheticToken &&
-				!File.ReadAllText(Path.Combine(directory, "settings.json")).Contains(syntheticToken, StringComparison.Ordinal),
-				"Windows protects the saved token");
+			RegionCheck(!_updatePreferences.Snapshot().HasLegacyToken &&
+				Find<Button>("updateRemoveToken").Visibility == Visibility.Collapsed,
+				"the public flow has no legacy token");
 			await CaptureDialogAsync(_updateDialog!, Path.Combine(directory, "update-available.png"));
 			Invoke(download);
 			await RegionWaitAsync(() => opened?.AbsoluteUri == target, "Download opens the verified GitHub release page");
@@ -90,27 +83,33 @@ public sealed partial class MainWindow
 
 			await CheckForUpdatesAtStartupAsync();
 			RegionCheck(StartupUpdateNotice.IsOpen && handler.Requests == 2, "opted-in startup shows a non-modal reminder");
-			RegionCheck(new UpdatePreferences(directory).ClaimAutomaticCheck(DateTimeOffset.UtcNow.AddHours(23)) == null,
+			RegionCheck(!new UpdatePreferences(directory).TryClaimAutomaticCheck(DateTimeOffset.UtcNow.AddHours(23)),
 				"another process reading the same state cannot check again in one day");
 			RegionCheck(!new UpdateBuild(current.Version, current.Number - 1).IsNewerThan(current) &&
 				new UpdateBuild("1.0.0-beta.10", 100).IsNewerThan(new UpdateBuild("1.0.0-beta.2", 200)),
 				"version and build order are numeric");
 
+			// Simulate an older installation, without creating any usable credential.
+			string path = Path.Combine(directory, "settings.json");
+			var legacy = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+			legacy["protectedToken"] = "unreadable-test-value";
+			File.WriteAllText(path, legacy.ToJsonString());
 			handler.Status = HttpStatusCode.Unauthorized;
 			((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
 			await RegionWaitAsync(() => _updateDialog is { IsLoaded: true }, "open the update dialog again");
 			body = (StackPanel)_updateDialog!.Content;
-			await RegionWaitAsync(() => Find<TextBlock>("updateStatus").Text == UiText.L("GitHub 令牌无效、已过期或缺少仓库读取权限。"),
-				"invalid credentials show a recoverable error");
+			await RegionWaitAsync(() => Find<TextBlock>("updateStatus").Text == UiText.L("无法访问公开版本列表，请稍后重试或打开 GitHub 发布页。"),
+				"a denied request offers a public fallback");
 			Invoke(Find<Button>("updateRemoveToken"));
-			await RegionWaitAsync(() => !_updatePreferences.Snapshot().HasToken && !StartupUpdateNotice.IsOpen,
-				"removing the credential clears the reminder and disables access");
+			await RegionWaitAsync(() => !_updatePreferences.Snapshot().HasLegacyToken, "legacy token removed locally");
+			RegionCheck(handler.Requests == 3 && _updatePreferences.Snapshot().Automatic &&
+				!_updatePreferences.TryClaimAutomaticCheck(DateTimeOffset.UtcNow), "removal preserves throttling and makes no request");
 			_updateDialog!.Hide();
 			await RegionWaitAsync(() => _updateDialog == null, "the update dialog can close after changing credentials");
 			File.WriteAllText(evidence, JsonSerializer.Serialize(new
 			{
 				Passed = true, AboutIssueLink = true, HelpCommand = true, SameVersionNewerBuild = true, OptInAndThrottle = true,
-				CredentialsProtected = true, InvalidCredentials = true, CanonicalBrowserUrl = target
+				AnonymousRequests = true, AccessDeniedHandled = true, LegacyTokenRemoved = true, CanonicalBrowserUrl = target
 			}));
 			Environment.Exit(0);
 		}
@@ -124,7 +123,7 @@ public sealed partial class MainWindow
 		{
 			tag_name = FormattableString.Invariant($"v{version}-build.{build}"), draft, prerelease = preview,
 			html_url = "https://example.invalid/other-release",
-			assets = new[] { new { name = $"LYPDF-{version}-Test-win-x64-gplv3-internal-setup.exe", state = "uploaded", size = 1024 } }
+			assets = new[] { new { name = $"LYPDF-{version}-setup.exe", state = "uploaded", size = 1024 } }
 		};
 	}
 
@@ -169,7 +168,7 @@ public sealed partial class MainWindow
 		return ((StackPanel)scrollViewer.Content).Children.OfType<TextBlock>().Single();
 	}
 
-	private sealed class UpdateProbeHandler(string token, string payload) : HttpMessageHandler
+	private sealed class UpdateProbeHandler(string payload) : HttpMessageHandler
 	{
 		public int Requests { get; private set; }
 		public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
@@ -178,8 +177,8 @@ public sealed partial class MainWindow
 			RegionCheck(request.Method == HttpMethod.Get &&
 				request.RequestUri?.Host == "api.github.com" &&
 				request.RequestUri.AbsolutePath == "/repos/lingyu521/LYPDF/releases" &&
-				request.Headers.Authorization?.Scheme == "Bearer" && request.Headers.Authorization.Parameter == token,
-				"the update client only sends its credential to the expected GitHub read endpoint");
+				request.Headers.Authorization == null && !request.Headers.Contains("Cookie"),
+				"the update client only reads the expected public GitHub endpoint anonymously");
 			Requests++;
 			return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(payload, Encoding.UTF8, "application/json") });
 		}

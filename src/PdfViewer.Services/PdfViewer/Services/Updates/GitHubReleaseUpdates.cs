@@ -82,11 +82,10 @@ public sealed class GitHubReleaseUpdates
 	private const string Repository = "lingyu521/LYPDF";
 	private const string Api = "https://api.github.com/repos/" + Repository + "/releases";
 	public static Uri ReleasesPage { get; } = new("https://github.com/" + Repository + "/releases");
-	public static Uri CredentialHelp { get; } = new("https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token");
 	private static readonly Regex TagPattern = new(@"\Av(?<version>[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+)-build\.(?<number>[0-9]{13})\z",
 		RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-	private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false })
+	private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
 	{
 		Timeout = TimeSpan.FromSeconds(12),
 		MaxResponseContentBufferSize = 2 * 1024 * 1024
@@ -95,11 +94,8 @@ public sealed class GitHubReleaseUpdates
 
 	public GitHubReleaseUpdates(HttpClient? client = null) => _client = client ?? SharedClient;
 
-	public async Task<UpdateCheckResult> CheckAsync(UpdateBuild current, string token, CancellationToken cancellationToken)
+	public async Task<UpdateCheckResult> CheckAsync(UpdateBuild current, CancellationToken cancellationToken)
 	{
-		if (!UpdatePreferences.IsValidToken(token))
-			return new(UpdateCheckStatus.AccessDenied);
-
 		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		timeout.CancelAfter(TimeSpan.FromSeconds(15));
 		AvailableRelease? best = null;
@@ -109,11 +105,11 @@ public sealed class GitHubReleaseUpdates
 			{
 				var uri = new Uri(FormattableString.Invariant($"{Api}?per_page={PageSize}&page={page}"));
 				using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-				request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 				request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 				request.Headers.UserAgent.ParseAdd("LYPDF-UpdateCheck/1.0");
 				request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
 				using var response = await _client.SendAsync(request, timeout.Token).ConfigureAwait(false);
+				timeout.Token.ThrowIfCancellationRequested();
 				if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound ||
 					(response.StatusCode == HttpStatusCode.Forbidden &&
 					 !response.Headers.TryGetValues("Retry-After", out _) &&
@@ -126,6 +122,7 @@ public sealed class GitHubReleaseUpdates
 				using var document = await JsonDocument.ParseAsync(content, cancellationToken: timeout.Token).ConfigureAwait(false);
 				if (document.RootElement.ValueKind != JsonValueKind.Array)
 					return new(UpdateCheckStatus.Unavailable);
+				timeout.Token.ThrowIfCancellationRequested();
 				foreach (var item in document.RootElement.EnumerateArray())
 				{
 					var release = ReadRelease(item);
@@ -176,8 +173,9 @@ public sealed class GitHubReleaseUpdates
 
 	private static bool IsSetup(JsonElement asset, string version) =>
 		StringProperty(asset, "name") is { } name &&
-		name.StartsWith("LYPDF-" + version + "-", StringComparison.Ordinal) &&
-		name.EndsWith("-win-x64-gplv3-internal-setup.exe", StringComparison.Ordinal) &&
+		(name == $"LYPDF-{version}-setup.exe" ||
+		 (name.StartsWith($"LYPDF-{version}-", StringComparison.Ordinal) &&
+		  name.EndsWith("-win-x64-gplv3-internal-setup.exe", StringComparison.Ordinal))) &&
 		StringProperty(asset, "state") == "uploaded" &&
 		asset.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out long bytes) && bytes > 0;
 

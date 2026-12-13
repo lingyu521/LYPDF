@@ -15,7 +15,7 @@
 
 第三方组件、原生引擎、模型、字体、图标及平台运行库沿用各自适用的许可和归属。服务端独立部署和提供的云服务可以另行授权、收费。随 GPL 桌面版分发的客户端代码按适用的 GPL 条款处理。
 
-有效授予的历史 Apache-2.0 权利继续适用相应副本。历史专有内测版依其随附许可。本地 GPL 候选的安装器与对应源码按同一构建清单配对，首发由维护者另行决定。
+有效授予的历史 Apache-2.0 权利继续适用相应副本。历史专有内测版依其随附许可。GPL 桌面版的安装器与对应源码按同一构建清单配对。公开测试版在项目发布页提供两者和校验值。
 
 ## English
 
@@ -23,6 +23,6 @@ Original LYPDF Desktop code that the rights holder can license in this candidate
 
 Third-party components, the native engine, models, fonts, icons and platform runtimes retain their applicable license terms and attributions. An independently operated cloud service may use separate terms and charge for access. Client code distributed with the GPL desktop edition is subject to the applicable GPL terms.
 
-Valid Apache-2.0 grants continue to apply to the relevant historical copies. Historical proprietary test editions are governed by their accompanying terms. The GPL candidate installer and source are paired through a build manifest. The maintainer will decide when to publish the first public release.
+Valid Apache-2.0 grants continue to apply to the relevant historical copies. Historical proprietary test editions are governed by their accompanying terms. A build manifest pairs each GPL desktop installer with its corresponding source. Public beta releases provide both files and checksums on the release page.
 
 [GPLv3 official text](https://www.gnu.org/licenses/gpl-3.0.en.html) · [Source availability](SOURCE-AVAILABILITY.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)

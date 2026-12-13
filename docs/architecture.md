@@ -1,22 +1,25 @@
-# LYPDF 当前架构（2026-10-20）
+# LYPDF 主线架构
 
-Windows 主宿主是 WinUI 3，.NET 10 / Windows App SDK。旧 WPF 在 legacy/wpf，作为历史功能参考；不是当前发布入口。
+适用于 Windows x64 的 1.0.0-beta.3 主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
 
-## 目录与依赖
+## 工程边界
 
-- src/PdfViewer.WinUI：窗口、对话框、主题、Sessions；Rendering/MainWindow.Rendering.cs 承载渲染编排；MainWindow.Lifecycle.cs 承载退出收尾；MainWindow.Persistence.cs 与 Panels 中提交方法负责编辑事务。
-- src/PdfViewer.Core：PdfDocument、PDFium 边界、PDF 内容编辑、批注读写、UndoRedo、原子文件替换；不依赖 UI。
-- src/PdfViewer.Services：批注、OCR、导出等服务和遗留测试钩子；Automation 目录提供无 UI 的文件工作流，依赖 Core 与中立 Automation 契约。
-- src/PdfViewer.Automation：版本契约、DTO、授权路径、DPAPI 凭据及命名管道；不依赖 UI、MCP SDK 或 PDFium。
-- src/PdfViewer.Mcp：独立 stdio Console 桥接，官方 MCP SDK 只在此层；通过管道调用应用或 Worker，不加载原生 PDF 引擎。
-- src/PdfViewer.Automation.Worker：独立 Console 文件执行端，初始化原生引擎并托管 Services 后台业务，无 WinUI 依赖。
-- src/PdfViewer.Localization：纯 .NET 的中英文界面资源与格式化；WinUI 显式引用，PDF、Services 和 MCP 不依赖它。
-- src/PdfViewer.Tests：纯逻辑 xUnit。
-- libs：8 个配套原生 DLL；native：commit、构建参数、补丁、新增源码与 hash。
-- src/PdfViewer.WinUI/Diagnostics：批注和 flatten 的真实窗口探针，保留 partial class 以避免重复实现产品逻辑。
-- tools：显式验收、独立进程 native 探针、符号化与历史工具。工具注册见 handoff/测试入口与功能矩阵.md。
+[解决方案](../LYPDF.slnx) 包含十个工程。文件夹名沿用 `PdfViewer`，可执行文件使用 `LYPDF` 前缀。
 
-依赖方向：WinUI → Services/Core → PDFium。窗口状态依旧由 partial MainWindow 管理，本轮没有宣称完成 MVVM 或 RenderOrchestrator 独立服务化。
+| 工程 | 负责内容 | 直接工程依赖 |
+| --- | --- | --- |
+| Core | PDF 对象、几何、编辑事务、原生调用与串行门 | 无 |
+| Automation | MCP 与桌面的共享契约、路径授权、实例和管道 | 无 |
+| Localization | 中英文资源与格式化 | 无 |
+| Cursors | 光标资源 | 无 |
+| Services | 文件工作流、绘图转换、离线 OCR、恢复、诊断、公开版本查询 | Core、Automation |
+| WinUI | 独立窗口、会话、输入、视图、绘制与命令调度 | Services、Core、Automation、Localization、Cursors |
+| Mcp | 通过 stdio 暴露工具，调用指定窗口或后台进程 | Automation |
+| Automation.Worker | 在独立进程中执行文件操作 | Services、Core、Automation |
+| Cad.Worker | 在独立进程中写 DWG、DXF 并隔离失败 | Services、Core |
+| Tests | 纯逻辑回归，链接少量不依赖 UI 的生产源码 | Core、Automation |
+
+四个可执行宿主共享固定的 .NET 补丁版本，分别交付运行时。Windows App Runtime 按共享框架检测。原生输入由 `build-inputs.lock.json` 确认，重建和复用是两种不同的验收范围。
 
 ## 必须保持的契约
 
@@ -28,15 +31,11 @@ Windows 主宿主是 WinUI 3，.NET 10 / Windows App SDK。旧 WPF 在 legacy/wp
 6. 每会话独立撤销历史；dirty 使用修订身份及非空页批注指纹。颜色处理的撤销只恢复内存，不能隐式写盘。
 7. 关闭窗口先停调度、使代际过期、异步等待 native 门并释放，再关闭 Dispatcher。
 
-## 构建与交付
+## 验证与演进
 
-`dotnet build src/PdfViewer.WinUI/PdfViewer.WinUI.csproj -c Debug`
+主线运行 `./scripts/test-main.ps1`，结果中的 `structure.json` 记录工程依赖、文档链接和源码规模。真实文件事务、进程通信和界面行为分别使用[定点验收](development/publishing.md)。诊断入口仍编入宿主，纯逻辑测试无法覆盖完整窗口生命周期。
 
-`dotnet test src/PdfViewer.Tests/PdfViewer.Tests.csproj -c Release`
-
-内部样机：Git Bash 运行 `bash publish_poc.sh winui`。正式包：publish_release.sh。样机发布与测试是两个独立动作；日常迭代按本批改动定点验证。2026-10-13 授权的全功能验收使用 acceptance_matrix.py，不把它当作每次迭代门禁。
-
-后续维护边界：按文档事务和渲染协作对象小步提取；Diagnostics 已物理分离但仍编入宿主，不代表生产/测试程序集完全隔离。
+大窗口类按业务操作逐步拆分。保留 UI 线程调度、文档身份、取消和提交顺序。适合先抽取可独立测试的范围计算、状态判断与格式转换。涉及用户文档写入的改动需同时验证中断、冲突、回读和原件保护。
 
 ## MCP 与智能体接入
 
@@ -59,4 +58,8 @@ MCP 对外坐标为 `displayCropTopLeftPt`：按文档自身 Rotate 展示的 Cr
 
 快照、任务和计划拥有显式生命周期及配额。原生门在后台任务持有与释放，进入后重查文档与修订；同进程批量导出仍可能占用门较长时间。独立 Worker 用于隔离 GUI 争用，不保证任意 PDF 的 OCR/渲染速度。
 
-alpha.3 提供 16 项读取、定位、导出和单模板图纸整编工具。实时批注编辑、远程服务、开发探针 MCP 化及跨进程任务恢复仍为后续范围。完整参数与升级规则见 [使用说明](mcp/使用说明.md)，实施范围和验证见 [验收报告](handoff/MCP首批实施与验收报告.md)。
+当前契约 1 提供 24 项工具，列表以 [工具清单](mcp/version.json) 和 [ToolCatalog](../src/PdfViewer.Mcp/PdfViewer/Mcp/ToolCatalog.cs) 一致为准。用法见 [MCP 说明书](mcp/LYPDF-MCP使用说明书.md)。保留命名管道的用户与会话限制，分开记录受限会话结果和正常用户会话验收。
+
+## 更新与反馈
+
+主线仅匿名读取公开 Release 列表。自动检查需要用户启用，浏览器下载由用户确认。GitHub Issues 公开可见，诊断上报走单独的知情确认流程。详见 [ADR-0016](adr/0016-public-updates.md) 和 [隐私说明](../licenses/PRIVACY-NOTICE.md)。

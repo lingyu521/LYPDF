@@ -15,9 +15,11 @@
 
 本机会产生设置、最近文件路径、缩略图、日志、缓存及临时文档副本；对于可恢复的 PDF，LYPDF 还会在本机用户目录记录未保存的批注和书签、源文件路径及校验值，供另存恢复副本使用。恢复记录不会随诊断包导出；操作系统还可能产生转储、交换文件和系统错误报告。日志可能包含文件名、路径或错误上下文，临时副本可能包含文档内容。请根据保密需要管理本地存储；卸载不保证删除全部历史数据，更不提供安全擦除。
 
-「帮助 → 检查更新」使用你的 GitHub 仓库读取令牌请求私有仓库 lingyu521/LYPDF 的发布列表。启动自动检查默认关闭。开启并保存令牌后，各窗口共享检查时间，24 小时内最多自动检查一次。手动检查可单独发起。请求发送至 api.github.com，包含读取令牌、分页参数和更新客户端标识，GitHub 也能收到网络地址。版本比较在本机完成，检查时不附带 PDF、批注、文件路径或日志。令牌受当前 Windows 用户的 DPAPI 保护，可在检查更新窗口关闭自动检查并移除令牌。若需撤销授权，请在 GitHub 账户设置中撤销令牌。点击下载会在浏览器打开发布页。
+「帮助 → 检查更新」向 api.github.com 匿名请求 lingyu521/LYPDF 的公开版本列表。GitHub 会收到网络地址、分页参数和更新客户端标识。版本比较在本机完成，检查不发送令牌、PDF、批注、文件路径或日志。点击下载会在浏览器打开项目发布页。启动检查默认关闭，旧版的私有仓库设置不会开启新版的自动检查。启用后，各窗口共享检查时间，24 小时内最多自动检查一次。手动检查不受此间隔限制。
 
-「关于 → 问题反馈」用浏览器打开 [GitHub Issues](https://github.com/lingyu521/LYPDF/issues)。打开网页不会自动提交问题。主动提交的内容按该仓库的访问权限对有权访问者可见。提交前请隐去项目名、图号、业主信息、文件路径及截图和日志中的敏感内容。
+旧版保存在本机的加密令牌不会被解密或发送。可在检查更新窗口移除本机副本。如需撤销授权，请前往 GitHub 账户设置。
+
+「关于 → 问题反馈」用浏览器打开 [GitHub Issues](https://github.com/lingyu521/LYPDF/issues)。打开网页不会自动提交问题。这里是公开仓库，任何人都能看到你提交的问题和附件。提交前请隐去项目名、图号、业主信息、文件路径及截图和日志中的敏感内容。
 
 本机恢复记录按最后写入时间保留 14 天。在启动检查、手动恢复或写入时，清理可核验且编辑进程已结束的过期记录。可从帮助菜单手动删除所选记录。清理仅在程序运行且存储可访问时执行。
 
@@ -31,9 +33,11 @@
 
 ## English
 
-Help → Check for updates requests the release list of the private lingyu521/LYPDF repository from api.github.com. Automatic startup checks are off by default. When enabled with a saved token, independent windows share one automatic check per 24 hours. You can check manually. GitHub receives the read token, paging parameters, client identifier and network address. Comparison runs locally. This request omits documents, annotations, paths and logs. The token is protected by Windows DPAPI for the current user. Turn off startup checks and remove the token in the update dialog. Revoke it in GitHub settings to cancel the grant. Download opens the release page in your browser.
+Help → Check for updates requests public releases for lingyu521/LYPDF anonymously from api.github.com. GitHub receives your network address, pagination parameters and the update client identifier. Versions are compared locally. The request excludes tokens, PDFs, annotations, paths and logs. Download opens the project release page in your browser. Startup checks default to off, including when upgrading from private builds. If enabled, all windows share one automatic check per 24 hours. You can check manually at any time.
 
-About → Report an issue opens [GitHub Issues](https://github.com/lingyu521/LYPDF/issues) in a browser. You choose whether to submit. People with repository access can see issues under its visibility rules. Redact project and client names, drawing identifiers, paths, screenshots and logs before posting.
+An encrypted token saved by an old build is never decrypted or sent. Remove its local copy in the update dialog. To revoke access, use GitHub account settings.
+
+About → Report an issue opens [GitHub Issues](https://github.com/lingyu521/LYPDF/issues) in a browser. You choose whether to submit. Anyone can see issues and attachments submitted to this public repository. Redact project and client names, drawing identifiers, paths, screenshots and logs before posting.
 
 At startup, recovery or checkpoint writes, inactive verified recovery records older than 14 days are pruned. You can also delete a selected recovery record from Help. Cleanup requires running the application and access to local storage.
 

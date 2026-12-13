@@ -17,7 +17,7 @@ function Check($Condition,[string]$Message){if(!$Condition){throw $Message}}
 function Run-EditorProbe([string]$Path,[string]$Mode,[switch]$ForceClose) {
     $env:LYPDF_RECOVERY_FIXTURES=$Path
     $env:LYPDF_RECOVERY_MODE=$Mode
-    $p=Start-Process -FilePath $exe -ArgumentList '--selftest-ui-recovery' -PassThru
+    $p=Start-Process -FilePath $exe -ArgumentList '--selftest-ui-recovery' -WindowStyle Hidden -PassThru
     try {
         $result=Join-Path $Path "$Mode.result"
         for($i=0;$i -lt 350 -and !(Test-Path -LiteralPath $result) -and !$p.HasExited;$i++){Start-Sleep -Milliseconds 150}

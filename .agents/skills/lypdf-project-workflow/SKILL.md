@@ -1,12 +1,14 @@
 ---
 name: lypdf-project-workflow
-description: Maintain the recovered LYPDF Windows development workspace and publish local Debug samples or Release payloads. Use for repository layout, cleanup, build output locations, sample delivery, and installer handoff.
+description: Build, validate, package and troubleshoot LYPDF on Windows. Use for a local sample, release verification, source companion, setup handoff, or workspace cleanup.
 ---
 
-# LYPDF 开发与发布
+# LYPDF 本机开发与交付
 
-1. 从项目根目录读取 `docs/development/publishing.md`。核对 `LYPDF.slnx` 和 `Directory.Build.props`，确认当前工程和构建目录。
-2. 将功能修改放入现有职责层。SVG 在 `Resources/` 维护。WinUI 采用源码 XAML 和锁定的 NuGet 版本，发布另外需要经校验的字体、OCR 模型包和微软运行库。恢复现场和历史证据位于 `archive/recovery/`。LYpdfium 的维护源码和运行包位于 `native/`，当前版本由 `native/active-runtime.json` 指定。相邻 `../PDFium/pdfium/` 为保留的 PDFium 基线。
-3. 用 PowerShell 7 运行 `.\scripts\publish.ps1 -Configuration Debug` 或 `.\scripts\publish.ps1 -Configuration Release`。常规发布由 `native/active-runtime.json` 选择完整 LYpdfium 运行包。显式验证其他内核构建时使用 `-PdfiumBuildDirectory`。交付时核对产物清单中的内核版本与 DLL 名称。构建基线和复现步骤见发布说明。渲染生命周期修复使用 Release 的 -VerifyRenderLifecycle 开关，验证通过后更新最新发布。
-4. 核对 `PUBLISH_DIR` 和该渠道的 `latest.json`，使用具体构建目录的 `LYPDF.WinUI.exe`，并从发布说明的「本机测试图纸」选取与本次改动相关的样图。涉及写入的验证使用副本。交付时给出该构建的路径、配置和实际测试范围。需要安装包时从经验证的 Release 载荷打包并验收。
-5. 清理前根据文档判断目录是否可以从源码与已锁定依赖重建，检查活跃进程、各渠道最新记录和回退需求。保留源文件、独立运行依赖、恢复证据、样图及仍有效的构建。
+在目标工作树运行 `git status -sb` 和 `git rev-parse --show-toplevel`。核对根路径和最新提交。同名分支可能来自不同工作树。
+
+- **回归**　用 PowerShell 7.4+ 运行 `./scripts/test-main.ps1`。离线还原时传入 `-NuGetSource` 和 `-PackagesDirectory`。在输出的目录中查看结构检查、编译日志和测试结果。
+- **本机试用**　按 `docs/development/publishing.md` 准备已锁定的原生包、字体和 OCR 推理包。在 `./scripts/publish.ps1` 上指定 `-Configuration Debug` 或 `Release`。仅验证时加 `-StageOnly`，从输出读取 `CANDIDATE_DIR`，保留原渠道指针。外置内核用 `-PdfiumBuildDirectory` 指向完整 DLL 目录。独立试验包若未配对源码，应另核对八项原生哈希。正式更新本机渠道才使用 `PUBLISH_DIR`。
+- **定点验证**　用候选目录运行相应脚本，证据放新目录。保存与恢复使用副本。更新检查用 `./scripts/test-update-check.ps1 -CandidateDirectory $candidate -EvidenceDirectory $freshDir`。区分离线模拟、真实 API 和 Windows 会话权限。
+- **打包**　在干净的候选提交上按发布说明生成源码 ZIP，构建时传入同一份 `-SourceArchive`。核对构建号、内核、安装包、源码和 SHA-256。保留已发布附件名。对外发布按用户指定的仓库、标签和范围执行。
+- **清理**　先核对正在使用的进程、最新渠道、回退版本与可复建输入。保留用户文件、独立依赖、证据和恢复资料。

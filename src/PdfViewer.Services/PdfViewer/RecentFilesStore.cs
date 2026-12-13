@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 
 namespace PdfViewer;
 
@@ -31,39 +32,66 @@ public sealed class RecentFilesStore
 
 	public static RecentFilesStore Load(string? filePath = null)
 	{
-		RecentFilesStore recentFilesStore = new RecentFilesStore(filePath);
+		var store = new RecentFilesStore(filePath);
+		try { store.ReadItems(); }
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+		return store;
+	}
+
+	private void ReadItems()
+	{
+		using var input = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+		var entries = JsonSerializer.Deserialize<List<RecentFileEntry>>(input, Opt);
+		if (entries == null) return;
+		foreach (var entry in entries)
+		{
+			if (entry == null || string.IsNullOrWhiteSpace(entry.Path)) continue;
+			entry.Path = Normalize(entry.Path);
+			_items.Add(entry);
+		}
+		_items.Sort((a, b) => b.LastOpenedUtc.CompareTo(a.LastOpenedUtc));
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		_items.RemoveAll(item => !seen.Add(item.Path));
+		if (_items.Count > Capacity)
+			_items.RemoveRange(Capacity, _items.Count - Capacity);
+	}
+
+	// Other windows may have changed the list since this window opened. Read
+	// and update it under one cross-process lock, without reviving stale entries.
+	public bool Remember(string path)
+	{
+		if (string.IsNullOrWhiteSpace(path)) return false;
 		try
 		{
-			if (!File.Exists(recentFilesStore._filePath))
-			{
-				return recentFilesStore;
-			}
-			List<RecentFileEntry> list = JsonSerializer.Deserialize<List<RecentFileEntry>>(File.ReadAllText(recentFilesStore._filePath), Opt);
-			if (list == null)
-			{
-				return recentFilesStore;
-			}
-			foreach (RecentFileEntry item in list)
-			{
-				if (item != null && !string.IsNullOrWhiteSpace(item.Path))
-				{
-					item.Path = Normalize(item.Path);
-					recentFilesStore._items.Add(item);
-				}
-			}
-			recentFilesStore._items.Sort((RecentFileEntry a, RecentFileEntry b) => b.LastOpenedUtc.CompareTo(a.LastOpenedUtc));
-			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			recentFilesStore._items.RemoveAll(item => !seen.Add(item.Path));
-			if (recentFilesStore._items.Count > Capacity)
-			{
-				recentFilesStore._items.RemoveRange(Capacity, recentFilesStore._items.Count - Capacity);
-			}
+			Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_filePath))!);
+			using var gate = EnterWriteGate();
+			var latest = new RecentFilesStore(_filePath);
+			try { latest.ReadItems(); }
+			catch (FileNotFoundException) { }
+			latest.Push(path);
+			latest.Write();
+			_items.Clear();
+			_items.AddRange(latest.Items);
+			return true;
 		}
-		catch
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
 		{
+			// Do not overwrite a temporarily unreadable or damaged file.
+			Push(path);
+			return false;
 		}
-		return recentFilesStore;
 	}
+
+	private FileStream EnterWriteGate()
+	{
+		for (int retry = 0; ; retry++)
+		{
+			try { return new FileStream(_filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+			catch (IOException) when (retry < 3) { Thread.Sleep(10); }
+		}
+	}
+
+	private void Write() => AtomicFile.Write(_filePath, JsonSerializer.SerializeToUtf8Bytes(_items, Opt));
 
 	private static string Normalize(string path)
 	{
@@ -125,15 +153,14 @@ public sealed class RecentFilesStore
 	{
 		try
 		{
-			string directoryName = Path.GetDirectoryName(_filePath);
+			string? directoryName = Path.GetDirectoryName(_filePath);
 			if (!string.IsNullOrEmpty(directoryName))
 			{
 				Directory.CreateDirectory(directoryName);
 			}
-			File.WriteAllText(_filePath, JsonSerializer.Serialize(_items, Opt));
+			using var gate = EnterWriteGate();
+			Write();
 		}
-		catch
-		{
-		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
 	}
 }

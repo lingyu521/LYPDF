@@ -69,8 +69,18 @@ return await done.Task.WaitAsync(TimeSpan.FromMinutes(3)) ? 0 : 1;
 $out = Join-Path $work 'bin-tests'
 & dotnet build $project -c Release -o $out "-p:TestBin=$bin" -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false -p:UseSharedCompilation=false --source $bin -nr:false -v:q
 if ($LASTEXITCODE) { throw 'Could not build the offline test runner.' }
-& dotnet (Join-Path $out 'RunTests.dll') $proof $sha
-if ($LASTEXITCODE -or !(Test-Path -LiteralPath $proof) -or
+# Some sandbox profiles permit creating temp files but not renaming them.
+# Keep file tests on the evidence volume and scope the override to the runner.
+$testTemp = (New-Item -ItemType Directory -Path (Join-Path $work 'temp')).FullName
+$previousTemp, $previousTmp = $env:TEMP, $env:TMP
+try {
+    $env:TEMP = $env:TMP = $testTemp
+    & dotnet (Join-Path $out 'RunTests.dll') $proof $sha
+    $runnerStatus = $LASTEXITCODE
+} finally {
+    $env:TEMP, $env:TMP = $previousTemp, $previousTmp
+}
+if ($runnerStatus -or !(Test-Path -LiteralPath $proof) -or
     !(Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json).success -or
     (Get-FileHash -LiteralPath $dll).Hash -ne $sha) { throw "Offline tests failed. See $work." }
 "OFFLINE_TEST_PROOF=$proof"

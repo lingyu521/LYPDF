@@ -516,7 +516,8 @@ public static class PdfPageLabels
 				.Append("\n%%EOF");
 			byte[] bytes3 = Encoding.ASCII.GetBytes(stringBuilder.ToString());
 			memoryStream.Write(bytes3, 0, bytes3.Length);
-			File.WriteAllBytes(pdfPath, memoryStream.ToArray());
+			using (var output = new FileStream(pdfPath, FileMode.Create, FileAccess.Write, FileShare.None))
+				memoryStream.WriteTo(output);
 			Log($"wrote {list.Count} page-label rules as obj#{num3}, catalog updated as obj#{rootObjNum}, xref@{length3}");
 			return true;
 		}

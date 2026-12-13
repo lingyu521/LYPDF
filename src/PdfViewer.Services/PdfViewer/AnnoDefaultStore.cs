@@ -62,11 +62,11 @@ public static class AnnoDefaultStore
 			{
 				Directory.CreateDirectory(directoryName);
 			}
-			string contents = JsonSerializer.Serialize(_map, new JsonSerializerOptions
+			byte[] contents = JsonSerializer.SerializeToUtf8Bytes(_map, new JsonSerializerOptions
 			{
 				WriteIndented = true
 			});
-			File.WriteAllText(FilePath, contents);
+			AtomicFile.Write(FilePath, contents);
 		}
 		catch
 		{

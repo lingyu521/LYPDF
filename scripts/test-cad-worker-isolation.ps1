@@ -321,7 +321,7 @@ if($OnlineFixtureDirectory){
     [IO.File]::WriteAllText((Join-Path $EvidenceDirectory 'online-probe-directory.txt'), $OnlineFixtureDirectory)
 }
 $env:LYPDF_CAD_ISOLATION_FIXTURES=$EvidenceDirectory
-$p=Start-Process -FilePath (Join-Path $CandidateDirectory 'LYPDF.WinUI.exe') -ArgumentList '--selftest-ui-cad-isolation' -PassThru
+$p=Start-Process -FilePath (Join-Path $CandidateDirectory 'LYPDF.WinUI.exe') -ArgumentList '--selftest-ui-cad-isolation' -WindowStyle Hidden -PassThru
 try {
     if(!$p.WaitForExit(90000)) { throw 'WinUI CAD isolation did not finish' }
     $text=Get-Content -LiteralPath (Join-Path $EvidenceDirectory 'cad-isolation-ui.result') -Raw

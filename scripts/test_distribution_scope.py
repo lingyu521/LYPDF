@@ -33,6 +33,19 @@ class DistributionScope(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_sources(z)
 
+    def test_screenshots_require_reviewed_path_and_content(self):
+        key = "docs/assets/screenshots/lypdf-theme-light.jpg"
+        data = b"synthetic"
+        lock = {"LYPDF/build/reviewed-graphics.json": json.dumps({key: hashlib.sha256(data).hexdigest()})}
+        with ZipFile(io.BytesIO(archive(lock | {"LYPDF/" + key: data}))) as z:
+            self.assertEqual(check_sources(z), 1)
+        for contents in ({}, {key: b"changed"}, {key: data, "docs/assets/screenshots/addition.jpg": data},
+                         {key: data, "docs/assets/training/crop.png": data}):
+            with self.subTest(names=list(contents)), ZipFile(io.BytesIO(archive(
+                    lock | {"LYPDF/" + k: v for k, v in contents.items()}))) as z:
+                with self.assertRaises(ValueError):
+                    check_sources(z)
+
     def test_ocr_archive(self):
         entries = {n: b"x" for n in MODEL_ENTRIES}
         entries["dict.txt"] = b"a\n" * 18708

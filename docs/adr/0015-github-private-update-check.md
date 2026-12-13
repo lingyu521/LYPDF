@@ -1,6 +1,6 @@
 # ADR-0015 私有 GitHub 内测更新检查
 
-- 状态　内测实现
+- 状态　私有访问方案已由 [ADR-0016](0016-public-updates.md) 替代，下文记录旧客户端行为
 - 日期　2026-12-07
 - 适用范围　LYPDF 1.0 系列 Windows 内测版
 - 相关记录　[ADR-0008](0008-source-build-and-offline-installer.md) · [ADR-0013](0013-gpl-desktop-release.md)

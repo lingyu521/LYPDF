@@ -57,7 +57,7 @@ public sealed class OverlayCompareStore
 		try
 		{
 			Directory.CreateDirectory(Path.GetDirectoryName(_filePath));
-			File.WriteAllText(_filePath, JsonSerializer.Serialize(Config, Opt));
+			AtomicFile.Write(_filePath, JsonSerializer.SerializeToUtf8Bytes(Config, Opt));
 		}
 		catch
 		{

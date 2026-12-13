@@ -16405,34 +16405,34 @@
     "enUS": "Automatically check for updates after startup"
   },
   {
-    "key": "S_55de2727bde5",
-    "zhCN": "GitHub 读取令牌",
-    "enUS": "GitHub read token"
+    "key": "S_5306856ea11f",
+    "zhCN": "移除旧版保存的本机令牌",
+    "enUS": "Remove legacy token from this device"
   },
   {
-    "key": "S_6e5f1bf9c8e5",
-    "zhCN": "保存令牌",
-    "enUS": "Save token"
+    "key": "S_8b4c0e63d5f3",
+    "zhCN": "通过 GitHub 公开发布页检查更新，无需登录或提供令牌。",
+    "enUS": "Updates use public GitHub releases. No sign-in or token is needed."
   },
   {
-    "key": "S_407d0e717677",
-    "zhCN": "移除令牌",
-    "enUS": "Remove token"
+    "key": "S_c6afdbb43e1a",
+    "zhCN": "旧令牌已从本机移除。如需撤销授权，请前往 GitHub 设置。",
+    "enUS": "The old token was removed from this device. Revoke it in GitHub settings to cancel access."
   },
   {
-    "key": "S_7d60ca9b1a56",
-    "zhCN": "创建读取令牌",
-    "enUS": "Create a read token"
+    "key": "S_b0e82ed7ed5a",
+    "zhCN": "无法访问公开版本列表，请稍后重试或打开 GitHub 发布页。",
+    "enUS": "Cannot access public releases. Try again later or open GitHub releases."
   },
   {
-    "key": "S_3b055f028cdf",
-    "zhCN": "GitHub 访问",
-    "enUS": "GitHub access"
+    "key": "S_d60b38082fbc",
+    "zhCN": "当前已是最新测试版本。",
+    "enUS": "You have the latest beta."
   },
   {
-    "key": "S_3cb730ff52d4",
-    "zhCN": "私有内测需要该仓库的读取权限。创建令牌时选择 LYPDF 仓库，并将 Contents 权限设为只读。",
-    "enUS": "The private beta requires repository read access. When creating the token, select the LYPDF repository and set Contents to read-only."
+    "key": "S_b328f82cf2f5",
+    "zhCN": "暂无可下载的测试版本。",
+    "enUS": "No beta is available for download."
   },
   {
     "key": "S_e3c7313eb635",
@@ -16450,11 +16450,6 @@
     "enUS": "This build is missing its update version information."
   },
   {
-    "key": "S_f09b4c23c490",
-    "zhCN": "请先保存可读取私有仓库的 GitHub 令牌。",
-    "enUS": "Save a GitHub token with read access to the private repository."
-  },
-  {
     "key": "S_91834aebecab",
     "zhCN": "正在检查更新…",
     "enUS": "Checking for updates…"
@@ -16465,29 +16460,9 @@
     "enUS": "Update available to {0} · Build {1}"
   },
   {
-    "key": "S_9ff5361020a8",
-    "zhCN": "当前已是最新内测版本。",
-    "enUS": "You have the latest private beta."
-  },
-  {
-    "key": "S_e23128cec4d3",
-    "zhCN": "暂无可下载的内测版本。",
-    "enUS": "There is no private beta to download yet."
-  },
-  {
-    "key": "S_b158c2468a34",
-    "zhCN": "GitHub 令牌无效、已过期或缺少仓库读取权限。",
-    "enUS": "The GitHub token is invalid, expired, or lacks repository read access."
-  },
-  {
     "key": "S_dfdde239e0e0",
     "zhCN": "暂时无法检查更新，请稍后再试。",
     "enUS": "Unable to check for updates. Please try again later."
-  },
-  {
-    "key": "S_88cead8ec987",
-    "zhCN": "请输入有效的 GitHub 读取令牌。",
-    "enUS": "Enter a valid GitHub read token."
   },
   {
     "key": "S_84eef2ec185d",

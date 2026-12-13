@@ -80,6 +80,15 @@ public static class PdfAssembly
 		return list.ToArray();
 	}
 
+	public static List<PdfSplitPart> ByRanges(int[] pages, int pageCount, string ranges)
+	{
+		var included = pages.ToHashSet();
+		return ranges.Replace('；', ';').Split(';')
+			.Select((range, index) => new PdfSplitPart((index + 1).ToString(),
+				ParsePages(range, pageCount).Where(included.Contains).ToArray()))
+			.Where(part => part.Pages.Length != 0).ToList();
+	}
+
 	public static List<PdfSplitPart> ByCount(int[] pages, int size)
 	{
 		if (size < 1)
@@ -115,23 +124,24 @@ public static class PdfAssembly
 		{
 			throw new InvalidOperationException("指定层级没有指向页面的书签。");
 		}
-		List<PdfSplitPart> list = new List<PdfSplitPart>();
-		int[] array = pages.Where((int p) => p < selected[0].Page).ToArray();
-		if (array.Length != 0)
+		// Bucket 0 precedes the first bookmark. Walk pages in selection order so
+		// reversed ranges and duplicates survive within each bookmark interval.
+		var starts = Array.ConvertAll(selected, item => item.Page);
+		var buckets = new List<int>?[starts.Length + 1];
+		foreach (int page in pages)
 		{
-			list.Add(new PdfSplitPart("书签前页面", array));
+			int position = Array.BinarySearch(starts, page);
+			int bucket = position >= 0 ? position + 1 : ~position;
+			(buckets[bucket] ??= new List<int>()).Add(page);
 		}
-		for (int num = 0; num < selected.Length; num++)
+		var parts = new List<PdfSplitPart>();
+		for (int i = 0; i < buckets.Length; i++)
 		{
-			int start = selected[num].Page;
-			int end = ((num + 1 < selected.Length) ? selected[num + 1].Page : int.MaxValue);
-			int[] array2 = pages.Where((int p) => p >= start && p < end).ToArray();
-			if (array2.Length != 0)
-			{
-				list.Add(new PdfSplitPart(selected[num].Title, array2));
-			}
+			if (buckets[i] is { } bucket)
+				parts.Add(new PdfSplitPart(i == 0 ? "书签前页面" : selected[i - 1].Title, bucket.ToArray()));
 		}
-		return list;
+		return parts;
+
 		static IEnumerable<OutlineItem> At(IEnumerable<OutlineItem> nodes, int depth)
 		{
 			if (depth > 1)
@@ -157,7 +167,8 @@ public static class PdfAssembly
 		{
 			return name;
 		}
-		return name.Substring(0, 100).TrimEnd(new char[2] { ' ', '.' });
+		int end = char.IsHighSurrogate(name[99]) ? 99 : 100;
+		return name[..end].TrimEnd(' ', '.');
 	}
 
 	public static List<OutlineItem> RemapBookmarks(IEnumerable<OutlineItem> tree, Dictionary<int, int> pages)
@@ -197,6 +208,7 @@ public static class PdfAssembly
 		List<PageLabelRule> list = new List<PageLabelRule>();
 		List<OutlineItem> list2 = new List<OutlineItem>();
 		int num2 = 0;
+		bool ownsTemporary = false;
 		string text = Path.Combine(Path.GetTempPath(), "lypdf-assembly-" + Guid.NewGuid().ToString("N") + ".pdf");
 		try
 		{
@@ -312,7 +324,11 @@ public static class PdfAssembly
 			{
 				throw new IOException("导出失败。");
 			}
-			File.WriteAllBytes(text, memoryStream2.ToArray());
+			using (var file = new FileStream(text, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+			{
+				ownsTemporary = true;
+				memoryStream2.WriteTo(file);
+			}
 			if (keepLabels && !PdfPageLabels.WritePageLabels(text, list, num2))
 			{
 				throw new IOException("输出页标签失败。");
@@ -332,7 +348,7 @@ public static class PdfAssembly
 		finally
 		{
 			PdfiumNative.FPDF_CloseDocument(num);
-			if (File.Exists(text))
+			if (ownsTemporary && File.Exists(text))
 			{
 				File.Delete(text);
 			}

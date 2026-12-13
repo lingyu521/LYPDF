@@ -18,6 +18,14 @@
     <ProjectReference Include="..\PdfViewer.Core\PdfViewer.Core.csproj" />
   </ItemGroup>
 
+  <!-- Test the actual platform-neutral implementations without loading WinUI or the OCR runtime. -->
+  <ItemGroup>
+    <Compile Include="..\PdfViewer.Services\PdfViewer\Services\Updates\GitHubReleaseUpdates.cs" Link="Services\GitHubReleaseUpdates.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\Services\Updates\UpdatePreferences.cs" Link="Services\UpdatePreferences.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\RecentFileEntry.cs" Link="Services\RecentFileEntry.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\RecentFilesStore.cs" Link="Services\RecentFilesStore.cs" />
+  </ItemGroup>
+
   <!-- Exercise the production callback boundary without creating a WinUI dispatcher. -->
   <ItemGroup>
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\UiCommand.cs" Link="WinUI\UiCommand.cs" />

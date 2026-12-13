@@ -35,8 +35,10 @@ def check_sources(files):
         if segments & {"training", "train", "dataset", "datasets", "annotations-data", "checkpoints",
                        "samples", "test-data", "ocr-source", "labels", "crops", "training-data"}:
             raise ValueError("Private training or test directory in release archive")
-        if path.suffix.lower() in {".png", ".ico"}:
-            if graphics.get(name) != hashlib.sha256(files.read(entry)).hexdigest():
+        # Historical JPEG screenshots need an exact path and digest too.
+        screenshot = path.parent == PurePosixPath("docs/assets/screenshots") and path.suffix.lower() == ".jpg"
+        if path.suffix.lower() in {".png", ".ico"} or screenshot:
+            if name in seen or graphics.get(name) != hashlib.sha256(files.read(entry)).hexdigest():
                 raise ValueError("Unreviewed image in source distribution")
             seen.add(name)
         elif path.suffix.lower() == ".txt":

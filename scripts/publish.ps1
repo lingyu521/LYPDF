@@ -108,6 +108,12 @@ foreach ($name in $nativeNames) {
     $nativeHashes[$name] = (Get-FileHash -LiteralPath $inputPath).Hash
 }
 
+# Debug and unpaired staging can exercise experimental engines. Never label
+# an unmatched engine as the locked source or promote it to the Release channel.
+if ($SourceArchive -or !$PdfiumBuildDirectory -or ($Configuration -eq 'Release' -and !$StageOnly)) {
+    & (Join-Path $PSScriptRoot 'verify-native-hashes.ps1') -NativeHashes $nativeHashes -LockSha256 $inputProof.lockSha256
+}
+
 foreach ($folder in @($buildRoot, $channelRoot, $logFolder)) {
     [void][IO.Directory]::CreateDirectory($folder)
 }
@@ -330,6 +336,7 @@ try {
     if ($StageOnly) {
         "CANDIDATE_DIR=$staging"
         "CANDIDATE_LOG=$log"
+        $global:LASTEXITCODE = 0
         return
     }
     $versionFolder = Join-Path $channelRoot $version

@@ -516,9 +516,7 @@ public sealed partial class MainWindow
 				_recentStore = new RecentFilesStore(System.IO.Path.Combine(AppContext.BaseDirectory, "_qa", Environment.GetCommandLineArgs().Contains("--aci-colors") ? "aci-recent.json" : "comparison-recent.json"));
 				_comparisonRecentIsolated = true;
 			}
-			RecentFilesStore recentStore = RecentStore;
-			recentStore.Push(path);
-			recentStore.Save();
+			RecentStore.Remember(path);
 		}
 		catch
 		{

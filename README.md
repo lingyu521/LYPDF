@@ -2,7 +2,7 @@
 
 **[直接下载 LYPDF 1.0.0-beta.3 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797100977067/LYPDF-1.0.0-beta.3-Home2-win-x64-gplv3-internal-setup.exe)**
 
-用有仓库访问权限的 GitHub 账号登录后下载。
+无需登录即可下载。此测试版安装包尚未签名，运行前请核对同一发布页的 `SHA256SUMS.txt`。
 
 **面向建筑、工程与施工（AEC）的 Windows PDF 阅读器。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
 
@@ -622,18 +622,20 @@
 
 ### 13.1 兼容平台与安装
 
-| 平台 | 内测范围 |
+| 平台 | 测试范围 |
 | --- | --- |
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-使用有仓库访问权限的 GitHub 账号下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[内测下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
 
 <a name="检查更新"></a>
 
 ### 13.2 检查更新
 
-通过「帮助 → 检查更新」手动检查，也可启用启动提醒。访问私有发布需要具有仓库读取权限的 GitHub 令牌。点击下载会打开发布页，用户确认后下载并运行安装包。
+可在 [GitHub Releases](https://github.com/lingyu521/LYPDF/releases) 查看最新测试版。已发布的 beta.3（构建 1797100977067）仍会在应用内提示输入令牌，直接使用网页即可，无需创建令牌。
+
+当前主线源码已支持匿名检查。在「帮助 → 检查更新」中可手动检查或开启启动提醒，下载前由你确认。旧版保存的令牌可以在同一窗口移除。
 
 <a name="使用与交付注意事项"></a>
 <a name="6-使用与交付注意事项"></a>
@@ -661,7 +663,7 @@
 
 ### 15.1 问题反馈
 
-从「帮助 → 关于 → 问题反馈」提交。附上 LYPDF 版本和构建号、Windows 版本、复现步骤及可以分享的脱敏样例。[GitHub Issues](https://github.com/lingyu521/LYPDF/issues)
+从「帮助 → 关于 → 问题反馈」提交。问题和附件公开可见，请先脱敏。附上 LYPDF 版本和构建号、Windows 版本、复现步骤及可以分享的脱敏样例。[GitHub Issues](https://github.com/lingyu521/LYPDF/issues)
 
 <a name="软件许可与第三方声明"></a>
 

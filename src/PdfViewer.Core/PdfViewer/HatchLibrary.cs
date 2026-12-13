@@ -70,7 +70,7 @@ public static class HatchLibrary
 			{
 				WriteIndented = true
 			};
-			File.WriteAllText(UserHatchPath, JsonSerializer.Serialize(patterns, options));
+			AtomicFile.Write(UserHatchPath, JsonSerializer.SerializeToUtf8Bytes(patterns, options));
 			_cache = patterns;
 		}
 		catch

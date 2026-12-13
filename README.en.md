@@ -4,7 +4,7 @@
 
 **[Download LYPDF 1.0.0-beta.3 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797100977067/LYPDF-1.0.0-beta.3-Home2-win-x64-gplv3-internal-setup.exe)**
 
-Sign in with a GitHub account that has access to the repository.
+No sign-in is needed. This beta installer is unsigned. Check it against `SHA256SUMS.txt` on the same release page before running it.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -633,13 +633,15 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-Sign in with a GitHub account that can access the private repository to obtain the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Private beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
 
 <a name="check-for-updates"></a>
 
 ### 13.2 Check for updates
 
-Open **Help → Check for updates** to check manually or enable the startup reminder. A GitHub token with repository read access is required to check private releases. The download button opens the release page so you can download and run the installer after reviewing it.
+Visit [GitHub Releases](https://github.com/lingyu521/LYPDF/releases) for the latest beta. The published beta.3 build 1797100977067 still prompts for a token in the app. Use the website directly. No token is needed.
+
+The main branch supports anonymous update checks. Open **Help → Check for updates** to check manually, enable startup reminders or remove a token stored by an older build. Download opens the release page in your browser.
 
 <a name="checks-before-issuing-drawings"></a>
 <a name="6-checks-before-issuing-drawings"></a>
@@ -667,7 +669,7 @@ Open merged, flattened, or exported files in the recipient's software. Check pag
 
 ### 15.1 Report an issue
 
-Open **Help → About → Report an issue**. Include the LYPDF version and build number, Windows version, steps to reproduce, and a sanitized sample you have permission to share. [GitHub Issues](https://github.com/lingyu521/LYPDF/issues)
+Open **Help → About → Report an issue**. Issues and attachments are public. Remove sensitive information first. Include the LYPDF version and build number, Windows version, steps to reproduce, and a sanitized sample you have permission to share. [GitHub Issues](https://github.com/lingyu521/LYPDF/issues)
 
 <a name="software-license-and-third-party-notices"></a>
 

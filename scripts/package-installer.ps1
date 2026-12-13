@@ -18,6 +18,7 @@ $artifacts = Join-Path $root 'artifacts'
 $candidate = (Resolve-Path -LiteralPath $CandidateDirectory).Path
 $manifestPath = Join-Path $candidate 'artifact.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+& (Join-Path $PSScriptRoot 'verify-native-hashes.ps1') -NativeHashes $manifest.desktopNativeSha256 -LockSha256 $manifest.buildInputLockSha256
 $sharedOcrPack = 'OcrPacks/ppocrv6-shx-small.lyocr'
 $expectedAssets = @(
     'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico', 'Resources/StartPage/Pavilion.svg'
@@ -81,10 +82,10 @@ foreach ($key in $correspondingSource.Keys) {
     }
 }
 
-$installName = "LYPDF-$($manifest.version)-$ReleaseLabel-win-x64-gplv3-internal-setup.exe"
+$installName = "LYPDF-$($manifest.version)-setup.exe"
 $publishedDirectory = Join-Path $candidate 'installer'
 if (Test-Path -LiteralPath (Join-Path $publishedDirectory $installName)) {
-    throw "An installer with label $ReleaseLabel is already published for $candidate."
+    throw "An installer named $installName is already published for $candidate."
 }
 $work = Join-Path $artifacts ("staging\installer-$($manifest.buildId)-" + [guid]::NewGuid().ToString('N').Substring(0,8))
 $stage = Join-Path $work 'payload'

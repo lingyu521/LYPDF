@@ -1553,29 +1553,39 @@ public sealed partial class MainWindow
 					{
 						cancellation.ThrowIfCancellationRequested();
 						taskProgress?.Invoke(new OutputProgress(UiText.L("正在计算拆分范围…")));
-						string[] labels2 = Enumerable.Range(0, source.Document.PageCount).Select((int p) =>
-						{
-							string pageLabel = source.Document.GetPageLabel(p);
-							return (!string.IsNullOrEmpty(pageLabel)) ? pageLabel : (p + 1).ToString();
-						}).ToArray();
-						using MemoryStream memoryStream = new MemoryStream();
-						if (!PdfiumSave.SaveTo(source.Document.DocPtr, memoryStream).ok)
-						{
-							throw new IOException(UiText.L("读取书签失败。"));
-						}
-						List<OutlineItem> tree = ((mode == 2) ? PdfOutlineWriter.ReadPageOutlines(memoryStream.ToArray()) : new List<OutlineItem>());
+						// Only bookmark splitting needs a serialized source for range discovery.
 						List<PdfSplitPart> list = mode switch
 						{
-							0 => PdfAssembly.ByLabels(source.Pages, labels2, groupIdentical: false), 
-							1 => PdfAssembly.ByLabels(source.Pages, labels2, groupIdentical: true), 
-							2 => PdfAssembly.ByBookmarks(source.Pages, tree, int.Parse(parameter)), 
-							3 => PdfAssembly.ByCount(source.Pages, int.Parse(parameter)), 
-							4 => (from p in parameter.Replace('；', ';').Split(';').Select((string range, int num3) => new PdfSplitPart((num3 + 1).ToString(), PdfAssembly.ParsePages(range, source.Document.PageCount).Where(((IEnumerable<int>)source.Pages).Contains).ToArray()))
-								where p.Pages.Length != 0
-								select p).ToList(), 
-							5 => SizeParts(source, parameter, labels, bookmarks, cancellation), 
-							_ => throw new FormatException(UiText.L("请选择拆分方式。")), 
+							0 or 1 => PdfAssembly.ByLabels(source.Pages, ReadLabels(), groupIdentical: mode == 1),
+							2 => PdfAssembly.ByBookmarks(source.Pages, ReadBookmarks(), int.Parse(parameter)),
+							3 => PdfAssembly.ByCount(source.Pages, int.Parse(parameter)),
+							4 => PdfAssembly.ByRanges(source.Pages, source.Document.PageCount, parameter),
+							5 => SizeParts(source, parameter, labels, bookmarks, cancellation),
+							_ => throw new FormatException(UiText.L("请选择拆分方式。")),
 						};
+
+						string[] ReadLabels()
+						{
+							var result = new string[source.Document.PageCount];
+							foreach (int page in source.Pages)
+							{
+								cancellation.ThrowIfCancellationRequested();
+								if (result[page] != null) continue;
+								string label = source.Document.GetPageLabel(page);
+								result[page] = string.IsNullOrEmpty(label) ? (page + 1).ToString() : label;
+							}
+							return result;
+						}
+
+						List<OutlineItem> ReadBookmarks()
+						{
+							using var stream = new MemoryStream();
+							if (!PdfiumSave.SaveTo(source.Document.DocPtr, stream).ok)
+								throw new IOException(UiText.L("读取书签失败。"));
+							cancellation.ThrowIfCancellationRequested();
+							return PdfOutlineWriter.ReadPageOutlines(stream.ToArray());
+						}
+
 						if (list.Count == 0)
 						{
 							throw new IOException(UiText.L("没有可拆分的页面。"));

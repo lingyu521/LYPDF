@@ -33,8 +33,8 @@ try {
 }
 $proof = Join-Path $folder 'update-check.json'
 $result = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
-if ($code -ne 0 -or $result.LivePrivateRepository) { throw "Standalone offline update probe failed ($code)." }
-foreach ($check in 'Passed','AboutIssueLink','HelpCommand','SameVersionNewerBuild','OptInAndThrottle','CredentialsProtected','InvalidCredentials') {
+if ($code -ne 0 -or $result.LivePublicRepository -or $result.LivePrivateRepository) { throw "Standalone offline update probe failed ($code)." }
+foreach ($check in 'Passed','AboutIssueLink','HelpCommand','SameVersionNewerBuild','OptInAndThrottle','AnonymousRequests','AccessDeniedHandled','LegacyTokenRemoved') {
     if ($result.$check -ne $true) { throw "Update check failed at $check." }
 }
 $expected = "https://github.com/lingyu521/LYPDF/releases/tag/v$($manifest.version)-build.$([long]$manifest.updateBuildNumber + 1)"

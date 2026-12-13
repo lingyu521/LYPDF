@@ -22,6 +22,21 @@
 | `native/dist/LYpdfium-1.0.0-annotation-persistence/windows-x64/` | 支持批注差量保存及素材压缩的内测原生运行包 |
 | `native/active-runtime.json` | 默认发布内核的目录、独立版本及 SHA-256；发布前核对哈希 |
 
+## 主线验证
+
+仓库已公开。以实际工作树为准，用 `git status -sb`、`git rev-parse --show-toplevel` 和 `git log -1 --oneline` 区分主线和旧副本。当前使用 `main` 开发。保留已有标签、发布附件和本地独立验收记录。
+
+用 PowerShell 7.4+、Python 3.11+ 和锁定的 SDK 执行以下命令。首条是常规回归，第二条是已有本地包源和缓存时的替代命令。
+
+~~~powershell
+.\scripts\test-main.ps1
+.\scripts\test-main.ps1 -NuGetSource $feed -PackagesDirectory $packages
+~~~
+
+命令按顺序核对工程引用、文档与资源、分发范围、脚本语法、锁定还原、十个工程的 Release 编译、离线单元测试和安装器文件映射。在 `MAIN_CHECK_DIR` 下看 `structure.json`、`build.log` 和 `unit/result.json`。单元测试的临时目录位于独立证据目录下，结束后恢复调用进程的环境。实际原生 DLL、界面和安装升级必须按对应步骤另外验收。
+
+仅做本机候选验证时，用 `publish.ps1 -StageOnly`，从 `CANDIDATE_DIR` 取载荷。复用独立的已核对输入时指定 `-PdfiumBuildDirectory "$inputs\native" -DependencyDirectory $inputs`。这一步保留已有渠道的 `latest.json`，不发布 GitHub Release。外置试验内核在未配对源码的暂存包中允许与主线不同。绑定源码、写入 Release 渠道或制作安装包时，必须与 `build-inputs.lock.json` 的八个原生文件哈希一致。
+
 ## 从源码构建
 
 准备 Windows x64、PowerShell 7.4 或更高版本，以及 `global.json` 固定的 .NET SDK 10.0.300。Windows App SDK、WinUI.TableView、SkiaSharp 和其他托管依赖按各项目的 `packages.lock.json` 还原。`build-inputs.lock.json` 锁定活动 LYpdfium 运行包中的 8 个原生 DLL，发布前按 SHA-256 检查。
@@ -85,7 +100,7 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 - Windows 10 兼容性由用户验收。开发侧发布前的验收范围为 Windows 11，本机验收流程无需启动虚拟机。交付记录将 Windows 10 标为「待用户验证」，收到用户结果后再据实更新。
 - 开发环境中的现有自动化验证完整保留，包括脚本、用例、测试数据、测试入口和 CI 配置。Windows 11 验收继续运行适用的自动化验证，既有 Windows 10 和虚拟机验证入口仍可按需使用。
 
-## 内部测试安装包
+## Windows x64 测试安装包
 
 1.0 系列测试包使用带 beta 后缀的桌面产品版本。产品和 Windows 文件版本由 `build/LYPDF.AssemblyVersion.cs` 为各宿主统一提供，打包时与许可记录核对。冻结的载荷和安装收据记录版本、渠道、构建号、Git 标签及对应源码身份。最终验收记录随交付件归档。[1.0.0-beta.3 版本记录](../releases/1.0.0-beta.3.md)
 
@@ -150,13 +165,17 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 
 ### 本机训练素材与模型归档
 
-模型按 [OCR 模型声明](../../licenses/OCR-MODEL-NOTICE.md) 交付。禁止上传用户提供的训练材料。不要将训练数据目录设为项目目录、发布输入或测试交付目录。使用 scripts/package-source.py 打包固定推理模型，不将整个训练目录或额外图片放入归档。脚本逐项核对已审查的图标原图与预览、允许的源码类型和推理包的九个成员。脚本匹配模型版本对应的单字符字典，不输出字符表。运行 python scripts/test_distribution_scope.py 检查拒绝用例。
+模型按 [OCR 模型声明](../../licenses/OCR-MODEL-NOTICE.md) 交付。禁止上传用户提供的训练材料。不要将训练数据目录设为项目目录、发布输入或测试交付目录。使用 scripts/package-source.py 打包固定推理模型，不将整个训练目录或额外图片放入归档。脚本逐项核对已审查的图标、预览及 README 图片、允许的源码类型和推理包的九个成员。脚本匹配模型版本对应的单字符字典，不输出字符表。运行 python scripts/test_distribution_scope.py 检查拒绝用例。
 
 模型、图标或源码类型确需调整时，先审核具体内容与出处，再修改 build/reviewed-graphics.json 或 scripts/distribution_scope.py。自动检查不识别藏在普通源码或文档内的样本，维护者仍需核对实际变更范围。不得因缺少许可依据而将训练样本打包作证明。
 
-### 同版本内测复核
+### 公开仓库和同版本复核
 
-本轮按项目方决定保留现有 .NET、Windows App SDK 及共享运行库版本，保留严格维护检查及其未通过记录。继续使用 1.0.0-beta.3，只递增构建号。私有内测使用与收据匹配的 Prerelease 标签，不覆盖旧 Release，不上传任何训练原始材料。
+新包使用 `LYPDF-<版本>-setup.exe`，构建号和渠道由 Git 标签、清单和收据区分。Windows x64、是否签名、运行库和验证范围写入发布说明。每个公开测试标签都配套提供安装包、对应源码 ZIP 和 `SHA256SUMS.txt`。保留旧版长文件名及其下载链接。仓库公开可见，推送代码和发布附件分别按用户授权执行。
+
+[更新决策](../adr/0016-public-updates.md) 适用于当前主线。旧私有版用户可直接访问 [Releases](https://github.com/lingyu521/LYPDF/releases) 获取安装包。不要把个人访问令牌放入项目文件、发布脚本或反馈。
+
+本轮按项目方决定保留现有 .NET、Windows App SDK 及共享运行库版本，保留严格维护检查及其未通过记录。继续使用 1.0.0-beta.3，只递增构建号。公开测试使用与收据匹配的 Prerelease 标签，不覆盖旧 Release，不上传任何训练原始材料。
 
 - 用 scripts/test-update-check.ps1 -CandidateDirectory <候选目录> -EvidenceDirectory <新目录> 单独执行离线模拟更新测试，不需要其他自检标志。
 - 用 scripts/test-diagnostic-routes.ps1 运行配套 ASP.NET Core 路由和隔离 SQLite，用 scripts/test-mcp-stdio.py 检查实际进程通信。不得将未接入网络的测试标注为真实 HTTPS 已通过。

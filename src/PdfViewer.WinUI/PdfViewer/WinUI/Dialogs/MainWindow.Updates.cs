@@ -39,10 +39,9 @@ public sealed partial class MainWindow
 			var current = UpdateBuild.ReadInstalled(AppContext.BaseDirectory, ProductInfo.Version);
 			if (current == null)
 				return;
-			string? token = await Task.Run(() => _updatePreferences.ClaimAutomaticCheck(DateTimeOffset.UtcNow), cancellation.Token);
-			if (token == null)
+			if (!await Task.Run(() => _updatePreferences.TryClaimAutomaticCheck(DateTimeOffset.UtcNow), cancellation.Token))
 				return;
-			var outcome = await _releaseUpdates.CheckAsync(current, token, cancellation.Token);
+			var outcome = await _releaseUpdates.CheckAsync(current, cancellation.Token);
 			if (outcome.Release is { } release && !cancellation.IsCancellationRequested)
 			{
 				_startupUpdate = release;
@@ -95,32 +94,15 @@ public sealed partial class MainWindow
 			Content = UiText.L("启动后自动检查更新"), IsChecked = settings.Automatic,
 			Tag = "updateAutomatic"
 		};
-		var password = new PasswordBox
+		var removeToken = new Button
 		{
-			Header = UiText.L("GitHub 读取令牌"), MaxLength = 512,
-			Tag = "updateToken"
+			Content = UiText.L("移除旧版保存的本机令牌"), Tag = "updateRemoveToken",
+			Visibility = settings.HasLegacyToken ? Visibility.Visible : Visibility.Collapsed
 		};
-		var saveToken = new Button { Content = UiText.L("保存令牌"), Tag = "updateSaveToken" };
-		var removeToken = new Button { Content = UiText.L("移除令牌"), Tag = "updateRemoveToken", IsEnabled = settings.HasToken };
-		var tokenHelp = new HyperlinkButton { Content = UiText.L("创建读取令牌"), NavigateUri = GitHubReleaseUpdates.CredentialHelp };
-		var credentialBox = new Expander
+		var privacy = new TextBlock
 		{
-			Header = UiText.L("GitHub 访问"), Tag = "updateCredentials", IsExpanded = !settings.HasToken,
-			HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-			Content = new StackPanel
-			{
-				Spacing = 8,
-				Children =
-				{
-					new TextBlock
-					{
-						Text = UiText.L("私有内测需要该仓库的读取权限。创建令牌时选择 LYPDF 仓库，并将 Contents 权限设为只读。"),
-						TextWrapping = TextWrapping.Wrap
-					},
-					password,
-					new ToolbarFlowPanel { Spacing = 6, Children = { saveToken, removeToken, tokenHelp } }
-				}
-			}
+			Text = UiText.L("通过 GitHub 公开发布页检查更新，无需登录或提供令牌。"),
+			TextWrapping = TextWrapping.Wrap
 		};
 		var check = new Button { Content = UiText.L("检查更新"), Tag = "updateCheck" };
 		var download = new Button
@@ -133,7 +115,7 @@ public sealed partial class MainWindow
 		var body = new StackPanel
 		{
 			MinWidth = 410, MaxWidth = 500, Spacing = 11,
-			Children = { version, statusRow, actions, automatic, credentialBox }
+			Children = { version, statusRow, actions, automatic, privacy, removeToken }
 		};
 		var dialog = new ContentDialog { Title = UiText.L("检查更新"), CloseButtonText = UiText.L("关闭"), Content = body };
 		using var lifetime = new CancellationTokenSource();
@@ -143,22 +125,18 @@ public sealed partial class MainWindow
 
 		void UpdateControls()
 		{
-			check.IsEnabled = saveToken.IsEnabled = !checking;
-			removeToken.IsEnabled = !checking && _updatePreferences.Snapshot().HasToken;
+			check.IsEnabled = removeToken.IsEnabled = !checking;
 			download.Visibility = available != null ? Visibility.Visible : Visibility.Collapsed;
 		}
 
-		async Task CheckAsync(bool collapseCredentialsOnSuccess = false)
+		async Task CheckAsync()
 		{
 			if (checking || lifetime.IsCancellationRequested)
 				return;
 			available = null;
-			if (current == null || _updatePreferences.SavedToken() is not { } token)
+			if (current == null)
 			{
-				status.Text = current == null
-					? UiText.L("当前构建缺少更新版本信息。")
-					: UiText.L("请先保存可读取私有仓库的 GitHub 令牌。");
-				credentialBox.IsExpanded = current != null;
+				status.Text = UiText.L("当前构建缺少更新版本信息。");
 				UpdateControls();
 				return;
 			}
@@ -170,7 +148,7 @@ public sealed partial class MainWindow
 			UpdateControls();
 			try
 			{
-				var result = await _releaseUpdates.CheckAsync(current, token, lifetime.Token);
+				var result = await _releaseUpdates.CheckAsync(current, lifetime.Token);
 				if (lifetime.IsCancellationRequested)
 					return;
 				available = result.Release;
@@ -178,15 +156,11 @@ public sealed partial class MainWindow
 					? UiText.LF($"可更新至 {release.Build.Version} · 构建 {release.Build.Number}")
 					: result.Status switch
 					{
-						UpdateCheckStatus.Current => UiText.L("当前已是最新内测版本。"),
-						UpdateCheckStatus.NoRelease => UiText.L("暂无可下载的内测版本。"),
-						UpdateCheckStatus.AccessDenied => UiText.L("GitHub 令牌无效、已过期或缺少仓库读取权限。"),
+						UpdateCheckStatus.Current => UiText.L("当前已是最新测试版本。"),
+						UpdateCheckStatus.NoRelease => UiText.L("暂无可下载的测试版本。"),
+						UpdateCheckStatus.AccessDenied => UiText.L("无法访问公开版本列表，请稍后重试或打开 GitHub 发布页。"),
 						_ => UiText.L("暂时无法检查更新，请稍后再试。")
 					};
-				if (result.Status == UpdateCheckStatus.AccessDenied)
-					credentialBox.IsExpanded = true;
-				else if (collapseCredentialsOnSuccess && result.Status != UpdateCheckStatus.Unavailable)
-					credentialBox.IsExpanded = false;
 				if (result.Status == UpdateCheckStatus.Current)
 					StartupUpdateNotice.IsOpen = false;
 			}
@@ -206,38 +180,17 @@ public sealed partial class MainWindow
 			if (available is { } release && await OpenReleasePageAsync(release.Page))
 				StartupUpdateNotice.IsOpen = false;
 		};
-		saveToken.Click += async (_, _) =>
+		removeToken.Click += (_, _) =>
 		{
 			try
 			{
-				_updatePreferences.SetToken(password.Password.Trim());
-				password.Password = "";
-				await CheckAsync(collapseCredentialsOnSuccess: true);
-			}
-			catch (ArgumentException)
-			{
-				status.Text = UiText.L("请输入有效的 GitHub 读取令牌。");
-				password.Focus(FocusState.Keyboard);
-			}
-			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
-			{
-				status.Text = UiText.L("无法保存更新设置。");
-			}
-		};
-		removeToken.Click += async (_, _) =>
-		{
-			try
-			{
-				_updatePreferences.SetToken(null);
-				password.Password = "";
-				CancelStartupUpdateCheck();
-				_startupUpdate = null;
-				StartupUpdateNotice.IsOpen = false;
-				await CheckAsync();
+				_updatePreferences.RemoveLegacyToken();
+				removeToken.Visibility = Visibility.Collapsed;
+				privacy.Text = UiText.L("旧令牌已从本机移除。如需撤销授权，请前往 GitHub 设置。");
 			}
 			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 			{
-				status.Text = UiText.L("无法保存更新设置。");
+				privacy.Text = UiText.L("无法保存更新设置。");
 			}
 		};
 		bool updatingOption = false;
@@ -277,7 +230,6 @@ public sealed partial class MainWindow
 		finally
 		{
 			lifetime.Cancel();
-			password.Password = "";
 			_updateDialog = null;
 		}
 	}
