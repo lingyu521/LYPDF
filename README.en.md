@@ -2,7 +2,7 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.2 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.2-build.1797056814636/LYPDF-1.0.0-beta.2-TextLineInterop-win-x64-gplv3-internal-setup.exe)**
+**[Download LYPDF 1.0.0-beta.3 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797100977067/LYPDF-1.0.0-beta.3-Home2-win-x64-gplv3-internal-setup.exe)**
 
 Sign in with a GitHub account that has access to the repository.
 
@@ -633,7 +633,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-Sign in with a GitHub account that can access the private repository to obtain the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Private beta downloads](https://github.com/lingyu521/LYPDF/releases)
+Sign in with a GitHub account that can access the private repository to obtain the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Private beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
 
 <a name="check-for-updates"></a>
 
