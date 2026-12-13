@@ -13,7 +13,7 @@ public static class DrawingFieldText
 		return fieldKey switch
 		{
 			"drawingNumber" => Regex.Replace(value, @"\s+", ""),
-			"revision" when value.Trim() == "I" => "1",
+			"revision" => value.Trim(),
 			_ => value
 		};
 	}

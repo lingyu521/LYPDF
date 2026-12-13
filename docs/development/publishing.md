@@ -87,13 +87,13 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 
 ## 内部测试安装包
 
-1.0 系列测试包使用带 beta 后缀的桌面产品版本。产品和 Windows 文件版本由 `build/LYPDF.AssemblyVersion.cs` 为各宿主统一提供，打包时与许可记录核对。冻结的载荷和安装收据记录版本、渠道、构建号、Git 标签及对应源码身份。最终验收记录随交付件归档。[1.0.0-beta.2 版本记录](../releases/1.0.0-beta.2.md)
+1.0 系列测试包使用带 beta 后缀的桌面产品版本。产品和 Windows 文件版本由 `build/LYPDF.AssemblyVersion.cs` 为各宿主统一提供，打包时与许可记录核对。冻结的载荷和安装收据记录版本、渠道、构建号、Git 标签及对应源码身份。最终验收记录随交付件归档。[1.0.0-beta.3 版本记录](../releases/1.0.0-beta.3.md)
 
 0.3.0-alpha.56 的 GPLv3 候选使用发行版 `gpl-desktop` 和许可标识 `LYPDF-GPL-3.0-only-2026-12-06`。安装器由同批源码构建的冻结 Release 制作，使用 Inno Setup 7 x64。中英文安装说明、未改动的 GPLv3 原文、COPYRIGHT、NOTICE、第三方许可和源码校验信息随载荷安装。[项目许可](../legal/PROJECT-LICENSING.md)
 
 ### 创建并核对对应源码
 
-在本地候选工作树提交发布内容后，使用 Python 3.11 或更新版本运行 `scripts/package-source.py`。向它提供 `--output`、`--native-archive`、`--native-build-args` 和 `--nuget-origins`。原生归档使用 Git 从锁定的 LYpdfium 提交导出为 ZIP，保留 Git 写入的完整提交注释。NuGet 来源清单按实际还原的包记录版本、包 SHA-256 和上游出处。需要在公开发行位置明确尚未附入的适用源码如何取得。
+在本地候选工作树提交发布内容后，使用 Python 3.11 或更新版本运行 `scripts/package-source.py`。向它提供 `--output`、`--native-archive`、`--native-build-args`、`--nuget-origins` 和 `--ocr-pack`。最后一项指向锁定的 ppocrv6-shx-small.lyocr，默认从 artifacts/source-inputs/OcrPacks 读取。接收方按[源码核验与备料](source-companion.md)准备输入。原生归档使用 Git 从锁定的 LYpdfium 提交导出为 ZIP，保留 Git 写入的完整提交注释。NuGet 来源清单按实际还原的包记录版本、包 SHA-256 和上游出处。需要在公开发行位置明确尚未附入的适用源码如何取得。
 
 解压源码 ZIP 后，`SOURCE-REVISION.json` 记录 LYPDF、LYpdfium、补丁和源文件哈希。进入解压后的 `LYPDF/`，按上文准备锁定资产和离线包源。原生基线在 ZIP 的 `native/` 下，项目补丁及重建脚本位于 `LYPDF/native/`。原生依赖需要按该基线的 `DEPS` 准备。把随附 `args.gn` 放入原生工作区的 `out/Release/`，再运行 `native/build.ps1`。本地交付也可使用已按锁文件校验的原生 DLL。参见[对应源码](../legal/SOURCE-AVAILABILITY.md)。
 
@@ -131,3 +131,33 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 ## 清理
 
 可重建内容包括 `artifacts/build/` 和空闲期间确认失效的 `artifacts/staging/` 构建。清理前核对路径和构建进程。清理旧样机时检查 Debug、Release 的 `latest.json`，保留当前指向的目录以及仍用于验收、复现或回退的历史样机。应用源文件、独立依赖、样图、原生引擎和恢复证据按用途归档。备份时保留锁文件、可获取的离线包源和独立依赖。旧恢复底包只作历史对照。
+
+### beta.3 交付复核
+
+固定本机 SDK 和锁定依赖后，运行原有 Release 构建、渲染和崩溃恢复验证。新增脚本使用独立的验收目录，样本应为专用测试文件。
+
+- test-save-transactions.ps1 接收 CandidateDirectory、EvidenceDirectory、OriginalPdf 和 RevisedPdf 两个版本的测试样本，可通过 SignedFixtures 追加签名样本。默认三轮冲突与无冲突对照。
+- test-local-records.ps1 接收 CandidateDirectory、EvidenceDirectory 和日志项目的 PlatformDiagnosticsSource。它在进程内模拟传输，并使用真实校验代码。HTTPS 联调继续使用 test-online-diagnostics.ps1。
+- check-release-inventory.py <候选目录> --output <报告文件> 按发布清单复核哈希、四个宿主框架、声明和图标证据。待补证项单列在报告内。
+- 安装文档采用明确清单，开发说明与架构记录保留在源码中。重新构建后分别核对 DLL、PDB、安装程序和对应源码，不能将内测构建通过视为已对外发布。
+
+### beta.3 后续构建的独立核验
+
+1. 先按锁定版本构建整个解决方案并保留标准 dotnet test 记录。若回环套接字受限，另外运行 scripts/run-offline-tests.ps1 -EvidenceDirectory <新目录>。它从 Release 目录加载未过滤的原测试 DLL 并输出哈希、每个通过用例、错误和计数。保留原入口的失败记录。
+2. 发布与打包会分别检查四个 x64 宿主。随包运行库使用同一个 LYPdfRuntimePatch。用 scripts/test-runtime-baseline.ps1 -CandidateDirectory <冻结目录> -PackagesDirectory <实际还原缓存> -RequireServiced 核对 2026-12-12 的维护下限。若有差距，按 [ADR-0014](../adr/0014-framework-dependent-setup.md) 继续完成依赖迁移、测试与许可复核。
+3. 打包默认不签名。发布者确有代码签名证书时，给 scripts/package-installer.ps1 同时传入 -SigningThumbprint 和 -TimestampServer。前者为当前用户证书库指纹，后者是发布者选定的 HTTPS 时间戳服务。不要提交私钥或口令。签名范围及复核见 [ADR-0008](../adr/0008-source-build-and-offline-installer.md)。检查 installer-build.json 的 installerSigning、authenticode 和最终哈希，未签名内测件单独标注。
+4. 在验证目录之外保留全新源码 ZIP，再运行 scripts/verify-source-companion.py、scripts/check_icon_sources.py、scripts/check-release-inventory.py。分别保存核对报告。上述步骤无法替代同一安装包在隔离系统中的安装与升级试验。上线诊断前与日志平台核对已登记的版本和构建号。
+
+### 本机训练素材与模型归档
+
+模型按 [OCR 模型声明](../../licenses/OCR-MODEL-NOTICE.md) 交付。禁止上传用户提供的训练材料。不要将训练数据目录设为项目目录、发布输入或测试交付目录。使用 scripts/package-source.py 打包固定推理模型，不将整个训练目录或额外图片放入归档。脚本逐项核对已审查的图标原图与预览、允许的源码类型和推理包的九个成员。脚本匹配模型版本对应的单字符字典，不输出字符表。运行 python scripts/test_distribution_scope.py 检查拒绝用例。
+
+模型、图标或源码类型确需调整时，先审核具体内容与出处，再修改 build/reviewed-graphics.json 或 scripts/distribution_scope.py。自动检查不识别藏在普通源码或文档内的样本，维护者仍需核对实际变更范围。不得因缺少许可依据而将训练样本打包作证明。
+
+### 同版本内测复核
+
+本轮按项目方决定保留现有 .NET、Windows App SDK 及共享运行库版本，保留严格维护检查及其未通过记录。继续使用 1.0.0-beta.3，只递增构建号。私有内测使用与收据匹配的 Prerelease 标签，不覆盖旧 Release，不上传任何训练原始材料。
+
+- 用 scripts/test-update-check.ps1 -CandidateDirectory <候选目录> -EvidenceDirectory <新目录> 单独执行离线模拟更新测试，不需要其他自检标志。
+- 用 scripts/test-diagnostic-routes.ps1 运行配套 ASP.NET Core 路由和隔离 SQLite，用 scripts/test-mcp-stdio.py 检查实际进程通信。不得将未接入网络的测试标注为真实 HTTPS 已通过。
+- 用 scripts/test-retired-beta2-assets.py --previous <旧载荷清单> --current <新载荷清单> 验证覆盖升级的清理范围。模拟测试不能代替隔离系统安装、覆盖和卸载。

@@ -150,6 +150,18 @@ public sealed partial class MainWindow
 		FinishSelfTest(error);
 	}
 
+	private bool VerifyAnnotationToolLabels()
+	{
+		bool english = UiText.CurrentLanguage == "en-US";
+		string toolboxTitle = english ? "Markups" : "批注工具箱";
+		return _toolbarFrames["Annotations"].Title == toolboxTitle &&
+			_toolbarChecks.Single(entry => entry.Id == "Annotations").Item.Text == toolboxTitle &&
+			AutomationProperties.GetName(AnnotBarScroll) == toolboxTitle &&
+			AutomationProperties.GetName(BtnPanelAnnot) == (english ? "Markups Panel" : "批注面板") &&
+			ToolTipService.GetToolTip(BtnPanelAnnot) as string == (english ? "Markups" : "批注") &&
+			AutomationProperties.GetName(TglAnnotPen) == (english ? "Freehand Markup Tool" : "自由笔批注工具");
+	}
+
 	private async Task VerifyAdaptiveToolbarDockingAsync()
 	{
 		ToolbarLayout original = ToolbarLayout.Normalize(JsonSerializer.Deserialize<ToolbarLayout>(JsonSerializer.Serialize(_toolbarLayout)));
@@ -163,6 +175,8 @@ public sealed partial class MainWindow
 			await Resize(1440, 950);
 			ResetToolbarLayout();
 			await Settle();
+			Check(VerifyAnnotationToolLabels(), "annotation toolbox, menu and panel labels");
+			_stLog.Add($"TOOLBAR_MARKUP_LABEL_OK {UiText.CurrentLanguage} {_toolbarFrames["Annotations"].Title}");
 			string[] ids = ToolbarLayout.Ids;
 			foreach (string id in ids)
 			{
@@ -528,7 +542,7 @@ public sealed partial class MainWindow
 			_recentStore = new RecentFilesStore(System.IO.Path.Combine(AppContext.BaseDirectory, "_qa", "recent-empty.json"));
 			ShowStartPage();
 			Check(RecentList.Items.Count == 0 && StartPageHint.Text.Contains("还没有"), "empty recent page");
-			_stLog.Add("RECENT_HOME_OK thirtyNewest+fullPath+font14And13+gray+wrappedUntrimmed+scrollReachable+lightDark+narrow+empty");
+			_stLog.Add("RECENT_HOME_OK thirtyNewest+fullPath+font13And12+gray+wrappedUntrimmed+scrollReachable+lightDark+narrow+empty");
 			File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "_qa", "toolbar-label-centers.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions
 			{
 				WriteIndented = true
@@ -1232,8 +1246,17 @@ public sealed partial class MainWindow
 					double num2 = 30.0 / DrawingPixelsPerPoint;
 					int count = AnnotsHere.Count;
 					AnnotPointerPressed((X: 100.0, Y: 200.0));
-					AnnotPointerMoved((X: 100.0 + num2, Y: (text == "line") ? 200.0 : (200.0 + num2)));
-					AnnotPointerReleased((X: 100.0 + num2, Y: (text == "line") ? 200.0 : (200.0 + num2)));
+					var end = (100.0 + num2, text == "line" ? 200.0 : 200.0 + num2);
+					if (text == "line")
+						AnnotPointerReleased((100, 200));
+					AnnotPointerMoved(end);
+					if (text == "line")
+					{
+						Check(AnnotsHere.Count == count && _polyPts.Count == 1, "直线在单击第二点之前仅预览");
+						AnnotPointerPressed(end);
+					}
+					else
+						AnnotPointerReleased(end);
 					Check(AnnotsHere.Count == count + 1, $"{text} zoom={zoom} snap={snap} 30px手势必须生成批注");
 					UndoAnnot();
 					SetAnnotTool(null);
@@ -1267,21 +1290,14 @@ public sealed partial class MainWindow
 		SetAnnotTool("line");
 		count2 = AnnotsHere.Count;
 		AnnotPointerPressed((X: 20.1, Y: 200.1));
-		AnnotPointerMoved((X: 20.2, Y: 200.2));
-		Check(_annotFrom.Equals(new PdfPoint(20.0, 200.0)) && _annotTo.Equals(_annotFrom), "微小预移动应保留吸附起点");
-		AnnotPointerMoved((X: 50.0, Y: 215.0));
-		AnnotPointerReleased((X: 50.0, Y: 215.0));
-		int ok2;
-		if (AnnotsHere.Count == count2 + 1)
-		{
-			List<AnnotSpec> annotsHere3 = AnnotsHere;
-			ok2 = (annotsHere3[annotsHere3.Count - 1].Pts[0].Equals(new PdfPoint(20.0, 200.0)) ? 1 : 0);
-		}
-		else
-		{
-			ok2 = 0;
-		}
-		Check((byte)ok2 != 0, "先微移再拖动仍须保留准确吸附起点");
+		AnnotPointerReleased((20.1, 200.1));
+		AnnotPointerMoved((20.2, 200.2));
+		RefreshMultiPointPreview();
+		Check(_polyPts.Single().Equals(new PdfPoint(20, 200)) && _polyHover.Equals(_polyPts[0]), "微小预移动应保留吸附起点");
+		AnnotPointerMoved((50, 215));
+		AnnotPointerPressed((50, 215));
+		Check(AnnotsHere.Count == count2 + 1 && AnnotsHere[^1].Pts[0].Equals(new PdfPoint(20, 200)),
+			"先微移再单击仍须保留准确吸附起点");
 		UndoAnnot();
 		SetAnnotTool(null);
 		MenuSnapContent.IsChecked = false;

@@ -27,7 +27,13 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
-			if (Environment.GetEnvironmentVariable("LYPDF_TEXT_LINE_PROBE") is "draw" or "external" or "reopen" or "sarasa")
+			if (Environment.GetEnvironmentVariable("LYPDF_FREEHAND_PROBE") == "1")
+			{
+				await VerifyFreehandAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
+			if (Environment.GetEnvironmentVariable("LYPDF_TEXT_LINE_PROBE") is "draw" or "external" or "reopen" or "sarasa" or "points")
 			{
 				await VerifyTextLinesAsync(directory, log, Environment.GetEnvironmentVariable("LYPDF_TEXT_LINE_PROBE")!);
 				Environment.Exit(0);

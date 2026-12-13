@@ -1376,7 +1376,7 @@ public sealed partial class MainWindow
 				{
 					workflow.Token.ThrowIfCancellationRequested();
 					byte[] bytes = template != null ? store.Export(template) : store.ExportSharedScheme(scheme!.Id, scheme.Revision);
-					await File.WriteAllBytesAsync(path, bytes, workflow.Token);
+					await Task.Run(() => AtomicFile.WriteNew(path, bytes), workflow.Token);
 					message.Text = UiText.L("图框样板已导出。");
 				}
 			}
@@ -5302,14 +5302,7 @@ public sealed partial class MainWindow
 				string? path = testCsvPath;
 				if (path == null)
 				{
-					var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(
-						Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)))
-					{
-						DefaultFileExtension = ".csv",
-						SuggestedFileName = "drawing-index",
-						FileTypeChoices = { { UiText.L("图纸集目录"), new List<string> { ".csv" } } }
-					};
-					path = (await picker.PickSaveFileAsync())?.Path;
+					path = await FilePickers.PickSaveAsync(this, null, "drawing-index", "保存", UiText.L("图纸集目录"), ".csv");
 				}
 				if (path == null || !Current())
 					return;
@@ -5317,7 +5310,7 @@ public sealed partial class MainWindow
 				var pages = rows.Select(row => new DrawingSetPageResult(row.Assignment, row.HasRead ? row.Current : null,
 					row.SelectedTemplateChoice?.Reference == null ? "" : row.SelectedTemplateChoice.Name,
 					row.Error.Length != 0 ? row.Error : (row.Assignment.Paper.Template == null ? "templateRequired" : "notRead"))).ToArray();
-				AtomicFile.Write(path, DrawingSetDirectoryService.Csv(pages, System.IO.Path.GetFileName(session.FilePath) ?? session.DisplayName));
+				AtomicFile.WriteNew(path, DrawingSetDirectoryService.Csv(pages, System.IO.Path.GetFileName(session.FilePath) ?? session.DisplayName));
 				status.Text = UiText.L("已导出目录；人工修订值仅用于本次结果。");
 			}
 			catch (Exception error)

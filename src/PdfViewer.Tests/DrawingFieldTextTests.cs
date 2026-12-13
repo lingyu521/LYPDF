@@ -84,7 +84,12 @@ public class DrawingFieldTextTests
     [InlineData("drawingTitle", "Level - 01 _ Plan", "Level - 01 _ Plan")]
     [InlineData("drawingTitle", "楼梯详图（A 区）【消防】", "楼梯详图(A 区)【消防】")]
     [InlineData("buildingName", "办公楼（一期)", "办公楼(一期)")]
-    [InlineData("revision", " I ", "1")]
+    [InlineData("revision", " I ", "I")]
+    [InlineData("revision", " 1 ", "1")]
+    [InlineData("revision", " 01 ", "01")]
+    [InlineData("revision", "I1", "I1")]
+    [InlineData("revision", "i", "i")]
+    [InlineData("revision", "  ", "")]
     public void NormalizeRecognizedValue_OtherFields_UseTheirOwnRules(string key, string input, string expected)
     {
         Assert.Equal(expected, DrawingFieldText.NormalizeRecognizedValue(key, input));

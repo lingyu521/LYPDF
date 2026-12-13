@@ -644,7 +644,7 @@
 
 ### 14.1 图纸、字体与阅读器兼容性
 
-图框 OCR 结果要核对图号与版次，测量前用已知尺寸校准，CAD 转换后检查比例、字形和图层。在 Bluebeam Revu 20 的专项复测覆盖了 11 种标准填充、圆弧和部分曲线控制点，也验证了 GAS、HW 和「给水」文字线型的端点编辑、保存和重开。外部软件重新生成批注外观时，结果取决于批注类型、阅读器版本和字体环境。[文字线型复测](docs/development/sarasa-text-line-compatibility.md) · [版本记录](docs/releases/1.0.0-beta.2.md)
+图框 OCR 结果要核对图号与版次，测量前用已知尺寸校准，CAD 转换后检查比例、字形和图层。在 Bluebeam Revu 20 的专项复测覆盖了 11 种标准填充、圆弧和部分曲线控制点，也验证了 GAS、HW 和「给水」文字线型的端点编辑、保存和重开。外部软件重新生成批注外观时，结果取决于批注类型、阅读器版本和字体环境。[文字线型复测](docs/development/sarasa-text-line-compatibility.md) · [版本记录](docs/releases/1.0.0-beta.3.md)
 
 <a name="交付前复核与原件保留"></a>
 

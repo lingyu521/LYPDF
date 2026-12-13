@@ -6,17 +6,21 @@ param(
     [string]$NuGetSource,
     [string]$PackagesDirectory,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9.-]*$')][string]$ReleaseLabel = 'P2',
+    [string]$SigningThumbprint,
+    [string]$TimestampServer,
     [string]$Compiler = 'D:\Program Files\Inno Setup 7\ISCC.exe'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'installer-signing.ps1')
+$signing = Get-LYPDFSigningContext -Thumbprint $SigningThumbprint -TimestampServer $TimestampServer
 $artifacts = Join-Path $root 'artifacts'
 $candidate = (Resolve-Path -LiteralPath $CandidateDirectory).Path
 $manifestPath = Join-Path $candidate 'artifact.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
 $sharedOcrPack = 'OcrPacks/ppocrv6-shx-small.lyocr'
 $expectedAssets = @(
-    'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico'
+    'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico', 'Resources/StartPage/Pavilion.svg'
 )
 if (Test-Path -LiteralPath (Join-Path $candidate 'Resources/ProductIcons') -PathType Container) {
     $iconSources = Get-Content -LiteralPath (Join-Path $root 'Resources/IconLibrary/schemes/assets.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -88,19 +92,32 @@ $licenseNotices = Join-Path $work 'license-notices'
 $output = Join-Path $work 'delivery'
 foreach ($folder in @($stage, $licenseNotices, $output)) { [void][IO.Directory]::CreateDirectory($folder) }
 
+# The complete developer documentation stays with the corresponding source.
+$readerDocs = @(
+    'docs/mcp/LYPDF-MCP使用说明书.md', 'docs/mcp/使用说明.md', 'docs/mcp/常用智能体接入示例.md', 'docs/mcp/version.json', 'docs/mcp/CHANGELOG.md',
+    'docs/legal/EULA.md', 'docs/legal/EULA.en.md', 'docs/legal/PROJECT-LICENSING.md',
+    'docs/legal/SOURCE-AVAILABILITY.md', 'docs/legal/THIRD-PARTY-NOTICES.md',
+    "docs/releases/$($manifest.version).md"
+)
 $skipped = [Collections.Generic.List[string]]::new()
 $catalog = [ordered]@{}
 $checkedBinaries = @{}
 foreach ($item in Get-ChildItem -LiteralPath $candidate -File -Recurse -Force | Sort-Object FullName) {
     $rel = [IO.Path]::GetRelativePath($candidate, $item.FullName).Replace('\', '/')
-    if ($rel -match '^(_qa|installer|docs/development)/' -or
-        $rel -eq 'docs/handoff/2026-11-20-LYpdfium-1.0.0.md' -or
+    if ($rel -match '^(_qa|installer)/' -or
+        ($rel -match '^docs/' -and $rel -notin $readerDocs) -or
         $item.Extension -in '.pdb','.lib' -or $item.Name -match '^unins\d+\.(exe|dat)$') {
         $skipped.Add($rel)
         continue
     }
+    if ($rel -match '(^|/)(training|train|dataset|datasets|annotations-data|checkpoints|samples|test-data|ocr-source|labels|crops|training-data)/' -or
+        ($item.Extension -eq '' -and $rel -notin @('LICENSE','COPYRIGHT','NOTICE')) -or
+        $item.Extension -notin @('', '.dll','.svg','.txt','.json','.md','.xbf','.ico','.exe','.png','.ps1','.pri','.lyocr','.ttc','.xml') -or
+        ($item.Extension -in '.png','.ico','.ttc' -and $rel -notin $expectedAssets -and $rel -ne 'app.ico') -or
+        ($item.Extension -eq '.txt' -and $rel -notlike 'licenses/texts/*' -and $rel -ne 'licenses/NOTICE.txt')) {
+        throw 'Unreviewed distribution file. Keep OCR training data and test inputs outside the payload.'
+    }
     if ($item.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
-        $item.Extension -in '.pdf','.zip','.7z','.pfx','.p12','.cs','.csproj','.sln','.slnx' -or
         $item.Name -eq 'pdfium.dll' -or
         ($item.Extension -ieq '.lyocr' -and $rel -cne $sharedOcrPack) -or
         $rel -ieq 'Automation/worker/Resources/Ocr/trusted-models.json') {
@@ -142,8 +159,14 @@ $required = @('LYPDF.WinUI.exe', 'Automation/LYPDF.Mcp.exe', 'Automation/worker/
     'licenses/SOURCE-AVAILABILITY.md', 'licenses/SOURCE-BUILD.json',
     'licenses/PRIVACY-NOTICE.md', 'licenses/license-manifest.json', 'licenses/texts/WindowsAppSDK-NOTICE.txt',
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Core.Projection.dll', 'WebView2Loader.dll')
-foreach ($file in $required) {
+foreach ($file in ($required + $readerDocs + @('licenses/OCR-MODEL-NOTICE.md'))) {
     if (!$catalog.Contains($file)) { throw "Missing required distribution file: $file" }
+}
+$runtimeCheck = @{ CandidateDirectory = $stage }
+if ($PackagesDirectory) { $runtimeCheck.PackagesDirectory = $PackagesDirectory }
+$baseline = & (Join-Path $PSScriptRoot 'test-runtime-baseline.ps1') @runtimeCheck
+if (($baseline | ConvertTo-Json -Compress) -cne ($manifest.runtimeBaseline | ConvertTo-Json -Compress)) {
+    throw 'The runtime check no longer matches the frozen build.'
 }
 $runtimePins = [ordered]@{}
 foreach ($entry in @(@{ id = 'vc'; file = 'vcredist-manifest.json'; exe = 'VC_redist.x64.exe' },
@@ -311,6 +334,8 @@ $bootstrapBuild = Join-Path $root 'installer\bootstrap\build.ps1'
 $bootstrapDirectory = Join-Path $work 'bootstrap'
 $readerLauncher = & $bootstrapBuild -BuildDirectory $bootstrapDirectory `
     -OutputFile (Join-Path $bootstrapDirectory 'LYPDF.LaunchReader.exe') -ReaderLauncher
+$launcher = Join-Path $bootstrapDirectory 'LYPDF.LaunchReader.exe'
+Set-LYPDFInstallerSignature -Path $launcher -Signing $signing
 $innoOutput = Join-Path $work 'inno'
 [void][IO.Directory]::CreateDirectory($innoOutput)
 $payloadStorage = & (Join-Path $PSScriptRoot 'new-inno-payload-entries.ps1') -PayloadDirectory $stage -Catalog $catalog -OutputDirectory $work
@@ -331,9 +356,13 @@ Add-Content -LiteralPath $log -Value ($payloadStorage | ConvertTo-Json -Compress
 & $Compiler @compile 2>&1 | Tee-Object -FilePath $log -Append | Write-Host
 if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed. See $log." }
 $innerInstaller = Get-Item -LiteralPath (Join-Path $innoOutput $installName)
+Set-LYPDFInstallerSignature -Path $innerInstaller.FullName -Signing $signing
+$innerInstaller.Refresh()
 $bootstrap = & $bootstrapBuild -BuildDirectory $bootstrapDirectory -OutputFile (Join-Path $output $installName) `
     -InnerInstaller $innerInstaller.FullName -Icon (Join-Path $stage 'app.ico') -FileVersion $fileVersion -ProductVersion $manifest.version
 $installer = Get-Item -LiteralPath (Join-Path $output $installName)
+Set-LYPDFInstallerSignature -Path $installer.FullName -Signing $signing
+$installer.Refresh()
 $record = [ordered]@{
     version = $manifest.version
     fileVersion = $fileVersion
@@ -353,18 +382,26 @@ $record = [ordered]@{
     releaseManifestSha256 = (Get-FileHash -LiteralPath $manifestPath).Hash
     releaseProofSha256 = (Get-FileHash -LiteralPath $proof).Hash
     prerequisites = $runtimePins
+    runtimeBaseline = $baseline
     bootstrap = [ordered]@{
         msvc = $bootstrap.msvc
         windowsSdk = $bootstrap.windowsSdk
         runtime = $bootstrap.runtime
         innerInstallerSha256 = (Get-FileHash -LiteralPath $innerInstaller.FullName).Hash
         innerInstallerBytes = $innerInstaller.Length
-        readerLauncherSha256 = $readerLauncher.sha256
+        readerLauncherSha256 = (Get-FileHash -LiteralPath $launcher).Hash
         readerLauncherRuntime = $readerLauncher.runtime
     }
     installer = $installer.Name
     installerBytes = $installer.Length
     installerSha256 = (Get-FileHash -LiteralPath $installer.FullName).Hash
+    installerSigning = [ordered]@{
+        requested = [bool]$signing
+        thumbprint = if ($signing) { $signing.Thumbprint } else { $null }
+        timestampServer = if ($signing) { $signing.Url } else { $null }
+        readerLauncher = (Get-AuthenticodeSignature -LiteralPath $launcher).Status.ToString()
+        innerInstaller = (Get-AuthenticodeSignature -LiteralPath $innerInstaller.FullName).Status.ToString()
+    }
     authenticode = (Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status.ToString()
 }
 if ($manifest.releaseChannel -ceq 'internal-beta') {

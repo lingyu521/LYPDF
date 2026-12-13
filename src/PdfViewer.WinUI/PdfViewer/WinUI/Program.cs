@@ -60,23 +60,17 @@ public static class Program
 		}
 		List<string> startupFiles = StartupArgs.CollectPdfFiles(args);
 		bool newWindow = Array.IndexOf(args, StartupArgs.NewWindowSwitch) >= 0;
-		bool foregroundOpenProbe = Array.IndexOf(args, "--selftest-foreground-open") >= 0;
-		bool flag2 = false;
-		string[] array = args;
-		foreach (string text in array)
-		{
-			if (text.StartsWith("--selftest-ui-", StringComparison.Ordinal) || text.StartsWith("--ui-bench", StringComparison.Ordinal) || text.StartsWith("--e2e", StringComparison.Ordinal))
-			{
-				flag2 = true;
-				break;
-			}
-		}
+		// Only probes already admitted by the fixture checks above can reach the app.
+		// Keep this single decision in sync for startup routing and for App.OnLaunched.
+		bool uiProbe = Array.Exists(args, a => a.StartsWith("--selftest-ui-", StringComparison.Ordinal));
+		bool isolatedRun = uiProbe || Array.Exists(args, a =>
+			a.StartsWith("--ui-bench", StringComparison.Ordinal) || a.StartsWith("--e2e", StringComparison.Ordinal));
 		if (Array.IndexOf(args, "--selftest") >= 0)
 		{
 			PdfiumNative.FPDF_InitLibrary();
 			return SelfTest.RunCoreBench(args);
 		}
-		using var openRouter = !flag2 && automationConfiguration == null && !StartupArgs.IsCliMode(args)
+		using var openRouter = !isolatedRun && automationConfiguration == null && !StartupArgs.IsCliMode(args)
 			? new DesktopOpenRouter()
 			: null;
 		if (openRouter != null && !openRouter.TryHost() && startupFiles.Count > 0 && !newWindow &&
@@ -84,32 +78,9 @@ public static class Program
 		{
 			return 0;
 		}
-		bool uiBench = Array.IndexOf(args, "--selftest-ui") >= 0;
-		bool e2e = Array.IndexOf(args, "--selftest-e2e") >= 0;
-		bool layoutTest = Array.IndexOf(args, "--selftest-ui-layout") >= 0;
-		bool tileTest = Array.IndexOf(args, "--selftest-ui-tiles") >= 0;
-		bool textSelTest = Array.IndexOf(args, "--selftest-ui-textsel") >= 0;
-		bool annotTest = Array.IndexOf(args, "--selftest-ui-annot") >= 0;
-		bool overlayTest = Array.IndexOf(args, "--selftest-ui-overlay") >= 0;
-		bool colorTest = Array.IndexOf(args, "--selftest-ui-color") >= 0;
-		bool dialogsTest = Array.IndexOf(args, "--selftest-ui-dialogs") >= 0;
-		bool themeKeysTest = Array.IndexOf(args, "--selftest-ui-themekeys") >= 0;
-		bool rotPixTest = Array.IndexOf(args, "--selftest-ui-rotpix") >= 0;
-		bool chromeTest = Array.IndexOf(args, "--selftest-ui-chrome") >= 0;
-		bool panelsTest = Array.IndexOf(args, "--selftest-ui-panels") >= 0;
-		bool bookmarkObjectsTest = Array.IndexOf(args, "--selftest-ui-bookmarkobjects") >= 0;
-		bool regionAdaptiveTest = Array.IndexOf(args, "--selftest-ui-regionadaptive") >= 0;
-		bool ocrTest = Array.IndexOf(args, "--selftest-ui-ocr") >= 0;
-		bool drawingOcrTest = Array.IndexOf(args, "--selftest-ui-drawingocr") >= 0;
-		bool readerUxTest = Array.IndexOf(args, "--selftest-ui-readerux") >= 0;
-		bool uiFontsTest = Array.IndexOf(args, UiFontsProbeSwitch) >= 0;
-		bool readerEditingTest = Array.IndexOf(args, "--selftest-ui-reader-editing") >= 0;
-		bool documentToolsTest = Array.IndexOf(args, "--selftest-ui-document-tools") >= 0;
-		bool editingToolsTest = Array.IndexOf(args, "--selftest-ui-editing-tools") >= 0;
-		bool toolbarDockingTest = Array.IndexOf(args, "--selftest-ui-toolbar-docking") >= 0;
-		bool tabsTest = Array.IndexOf(args, "--selftest-ui-tabs") >= 0 || Array.IndexOf(args, RenderLifecycleProbeSwitch) >= 0 || Array.IndexOf(args, ZoomLatencyProbeSwitch) >= 0 || Array.IndexOf(args, DocumentCommandsProbeSwitch) >= 0;
+		bool passLaunchArgs = uiProbe || Array.IndexOf(args, ForegroundOpenProbeSwitch) >= 0 || automationConfiguration != null;
 		Logger.Init();
-		using ReliabilityDiagnostics? diagnostics = flag2 ? null : ReliabilityDiagnostics.Start();
+		using ReliabilityDiagnostics? diagnostics = isolatedRun ? null : ReliabilityDiagnostics.Start();
 		try
 		{
 			PdfiumNative.FPDF_InitLibrary();
@@ -119,10 +90,10 @@ public static class Program
 				catch (EntryPointNotFoundException) { }
 			}
 			ComWrappersSupport.InitializeComWrappers();
-		Application.Start((ApplicationInitializationCallbackParams _param) =>
-		{
-			SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-			new App(((uiBench | e2e | layoutTest | tileTest | textSelTest | annotTest | overlayTest | colorTest | dialogsTest | themeKeysTest | rotPixTest | chromeTest | panelsTest | bookmarkObjectsTest | regionAdaptiveTest | readerUxTest | ocrTest | drawingOcrTest | uiFontsTest | readerEditingTest | documentToolsTest | editingToolsTest | toolbarDockingTest | tabsTest | foregroundOpenProbe | (Array.IndexOf(args, RecoveryProbeSwitch) >= 0) | (Array.IndexOf(args, CadIsolationProbeSwitch) >= 0)) || automationConfiguration != null) ? args : Array.Empty<string>(), startupFiles, openRouter);
+			Application.Start(_ =>
+			{
+				SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+				new App(passLaunchArgs ? args : Array.Empty<string>(), startupFiles, openRouter);
 			});
 			return 0;
 		}

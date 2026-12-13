@@ -14,6 +14,7 @@ function Confirm-File([string]$source, [string]$relative, [string]$expected) {
 }
 
 Confirm-File (Join-Path $root 'Resources/IconLibrary/pdf-document/LYPDF-PDF.ico') 'pdf.ico' '9D796B3CF60681469A2AFC75BC7684964032882C96B7F4A170603FA507C76E7C'
+Confirm-File (Join-Path $root 'src/PdfViewer.WinUI/Resources/StartPage/Pavilion.svg') 'Resources/StartPage/Pavilion.svg' '533E93E35C0042704161AA77F9A78DF49FF7F98112A9C470D890D47FBC0437EA'
 $iconDirectory = Join-Path $root 'Resources/IconLibrary/schemes'
 $iconSources = Get-Content -LiteralPath (Join-Path $iconDirectory 'assets.json') -Raw | ConvertFrom-Json -AsHashtable
 foreach ($entry in $iconSources.GetEnumerator()) {

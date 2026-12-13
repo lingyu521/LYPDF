@@ -21,6 +21,20 @@ public sealed partial class MainWindow
 		try
 		{
 			byte[] unchangedBytes = File.ReadAllBytes(unchanged);
+			int originalPages = _s.PageCount;
+			RegionCheck(originalPages > 0, "exit fixture contains pages");
+			bool expectConflict = Environment.GetEnvironmentVariable("LYPDF_EXIT_CONFLICT_PROBE") == "1";
+
+			void CheckSavedFile(string path, string note, bool bookmarks)
+			{
+				using var reopened = new PdfDocument(path);
+				RegionCheck(reopened.PageCount == originalPages &&
+					AnnotPdfReader.Read(reopened).TryGetValue(0, out var marks) && marks.Any(item => item.Note == note),
+					"reopened exit save retains all pages and the expected first-page annotation: " + note);
+				if (bookmarks)
+					RegionCheck(reopened.GetBookmarksTree().Any(node => node.Title == "exit-bookmark" && node.Page == 0),
+						"reopened bookmark targets the first page");
+			}
 			File.Copy(unchanged, first);
 			File.Copy(unchanged, second);
 
@@ -49,14 +63,20 @@ public sealed partial class MainWindow
 			{
 				try
 				{
-					RegionCheck(_shutdownComplete && firstTab.Doc == null && secondTab.Doc == null,
+					RegionCheck(!expectConflict && _shutdownComplete && firstTab.Doc == null && secondTab.Doc == null,
 						"the reader closed through its orderly document shutdown");
 					RegionCheck(!unchangedBytes.SequenceEqual(File.ReadAllBytes(first)) &&
 						!unchangedBytes.SequenceEqual(File.ReadAllBytes(second)) &&
 						unchangedBytes.SequenceEqual(File.ReadAllBytes(unchanged)),
 						"both modified files were written and the clean file was untouched");
+					using (PdfiumGate.Enter())
+					{
+						CheckSavedFile(first, "exit-first", false);
+						CheckSavedFile(second, "exit-second", true);
+					}
 					File.WriteAllText(proof, JsonSerializer.Serialize(new
 					{
+						PagesPerSavedDocument = originalPages, ReopenedEdits = true,
 						Passed = true, CancelledSaveKeepsAllTabs = true, RetriedReadOnlySave = true,
 						InactiveFilesSaved = 2, UneditedFileUnchanged = true, WindowClosed = true
 					}));
@@ -72,7 +92,36 @@ public sealed partial class MainWindow
 			await ClickAsync(() => _windowCloseDialog, "PrimaryButton");
 			await RegionWaitAsync(() => _saveFailureDialog?.IsLoaded == true, "read-only save recovery appeared again");
 			File.SetAttributes(first, originalAttributes.Value);
+			byte[]? external = null;
+			if (expectConflict)
+			{
+				external = File.ReadAllBytes(Path.Combine(directory, "external-revision.pdf"));
+				File.WriteAllBytes(second, external);
+			}
 			await ClickAsync(() => _saveFailureDialog, "SecondaryButton");
+			if (external != null)
+			{
+				await RegionWaitAsync(() => _saveFailureDialog?.IsLoaded == true &&
+					string.IsNullOrEmpty(_saveFailureDialog.SecondaryButtonText), "version conflict without overwrite/retry");
+				await ClickAsync(() => _saveFailureDialog, "CloseButton");
+				await exit.WaitAsync(TimeSpan.FromSeconds(25));
+				RegionCheck(!_shutdownRequested && _book.Count == 3 && secondTab.HasUnsavedAnnotations &&
+					secondTab.PendingBookmarks?.Any(node => node.Title == "exit-bookmark") == true &&
+					external.SequenceEqual(File.ReadAllBytes(second)), "conflict kept revised disk and unsaved edits");
+				await ActivateSessionAsync(secondTab);
+				var copy = Path.Combine(directory, "冲突工作副本.pdf");
+				RegionCheck(await SaveCurrentPdfAsync(() => copy, saveAs: true) && external.SequenceEqual(File.ReadAllBytes(second)),
+					"save edits to a separate PDF");
+				using (await PdfiumGate.EnterAsync())
+				{
+					CheckSavedFile(first, "exit-first", false);
+					CheckSavedFile(copy, "exit-second", true);
+				}
+				File.WriteAllText(proof, JsonSerializer.Serialize(new { Passed = true, Conflict = true, ExternalPreserved = true,
+					ExitCancelled = true, PagesPerSavedDocument = originalPages, ReopenedEdits = true }));
+				Environment.Exit(0);
+				return;
+			}
 			await exit.WaitAsync(TimeSpan.FromSeconds(25));
 			RegionCheck(_shutdownComplete, "save retry succeeded and continues to save the remaining open PDFs");
 		}

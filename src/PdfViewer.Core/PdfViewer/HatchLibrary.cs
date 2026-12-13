@@ -733,19 +733,29 @@ public static class HatchLibrary
 		return true;
 	}
 
-	private static double DotDensityTilePt(DotDensity d)
+	// IDs stored in legacy annotation data. Keep the old public enum names obsolete
+	// so new tools cannot accidentally use retired presets for new documents.
+	internal const int LegacyDenseId = 2;
+	internal const int LegacyDots20Id = 16;
+	internal const int LegacyDots30Id = 17;
+
+	public static int LegacyDotPercent(FillStyles style) => (int)style switch
 	{
-		return d switch
-		{
-			DotDensity.Dense => 2.0, 
-			DotDensity.Medium => 3.2, 
-			_ => 6.0, 
-		};
-	}
+		LegacyDots20Id => 20,
+		LegacyDots30Id => 30,
+		_ => 0
+	};
+
+	public static double LegacyDenseScale => QuantizeScale(2.0 / DotBaseTilePt);
 
 	public static double DotDensityScale(DotDensity d)
 	{
-		return QuantizeScale(DotDensityTilePt(d) / 6.0);
+		return d switch
+		{
+			(DotDensity)LegacyDenseId => LegacyDenseScale,
+			DotDensity.Medium => QuantizeScale(3.2 / DotBaseTilePt),
+			_ => 1.0
+		};
 	}
 
 	public static DotDensity NearestDotDensity(double scale)
@@ -781,12 +791,9 @@ public static class HatchLibrary
 
 	public static (FillStyles Style, double? Scale) NormalizeLegacyFillStyle(FillStyles style, double? scale)
 	{
-		return style switch
-		{
-			FillStyles.Dots20 => (Style: FillStyles.Dots, Scale: DotDensityScale(DotDensity.Medium)), 
-			FillStyles.Dots30 => (Style: FillStyles.Dots, Scale: DotDensityScale(DotDensity.Medium)), 
-			_ => (Style: style, Scale: scale), 
-		};
+		return LegacyDotPercent(style) > 0
+			? (FillStyles.Dots, DotDensityScale(DotDensity.Medium))
+			: (style, scale);
 	}
 
 	public static (double dense, double sparse) RecommendedScales(HatchPattern p)

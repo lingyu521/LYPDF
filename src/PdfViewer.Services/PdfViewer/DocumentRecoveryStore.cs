@@ -56,14 +56,7 @@ public sealed class DocumentRecoveryStore
 		try
 		{
 			string path = PathFor(id);
-			FileInfo[] existing = new DirectoryInfo(_directory).GetFiles("*.lyrecover");
-			foreach (FileInfo file in existing.Where(f => f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-14)))
-			{
-				DocumentCheckpoint? entry = Read(file);
-				if (entry == null || !ReliabilityDiagnostics.IsProcessRunning(entry.Pid, entry.ProcessStart)) TryDelete(file);
-			}
-			foreach (FileInfo file in new DirectoryInfo(_directory).EnumerateFiles("*.lyrecover.*.lypdf-tmp")
-				.Where(f => f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1))) TryDelete(file);
+			PruneExpired(DateTime.UtcNow);
 			FileInfo[] retained = new DirectoryInfo(_directory).GetFiles("*.lyrecover").Where(f => f.FullName != path).ToArray();
 			if (retained.Length >= MaxRecords || retained.Sum(f => f.Length) + bytes.LongLength > StorageLimit)
 				throw new IOException("Recovery storage limit reached.");
@@ -77,12 +70,49 @@ public sealed class DocumentRecoveryStore
 	public DocumentCheckpoint[] FindAvailable(bool includeDismissed)
 	{
 		if (!Directory.Exists(_directory)) return Array.Empty<DocumentCheckpoint>();
-		return new DirectoryInfo(_directory).EnumerateFiles("*.lyrecover")
-			.Where(file => file.LastWriteTimeUtc >= DateTime.UtcNow.AddDays(-14))
-			.OrderByDescending(file => file.LastWriteTimeUtc).Take(MaxRecords)
-			.Select(Read).OfType<DocumentCheckpoint>()
-			.Where(item => (includeDismissed || !item.StartupReminderDismissed)
-				&& !ReliabilityDiagnostics.IsProcessRunning(item.Pid, item.ProcessStart)).ToArray();
+		using var gate = LockStorage();
+		try
+		{
+			var now = DateTime.UtcNow;
+			PruneExpired(now);
+			return new DirectoryInfo(_directory).EnumerateFiles("*.lyrecover")
+				.Where(file => file.LastWriteTimeUtc >= now.AddDays(-14))
+				.OrderByDescending(file => file.LastWriteTimeUtc).Take(MaxRecords)
+				.Select(Read).OfType<DocumentCheckpoint>()
+				.Where(item => (includeDismissed || !item.StartupReminderDismissed)
+					&& !ReliabilityDiagnostics.IsProcessRunning(item.Pid, item.ProcessStart)).ToArray();
+		}
+		finally { gate.ReleaseMutex(); }
+	}
+
+	// Called under the same mutex on startup, manual recovery and writes. A failed
+	// read is not evidence that another editor has stopped using its checkpoint.
+	private void PruneExpired(DateTime now)
+	{
+		var directory = new DirectoryInfo(_directory);
+		foreach (var file in directory.EnumerateFiles("*.lyrecover").Where(f => f.LastWriteTimeUtc < now.AddDays(-14)))
+		{
+			if ((file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+			var entry = Read(file);
+			if (entry != null && !ReliabilityDiagnostics.IsProcessRunning(entry.Pid, entry.ProcessStart))
+				TryDelete(file);
+		}
+		foreach (var file in directory.EnumerateFiles("*.lyrecover.*.lypdf-tmp").Where(f => f.LastWriteTimeUtc < now.AddDays(-1)))
+			if ((file.Attributes & FileAttributes.ReparsePoint) == 0 && Guid.TryParseExact(file.Name.Split('.')[0], "N", out _))
+				TryDelete(file);
+	}
+
+	public bool DiscardInactive(DocumentCheckpoint preview)
+	{
+		using var gate = LockStorage();
+		try
+		{
+			var file = new FileInfo(PathFor(preview.Id));
+			if (Read(file) != preview || ReliabilityDiagnostics.IsProcessRunning(preview.Pid, preview.ProcessStart)) return false;
+			file.Delete();
+			return true;
+		}
+		finally { gate.ReleaseMutex(); }
 	}
 
 	public void DismissStartupReminders(DocumentCheckpoint[] offered)

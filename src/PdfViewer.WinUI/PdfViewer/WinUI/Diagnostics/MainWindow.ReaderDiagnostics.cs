@@ -3326,7 +3326,7 @@ public sealed partial class MainWindow
 						AnnotPointerPressed(picked);
 						RootGrid.UpdateLayout();
 						await Task.Delay(25);
-						Check(FocusManager.GetFocusedElement(RootGrid.XamlRoot) == _inlineTextEditor, "原位输入自动获取键盘焦点");
+						Check(ReferenceEquals(FocusManager.GetFocusedElement(RootGrid.XamlRoot), _inlineTextEditor), "原位输入自动获取键盘焦点");
 						Check(_inlineTextEditor?.RenderTransform is RotateTransform rotateTransform && Math.Abs(rotateTransform.Angle + (double)(rotation * 90) + (double)viewport) < 0.01, "输入框旋转补偿");
 						SetInlineText("旋转输入\nText");
 						FinishDrawingAndSelect();
@@ -3365,7 +3365,7 @@ public sealed partial class MainWindow
 							AnnotPointerPressed((X: 100.0, Y: 700.0));
 							RootGrid.UpdateLayout();
 							await Task.Delay(25);
-							Check(FocusManager.GetFocusedElement(RootGrid.XamlRoot) == _inlineTextEditor, "旋转页边缘输入焦点/未旋转图层边界");
+							Check(ReferenceEquals(FocusManager.GetFocusedElement(RootGrid.XamlRoot), _inlineTextEditor), "旋转页边缘输入焦点/未旋转图层边界");
 							FinishDrawingAndSelect();
 						}
 					}
@@ -3706,7 +3706,7 @@ public sealed partial class MainWindow
 						TextBlock textBlock3 = source2.Single((TextBlock t) => t.Name == "RecentTime");
 						RegionCheck(textBlock.Text == item.FileName && textBlock2.Text == item.Path && textBlock3.Text == item.TimeText, "name, complete path and relative time bindings");
 						RegionCheck(textBlock2.TextTrimming == TextTrimming.None && textBlock2.TextWrapping == TextWrapping.Wrap && textBlock2.MaxLines == 0 && textBlock2.ActualHeight + 1.0 >= textBlock2.DesiredSize.Height, "full path wraps without clipping");
-						RegionCheck(textBlock.FontSize == 14.0 && textBlock2.FontSize == 13.0 && textBlock2.Foreground is SolidColorBrush solidColorBrush && textBlock.Foreground is SolidColorBrush solidColorBrush2 && solidColorBrush.Color != solidColorBrush2.Color, "filename and path typography hierarchy");
+						RegionCheck(textBlock.FontSize == 13.0 && textBlock2.FontSize == 12.0 && textBlock2.Foreground is SolidColorBrush solidColorBrush && textBlock.Foreground is SolidColorBrush solidColorBrush2 && solidColorBrush.Color != solidColorBrush2.Color, "filename and path typography hierarchy");
 						double x = textBlock.TransformToVisual(RecentList).TransformPoint(default).X;
 						double x2 = textBlock2.TransformToVisual(RecentList).TransformPoint(default).X;
 						alignedName.GetValueOrDefault();
@@ -3746,7 +3746,7 @@ public sealed partial class MainWindow
 			RegionCheck(automationPeer.GetPattern(PatternInterface.Invoke) is IInvokeProvider, "recent item supports real activation");
 			((IInvokeProvider)automationPeer.GetPattern(PatternInterface.Invoke)).Invoke();
 			await RegionWaitAsync(() => _doc?.FilePath == first.Path && StartPage.Visibility == Visibility.Collapsed && !_pendingRender, "click recent item opens document and hides home");
-			_stLog.Add("RECENT_HOME_REDESIGN_OK widths=1440,760,520 lightDark+thirtyNewest+stableNonRecycledRows+uniformAlignment+fullPath+font14And13+timeColumn+scrollAllThirty+empty+actualItemActivation");
+			_stLog.Add("RECENT_HOME_REDESIGN_OK widths=1440,760,520 lightDark+thirtyNewest+stableNonRecycledRows+uniformAlignment+fullPath+font13And12+timeColumn+scrollAllThirty+empty+actualItemActivation");
 			await File.WriteAllTextAsync(System.IO.Path.Combine(AppContext.BaseDirectory, "_qa", "settings-drag.json"), JsonSerializer.Serialize(observations, new JsonSerializerOptions
 			{
 				WriteIndented = true
@@ -4052,7 +4052,7 @@ public sealed partial class MainWindow
 			Check((object)_pendingCursor == CurRangeCross, "吸附绘制十字必须使用中心热点");
 			Check(_snapIndicator.HasValue, "绘制前悬停提示真实吸附");
 			AnnotPointerPressed((X: valueOrDefault.X + 0.1, Y: valueOrDefault.Y + 0.1));
-			Check(Distance(_annotFrom, valueOrDefault) < 1.0, "生产按下路径使用吸附点");
+			Check(Distance(_polyPts.Single(), valueOrDefault) < 1.0, "生产按下路径使用吸附点");
 			SetAnnotTool(null);
 		}
 		_stLog.Add($"{(actualSample ? "SNAP_NATIVE_SAMPLE_OK" : "SNAP_FIXTURE_OK")} sample={System.IO.Path.GetFileName(_docPath)} segments={_contentSnap.SegmentCount} hover=True press=True origin=True");

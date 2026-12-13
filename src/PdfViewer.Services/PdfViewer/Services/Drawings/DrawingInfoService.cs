@@ -291,7 +291,9 @@ public sealed class DrawingInfoService(Func<OcrService?>? ocrFactory = null)
 						{
 							fieldWarnings.Add("nativeTextUnreliable");
 						}
-						if (result2?.Lines.Any((OcrLine line) => line.Confidence < 0.95) ?? false)
+						// An OCR "I" can be a valid revision or a digit. Keep the evidence and ask for review.
+						if ((result2 != null && field.Key == "revision" && value2 == "I") ||
+							(result2?.Lines.Any((OcrLine line) => line.Confidence < 0.95) ?? false))
 						{
 							fieldWarnings.Add("fieldLowConfidence");
 						}

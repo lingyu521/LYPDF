@@ -70,7 +70,7 @@ public sealed partial class MainWindow
 				{
 					byte[] original = File.ReadAllBytes(source);
 					string selectedPath = Path.Combine(directory, "另存副本.pdf");
-					RecoveryCheck(await SaveCurrentPdfAttemptAsync(session, session.Doc!, selectedPath, error => throw error), "Save as failed.");
+					RecoveryCheck(await SaveCurrentPdfAsync(() => selectedPath, saveAs: true), "Save as failed.");
 					RecoveryCheck(session.FilePath == selectedPath && original.AsSpan().SequenceEqual(File.ReadAllBytes(source)), "Save as changed the original or kept the original tab path.");
 					RecoveryCheck(!Directory.EnumerateFiles(Path.Combine(directory, "journal"), "*.lyrecover").Any(), "Save as left a checkpoint.");
 					using var gate = await PdfiumGate.EnterAsync();

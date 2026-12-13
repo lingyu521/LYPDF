@@ -47,10 +47,13 @@ public sealed class RecentFilesStore
 			{
 				if (item != null && !string.IsNullOrWhiteSpace(item.Path))
 				{
+					item.Path = Normalize(item.Path);
 					recentFilesStore._items.Add(item);
 				}
 			}
 			recentFilesStore._items.Sort((RecentFileEntry a, RecentFileEntry b) => b.LastOpenedUtc.CompareTo(a.LastOpenedUtc));
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			recentFilesStore._items.RemoveAll(item => !seen.Add(item.Path));
 			if (recentFilesStore._items.Count > Capacity)
 			{
 				recentFilesStore._items.RemoveRange(Capacity, recentFilesStore._items.Count - Capacity);
@@ -62,11 +65,18 @@ public sealed class RecentFilesStore
 		return recentFilesStore;
 	}
 
+	private static string Normalize(string path)
+	{
+		path = path.Trim();
+		try { return Path.GetFullPath(path); }
+		catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return path; }
+	}
+
 	public void Push(string path, DateTime? nowUtc = null)
 	{
 		if (!string.IsNullOrWhiteSpace(path))
 		{
-			path = path.Trim();
+			path = Normalize(path);
 			_items.RemoveAll((RecentFileEntry e) => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase));
 			_items.Insert(0, new RecentFileEntry
 			{
@@ -82,6 +92,8 @@ public sealed class RecentFilesStore
 
 	public bool Remove(string path)
 	{
+		if (string.IsNullOrWhiteSpace(path)) return false;
+		path = Normalize(path);
 		return _items.RemoveAll((RecentFileEntry e) => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase)) > 0;
 	}
 

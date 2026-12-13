@@ -239,7 +239,7 @@ public sealed partial class MainWindow
 
 		void VerifyMenuGrouping()
 		{
-			CheckGroup("文件", "保存", "保存全部 PDF", "另存批注副本");
+			CheckGroup("文件", "保存", "另存为 PDF…", "保存全部 PDF", "另存批注副本");
 			CheckGroup("文件", "关闭文件", "关闭全部 PDF");
 			CheckGroup("文件", "合并 PDF…", "拆分 PDF…", "替换 PDF 页面…");
 			CheckGroup("文件", "打印 PDF…（Ctrl+P）", "输出图片…", "转纯图 PDF…", "导出 CAD（DWG/DXF）…");
@@ -248,7 +248,7 @@ public sealed partial class MainWindow
 			CheckGroup("文档", "添加页码…", "页眉和页脚", "水印");
 			CheckGroup("文档", "单张 PDF 对比…", "切换对比显示模式", "导出对比（位图）…", "导出对比（矢量）…", "退出对比视图");
 			CheckGroup("图纸", "单张图纸重命名…", "导出图纸集目录…");
-			CheckGroup("批注", "文本框", "插入图片批注…", "图章");
+			CheckGroup("批注", "文本框", "引线文本框", "云线引注", "套索选择", "插入图片批注…", "图章");
 			CheckGroup("批注", "格式刷", "对齐");
 			CheckGroup("OCR", "当前页识别…", "框选识别文字…", "取消识别");
 			CheckGroup("OCR", "查看识别结果…", "清除识别定位框");

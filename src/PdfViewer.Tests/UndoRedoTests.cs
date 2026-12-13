@@ -11,7 +11,7 @@ namespace PdfViewer.Tests
     /// </summary>
     public class UndoRedoTests
     {
-        public UndoRedoTests() { LambdaCommand.MergeWindowMs = 100000; }   // 让合并测试确定可合并
+        private readonly DictionaryEntityResolver _resolver = new();
 
         private sealed class Mutable { public int Value; }
 
@@ -67,7 +67,7 @@ namespace PdfViewer.Tests
             var b = new LambdaCommand("B", r => throw new InvalidOperationException("boom"), r => { });
             var comp = new CompositeCommand("tx", new[] { a, b });
 
-            var ex = Assert.Throws<InvalidOperationException>(() => comp.Apply(null));
+            var ex = Assert.Throws<InvalidOperationException>(() => comp.Apply(_resolver));
             Assert.Equal("boom", ex.Message);
             Assert.Contains("A+", log);   // A 已执行
             Assert.Contains("A-", log);   // A 已回滚
@@ -80,9 +80,9 @@ namespace PdfViewer.Tests
             var a = new LambdaCommand("A", r => log.Add("A+"), r => log.Add("A-"));
             var b = new LambdaCommand("B", r => log.Add("B+"), r => log.Add("B-"));
             var comp = new CompositeCommand("tx", new[] { a, b });
-            comp.Apply(null);
+            comp.Apply(_resolver);
             log.Clear();
-            comp.Undo(null);
+            comp.Undo(_resolver);
             Assert.Equal(new[] { "B-", "A-" }, log);   // 逆序撤销
         }
 
@@ -91,10 +91,10 @@ namespace PdfViewer.Tests
         {
             var s = new Mutable();
             var cmd = new LambdaCommand("x", r => s.Value++, r => s.Value--);
-            cmd.Apply(null); Assert.Equal(1, s.Value);
-            cmd.Apply(null); Assert.Equal(1, s.Value);   // 幂等
-            cmd.Undo(null); Assert.Equal(0, s.Value);
-            cmd.Undo(null); Assert.Equal(0, s.Value);   // 幂等
+            cmd.Apply(_resolver); Assert.Equal(1, s.Value);
+            cmd.Apply(_resolver); Assert.Equal(1, s.Value);   // 幂等
+            cmd.Undo(_resolver); Assert.Equal(0, s.Value);
+            cmd.Undo(_resolver); Assert.Equal(0, s.Value);   // 幂等
         }
 
         [Fact]

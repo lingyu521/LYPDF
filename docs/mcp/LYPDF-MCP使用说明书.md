@@ -1,6 +1,6 @@
 # LYPDF MCP 使用说明书
 
-适用 **LYPDF 1.0.0-beta.2 测试发布版（Windows x64）**。LYPDF MCP 提供本机 stdio 接入、自动化契约 1 和 24 项工具。让智能体先连接、再读取图纸，涉及写入时先核对目标文件。 [项目许可](../legal/PROJECT-LICENSING.md) · [隐私说明](../../licenses/PRIVACY-NOTICE.md)
+适用 **LYPDF 1.0.0-beta.3 测试发布版（Windows x64）**。LYPDF MCP 提供本机 stdio 接入、自动化契约 1 和 24 项工具。让智能体先连接、再读取图纸，涉及写入时先核对目标文件。 [项目许可](../legal/PROJECT-LICENSING.md) · [隐私说明](../../licenses/PRIVACY-NOTICE.md)
 
 [1. 选择模式](#choose-mode) · [2. 接入后台模式](#connect-worker) · [3. 接入当前窗口](#connect-window) · [4. 试用提示词](#first-task) · [5. 单张图纸重命名](#drawing-rename) · [6. 其他工作流](#workflows) · [7. 工具速查](#tool-list) · [8. 排查与授权](#troubleshoot)
 
@@ -146,7 +146,7 @@ Cursor、WorkBuddy 等客户端在提供本地 stdio 接入的环境中可使用
 | --- | --- |
 | 客户端缺少 LYPDF 工具 | 从实际安装目录运行 `LYPDF.Mcp.exe --version`，核对客户端为本地 stdio、应用和配置路径有效，然后重新加载。查看客户端的 MCP 日志。 |
 | 已列出工具，但调用失败 | 先查 `lypdf_get_app_status`。后台模式确认客户端指向已启用的那份配置，当前窗口模式确认目标窗口仍在并重新复制连接信息。 |
-| 文件不可访问或输出被拒绝 | 核对文件位于允许读取的目录。导出使用允许创建的输出目录和新文件名。 |
+| 文件不可访问或输出被拒绝 | 核对输入文件是否位于授权目录。导出前会核验输出目录的最终位置。若系统拒绝核验或无法按文件身份清理，请改用有读写和清理权限的本地授权目录，并选择新文件名。 |
 | 图框方案为空、图幅未匹配或识别不确定 | 在 LYPDF 中定义或导入方案，再指定合适的图幅和字段。查看预检原文与读取方向后复核。 |
 | 后台模式无法跳页 | 改用当前窗口模式，重新取得该窗口的文档 ID 后调用 `lypdf_navigate_view`。 |
 

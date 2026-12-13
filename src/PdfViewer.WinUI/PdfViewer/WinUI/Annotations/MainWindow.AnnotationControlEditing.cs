@@ -10,7 +10,7 @@ public sealed partial class MainWindow
 	private uint? _geometryControlPointer;
 
 	private static bool HasAnnotationVertexHandles(AnnotSpec annotation) =>
-		annotation.Type is "line" or "polyline" or "polygon" or "pen" or "arc";
+		annotation.Type is "line" or "polyline" or "polygon" or "arc";
 
 	private static int AnnotationVertexHandleCount(AnnotSpec annotation) =>
 		annotation.Type == "line" ? Math.Min(2, annotation.Pts.Count) : annotation.Pts.Count;

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -131,8 +130,9 @@ public sealed partial class MainWindow
 					}
 					finally { CompositionTarget.Rendering -= OnReleaseFrame; }
 
-					RegionCheck(GeometryMatches(selection, before, delta) && unaffected.Pts.SequenceEqual(rest) &&
-						!MoveProbeHasGhost(), "final position, unrelated geometry, and cleared ghost");
+					RegionCheck(GeometryMatches(selection, before, delta), $"{scenario.Name} run {repeat}: final position");
+					RegionCheck(unaffected.Pts.SequenceEqual(rest), $"{scenario.Name} run {repeat}: unrelated geometry");
+					RegionCheck(!MoveProbeHasGhost(), $"{scenario.Name} run {repeat}: cleared ghost");
 					if (expectRetained)
 						RegionCheck(ReferenceEquals(retained, AnnotationMoveProbeObject(unaffected.Id)), "release preserves unselected visual");
 					RegionCheck(_undo.CanUndo, "one committed move has history");
@@ -177,8 +177,7 @@ public sealed partial class MainWindow
 			if (expectRetained)
 			{
 				// The pointer release can carry a position newer than the last coalesced move event.
-				var end = GetType().GetMethod("EndGeomDrag", BindingFlags.Instance | BindingFlags.NonPublic)!;
-				end.Invoke(this, [ToDip(down.Offset(47, 31))]);
+				EndGeomDrag(ToDip(down.Offset(47, 31)));
 			}
 			else
 			{

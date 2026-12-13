@@ -163,7 +163,7 @@ public sealed partial class MainWindow
 				Title = UiText.L("恢复未保存的编辑"),
 				Content = stack,
 				PrimaryButtonText = UiText.L("另存为恢复副本…"),
-				SecondaryButtonText = userRequested ? string.Empty : UiText.L("不再自动提醒这些记录"),
+				SecondaryButtonText = userRequested ? UiText.L("删除选中记录…") : UiText.L("不再自动提醒这些记录"),
 				CloseButtonText = UiText.L("稍后"),
 				DefaultButton = ContentDialogButton.Close
 			};
@@ -174,6 +174,21 @@ public sealed partial class MainWindow
 			{
 				await Task.Run(() => _recoveryStore.DismissStartupReminders(records));
 				TxtStatus.Text = UiText.L("已关闭这些记录的启动提醒。仍可从帮助菜单恢复。");
+				return;
+			}
+			if (choice == ContentDialogResult.Secondary && userRequested && picker.SelectedIndex >= 0)
+			{
+				var selected = records[picker.SelectedIndex];
+				var confirm = new ContentDialog
+				{
+					Title = UiText.L("删除本机恢复记录？"),
+					Content = selected.Source + Environment.NewLine + UiText.L("这份未保存的批注和书签将无法再从此记录恢复。源 PDF 不受影响。"),
+					PrimaryButtonText = UiText.L("删除"), CloseButtonText = UiText.L("取消"),
+					DefaultButton = ContentDialogButton.Close
+				};
+				if (await DialogHost.ShowAsync(confirm, RootGrid) == ContentDialogResult.Primary)
+					TxtStatus.Text = await Task.Run(() => _recoveryStore.DiscardInactive(selected))
+						? UiText.L("已删除本机记录。") : UiText.L("记录已变化或正在使用，请重新查看。");
 				return;
 			}
 			if (choice != ContentDialogResult.Primary || picker.SelectedIndex < 0) return;

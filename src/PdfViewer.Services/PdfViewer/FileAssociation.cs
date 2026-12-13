@@ -47,7 +47,7 @@ public static class FileAssociation
 
 	public const string AppDisplayName = "LYPDF";
 
-	private const string AppDescription = "轻量 PDF 阅读器（标注 / 对比 / 染色）";
+	private const string AppDescription = "轻量 PDF 阅读器（批注 / 对比 / 染色）";
 
 	private const string RegisteredAppName = "LYPDF";
 
@@ -134,7 +134,7 @@ public static class FileAssociation
 		using (RegistryKey registryKey9 = registryKey.CreateSubKey("Software\\LYPDF\\Capabilities"))
 		{
 			registryKey9.SetValue("ApplicationName", "LYPDF");
-			registryKey9.SetValue("ApplicationDescription", "轻量 PDF 阅读器（标注 / 对比 / 染色）");
+			registryKey9.SetValue("ApplicationDescription", AppDescription);
 			registryKey9.SetValue("ApplicationIcon", value2);
 			using RegistryKey registryKey10 = registryKey9.CreateSubKey("FileAssociations");
 			registryKey10.SetValue(".pdf", "LYPDF.Document");

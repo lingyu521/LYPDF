@@ -120,6 +120,14 @@ public partial class App : Application
 		bool flag21 = Array.IndexOf(_args, "--selftest-ui-toolbar-docking") >= 0;
 		bool flag22 = Array.IndexOf(_args, "--selftest-ui-tabs") >= 0 || Array.IndexOf(_args, Program.RenderLifecycleProbeSwitch) >= 0 || Array.IndexOf(_args, Program.ZoomLatencyProbeSwitch) >= 0 || Array.IndexOf(_args, Program.DocumentCommandsProbeSwitch) >= 0;
 		UiText.Initialize(ViewerPreferences.Load().UiLanguage);
+#if DEBUG
+		if (flag22 && Environment.GetEnvironmentVariable("LYPDF_START_PAGE_PROBE") == "1" &&
+			Environment.GetEnvironmentVariable("LYPDF_START_PAGE_LANGUAGE") is "en-US" or "zh-CN")
+			UiText.Initialize(Environment.GetEnvironmentVariable("LYPDF_START_PAGE_LANGUAGE"));
+		if (flag22 && Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_INTEROP_PROBE") == "1" &&
+			Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_TEST_LANGUAGE") is "en-US" or "zh-CN")
+			UiText.Initialize(Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_TEST_LANGUAGE"));
+#endif
 		InitializeUiFonts(flag17);
 		if (Array.IndexOf(_args, "--selftest-foreground-open") >= 0)
 		{
@@ -266,7 +274,10 @@ public partial class App : Application
 			if (safeStartup) win.ReportSafeStartup();
 			_ = win.ShowDocumentRecoveryAsync();
 			if (!_args.Any(argument => argument.StartsWith("--selftest", StringComparison.Ordinal)))
+			{
+				win.ScheduleDiagnosticCleanup();
 				_ = win.CheckForUpdatesAtStartupAsync();
+			}
 		}
 	}
 

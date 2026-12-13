@@ -650,7 +650,7 @@ Open **Help → Check for updates** to check manually or enable the startup remi
 
 ### 14.1 Drawing, font, and viewer compatibility
 
-Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.2.md)
+Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.3.md)
 
 <a name="verify-deliverables-and-retain-originals"></a>
 

@@ -7,16 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
 & (Join-Path $PSScriptRoot 'apply-annotation-patches.ps1') -SourceDirectory $source
-foreach ($patchName in 'lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch', 'lypdf-inline-encrypt-trailer.patch') {
-    $patchPath = Join-Path $PSScriptRoot "patches\$patchName"
-    & git -C $source apply --reverse --check $patchPath 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        & git -C $source apply --check $patchPath
-        if ($LASTEXITCODE -ne 0) { throw "$patchName does not match the checked-out LYpdfium source." }
-        & git -C $source apply $patchPath
-        if ($LASTEXITCODE -ne 0) { throw "Could not apply $patchName." }
-    }
-}
+& (Join-Path $PSScriptRoot 'apply-render-patches.ps1') -SourceDirectory $source
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $visualStudio = if (Test-Path -LiteralPath $vswhere) {
     & $vswhere -latest -prerelease -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -31,11 +22,11 @@ $env:GYP_MSVS_OVERRIDE_PATH = $visualStudio
 if (Test-Path -LiteralPath 'D:\Windows Kits\10') { $env:WINDOWSSDKDIR = 'D:\Windows Kits\10' }
 $skiaPatch = Join-Path $source 'patches\skia-hairline-raster.patch'
 if (Test-Path -LiteralPath $skiaPatch) {
-    & git -C $source apply --reverse --check $skiaPatch 2>$null
+    & git -C $source "--git-dir=$source/.git" "--work-tree=$source" apply --reverse --check $skiaPatch 2>$null
     if ($LASTEXITCODE -ne 0) {
-        & git -C $source apply --check $skiaPatch
+        & git -C $source "--git-dir=$source/.git" "--work-tree=$source" apply --check $skiaPatch
         if ($LASTEXITCODE -ne 0) { throw 'The Skia patch does not match the checked-out dependency.' }
-        & git -C $source apply $skiaPatch
+        & git -C $source "--git-dir=$source/.git" "--work-tree=$source" apply $skiaPatch
         if ($LASTEXITCODE -ne 0) { throw 'Could not apply the Skia patch.' }
     }
 }

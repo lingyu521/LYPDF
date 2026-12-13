@@ -49,6 +49,7 @@ internal static class WindowsSignatureChain
 		public uint StrongSignFlags;
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
 	private struct TrustStatus
 	{
 		public uint Error;
@@ -56,6 +57,7 @@ internal static class WindowsSignatureChain
 		public uint Info;
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
 	private struct ChainContextPrefix
 	{
 		public uint Size;

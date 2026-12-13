@@ -57,3 +57,9 @@
 ## 依据
 
 [OCR 服务](../../src/PdfViewer.Services/PdfViewer/Services/Ocr/OcrService.cs) · [模型管理](../../src/PdfViewer.Services/PdfViewer/Services/Ocr/OcrModelManager.cs) · OCR 页面操作交接（本地开发记录）
+
+## beta.3 训练材料和可分发推理包
+
+2026 年 12 月 12 日。项目方要求原始训练素材留在本地，已训练的模型按上游许可处理。两个固定版本的 PP-OCRv6 Small 模型均标注 Apache-2.0。来源、权重和字典的变更以及授权范围见[OCR 模型声明](../../licenses/OCR-MODEL-NOTICE.md)。[Apache-2.0 第 4 节](https://www.apache.org/licenses/LICENSE-2.0)列明分发时提供许可原文、标注修改、保留相关归属及适用 NOTICE 的要求，未要求提供训练集。项目方对训练素材另负的义务由其使用依据确定。
+
+保留现有包的逐项摘要和内部变更记录，避免直接改写 ONNX 或在字符表前加说明行导致输出索引错位。随软件和对应源码另附中英文文件级修改声明。交付时核对唯一模型包及其九个条目、单字符字典和已审查图形。文件清单可以拦截额外素材，不能证明权重没有记忆训练内容，也不替代素材权属审阅。若需扩充模型或字典，重新核对来源、内容和摘要后再调整清单。

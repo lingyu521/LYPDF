@@ -160,25 +160,35 @@ internal static class Win32FileDialog
 		}
 	}
 
-	public static string? SelectNewPdfPath(nint ownerHwnd, string? initialDir, string suggestedName, string title)
+	public static string? SelectNewPdfPath(nint ownerHwnd, string? initialDir, string suggestedName, string title) =>
+		SelectNewPath(ownerHwnd, initialDir, suggestedName, title, (UiText.L("PDF 文件"), ".pdf"));
+
+	public static string? SelectNewPath(nint ownerHwnd, string? initialDir, string suggestedName, string title,
+		params (string Name, string Extension)[] types)
 	{
+		if (types.Length == 0) throw new ArgumentException(nameof(types));
 		IFileDialog? dialog = null;
 		IShellItem? folder = null;
 		IShellItem? result = null;
 		nint filter = IntPtr.Zero;
-		bool filterInitialized = false;
+		int initialized = 0;
+		int size = Marshal.SizeOf<COMDLG_FILTERSPEC>();
 		try
 		{
 			dialog = CreateDialog(SaveDialogClass);
-			// The Shell only selects a path. The PDF transaction creates the file.
+			// The Shell only selects a path. The output transaction creates the file.
 			dialog.SetOptions(NoChangeDirectory | ForceFileSystem | PathMustExist | NoTestFileCreate);
 			dialog.SetTitle(title);
 			dialog.SetOkButtonLabel(UiText.L("保存"));
-			filter = Marshal.AllocCoTaskMem(Marshal.SizeOf<COMDLG_FILTERSPEC>());
-			Marshal.StructureToPtr(new COMDLG_FILTERSPEC { pszName = UiText.L("PDF 文件"), pszSpec = "*.pdf" }, filter, false);
-			filterInitialized = true;
-			dialog.SetFileTypes(1, filter);
-			dialog.SetDefaultExtension("pdf");
+			filter = Marshal.AllocCoTaskMem(checked(size * types.Length));
+			foreach (var type in types)
+			{
+				var spec = new COMDLG_FILTERSPEC { pszName = type.Name, pszSpec = "*" + type.Extension };
+				Marshal.StructureToPtr(spec, filter + initialized * size, false);
+				initialized++;
+			}
+			dialog.SetFileTypes((uint)types.Length, filter);
+			dialog.SetDefaultExtension(types[0].Extension.TrimStart('.'));
 			dialog.SetFileName(suggestedName);
 			if (TryCreateShellItem(initialDir, out folder) && folder != null) dialog.SetFolder(folder);
 			int status = dialog.Show(ownerHwnd);
@@ -192,7 +202,8 @@ internal static class Win32FileDialog
 			if (result != null) Marshal.ReleaseComObject(result);
 			if (folder != null) Marshal.ReleaseComObject(folder);
 			if (dialog != null) Marshal.ReleaseComObject(dialog);
-			if (filterInitialized) Marshal.DestroyStructure<COMDLG_FILTERSPEC>(filter);
+			for (int i = 0; i < initialized; i++)
+				Marshal.DestroyStructure<COMDLG_FILTERSPEC>(filter + i * size);
 			if (filter != IntPtr.Zero) Marshal.FreeCoTaskMem(filter);
 		}
 	}

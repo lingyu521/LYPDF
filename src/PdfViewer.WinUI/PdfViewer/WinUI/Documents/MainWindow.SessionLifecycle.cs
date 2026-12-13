@@ -138,6 +138,13 @@ public sealed partial class MainWindow
 	private async Task<bool> OpenPdfAsync(string path, bool forceReload = false, bool assemblyOutput = false, bool fromRecent = false)
 	{
 		using var operation = ReliabilityDiagnostics.Begin(DiagnosticKind.OpenPdf);
+		try { path = System.IO.Path.GetFullPath(path); }
+		catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException)
+		{
+			operation?.Fail(error.HResult);
+			TxtStatus.Text = error.Message;
+			return false;
+		}
 		bool succeeded = await OpenPdfCoreAsync(path, () => new PdfDocument(path), forceReload, assemblyOutput, operation, fromRecent);
 		if (succeeded) operation?.Complete();
 		return succeeded;
@@ -205,11 +212,16 @@ public sealed partial class MainWindow
 					TxtStatus.Text = UiText.LF($"最多同时打开 {20} 个文档，请先关闭部分页签");
 					return false;
 				}
+				AssemblyMergeDestination.Approval? diskVersion = null;
 				(pdfDocument, bool useHandCursor, var annotations) = await Task.Run(() =>
 				{
+					// Keep the source stable while binding its identity to the exact bytes PDFium reads.
+					using var lease = path == null ? null : File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 					var document = load();
 					try
 					{
+						if (path != null)
+							diskVersion = new(path, AssemblyMergeDestination.ExistingIdentity(path), document.GetOriginalSha256());
 						bool handCursor = document.PageCount > 1 && !DrawingPdfClassifier.IsDrawing(document);
 						return (document, handCursor, AnnotPdfReader.Read(document));
 					}
@@ -230,6 +242,7 @@ public sealed partial class MainWindow
 				TabSession tabSession2 = openingSession = new TabSession
 				{
 					FilePath = path,
+					DiskVersion = diskVersion,
 					PageCount = pdfDocument.PageCount,
 					ContinuousReading = (pdfDocument.PageCount > 1),
 					UseHandCursor = useHandCursor,

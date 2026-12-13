@@ -12,3 +12,8 @@ runtimes, fonts, models, icons, and other third-party material.
 See licenses/THIRD-PARTY-NOTICES.md, licenses/texts/, and the notices shipped
 with the components. Names and marks identify their respective projects
 and rights holders.
+
+The LYPDF engineering OCR package ppocrv6-shx-small 0.4.0 includes the
+modified recognition weights (rec.onnx) and inference dictionary (dict.txt).
+See licenses/OCR-MODEL-NOTICE.md and licenses/texts/ocr/ for Apache-2.0
+terms, change descriptions, original attribution and third-party notices.

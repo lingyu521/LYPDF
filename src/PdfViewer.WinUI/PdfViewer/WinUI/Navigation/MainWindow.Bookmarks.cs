@@ -744,7 +744,7 @@ public sealed partial class MainWindow
 		int generation = _bookmarkRenameGeneration;
 		DispatcherQueue.TryEnqueue(() =>
 		{
-			if (generation == _bookmarkRenameGeneration && node == _bookmarkEditingItem && FocusManager.GetFocusedElement(RootGrid.XamlRoot) != editor)
+			if (generation == _bookmarkRenameGeneration && node == _bookmarkEditingItem && !ReferenceEquals(FocusManager.GetFocusedElement(RootGrid.XamlRoot), editor))
 			{
 				node.EditingTitle = editor.Text;
 				CommitBookmarkRename();
@@ -1022,7 +1022,7 @@ public sealed partial class MainWindow
 					{
 						PdfiumNative.FPDF_ClosePage(page);
 					}
-					return (target: target, bounds: bounds);
+					return (target, bounds);
 					Windows.Foundation.Point Map(double pageX2, double pageY2)
 					{
 						if (PdfiumNative.FPDF_PageToDevice(page, 0, 0, 1000000, 1000000, rot, pageX2, pageY2, out var deviceX, out var deviceY) == 0)
@@ -1620,7 +1620,7 @@ public sealed partial class MainWindow
 				BookmarksList.SelectedItem = bookmarkRowPointer.Node;
 				_bookmarkRowTapNode = bookmarkRowPointer.Node;
 				_bookmarkRowTapTime = tickCount;
-				NavigateBookmarkAsync(bookmarkRowPointer.Node);
+				RunWindowCommand(() => NavigateBookmarkAsync(bookmarkRowPointer.Node));
 			}
 			e.Handled = true;
 		}

@@ -1,0 +1,1561 @@
+{
+  "schema": 2,
+  "comparedWith": "5bb0bb2c974790613aa2e1997d81b492fc8d92a3",
+  "scope": "2026-12-12。范围为运行时 Resources/Icons/*.svg。对照上一内测候选的 95 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
+  "removed": [
+    {
+      "asset": "Resources/Icons/RegionOutlineArrow.original.svg",
+      "sha256": "953BC969975D69AB1D895FF21DBC61F1A786A98BCC2EB292CE4BB52C78C57D65",
+      "reason": "无运行时引用的旧稿，移出安装和对应源码"
+    },
+    {
+      "asset": "Resources/Icons/RegionSolidArrow.original.svg",
+      "sha256": "5D0C85C834B2012BCBC04E8214DE6C2C28A842B9E0430C3389F747BEA5437DD0",
+      "reason": "无运行时引用的旧稿，移出安装和对应源码"
+    }
+  ],
+  "notices": {
+    "LICENSE": "3972DC9744F6499F0F9B2DBF76696F2AE7AD8AF9B23DDE66D6AF86C9DFB36986",
+    "licenses/texts/Ant-Design-Icons-LICENSE.txt": "5D367FB0A07340571542EB4EE8EB1ADD62D37B71BAD6786A57C2E9A86BF76C70",
+    "licenses/texts/FluentUI-System-Icons.txt": "69BC45DC42B9ACB96A69823ADBC6AE538374E3C0BDE169B855B32C48EAAEF52F",
+    "licenses/texts/Iconoir-LICENSE.txt": "869B60DA1ADA5B896D1F285C3C24CA193D612E308D1710A77A58F2F572EB4FA2",
+    "licenses/texts/Ionicons-LICENSE.txt": "C89DABC60B2E4E1A04B33BD7010B5A56BB4725FFE8C00D793A5AE009FBBFEBD8",
+    "licenses/texts/Lucide.txt": "B495047BD93A9B06913511076F504DABA17D5BBEB3E0650F3BB53A4220329C57",
+    "licenses/texts/Material-Design-Icons.txt": "58D1E17FFE5109A7AE296CAAFCADFDBE6A7D176F0BC4AB01E12A689B0499D8BD"
+  },
+  "upstream": {
+    "ant-design/ant-rotate-left": {
+      "project": "Ant Design Icons",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-left.svg",
+      "sha256": "CFC00441751E1CBBB1F60D0100A283363407846ED2F49F4D00565A2E0A69456D",
+      "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-left.svg",
+      "gitBlob": "362ebd5a6a8f2db29fc590ad00dfe67c93901b82"
+    },
+    "ant-design/ant-rotate-right": {
+      "project": "Ant Design Icons",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-right.svg",
+      "sha256": "F9365BE0395958FF7DEE5D7816495CC0DE4CFFD25367FEABBCFD194F5EE35F3D",
+      "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-right.svg",
+      "gitBlob": "9511d7e461f2266c0b0761b9463892a918b3de42"
+    },
+    "ant-design/ant-search": {
+      "project": "Ant Design Icons",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-search.svg",
+      "sha256": "4AF97789E6EFA0077555D5148288CF2263399E6FF67DEC8B74A657E034B5E20B",
+      "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/search.svg",
+      "gitBlob": "4e5707f95ee11d50b9036ca6fe653a19b05734bc"
+    },
+    "fluent-system/fluent-document-one-page-20-regular": {
+      "project": "Microsoft Fluent UI System Icons",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/fluent-document-one-page-20-regular.svg",
+      "sha256": "895B62823B4802EB10CE859754FBE43E4E21C66B2CC5606DDB520374F64AFD9D",
+      "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/82ecf7cbdb43684403c7125efa160be04a33dca5/assets/Document%20One%20Page/SVG/ic_fluent_document_one_page_20_regular.svg",
+      "gitBlob": "10dfa6cb6e0f025e7f93066489e6db071db2b803"
+    },
+    "iconoir/iconoir-screenshot": {
+      "project": "Iconoir",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/iconoir-screenshot.svg",
+      "sha256": "BB315364622A91BFC850802B900F8C09B6C186910C99B5EB97FA691B2E00A081",
+      "url": "https://raw.githubusercontent.com/iconoir-icons/iconoir/285be69c1972e7df06e5342a616ac72241a56e71/icons/regular/screenshot.svg",
+      "gitBlob": "2717095768131ae873a7102f46659f8f8e1f39c7"
+    },
+    "ionicons/ionicons-color-filter": {
+      "project": "Ionicons",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ionicons-color-filter.svg",
+      "sha256": "AA436586A0A78DFEE34764246FCED541D13359F7293325C78E5E3290723891E0",
+      "url": "https://raw.githubusercontent.com/ionic-team/ionicons/d1e2c48641fd5f4910ee42a144dc1c84b1a9a4ee/src/svg/color-filter.svg",
+      "gitBlob": "9c3ab94e523a1fe7b1948f69eed57f13281d72de"
+    },
+    "lucide/align-center-horizontal": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-center-horizontal.svg",
+      "sha256": "4CD4126886306D3A850286C312C1B6F6701D6C78673E836C922547521AB0295E",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-center-horizontal.svg",
+      "gitBlob": "f77f047fbfb467c7719461b5a51e03711a16d241"
+    },
+    "lucide/align-center-vertical": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-center-vertical.svg",
+      "sha256": "E395C6B3ED3FA2A4B8EB9D08D899AD1471F86575A1463D0BFBDFAEB217C9AB08",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-center-vertical.svg",
+      "gitBlob": "a37800454670a3ba1e738f8154b8dcdc581038ca"
+    },
+    "lucide/align-end-horizontal": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-end-horizontal.svg",
+      "sha256": "B12D4E5A65744AC3B818DA9123B27556C703E671DA7C8C9BC8AA3875798CEE02",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-end-horizontal.svg",
+      "gitBlob": "1b476e1c662719ef8539f539e05cfdfd389413cc"
+    },
+    "lucide/align-end-vertical": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-end-vertical.svg",
+      "sha256": "92BE0A9EA078AF9884DF2453AA5E89BEC16348B38537F5AB66F6F2A79FF5C826",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-end-vertical.svg",
+      "gitBlob": "bd32286eb3fc4aba4b9b1c55fbd4a8746a13b007"
+    },
+    "lucide/align-horizontal-space-between": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-horizontal-space-between.svg",
+      "sha256": "D4BCE2E769A2CDA806BBD689F67AA8FDCF13BC4027A086FE2B76DD99934B2103",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-horizontal-space-between.svg",
+      "gitBlob": "48557358b6a5246c6907f4e8457567a9d3641b5c"
+    },
+    "lucide/align-start-horizontal": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-start-horizontal.svg",
+      "sha256": "B73CECCA3963F096351A60A7D04F17B01A65E6B70891D12911A7C4B675718298",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-start-horizontal.svg",
+      "gitBlob": "45c0890c9cfb5a5e0a5f313bca50d4555aeefdcc"
+    },
+    "lucide/align-start-vertical": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-start-vertical.svg",
+      "sha256": "921467865FDDE698E7E8B2A7E8657A43454BB246F9D5DAEE70FFF15EB1F20DC9",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-start-vertical.svg",
+      "gitBlob": "e92553ac0913a2ff61c717d4e3a9497f67b06f26"
+    },
+    "lucide/align-vertical-space-between": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/annotation-alignment/original/align-vertical-space-between.svg",
+      "sha256": "E27FE30CF9360FF0A9C4C7017E9E3E3DBF151CB3D6E7DCA253CA12A86A92E8AF",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/53fab88ff9d1b48f4704b5b5b560d6b4d560bf4c/icons/align-vertical-space-between.svg",
+      "gitBlob": "d9222461c88f2284f8f93d922b1b8d7f917065c7"
+    },
+    "lucide/arrow-big-left-dash": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/arrow-big-left-dash.svg",
+      "sha256": "34C51981FAFCD91ED543342734554CAB6F064737BBA1735F5FBD12B7D7A7B7C1",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/arrow-big-left-dash.svg",
+      "gitBlob": "c66af0402d87eeca41e9548d3c066aa446a7f0f8"
+    },
+    "lucide/arrow-big-right-dash": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/arrow-big-right-dash.svg",
+      "sha256": "51797FBDB18F5EEE4F3DF117668601B5EFD04788139FDE705E1FDF4557A328F8",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/arrow-big-right-dash.svg",
+      "gitBlob": "ce197a85277c1ca8e63436571743d2d6f260f70d"
+    },
+    "lucide/baseline": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/baseline.svg",
+      "sha256": "9C440837CA30E011F684665FF3D0154B1D71FE401B9FF5BBC9D4D88F224F835A",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/baseline.svg",
+      "gitBlob": "976c18b65b28d8b3a625275f253b8cf2d1cfad91"
+    },
+    "lucide/bookmark": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/bookmark.svg",
+      "sha256": "1D5023760DB81F21C3B5A63F012EF540ACC01932731C733E4645012A876D39F4",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/bookmark.svg",
+      "gitBlob": "f0112a912801351a525cbceacf60eb774b42fd74"
+    },
+    "lucide/brush-cleaning": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/brush-cleaning.svg",
+      "sha256": "16501B23A40F7D446D4047DEAAA92B99236AE4CAEBE5B2E9EB47169A12A6A4A1",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/brush-cleaning.svg",
+      "gitBlob": "688852625fe31e5f5c455f5c563636332e225e6c"
+    },
+    "lucide/chevron-right": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/chevron-right.svg",
+      "sha256": "2758143D7B2434E4AA7307DFD34405C87909FF4052F21B5F3F40D45224B4F19B",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/chevron-right.svg",
+      "gitBlob": "db62a0c20181edd6173722b2a483e0b85e30f240"
+    },
+    "lucide/circle": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/circle.svg",
+      "sha256": "3A991BD47BEAF9874FBA6FDF87BBBA442970A89B5E6AA391558BC8B0A00A0513",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/circle.svg",
+      "gitBlob": "1717bb4ba7381455f5c85e69ac75c182c34ba1c9"
+    },
+    "lucide/eraser": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/eraser.svg",
+      "sha256": "838D4355DD49340523C38A22A2D23F1ACA72EF42F8EBA79F6A0C84BF6E27B929",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/eraser.svg",
+      "gitBlob": "6abb6fdda7b509f760d32acc59975483301d9f76"
+    },
+    "lucide/file": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/file.svg",
+      "sha256": "499039795D7412D67664FF79D2EB6B7412E746B24C18C8FD8ABA383C24DDADA0",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/file.svg",
+      "gitBlob": "161be7a29fb7c7b808eb57722fc544231a5aa5e4"
+    },
+    "lucide/files": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/files.svg",
+      "sha256": "97ADF06FC0511E7A40BE93ECDA04466ED196718AB4A5E3A62B1148CC49697775",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/files.svg",
+      "gitBlob": "46ddbebec5cf0aa3eb24f454ecf0a3d302f6d8c2"
+    },
+    "lucide/hand": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/hand.svg",
+      "sha256": "FE3771FA2F0A9A3C7736164C9A855BEEFACC02548084AC1D6FC8DA8A8A9180B0",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/hand.svg",
+      "gitBlob": "30af9046926e671bb2d3a2e8bc9c15da06e900b0"
+    },
+    "lucide/highlighter": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/highlighter.svg",
+      "sha256": "8E6662B0C5BDED9E68721E87592270C27AF6E89321076E356EBA8BB8B0D98A00",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/highlighter.svg",
+      "gitBlob": "ce0937c8e1b970f1a0bb9cf9f0a7f4fa7cb16b1e"
+    },
+    "lucide/image-plus": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/image-plus.svg",
+      "sha256": "19A5BEF8F17D2397B2C41422553F53746E7C8AD9886A11E7AD397C5371368EC0",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/image-plus.svg",
+      "gitBlob": "50028cdd8c8455d52fb6aa1afde280d2e30de654"
+    },
+    "lucide/layers": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/layers.svg",
+      "sha256": "CE16D0A955E3581CDA17F6B2FD5C5BC2034B405F9CECC31C8EBB8495B4AFC1BB",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/layers.svg",
+      "gitBlob": "a3b69ae319a8d3036bb5b26f92195bfe337e17bf"
+    },
+    "lucide/lock": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/lock.svg",
+      "sha256": "D2CFE60CAC8DEAEF36442B5C8218C1E61ABE18222784B2A370EA090D13FCA840",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/lock.svg",
+      "gitBlob": "b2b32d1293ad7b767e5b7907daaa2846e3898910"
+    },
+    "lucide/lock-keyhole-open": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/lock-keyhole-open.svg",
+      "sha256": "9DBC41C9CD23E3BAD8F3EDB885E91D0ED514619EF632A2C5CD8A2E21EC37BE35",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/lock-keyhole-open.svg",
+      "gitBlob": "db605802fd469b663a8ac16fa5821ef19c10a205"
+    },
+    "lucide/lucide-drafting-compass": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-drafting-compass.svg",
+      "sha256": "6EB85643B215CED765EA3F7D7F115D6BF278F3F6328342E4D2AF91CC3A4C3040",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/drafting-compass.svg",
+      "gitBlob": "d355bf2e8684201d089e33f12ff7c754f8753efc"
+    },
+    "lucide/lucide-image-upscale": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-image-upscale.svg",
+      "sha256": "9CEFE8B29C8A0C010DD66A3004DC1BC8B2C3BA2EA639155572A2CBBAF0FA0212",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/image-upscale.svg",
+      "gitBlob": "5170d1855146f0f03017d71972c4336c421e74f0"
+    },
+    "lucide/lucide-pipette": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-pipette.svg",
+      "sha256": "DAD18EE11312000529DBFAA6C60FA8DA00773EEBE91E23633D8F4BACA8421CDC",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/pipette.svg",
+      "gitBlob": "2a5e13634f51f7e77b5746501f8690be82da9f7f"
+    },
+    "lucide/lucide-trash": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-trash.svg",
+      "sha256": "27299F69AD7C6272BE64B1B8E2D48CBD6DCF0EF0D4F92827A1AFFA945C91700E",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/trash.svg",
+      "gitBlob": "e8cb0edf34a96758d0cdffb42f1c1ecbc163cbd5"
+    },
+    "lucide/magnet": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/magnet.svg",
+      "sha256": "0E3B38700BD57DA6FC5BD4DF9F7C96A2BF51785DA0600A1DA4E6EB4B1DD3B4DF",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/magnet.svg",
+      "gitBlob": "f666f555b1bb6edd39e396d8fa0264475406f2ef"
+    },
+    "lucide/mouse-pointer-2": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/mouse-pointer-2.svg",
+      "sha256": "A87128B1D33024C22AB598D1CE313081CE8942EFD1A70274215BCC53421B7C7E",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/mouse-pointer-2.svg",
+      "gitBlob": "b881f79518d2ae5012aaa81792cb4dd075548771"
+    },
+    "lucide/pencil-line": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/pencil-line.svg",
+      "sha256": "CD0814E0744B4A81F9CCB1D4DB9EE34DE0E11F2CF82FA1522A86A8056E065E00",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/pencil-line.svg",
+      "gitBlob": "c30c8510846ef45b4bfdc04f1827452410d9c27d"
+    },
+    "lucide/pentagon": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/pentagon.svg",
+      "sha256": "E27DAA75DC936FBBD84D517393CC2C3CECD00A65B9EA8E4B95D5C3298408597A",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/pentagon.svg",
+      "gitBlob": "4cbc0830d58ab33aa42337a68df76f407aea3d0d"
+    },
+    "lucide/printer": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/printer.svg",
+      "sha256": "FA9A6381687BC519A62EB9EAC2492D5D51E8E659182822296B6E14BF2F00ECFB",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/printer.svg",
+      "gitBlob": "dfa0a608eb1c3a2d45d3baf5d665bbec20f1ed55"
+    },
+    "lucide/refresh-cw": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/refresh-cw.svg",
+      "sha256": "2E10DD403C85A24F163D59FC6151AA21147FE9402E1305DFC8979208CAEE8944",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/refresh-cw.svg",
+      "gitBlob": "c27b3a9677e35fb2353167b01553d3d4cc4e3091"
+    },
+    "lucide/repeat": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/repeat.svg",
+      "sha256": "6B67B8707E6A3107A1CCAD48716BD93FC5E95E8D91F2BFF5EEC64F62CC7DFC4B",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/repeat.svg",
+      "gitBlob": "b8dccd713923a2d2f254b303458df2bb2cd60af9"
+    },
+    "lucide/rotate-ccw": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/rotate-ccw.svg",
+      "sha256": "622685386AB4017EABFDE01CD74550A20B1924DF233B353F73B6B155371F2AFD",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/rotate-ccw.svg",
+      "gitBlob": "eb0fe3491a9aec6af3b5fabac23d24493bde720f"
+    },
+    "lucide/ruler-dimension-line": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/ruler-dimension-line.svg",
+      "sha256": "B4A6DB9334F38D045751595313F95D28CFE495F7B0618514EC22EC21606256AD",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/ruler-dimension-line.svg",
+      "gitBlob": "3fd9be4ebc5915c8d8015e397ba597b7f926a092"
+    },
+    "lucide/save": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/save.svg",
+      "sha256": "EE9D56A7FEC4B20DD6689546D41F68219EA8CBD67F99BD17A1BDAFF5BE6EDB53",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/save.svg",
+      "gitBlob": "07af0708302018606f9619adb2d4d6ec2175db57"
+    },
+    "lucide/settings": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/settings.svg",
+      "sha256": "0AE27FD0F81999229E3127AC96C5B32EDFEA448E291D509E76212B917551D66B",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/settings.svg",
+      "gitBlob": "4c6263af909841a3911f41a385021778eacba736"
+    },
+    "lucide/slash": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/slash.svg",
+      "sha256": "2E8B636164F057C3113B04D36A5BB958F78AFF454C4A644642DA790AE2ADDBC8",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/slash.svg",
+      "gitBlob": "391dc6ad04137d8583ecaf4244c5488e159dcd20"
+    },
+    "lucide/square": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/square.svg",
+      "sha256": "BD979354F0AB184B95CECF03EEDEFE40C2DC65830AC6D7E60017B2B25A354ACB",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/square.svg",
+      "gitBlob": "7862733557b3a069a22721196e0bd6c5c92b9339"
+    },
+    "lucide/square-text": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/square-text.svg",
+      "sha256": "6C7B7BE3E3B5D2734A4907CD0C72FC90132473ACAA54BCA220B215E80A564C99",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/square-text.svg",
+      "gitBlob": "2863402141eba5480e94d92887f1eb60206267cc"
+    },
+    "lucide/stamp": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/stamp.svg",
+      "sha256": "35A73F33FB942F17FA36669FDA5A60B9DAD59DACFA1D9207FFBC003F1BF4BA33",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/stamp.svg",
+      "gitBlob": "5eb5c08156aa8f3ad9e004badb1786bf21946d50"
+    },
+    "lucide/strikethrough": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/strikethrough.svg",
+      "sha256": "1F52D0951BEB1F5DDD888CF0E432694ED18ED3020D356F5D0B7CEB16BC371728",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/strikethrough.svg",
+      "gitBlob": "a6f2265039d5170e67656b74d5fc53d60b855c29"
+    },
+    "lucide/type": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/type.svg",
+      "sha256": "82C514732330F9C36C0F1F7FD1034634FA6AD21BA2016FFA76CF5D9608C3D6B1",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/type.svg",
+      "gitBlob": "8f269e72e02cd39c8bd8bf8712bc83fa817fe198"
+    },
+    "lucide/waypoints": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-10-22/upstream/waypoints.svg",
+      "sha256": "97F4EEFC2548F3886749778BEFCDFB0620C8D9619799CBE3F1D2BB566B67DEA9",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/waypoints.svg",
+      "gitBlob": "a7e3e575bb0e6001e03c93c28250e1a68e065174"
+    },
+    "lucide/zoom-in": {
+      "project": "Lucide / Feather",
+      "file": "Resources/IconLibrary/2026-12-12-lucide/zoom-in.svg",
+      "sha256": "91206AE20013E2C84F2F5D09DB5A7200F11698A84FC4E857B06FAB2CE7C933F1",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/20aef31db93fe4d9f398dbb15b120d99c48eef95/icons/zoom-in.svg",
+      "gitBlob": "11173c0e1cefd42bd41d37536a7296245855c437"
+    },
+    "material-symbols/material-two-pager-wght200": {
+      "project": "Google Material Symbols",
+      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/material-two-pager-wght200.svg",
+      "sha256": "ACFB3B973EDF59AFB76A4D374CC4251FABB0F609B88476AEF385F788D779DEDE",
+      "url": "https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web/two_pager/materialsymbolsoutlined/two_pager_wght200_24px.svg",
+      "gitBlob": "3cf16a9c91564bddd5b271600393e0f7763411a0"
+    }
+  },
+  "assets": [
+    {
+      "asset": "Resources/Icons/AlignBottom.svg",
+      "sha256": "B74DCDB670CA772D327204E69474E9A26FB82A9540AB6C79E413E6BE9F9AF2E0",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-end-horizontal.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-end-horizontal"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AlignHorizontalCenter.svg",
+      "sha256": "6F5924320165906D49841D967F1FA41B59CD4F42A60F3E5C444F72742D77BCBD",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-center-vertical.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-center-vertical"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AlignLeft.svg",
+      "sha256": "CE148278B6E686D31E149CF54DAF885BADE31C8462DF27968E3802A444376874",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-start-vertical.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-start-vertical"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AlignRight.svg",
+      "sha256": "376B2193DF43FA89EEE0F9B45DEA45CF5D41BD462D58956E08933CC7788A4F58",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-end-vertical.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-end-vertical"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AlignTop.svg",
+      "sha256": "9F6924E5D3613169625350C4A17266ED12A57705B69D4E0EE06459CCE968D30F",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-start-horizontal.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-start-horizontal"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AlignVerticalCenter.svg",
+      "sha256": "FA8714F447724CC8752623C964DB0243C3DBF3C47705776B53ECD71EC46695B3",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-center-horizontal.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-center-horizontal"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AnnotationFlattenSelection.svg",
+      "sha256": "AC293A40EAA83E060AD1DEC5BE67D2A1A1BED886366B362AE13209D6BA767319",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/AnnotationLasso.svg",
+      "sha256": "7C4AAECC2696C05626AD6B5BE83C12140B164D471E57175E66BCCD8831D5A968",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/AnnotationLock.svg",
+      "sha256": "A5F995CEEAAEED606DD150187D858CA245C47810F400A1742F4A0572BF381829",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/lock.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/lock"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/AnnotationUnlock.svg",
+      "sha256": "CAD8D8E36B33F4255552D35C12549E85171BD97AEA49CB77C327994115F3A44B",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/lock-keyhole-open.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/lock-keyhole-open"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Arc.svg",
+      "sha256": "387E4857420C02950CCE1908828EBF64B8DBB65390ADEFA752296C323EC02826",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Clear.svg",
+      "sha256": "3A3CE8EFF269B3C4625CD22B27183423BCC64786C6032B8D9A29A2120B18E02E",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-trash.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/lucide-trash"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/CloudCallout.svg",
+      "sha256": "C7697F5C508A985B9627B58153F3D243CF0992DDFB9E5A781B8F2316EF817579",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ColorProcess.svg",
+      "sha256": "3BCACF2F83071048EDB9EC011809C19CEFBB6ABCB5EC259AEF928980C07D816F",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ionicons-color-filter.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ionicons-LICENSE.txt",
+      "sources": [
+        "ionicons/ionicons-color-filter"
+      ],
+      "adaptation": "按原有组合拆分并着色"
+    },
+    {
+      "asset": "Resources/Icons/ContentSnap.svg",
+      "sha256": "C724DAC365E5017226BCBF6018D3D8A617E3CB249E2D1C069E31A7D3696F15DE",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/magnet.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/magnet"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/ContentSnapSettings.svg",
+      "sha256": "BD24AD93FCB97C90F695C6949717A65DB9E840D700CC1D8E8D99748DC0686B18",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/magnet.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/magnet",
+        "lucide/settings"
+      ],
+      "adaptation": "磁铁右下角为缩小的设置齿轮，局部裁剪"
+    },
+    {
+      "asset": "Resources/Icons/DistributeHorizontal.svg",
+      "sha256": "AF131A8BEB2B1C67954FB67364ECFE424FFB470259619E591FB31AC6D3A39897",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-horizontal-space-between.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-horizontal-space-between"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/DistributeVertical.svg",
+      "sha256": "499E3EAD386B93FE5AB074F51404DF78AB33193A015DA6B68677FF67147CB831",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/annotation-alignment/original/align-vertical-space-between.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/align-vertical-space-between"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/DocRotateCcw.svg",
+      "sha256": "4C2E200954755FCDB0AC1F6A83D7E02B63CF1E1A18A5F087E4A1B3BBBF83E6C1",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-left.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ant-Design-Icons-LICENSE.txt",
+      "sources": [
+        "ant-design/ant-rotate-left"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/DocRotateCw.svg",
+      "sha256": "73853BA4973060B01E9A445D3D225FEA36A1A4BE01314658F3C27E0D6B72CF35",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-right.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ant-Design-Icons-LICENSE.txt",
+      "sources": [
+        "ant-design/ant-rotate-right"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/DrawingDirectory.svg",
+      "sha256": "70DD2AC77D0202BD10DC4AD6E505531EE520407927FA759F8265E96EB8DE05F5",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/files.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/files"
+      ],
+      "adaptation": "双文件与路径字标 ex 组合"
+    },
+    {
+      "asset": "Resources/Icons/DrawingGrid.svg",
+      "sha256": "8E2710E450C14560A4414C605DDF51DC4AB3C82AC13318FF2C4DFAF4F0DF4AE7",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/DrawingGridSettings.svg",
+      "sha256": "CC475B060AEF60B57BED2811FE11E7F126AA37F245C3AE286030C3D012F0FB7F",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/DrawingGridSnap.svg",
+      "sha256": "4AFC641A93EC9F158863ED906AA5A97D6C328B42BA11B75D29E66BBA77239AB2",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/DrawingOrtho.svg",
+      "sha256": "059C7EC7EAD78517B2C0651B81F623097098940653E5A0BDFE605D0BC900C6A0",
+      "requiresEvidence": false,
+      "review": "项目原作记录",
+      "reference": "Resources/IconLibrary/2026-10-28-status-aids/manifest.json",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "原有项目绘图"
+    },
+    {
+      "asset": "Resources/Icons/DrawingRename.svg",
+      "sha256": "2A6A4E8E6C0DE30FA6BE906B7B8BBE919CD32632DE24231098FAD4BE25BE1D0C",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/file.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/file"
+      ],
+      "adaptation": "单文件与路径字标 RM 组合"
+    },
+    {
+      "asset": "Resources/Icons/DrawingTemplate.svg",
+      "sha256": "8699BE3A32830CC8EABE39E5C6FDF318FB37E47E181F344B053E5DAD35F3624C",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Ellipse.svg",
+      "sha256": "8D4932D902C2A59C7AB573D727059CD7DA329A25A50A993D6F169D3CB3EF0DFF",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/circle.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/circle"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/EllipticalArc.svg",
+      "sha256": "52FAFC8A0724B5B927DCD673ADC6C9910DD4DC1EEF606A268CCA254D0520ACFC",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Erase.svg",
+      "sha256": "53FC6D252CF065A4ED36EEE787076F85E908DAB00FC31763D95881801FCAA417",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/eraser.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/eraser"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/EraseContent.svg",
+      "sha256": "4D90B847451273F16234CB6B48201F060F3213CF855751491F965057BC1F2691",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ErasePolygon.svg",
+      "sha256": "7F77F406206E36F3F422270DB46C7B94B7AED490B8A9E9E9725D4BA4374D2000",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/FileSave.svg",
+      "sha256": "5F85ED901B0C12D7871040968F1545FBA4550D362C12890BDDAF0F67AB16B4D5",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/save.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/save"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Flatten.svg",
+      "sha256": "DF6D1325C21F9FA71C369A547A3AAEE425B6DD1B0B34F1A0BAC9BB7EEA0BEAF0",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/FormatPainter.svg",
+      "sha256": "AF2A705F71309F679360947EF9766471EF09F162DAEEA3B0B59221A7E243338F",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/brush-cleaning.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/brush-cleaning"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Hand.svg",
+      "sha256": "6F3EAECEEE50581114E47B05B83BFC40F080056D4C9CB27C01925D63A3E8448F",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/hand.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/hand"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Highlight.svg",
+      "sha256": "F4355A17DB6AA09663B19F36D49F08959FA6D653721E1E4A276A9A6AC919FE0D",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/highlighter.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/highlighter"
+      ],
+      "adaptation": "保持笔尖，分离并着色底部笔划"
+    },
+    {
+      "asset": "Resources/Icons/InsertImage.svg",
+      "sha256": "0CA57B70AD444F01A9654ABB7D2354C1120880729B613348CCFEDCA65781ED66",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/image-plus.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/image-plus"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Line.svg",
+      "sha256": "C3373C0889159455C18AAEDE7C8234574693EE917ACE48547726C0EAA17AF6C5",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/slash.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/slash"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/MeasureAngle.svg",
+      "sha256": "135617A32F6C6EA97B63ECBF9246F78A6DFE4432F95365FD3D187468454DC56A",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/MeasureArea.svg",
+      "sha256": "865F48A58CBF0F7025EC7E1BA9462F26D60AC3A31638FB2ED0A673EEB8840873",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/MeasureCalibrate.svg",
+      "sha256": "AB5AE196E5009FB71CC982530D732D7A4AD4F4DDB7F697D0A76C34BD6AD683F2",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-drafting-compass.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/lucide-drafting-compass"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/MeasureHorizontal.svg",
+      "sha256": "EB1C324B0A1677BFFAC1840E0B2AF6F06714FD053432A965D16C3DA62EFD6A62",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/ruler-dimension-line.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/ruler-dimension-line"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/MeasureLength.svg",
+      "sha256": "5B8896F2CE834F918D02D623C49CF13E5CEFBFDCAF2C426B81BE1D569B926320",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/ruler-dimension-line.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/ruler-dimension-line"
+      ],
+      "adaptation": "旋转 45° 并缩放到图标范围"
+    },
+    {
+      "asset": "Resources/Icons/MeasurePerimeter.svg",
+      "sha256": "07285668799B3EF25370D18D9CFBACD100895D979A85ADF10017B1FD4320C241",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/MeasurePolylength.svg",
+      "sha256": "B76D229B3DB1CA38A71C7B99E875019AAD71A4D368A6ED39984171C052B97DA3",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/MeasureScale.svg",
+      "sha256": "D2BB0A3AB0957C0E541B5848B7332B4875FE0A80DE88C8F5E81889978CE4548F",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-image-upscale.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/lucide-image-upscale"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/MeasureVertical.svg",
+      "sha256": "D490B70343CCA88857200B8721C7F34B687F310A14923D9FB5DB032DB5A0B678",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/ruler-dimension-line.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/ruler-dimension-line"
+      ],
+      "adaptation": "旋转 90°"
+    },
+    {
+      "asset": "Resources/Icons/Next.svg",
+      "sha256": "B315B988093BEE0412F06692D9974CA4C2E86C7B24942858940003AF21AED7FF",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/arrow-big-right-dash.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/arrow-big-right-dash"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/PageReplace.svg",
+      "sha256": "020336CD21CC61E19304BA24461B2087E33CE74D6D48B4FFD190F7AB41232295",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/file.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/file",
+        "lucide/chevron-right"
+      ],
+      "adaptation": "文件与缩小的右向箭头组合"
+    },
+    {
+      "asset": "Resources/Icons/PanelAnnotations.svg",
+      "sha256": "12B96B0A5EF78596625AA02B70CF749D3CE8B8D019DE3BE666C87242B017991C",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/pencil-line.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/pencil-line"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/PanelBookmarks.svg",
+      "sha256": "54AF7B0E762100DE84876AC93B820E98712804F3E61129285CB5E709B59192B8",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/bookmark.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/bookmark"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/PanelLayers.svg",
+      "sha256": "9E4D7FEFAABE9C14BD942FA763B3FBBD926E32D96F99A078A3796AB246D32811",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/layers.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/layers"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/PanelPages.svg",
+      "sha256": "1DDABE425463A7C0486B8416BEFFD5A041F193EB7E3D79214F8898D56B7671E7",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/square-text.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/square-text"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/PanelProperties.svg",
+      "sha256": "02959845B539CABF5B253BAF341B6C93EFEAF4A29063E77124880CF90CC79BB5",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/settings.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/settings"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/PdfMerge.svg",
+      "sha256": "E2ED6AC132A594D6873D86106B22E3CCDF4308B0998FE79B77F3A6FFC903A075",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/file.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/file"
+      ],
+      "adaptation": "并排放置两份文件"
+    },
+    {
+      "asset": "Resources/Icons/PdfSplit.svg",
+      "sha256": "129805BBE2B33E9F9D071285B7831C9ED7DBD995DFB4898EB4D4ECAEFF7B1A0D",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/file.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/file"
+      ],
+      "adaptation": "并排放置两份文件并叠加虚线分隔"
+    },
+    {
+      "asset": "Resources/Icons/Pen.svg",
+      "sha256": "AC784C4506C4A7D1C1937CF04DFEEB8E1E63A7CAD2C8382AD2F861045F73E66B",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Pipette.svg",
+      "sha256": "60E33A5B227385B999D1E4E50F4B34A43C6469F6205AD09CAEA100BCA1425968",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/lucide-pipette.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/lucide-pipette"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Polygon.svg",
+      "sha256": "FF08D5D75CBC8BDDD66A1731C5F0170164E4DCAC11A74B4ABB072B576E83459D",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/pentagon.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/pentagon"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Polyline.svg",
+      "sha256": "8A3AD630C2A8374FBC3FC986CB8ED8A046B47F5C616A703A920D3CE10F87FCAC",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/waypoints.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/waypoints"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Prev.svg",
+      "sha256": "6CA97CBF08C1C532BAD6E347A2B66F53E53C277F46D0AC6318E99737867F788C",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/arrow-big-left-dash.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/arrow-big-left-dash"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Print.svg",
+      "sha256": "95E8C5B53B077523F9E82EE7EFE2B03E882ABDD42F7D79AF9D4B54E126689BC3",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-22/upstream/printer.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/printer"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Rect.svg",
+      "sha256": "2D61DEC123E66CD2048015390479CB089D6C2EA6C1AE9D330123601C4B1D61D3",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/square.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/square"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Refresh.svg",
+      "sha256": "17D003DC02B142481C15322E69BAE359B25B4AA48AA16DBA793491B13D1B96FB",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/refresh-cw.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/refresh-cw"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/RegionColor.svg",
+      "sha256": "3C96DFBAFE32232C7CF9D46B0C5E50CC6A37ED5834C0784EFB7BC64A9867DE0D",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ionicons-color-filter.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ionicons-LICENSE.txt",
+      "sources": [
+        "ionicons/ionicons-color-filter"
+      ],
+      "adaptation": "分色、缩放并附实线框"
+    },
+    {
+      "asset": "Resources/Icons/RegionColorTouching.svg",
+      "sha256": "3C96DFBAFE32232C7CF9D46B0C5E50CC6A37ED5834C0784EFB7BC64A9867DE0D",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ionicons-color-filter.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ionicons-LICENSE.txt",
+      "sources": [
+        "ionicons/ionicons-color-filter"
+      ],
+      "adaptation": "分色、缩放并附实线框"
+    },
+    {
+      "asset": "Resources/Icons/RegionColorWithin.svg",
+      "sha256": "D32CC1B85A2D063BF414CB5A5DC739828F22E98D7AA72013D3686FA8FAD84A28",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ionicons-color-filter.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ionicons-LICENSE.txt",
+      "sources": [
+        "ionicons/ionicons-color-filter"
+      ],
+      "adaptation": "分色、缩放并附虚线框"
+    },
+    {
+      "asset": "Resources/Icons/RegionOutlineArrow.svg",
+      "sha256": "4778CBE887B7CE1798AD9DAB5065E12A878D8C365E5934DEAD9C88F816FF2CA7",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/RegionSolidArrow.svg",
+      "sha256": "0D5D0BF213F0D06C5613EF327FF77C94F3CE5847C40A4DE6964B1B8344B91B69",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Reuse.svg",
+      "sha256": "6B67B8707E6A3107A1CCAD48716BD93FC5E95E8D91F2BFF5EEC64F62CC7DFC4B",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/repeat.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/repeat"
+      ],
+      "adaptation": "采用固定提交的 repeat 原件"
+    },
+    {
+      "asset": "Resources/Icons/RevisionCloud.svg",
+      "sha256": "2D31C27959243CFDAFCEE51B3C7868DE0A8890BA17928F41A03AF849AECFA795",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/RotateCcw.svg",
+      "sha256": "83003B023EE61C77C5DCA8FEA36C47EF0B9689D81D2FC69E9DB279AE9C9DADDD",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/rotate-ccw.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/rotate-ccw"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/RotateCw.svg",
+      "sha256": "D52DEDBACE849EA06B5864767332E961B1A1B5FBCBA5332FB5FDD3EB3420395B",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/rotate-ccw.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/rotate-ccw"
+      ],
+      "adaptation": "水平镜像 rotate-ccw"
+    },
+    {
+      "asset": "Resources/Icons/Search.svg",
+      "sha256": "B345196B2DA0452D92D589229A31DD9034D6C889BCC92D60680BA2331D19B5EF",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-search.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Ant-Design-Icons-LICENSE.txt",
+      "sources": [
+        "ant-design/ant-search"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Sector.svg",
+      "sha256": "A372E2963A48946F4F14B0B4D7F89AB15EDA097250F26BCE3F37AFF024FA0751",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Select.svg",
+      "sha256": "E7FB74ECDAF47E09CC718891F3B79E2BAB0BF0FEE4A8F629D6388B4E11C1ED52",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/mouse-pointer-2.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/mouse-pointer-2"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Snapshot.svg",
+      "sha256": "279CB1B0BDB553F73CC01F7757A5CA49AFE515AC87FCB5453D7F12011DE48BAC",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/iconoir-screenshot.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/Iconoir-LICENSE.txt",
+      "sources": [
+        "iconoir/iconoir-screenshot"
+      ],
+      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Squiggly.svg",
+      "sha256": "0375F9C1F0FD32289143C19103841F263A78B59471F9A174C8E9A1AC24EE499B",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/baseline.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/baseline"
+      ],
+      "adaptation": "将 baseline 直线换为波浪线"
+    },
+    {
+      "asset": "Resources/Icons/Stamp.svg",
+      "sha256": "76310B75329CBD058249BE328B300C260063588F88968B67A47DE387564D9A05",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/stamp.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/stamp"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/StrikeOut.svg",
+      "sha256": "48555A60928D372E4FA9AFB18F6D53CD220E533FD0CBCEC00FC10420126EB93B",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/strikethrough.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/strikethrough"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/Text.svg",
+      "sha256": "2CFF4BC6BCDB53723CEFFC66D9FCF277EB81A228D4203A214FED283002E3C4BD",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/type.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/type"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/TextCallout.svg",
+      "sha256": "7D758C4074D24A5EE2EA52E24CF56A786335BB9BF021E8FAD9715B7DF472EE58",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/Underline.svg",
+      "sha256": "6DEEB15D1A0FA1F02837E3B90C9E38F7BED60054EF7B209D32D9DBAF330CDCCD",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/baseline.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/baseline"
+      ],
+      "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/ViewContinuous.svg",
+      "sha256": "5089ACCF7E2A96E44CA67E9CBCE60A4B16723FB47837F538B441693F89170D48",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ViewFacingPages.svg",
+      "sha256": "12D402A15E51F37AF1BBA2DF90B9885967BF630A9039AB2B3483C60C8BAD1D6A",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/material-two-pager-wght200.svg",
+      "license": "Apache-2.0",
+      "notice": "licenses/texts/Material-Design-Icons.txt",
+      "sources": [
+        "material-symbols/material-two-pager-wght200"
+      ],
+      "adaptation": "按 24 单位画布等比换算并使用主题色"
+    },
+    {
+      "asset": "Resources/Icons/ViewFitPage.svg",
+      "sha256": "10711246714F828A740972322C516392BF193CB38861D1BE9D4ED0B734FFE17B",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ViewFitWidth.svg",
+      "sha256": "D4547CECF3AF37EF49290D7D6D34016E4F63BE7CC0587078ED8BD6DE6B34F6DB",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ViewLineWeights.svg",
+      "sha256": "8FDCC0443082D7F6EF96B5A04FB1805C78A1635B5F0CD2D2D1F6EC4AC22CCFEE",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ViewRotateLeft.svg",
+      "sha256": "C1B4717A8BDE00BA576483199FE7CF00B73F535C6AE779F590534245336D71D8",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ViewRotateRight.svg",
+      "sha256": "135C4A8F23F309B1EC23802DAF8539A17B51F096969473ECCDE058C0D1B93A78",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ViewSinglePage.svg",
+      "sha256": "DF030D9657CD1127363A262A63D4A34BC940F9D355473B261AE1E2C906CD8F8B",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/fluent-document-one-page-20-regular.svg",
+      "license": "MIT",
+      "notice": "licenses/texts/FluentUI-System-Icons.txt",
+      "sources": [
+        "fluent-system/fluent-document-one-page-20-regular"
+      ],
+      "adaptation": "等比例适配 20 单位画布并使用主题色"
+    },
+    {
+      "asset": "Resources/Icons/Zoom.svg",
+      "sha256": "91206AE20013E2C84F2F5D09DB5A7200F11698A84FC4E857B06FAB2CE7C933F1",
+      "requiresEvidence": false,
+      "review": "锁定上游映射",
+      "reference": "Resources/IconLibrary/2026-12-12-lucide/zoom-in.svg",
+      "license": "ISC / MIT (Feather)",
+      "notice": "licenses/texts/Lucide.txt",
+      "sources": [
+        "lucide/zoom-in"
+      ],
+      "adaptation": "采用固定提交的 zoom-in 原件"
+    }
+  ]
+}

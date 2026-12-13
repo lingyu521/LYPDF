@@ -155,8 +155,38 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		return _originalSha256 ?? (_originalSha256 = Convert.ToHexString(SHA256.HashData(bytes)));
 	}
 
+	/// <summary>Reopen the original immutable source with an independent handle and pin. Caller holds PdfiumGate.</summary>
+	public PdfDocument CreateOriginalSnapshot(string path)
+	{
+		ObjectDisposedException.ThrowIf(_disposed, this);
+		return new PdfDocument(_rawBytes!, path, IntPtr.Zero, takeOwnership: true);
+	}
+
+	/// <summary>Serialize and reopen an independent editable copy. Caller holds PdfiumGate.</summary>
+	public PdfDocument CreateSavedSnapshot(string path, string failureMessage)
+	{
+		ObjectDisposedException.ThrowIf(_disposed, this);
+		using var output = new PdfSnapshotStream();
+		if (!PdfiumSave.SaveTo(_doc, output).ok)
+			throw new IOException(failureMessage);
+		return new PdfDocument(output.Finish(), path, IntPtr.Zero, takeOwnership: true);
+	}
+
+	/// <summary>Copy the exact original file to the staging stream without another file-sized allocation.</summary>
+	public void WriteOriginalTo(Stream destination)
+	{
+		ObjectDisposedException.ThrowIf(_disposed, this);
+		ReadOnlySpan<byte> bytes = _rawBytes!;
+		while (!bytes.IsEmpty)
+		{
+			int count = Math.Min(1024 * 1024, bytes.Length);
+			destination.Write(bytes[..count]);
+			bytes = bytes[count..];
+		}
+	}
+
 	public PdfDocument(string path)
-		: this(File.ReadAllBytes(path), path)
+		: this(File.ReadAllBytes(path), path, IntPtr.Zero, takeOwnership: true)
 	{
 	}
 
@@ -164,10 +194,14 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	{
 	}
 
-	internal PdfDocument(byte[] bytes, string path, nint password)
+	internal PdfDocument(byte[] bytes, string path, nint password) : this(bytes, path, password, takeOwnership: false)
+	{
+	}
+
+	private PdfDocument(byte[] bytes, string path, nint password, bool takeOwnership)
 	{
 		FilePath = path;
-		_rawBytes = (byte[])bytes.Clone();
+		_rawBytes = takeOwnership ? bytes : (byte[])bytes.Clone();
 		_pin = GCHandle.Alloc(_rawBytes, GCHandleType.Pinned);
 		try
 		{
@@ -473,16 +507,11 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			{
 				if (HasSignatures)
 				{
-					_thinDisplayDocument = new PdfDocument(GetOriginalBytes());
+					_thinDisplayDocument = CreateOriginalSnapshot("");
 				}
 				else
 				{
-					using MemoryStream memoryStream = new MemoryStream();
-					if (!PdfiumSave.SaveTo(_doc, memoryStream).ok)
-					{
-						throw new IOException("无法准备忽略线宽预览。");
-					}
-					_thinDisplayDocument = new PdfDocument(memoryStream.ToArray());
+					_thinDisplayDocument = CreateSavedSnapshot("", "无法准备忽略线宽预览。");
 				}
 			}
 			doc = _thinDisplayDocument.DocPtr;

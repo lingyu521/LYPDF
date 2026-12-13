@@ -104,7 +104,7 @@ public sealed partial class MainWindow
 			}
 			SetAnnotTool(_annotTool == text ? null : text);
 			if (_annotTool != null)
-				EnsureTextSnapshotAsync();
+				_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "ANNOT-TEXT-TOOL");
 		}
 		else if (text == "stamp" && _annotTool != "stamp")
 		{
@@ -216,7 +216,7 @@ public sealed partial class MainWindow
 		}
 	}
 
-	private void SetAnnotTool(string? tool, bool rememberCommand = true)
+	private void SetAnnotTool(string? tool, bool rememberCommand = true, LineStyles? lineStyle = null)
 	{
 		ClearCopiedSnapshotOutline();
 		CancelFormatPainter();
@@ -249,14 +249,16 @@ public sealed partial class MainWindow
 		}
 		_markupPicking = false;
 		CancelPointerMarquee();
+		bool resetClicks = tool != null || _annotTool == "line";
 		_annotTool = tool;
+		_drawingLineStyle = tool is "line" or "polyline" ? lineStyle : null;
 		if (rememberCommand)
 		{
 			RememberAnnotationDrawingCommand(tool);
 			if (tool == "highlight")
 				_lastAnnotationDrawingCommand = null;
 		}
-		if (tool != null)
+		if (resetClicks)
 		{
 			_clickCount = 0;
 			_clickLastMs = 0L;
@@ -266,7 +268,7 @@ public sealed partial class MainWindow
 		SyncViewToolbar();
 		if (tool != null && tool != LassoTool && !EraseRangeToolActive && !TextMarkupTools.Contains(tool) && MenuSnapContent.IsChecked)
 		{
-			EnsureContentSnapAsync();
+			UiCommand.Start(() => EnsureContentSnapAsync());
 		}
 		_stampGhost = null;
 		StampGhostLayer.Children.Clear();
@@ -277,7 +279,7 @@ public sealed partial class MainWindow
 		}
 		if (IsCoolGrayTheme)
 		{
-			ApplyAnnotIconsAsync();
+			UiCommand.Start(() => ApplyAnnotIconsAsync());
 		}
 		_polyPts.Clear();
 		_calloutCloudReady = false;
@@ -315,15 +317,19 @@ public sealed partial class MainWindow
 		string text;
 		if (tool == null)
 		{
-			text = UiText.L("已退出标注模式");
+			text = UiText.L("已退出批注模式");
+		}
+		else if (tool == "line")
+		{
+			text = LineDrawingPrompt();
 		}
 		else if (MultiPointTools.Contains(tool))
 		{
-			text = UiText.LF($"标注：{ToolName(tool)} —— 逐点单击；Enter / 双击完成，Backspace 撤回，Esc 取消");
+			text = UiText.LF($"批注：{ToolName(tool)} —— 逐点单击；Enter / 双击完成，Backspace 撤回，Esc 取消");
 		}
 		else
 		{
-			text = ((tool == "pen") ? UiText.LF($"标注：{ToolName(tool)} —— 按住拖动，抬笔定稿") : UiText.LF($"标注：{ToolName(tool)} —— 在页面上拖动即可绘制"));
+			text = ((tool == "pen") ? UiText.LF($"批注：{ToolName(tool)} —— 按住拖动，抬笔定稿") : UiText.LF($"批注：{ToolName(tool)} —— 在页面上拖动即可绘制"));
 		}
 		txtStatus.Text = text;
 		if (IsCalloutTool(tool))
@@ -347,6 +353,7 @@ public sealed partial class MainWindow
 		{
 		case "erase":
 		case "erasepolygon":
+		case "line":
 		case "polyline":
 		case "polygon":
 			case CircularArcTool:
@@ -377,7 +384,6 @@ public sealed partial class MainWindow
 			"pen" => UiText.L("自由笔"), 
 			"polyline" => UiText.L("折线"), 
 			"polygon" => UiText.L("多边形"), 
-			"textline" => UiText.L("文字线型"),
 			"cloud" => UiText.L("修订云线"),
 			ArrowCalloutTool => UiText.L("引线文本框"),
 			CloudCalloutTool => UiText.L("云线引注"),
@@ -402,7 +408,7 @@ public sealed partial class MainWindow
 		{
 			return false;
 		}
-		if (double.IsNaN(pagePt.X) || double.IsNaN(pagePt.Y))
+		if (!double.IsFinite(pagePt.X) || !double.IsFinite(pagePt.Y))
 		{
 			return false;
 		}
@@ -497,6 +503,14 @@ public sealed partial class MainWindow
 			_multiPointRawHover = null;
 			_polyHover = pdfPoint;
 			_polyHasHover = true;
+			if (_annotTool == "line")
+			{
+				if (_polyPts.Count == 2)
+					AnnotMultiPointFinish();
+				else
+					RefreshMultiPointPreview();
+				return true;
+			}
 			RefreshMultiPointPreview();
 			if (_measurementDrawing.HasValue || _calibratingMeasurement)
 			{
@@ -568,9 +582,7 @@ public sealed partial class MainWindow
 		}
 		else if (_annotTool == "pen")
 		{
-			List<PdfPoint> penPts = _penPts;
-			PdfPoint pdfPoint2 = penPts[penPts.Count - 1];
-			if (!(Math.Sqrt((pdfPoint.X - pdfPoint2.X) * (pdfPoint.X - pdfPoint2.X) + (pdfPoint.Y - pdfPoint2.Y) * (pdfPoint.Y - pdfPoint2.Y)) < 0.35 / DrawingPixelsPerPoint))
+			if (_penPts.Count > 0 && Distance(_penPts[^1], pdfPoint) >= PenSampleStep)
 			{
 				_penPts.Add(pdfPoint);
 				QueuePenPreview();
@@ -650,11 +662,11 @@ public sealed partial class MainWindow
 		if (annotSpec == null)
 		{
 			RebuildAnnotLayer();
-			TxtStatus.Text = UiText.L("标注太小，已忽略（请拖出更大的范围）");
+			TxtStatus.Text = UiText.L("批注太小，已忽略（请拖出更大的范围）");
 		}
 		else if (annotSpec.Type == "snapshot")
 		{
-			CommitSnapshotAsync(annotSpec);
+			RunWindowCommand(() => CommitSnapshotAsync(annotSpec));
 		}
 		else if (annotSpec.Type == "text")
 		{
@@ -663,10 +675,11 @@ public sealed partial class MainWindow
 		else
 		{
 			CommitSpec(annotSpec);
-			if (_annotTool is "cloud" or "textline")
+			if (_annotTool == "cloud" || annotSpec.LineStyle == LineStyles.TextLine)
 			{
 				SetCursorMode(CursorMode.Select);
 				SelectAnnot(annotSpec);
+				ShowNewTextLineProperties(annotSpec);
 			}
 		}
 	}
@@ -761,6 +774,11 @@ public sealed partial class MainWindow
 			TxtStatus.Text = ArcDrawingPrompt();
 			return;
 		}
+		if (_annotTool == "line" && _polyPts.Count != 2)
+		{
+			TxtStatus.Text = LineDrawingPrompt();
+			return;
+		}
 		if (CloudCalloutPickingVertices)
 		{
 			FinishCalloutCloudPolygon();
@@ -782,14 +800,7 @@ public sealed partial class MainWindow
 		}
 		_polyPts.Clear();
 		_polyHasHover = false;
-		AnnotSpec annotSpec = new AnnotSpec
-		{
-			Type = revisionCloud ? "polygon" : _annotTool,
-			Color = _annotStroke,
-			Thickness = _annotThickness,
-			Pts = list
-		};
-		ApplyAnnoDefault(annotSpec);
+		var annotSpec = BuildPointSpec(revisionCloud ? "polygon" : _annotTool!, list);
 		if (revisionCloud)
 			ConfigureRevisionCloud(annotSpec);
 		CommitSpec(annotSpec);
@@ -799,6 +810,21 @@ public sealed partial class MainWindow
 		SetCursorMode(CursorMode.Select);
 		SelectAnnot(annotSpec);
 		TxtStatus.Text = UiText.LF($"{ToolName(revisionCloud ? "cloud" : annotSpec.Type)}已完成，可直接修改属性。");
+		ShowNewTextLineProperties(annotSpec);
+	}
+
+	private AnnotSpec BuildPointSpec(string type, List<PdfPoint> points)
+	{
+		var spec = new AnnotSpec { Type = type, Color = _annotStroke, Thickness = _annotThickness, Pts = points };
+		if (type == "line")
+		{
+			spec.HatchColor = _annotFill == 0 ? _annotStroke : _annotFill;
+			if (_drawingLineStyle != LineStyles.TextLine)
+				spec.Arrow = _annotArrow;
+		}
+		ApplyAnnoDefault(spec);
+		ApplyDrawingLineStyle(spec);
+		return spec;
 	}
 
 	private void CommitSpec(AnnotSpec spec)
@@ -829,8 +855,11 @@ public sealed partial class MainWindow
 			}
 		}
 		RefreshPropPanel();
-		TxtStatus.Text = UiText.LF($"已添加{ToolName(spec.Type)}标注（当前页共 {AnnotsHere.Count} 个，可撤销）—— Ctrl+S 保存 PDF");
+		TxtStatus.Text = UiText.LF($"已添加{ToolName(spec.Type)}批注（当前页共 {AnnotsHere.Count} 个，可撤销）—— Ctrl+S 保存 PDF");
+		CheckTextLineLength(spec);
 	}
+
+	private double PenSampleStep => 0.35 / DrawingPixelsPerPoint;
 
 	private AnnotSpec? BuildPenSpec()
 	{
@@ -838,19 +867,20 @@ public sealed partial class MainWindow
 		{
 			return null;
 		}
-		List<PdfPoint> penPts = _penPts;
-		double num = Math.Abs(penPts[penPts.Count - 1].X - _penPts[0].X);
-		List<PdfPoint> penPts2 = _penPts;
-		if ((num + Math.Abs(penPts2[penPts2.Count - 1].Y - _penPts[0].Y)) * DrawingPixelsPerPoint < 4.0 && _penPts.Count < 4)
+		double extent = Math.Abs(_penPts[^1].X - _penPts[0].X) + Math.Abs(_penPts[^1].Y - _penPts[0].Y);
+		if (extent * DrawingPixelsPerPoint < 4.0 && _penPts.Count < 4)
 		{
 			return null;
 		}
+		var points = FreehandGeometry.Smooth(_penPts, PenSampleStep);
+		if (points.Count < 2)
+			return null;
 		AnnotSpec annotSpec = new AnnotSpec
 		{
 			Type = "pen",
 			Color = _annotStroke,
 			Thickness = _annotThickness,
-			Pts = FreehandGeometry.Smooth(_penPts, 0.35 / DrawingPixelsPerPoint)
+			Pts = points
 		};
 		ApplyAnnoDefault(annotSpec);
 		return annotSpec;
@@ -858,20 +888,11 @@ public sealed partial class MainWindow
 
 	private AnnotSpec? BuildSpec(string tool, PdfPoint p1, PdfPoint p2)
 	{
-		double num = Math.Abs(p2.X - p1.X);
-		double num2 = Math.Abs(p2.Y - p1.Y);
-		Math.Sqrt(num * num + num2 * num2);
-		PdfPoint pdfPoint = p1;
-		PdfPoint to = p2;
-		double drawingPixelsPerPoint = DrawingPixelsPerPoint;
-		bool flag = tool is "line" or "text" or "textline";
-		if (!DrawingConstraints.VisibleDrag(pdfPoint, to, drawingPixelsPerPoint, !flag))
-		{
+		if (!DrawingConstraints.VisibleDrag(p1, p2, DrawingPixelsPerPoint, area: tool != "text"))
 			return null;
-		}
 		AnnotSpec annotSpec = new AnnotSpec
 		{
-			Type = tool switch { "cloud" => "rect", "textline" => "line", _ => tool },
+			Type = tool == "cloud" ? "rect" : tool,
 			Color = _annotStroke,
 			FillColor = 0u,
 			HatchColor = ((_annotFill == 0) ? _annotStroke : _annotFill),
@@ -885,12 +906,10 @@ public sealed partial class MainWindow
 			annotSpec.FillColor = _annotHighlight;
 			annotSpec.FillOpacity = _annotFillOpacity;
 			break;
-		case "line":
-			annotSpec.Arrow = _annotArrow;
-			break;
 		case "text":
+			double height = Math.Abs(p2.Y - p1.Y);
 			annotSpec.Text = "";
-			annotSpec.FontSize = Math.Max(6.0, Math.Min(48.0, (num2 > 4.0) ? num2 : 12.0));
+			annotSpec.FontSize = Math.Clamp(height > 4.0 ? height : 12.0, 6.0, 48.0);
 			break;
 		case "stamp":
 			annotSpec = BuildStampSpec(p1, p2, _stampLabel) ?? annotSpec;
@@ -902,11 +921,6 @@ public sealed partial class MainWindow
 		}
 		if (tool == "cloud")
 			ConfigureRevisionCloud(annotSpec);
-		if (tool == "textline")
-		{
-			annotSpec.TextLine = PdfViewer.Services.Annotations.TextLineGlyphProvider.Default;
-			annotSpec.LineStyle = LineStyles.TextLine;
-		}
 		return annotSpec;
 	}
 
@@ -1107,7 +1121,7 @@ public sealed partial class MainWindow
 			StrokeEndLineCap = PenLineCap.Round,
 			Opacity = 0.7
 		};
-		foreach (PdfPoint item in FreehandGeometry.Smooth(_penPts, 0.35 / DrawingPixelsPerPoint))
+		foreach (PdfPoint item in FreehandGeometry.Smooth(_penPts, PenSampleStep))
 		{
 			polyline.Points.Add(new Windows.Foundation.Point(item.X * num, item.Y * num));
 		}
@@ -1351,11 +1365,7 @@ public sealed partial class MainWindow
 			break;
 		}
 		case "line":
-			if (s.LineStyle == LineStyles.TextLine && s.TextLine != null)
-				DrawTextLine(s, num2);
-			else
-				DrawStroke(s, s.Pts, closed: false, num2);
-			DrawArrow(s, num2);
+			DrawStraightLine(s, num2, AnnotLayer);
 			break;
 		case "stamp":
 		{
@@ -1485,6 +1495,15 @@ public sealed partial class MainWindow
 		}
 		if (separateStroke)
 			DrawStroke(spec, boundary, closed: true, opacity);
+	}
+
+	private void DrawStraightLine(AnnotSpec spec, double opacity, Canvas layer)
+	{
+		if (spec.LineStyle == LineStyles.TextLine && spec.TextLine != null)
+			DrawTextLine(spec, opacity, layer);
+		else
+			layer.Children.Add(CreateStrokeShape(spec, spec.Pts, closed: false, opacity));
+		DrawArrow(spec, opacity, layer);
 	}
 
 	private void DrawPolylineAnnotation(AnnotSpec spec, double opacity)
@@ -1717,7 +1736,7 @@ public sealed partial class MainWindow
 			double rdpi = MulBackdropRdpi(ptW, ptH, num, out var capped);
 			int gen = ++_mulBdGen;
 			_mulBdPending = true;
-			RenderMulBackdropAsync(gen, tuple.Value.Item1, tuple.Value.Item2, ptW, ptH, rdpi, capped);
+			_ = ObserveReaderWorkAsync(RenderMulBackdropAsync(gen, tuple.Value.Item1, tuple.Value.Item2, ptW, ptH, rdpi, capped), "MULTIPLY-BACKDROP");
 		}
 	}
 
@@ -2158,7 +2177,7 @@ public sealed partial class MainWindow
 			ToolTipService.SetToolTip(button, UiText.L(item));
 			button.Click += (object _, RoutedEventArgs _) =>
 			{
-				AlignSelectedAnnotationsAsync(command);
+				RunWindowCommand(() => AlignSelectedAnnotationsAsync(command));
 			};
 			_annotationAlignmentButtons.Add(command, button);
 			toolbarFlowPanel.Children.Add(button);
@@ -2257,7 +2276,7 @@ public sealed partial class MainWindow
 				Func<bool>? func = current;
 				if (func == null || func())
 				{
-					AlignSelectedAnnotationsAsync(command, fromList);
+					RunWindowCommand(() => AlignSelectedAnnotationsAsync(command, fromList));
 				}
 			};
 			menuFlyoutSubItem.Items.Add(menuFlyoutItem);
@@ -2492,13 +2511,14 @@ public sealed partial class MainWindow
 		if (RepeatableAnnotationCommand(tool))
 		{
 			_lastAnnotationDrawingCommand = tool;
+			_lastDrawingLineStyle = _drawingLineStyle;
 		}
 	}
 
 	private void RememberCompletedAnnotationCommand(AnnotSpec spec)
 	{
 		if (spec.Measurement == null && spec.PageMeasurementScale == null &&
-			(_annotTool == spec.Type || (_annotTool == "textline" && spec.LineStyle == LineStyles.TextLine) || (_annotTool == "cloud" && RevisionCloudGeometry.IsCloud(spec)) ||
+			(_annotTool == spec.Type || (_annotTool == "cloud" && RevisionCloudGeometry.IsCloud(spec)) ||
 			 (spec.HasCallout && IsCalloutTool(_annotTool))))
 		{
 			RememberAnnotationDrawingCommand(_annotTool);
@@ -2588,10 +2608,10 @@ public sealed partial class MainWindow
 		{
 			return true;
 		}
-		SetAnnotTool(_lastAnnotationDrawingCommand);
+		SetAnnotTool(_lastAnnotationDrawingCommand, lineStyle: _lastDrawingLineStyle);
 		if (_annotTool != null && TextMarkupTools.Contains(_annotTool))
 		{
-			EnsureTextSnapshotAsync();
+			_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(), "ANNOT-TEXT-ENTER");
 		}
 		Scroller.Focus(FocusState.Programmatic);
 		return true;

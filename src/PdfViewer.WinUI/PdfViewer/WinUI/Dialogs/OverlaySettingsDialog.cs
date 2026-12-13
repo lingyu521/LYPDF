@@ -438,7 +438,7 @@ public sealed partial class OverlaySettingsDialog : ContentDialog
 	{
 		if (_ready && !_settingSource)
 		{
-			int num = sender == TxtPathA ? 0 : 1;
+			int num = ReferenceEquals(sender, TxtPathA) ? 0 : 1;
 			string text = NormalizePath(SourcePathField(num).Text);
 			if (SourcePicker(num).SelectedIndex == ExternalSourceIndex && text != _sourcePaths[num])
 			{

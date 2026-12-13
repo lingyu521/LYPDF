@@ -17,6 +17,7 @@ namespace PdfViewer.WinUI;
 [WinRTExposedType(typeof(PdfViewer_WinUI_WindowsPdfPrinterWinRTTypeDetails))]
 internal sealed class WindowsPdfPrinter : IDisposable
 {
+	[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 	private struct PRINTER_INFO_4
 	{
 		internal nint Name;

@@ -56,7 +56,7 @@ public sealed partial class MainWindow
 				}
 				else
 					SelectAnnot(line);
-				RegionCheck(_importedLineStyleItem != null && PropLineStyle.SelectedItem == _importedLineStyleItem,
+				RegionCheck(_importedLineStyleItem != null && ReferenceEquals(PropLineStyle.SelectedItem, _importedLineStyleItem),
 					"show the inherited pattern independently of the preset entries");
 				string lengths = string.Join(" / ", pattern.Select(length => length.ToString("0.###", CultureInfo.CurrentCulture)));
 				CheckClosedStyleLabel(UiText.LF($"PDF 原始节距（{lengths} pt）"));
@@ -194,7 +194,7 @@ public sealed partial class MainWindow
 			PropLineStyle.SelectedItem = option;
 			PropLineStyle.IsDropDownOpen = false;
 			trace($"selected {PropLineStyle.SelectedIndex}, model {line.LineStyle}, active {_selSpec == line}");
-			await RegionWaitAsync(() => line.LineStyle == style && PropLineStyle.SelectedItem == option &&
+			await RegionWaitAsync(() => line.LineStyle == style && ReferenceEquals(PropLineStyle.SelectedItem, option) &&
 				RenderedHighlightBands(id).OfType<Polyline>().Any(polyline =>
 					MatchesLineProbeDashes(polyline, spacing) &&
 					(style != LineStyles.Wavy || polyline.Points.Count > 2)), $"render the selected {style} preset");

@@ -139,7 +139,7 @@ public sealed class ReliabilityDiagnostics : IDisposable
 	public void Export(string path)
 	{
 		var report = new Report(ProductInfo.Version, _engine, Environment.OSVersion.Version.Build, ReadPrevious(), ReadEvents());
-		AtomicFile.Write(path, stream =>
+		AtomicFile.WriteNew(path, stream =>
 		{
 			using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
 			using Stream entry = zip.CreateEntry("diagnostics.json").Open();

@@ -14,7 +14,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\PdfViewer.Automation\PdfViewer.Automation.csproj" />
     <ProjectReference Include="..\PdfViewer.Core\PdfViewer.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Exercise the production callback boundary without creating a WinUI dispatcher. -->
+  <ItemGroup>
+    <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\UiCommand.cs" Link="WinUI\UiCommand.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\Logger.cs" Link="WinUI\Logger.cs" />
   </ItemGroup>
 
 </Project>

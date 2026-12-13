@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 
 namespace PdfViewer.WinUI.Sessions;
 
@@ -37,7 +38,10 @@ public sealed class TabBook
 
 	public TabSession? FindByPath(string path)
 	{
-		return _list.FirstOrDefault((TabSession s) => string.Equals(s.FilePath, path, StringComparison.OrdinalIgnoreCase));
+		if (string.IsNullOrWhiteSpace(path)) return null;
+		try { path = Path.GetFullPath(path); }
+		catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
+		return _list.FirstOrDefault(s => string.Equals(s.FilePath, path, StringComparison.OrdinalIgnoreCase));
 	}
 
 	public bool TryActivateExisting(string path, out TabSession? existing)

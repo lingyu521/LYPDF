@@ -349,7 +349,7 @@ public sealed partial class MainWindow
 		}
 		if (_vectorSnapshotPending.Add(spec.Id))
 		{
-			RefreshVectorSnapshotPreviewAsync(spec, tuple.Item1, tuple.Item2, coarse);
+			_ = ObserveReaderWorkAsync(RefreshVectorSnapshotPreviewAsync(spec, tuple.Item1, tuple.Item2, coarse), "VECTOR-SNAPSHOT-PREVIEW");
 		}
 		if (value.Item1 != spec.VectorPdf)
 		{
@@ -564,36 +564,23 @@ public sealed partial class MainWindow
 		if (refresh != _recentHomeRefresh || _shutdownRequested || StartPage.Visibility != Visibility.Visible)
 			return;
 
-		var items = files.Select(file => UiRecentItem(file.Entry, file.Size)).ToArray();
-		static (string Path, string FileName, string Time, string Size) VisibleFields(RecentItemVm item) =>
-			(item.Path, item.FileName, item.TimeText, item.SizeText);
-		if (RecentList.ItemsSource is not IEnumerable<RecentItemVm> source ||
-			!source.Select(VisibleFields).SequenceEqual(items.Select(VisibleFields)))
-		{
-			RecentList.ItemsSource = items;
-		}
-		RecentCount.Text = UiText.LF($"{items.Length} 项");
-		RecentEmptyState.Visibility = items.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-		RecentList.Visibility = items.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-		StartPageHint.Text = UiText.L(items.Length == 0 ? "还没有最近打开的文档" : "按最近使用排序");
+		_homeRecents = files.Select(file => UiRecentItem(file.Entry, file.Size)).ToArray();
+		ApplyRecentFilter();
 	}
 
 	internal void HideStartPage()
 	{
 		_recentHomeRefresh++;
 		StartPage.Visibility = Visibility.Collapsed;
-	}
-
-	private void StartPageOpen_Click(object sender, RoutedEventArgs e)
-	{
-		PickAndOpenAsync();
+		if (HomeSearch.Text.Length > 0)
+			HomeSearch.Text = string.Empty;
 	}
 
 	private void RecentList_ItemClick(object sender, ItemClickEventArgs e)
 	{
 		if (e.ClickedItem is RecentItemVm recentItemVm && !string.IsNullOrWhiteSpace(recentItemVm.Path))
 		{
-			OpenPdf(recentItemVm.Path);
+			RunWindowCommand(() => OpenRecentFileAsync(recentItemVm.Path));
 		}
 	}
 
@@ -737,11 +724,13 @@ public sealed partial class MainWindow
 			DrawCloudStroke(spec, cloud, opacity);
 			return;
 		}
+		AnnotLayer.Children.Add(CreateStrokeShape(spec, points, closed, opacity));
+	}
+
+	private Shape CreateStrokeShape(AnnotSpec spec, IReadOnlyList<PdfPoint> points, bool closed, double opacity)
+	{
 		if (spec.CurveSegments is { Count: > 0 } && spec.LineStyle != LineStyles.Wavy)
-		{
-			AnnotLayer.Children.Add(CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, closed));
-			return;
-		}
+			return CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, closed);
 		Polyline polyline = new Polyline
 		{
 			Stroke = new SolidColorBrush(ToColor(spec.Color)),
@@ -766,18 +755,18 @@ public sealed partial class MainWindow
 			ApplyDash(polyline, dashes);
 		else if (spec.LineStyle != LineStyles.Wavy)
 			ApplyDash(polyline, spec.LineStyle);
-		AnnotLayer.Children.Add(polyline);
+		return polyline;
 	}
 
-	private void DrawArrow(AnnotSpec spec, double opacity)
+	private void DrawArrow(AnnotSpec spec, double opacity, Canvas? target = null)
 	{
 		var points = AnnotationCurveGeometry.Sample(spec);
-		DrawLineEnding(points, spec.Arrow, spec, opacity);
-		DrawLineEnding(points.Reverse().ToList(), spec.ArrowTail, spec, opacity, start: true);
+		DrawLineEnding(points, spec.Arrow, spec, opacity, target ?? AnnotLayer);
+		DrawLineEnding(points.Reverse().ToList(), spec.ArrowTail, spec, opacity, target ?? AnnotLayer, start: true);
 	}
 
 	private void DrawLineEnding(IReadOnlyList<PdfPoint> line, ArrowStyles style, AnnotSpec spec, double opacity,
-		bool start = false)
+		Canvas target, bool start = false)
 	{
 		var shared = spec.ImportedPolylineStroke;
 		var ending = shared?.ActiveEnding(style, start);
@@ -794,7 +783,7 @@ public sealed partial class MainWindow
 			var arrow = new Polyline { Stroke = stroke, StrokeThickness = width, Opacity = opacity };
 			foreach (PdfPoint point in list)
 				arrow.Points.Add(new(ViewportZoomMath.PtToDip(point.X), ViewportZoomMath.PtToDip(point.Y)));
-			AnnotLayer.Children.Add(arrow);
+			target.Children.Add(arrow);
 			return;
 		}
 		uint fill = ending == null ? spec.Color : shared!.ResolveFill(ending, spec.Color);
@@ -810,6 +799,6 @@ public sealed partial class MainWindow
 		{
 			polygon.Points.Add(new Windows.Foundation.Point(item.X * 1.3333333333333333, item.Y * 1.3333333333333333));
 		}
-		AnnotLayer.Children.Add(polygon);
+		target.Children.Add(polygon);
 	}
 }
