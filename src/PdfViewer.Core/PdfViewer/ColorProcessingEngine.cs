@@ -192,6 +192,7 @@ public sealed class ColorProcessingEngine
 			ProcessList((int i) => PdfiumNative.FPDFPage_GetObject(page, i), count, opt, res, 0, inheritedLayer: false, Matrix3x2.Identity);
 			if (res.PageChangedFlag)
 			{
+				PdfPathSerialization.PreservePathGeometry(page, count, isForm: false, _cancellation);
 				if (PdfiumNative.FPDFPage_GenerateContent(page) == 0)
 				{
 					throw new InvalidOperationException($"第 {pageIndex + 1} 页内容生成失败。");
@@ -338,6 +339,7 @@ public sealed class ColorProcessingEngine
 		{
 			return;
 		}
+		PdfPathSerialization.PreservePathGeometry(form, count, isForm: true, _cancellation);
 		bool flag2;
 		try
 		{
