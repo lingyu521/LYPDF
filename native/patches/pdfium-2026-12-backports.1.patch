@@ -1,0 +1,991 @@
+LYpdfium 2026-12-backports.1 (PDFium BSD-3-Clause, see LICENSE)
+https://pdfium.googlesource.com/pdfium/+/ae39c9c4702efd96225eaa305268dd2146b1745c
+https://pdfium.googlesource.com/pdfium/+/7621defffc178b9f8f54a11d0cdd8c2392a7b355
+https://pdfium.googlesource.com/pdfium/+/10e3099ec63255f15ef7af9e24fed3d593b3228c
+https://pdfium.googlesource.com/pdfium/+/f49e2ed65c859c50a4c1959b7c57c5b6dec1ab40
+https://pdfium.googlesource.com/pdfium/+/9f2c64d5eab35bf07da0542bbbdd38eb1d7a2390
+
+diff --git a/core/fpdfapi/parser/cpdf_flateencoder.cpp b/core/fpdfapi/parser/cpdf_flateencoder.cpp
+--- a/core/fpdfapi/parser/cpdf_flateencoder.cpp
++++ b/core/fpdfapi/parser/cpdf_flateencoder.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "core/fpdfapi/parser/cpdf_flateencoder.h"
+ 
++#include <optional>
++#include <utility>
+ #include <variant>
+ 
+ #include "constants/stream_dict_common.h"
+@@ -19,6 +21,31 @@
+ #include "core/fxcrt/check.h"
+ #include "core/fxcrt/numerics/safe_conversions.h"
+ 
++namespace {
++
++// Returns the data with all of `dict`'s filters undone, or std::nullopt if that
++// is not possible, e.g. because a filter fails or is an image filter.
++std::optional<DataVector<uint8_t>> DecodeAllFilters(
++    pdfium::span<const uint8_t> raw_data,
++    RetainPtr<const CPDF_Dictionary> dict) {
++  if (raw_data.empty()) {
++    return std::nullopt;
++  }
++  std::optional<DecoderArray> decoders = GetDecoderArray(std::move(dict));
++  if (!decoders.has_value() || decoders.value().empty()) {
++    return std::nullopt;
++  }
++  std::optional<PDFDataDecodeResult> result = PDF_DataDecode(
++      raw_data, /*estimated_size=*/0, /*bImageAcc=*/false, decoders.value());
++  if (!result.has_value() || !result.value().image_encoding.IsEmpty() ||
++      result.value().data.empty()) {
++    return std::nullopt;
++  }
++  return std::move(result.value().data);
++}
++
++}  // namespace
++
+ CPDF_FlateEncoder::CPDF_FlateEncoder(RetainPtr<const CPDF_Stream> pStream,
+                                      bool bFlateEncode)
+     : acc_(pdfium::MakeRetain<CPDF_StreamAcc>(pStream)) {
+@@ -26,14 +53,20 @@
+ 
+   bool bHasFilter = pStream->HasFilter();
+   if (bHasFilter && !bFlateEncode) {
+-    auto pDestAcc = pdfium::MakeRetain<CPDF_StreamAcc>(pStream);
+-    pDestAcc->LoadAllDataFiltered();
+-
+-    data_ = acc_->GetSpan();
+-    cloned_dict_ = ToDictionary(pStream->GetDict()->Clone());
+-    cloned_dict_->RemoveFor("Filter");
+-    DCHECK(!dict_);
+-    return;
++    // The stream has to be written unfiltered, e.g. XMP metadata. If its
++    // filters cannot all be undone, it is written as is, filters included.
++    std::optional<DataVector<uint8_t>> decoded =
++        DecodeAllFilters(acc_->GetSpan(), pStream->GetDict());
++    if (decoded.has_value()) {
++      data_ = std::move(decoded.value());
++      cloned_dict_ = ToDictionary(pStream->GetDict()->Clone());
++      cloned_dict_->SetNewFor<CPDF_Number>(
++          pdfium::stream::kLength, pdfium::checked_cast<int>(GetSpan().size()));
++      cloned_dict_->RemoveFor(pdfium::stream::kFilter);
++      cloned_dict_->RemoveFor(pdfium::stream::kDecodeParms);
++      DCHECK(!dict_);
++      return;
++    }
+   }
+   if (bHasFilter || !bFlateEncode) {
+     data_ = acc_->GetSpan();
+diff --git a/core/fxcodec/jpx/cjpx_decoder.cpp b/core/fxcodec/jpx/cjpx_decoder.cpp
+--- a/core/fxcodec/jpx/cjpx_decoder.cpp
++++ b/core/fxcodec/jpx/cjpx_decoder.cpp
+@@ -504,7 +504,18 @@
+     return false;
+   }
+ 
+-  image_.reset(pTempImage);
++  std::unique_ptr<opj_image_t, ImageDeleter> temp_image(pTempImage);
++  // TODO(crbug.com/582092741): Remove once upstream OpenJPEG widens inverse
++  // DWT index arithmetic to OPJ_SIZE_T.
++  constexpr uint32_t kMaxDimension = 64 * 1024 * 1024 - 1;
++  if (!temp_image || temp_image->x0 >= temp_image->x1 ||
++      temp_image->y0 >= temp_image->y1 ||
++      temp_image->x1 - temp_image->x0 > kMaxDimension ||
++      temp_image->y1 - temp_image->y0 > kMaxDimension) {
++    return false;
++  }
++
++  image_ = std::move(temp_image);
+   return true;
+ }
+ 
+diff --git a/core/fxge/cfx_face.cpp b/core/fxge/cfx_face.cpp
+--- a/core/fxge/cfx_face.cpp
++++ b/core/fxge/cfx_face.cpp
+@@ -366,6 +366,11 @@
+                                   uint32_t face_index) {
+   CFX_FontMgr* font_mgr = CFX_GEModule::Get()->GetFontMgr();
+   pdfium::span<const uint8_t> data = font_stream->span();
++  // TODO(crbug.com/583538888): Remove this temporary size cap.
++  constexpr size_t kMaxFreeTypeFontSize = 512 * 1024 * 1024;
++  if (data.size() > kMaxFreeTypeFontSize) {
++    return nullptr;
++  }
+   FT_FaceRec* face_rec = nullptr;
+   if (FT_New_Memory_Face(font_mgr->GetFTLibrary(), data.data(),
+                          pdfium::checked_cast<FT_Long>(data.size()),
+diff --git a/core/fxge/dib/cfx_dibbase_unittest.cpp b/core/fxge/dib/cfx_dibbase_unittest.cpp
+--- a/core/fxge/dib/cfx_dibbase_unittest.cpp
++++ b/core/fxge/dib/cfx_dibbase_unittest.cpp
+@@ -4,8 +4,12 @@
+ 
+ #include "core/fxge/dib/cfx_dibbase.h"
+ 
++#include <array>
++
+ #include "core/fxcrt/fx_coordinates.h"
+ #include "core/fxge/dib/cfx_dibitmap.h"
++#include "core/fxge/dib/cfx_imagetransformer.h"
++#include "core/fxge/dib/fx_dib.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace {
+@@ -163,3 +167,54 @@
+     RunOverlapRectTest(bitmap.Get(), input, /*expected_output=*/nullptr);
+   }
+ }
++
++TEST(CFXDIBBaseTest, TransformToNearlySingularMatrix) {
++  static constexpr std::array<FXDIB_Format, 2> kFormats = {
++      FXDIB_Format::k8bppMask,
++      FXDIB_Format::kBgra,
++  };
++  for (FXDIB_Format format : kFormats) {
++    auto bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
++    ASSERT_TRUE(bitmap->Create(2, 2, format));
++    bitmap->Clear(0xff112233);
++
++    int left = 0;
++    int top = 0;
++    RetainPtr<CFX_DIBitmap> result = bitmap->TransformTo(
++        CFX_Matrix(10.0f, 10.0f, 10.00001f, 10.0f, 0.0f, 0.0f), &left, &top);
++    ASSERT_TRUE(result);
++    EXPECT_EQ(0, left);
++    EXPECT_EQ(0, top);
++    EXPECT_EQ(21, result->GetWidth());
++    EXPECT_EQ(20, result->GetHeight());
++    EXPECT_EQ(format, result->GetFormat());
++  }
++}
++
++TEST(CFXImageTransformerTest, OverflowingDimensions) {
++  auto bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
++  ASSERT_TRUE(bitmap->Create(2, 2, FXDIB_Format::kBgra));
++  bitmap->Clear(0xff112233);
++
++  static constexpr FX_RECT kClip(0, 0, 10, 10);
++  static constexpr std::array<CFX_Matrix, 6> kMatrices = {
++      // Normal stretch where -floorf(d) overflows int.
++      CFX_Matrix(10.0f, 0.0f, 0.0f, -2147483648.0f, 0.0f, 1000000000.0f),
++      // Normal stretch where -ceilf(d) equals INT_MIN.
++      CFX_Matrix(10.0f, 0.0f, 0.0f, 2147483648.0f, 0.0f, -1000000000.0f),
++      // Normal stretch where ceilf(a) overflows int.
++      CFX_Matrix(2147483648.0f, 0.0f, 0.0f, 10.0f, -1000000000.0f, 0.0f),
++      // Normal stretch where floorf(a) equals INT_MIN.
++      CFX_Matrix(-2147483648.0f, 0.0f, 0.0f, 10.0f, 1000000000.0f, 0.0f),
++      // Arbitrary transform where ceilf(hypotf(a, b)) overflows int.
++      CFX_Matrix(1.6e9f, 1.6e9f, 0.0f, 10.0f, 0.0f, 0.0f),
++      // Arbitrary transform where ceilf(hypotf(c, d)) overflows int.
++      CFX_Matrix(10.0f, 0.0f, 1.6e9f, 1.6e9f, 0.0f, 0.0f),
++  };
++  for (const CFX_Matrix& matrix : kMatrices) {
++    CFX_ImageTransformer transformer(bitmap, matrix, FXDIB_ResampleOptions(),
++                                     &kClip);
++    EXPECT_FALSE(transformer.Continue(nullptr));
++    EXPECT_FALSE(transformer.DetachBitmap());
++  }
++}
+diff --git a/core/fxge/dib/cfx_imagetransformer.cpp b/core/fxge/dib/cfx_imagetransformer.cpp
+--- a/core/fxge/dib/cfx_imagetransformer.cpp
++++ b/core/fxge/dib/cfx_imagetransformer.cpp
+@@ -21,6 +21,7 @@
+ #include "core/fxcrt/stl_util.h"
+ #include "core/fxge/dib/cfx_dibitmap.h"
+ #include "core/fxge/dib/cfx_imagestretcher.h"
++#include "core/fxge/dib/cstretchengine.h"
+ #include "core/fxge/dib/fx_dib.h"
+ 
+ namespace {
+@@ -61,10 +62,12 @@
+ 
+   void Transform(int x, int y, int* x1, int* y1, int* res_x, int* res_y) const {
+     CFX_PointF val = TransformInternal(CFX_PointF(x, y));
+-    *x1 = pdfium::saturated_cast<int>(val.x / kBase);
+-    *y1 = pdfium::saturated_cast<int>(val.y / kBase);
+-    *res_x = static_cast<int>(val.x) % kBase;
+-    *res_y = static_cast<int>(val.y) % kBase;
++    const int fixed_x = pdfium::saturated_cast<int>(val.x);
++    const int fixed_y = pdfium::saturated_cast<int>(val.y);
++    *x1 = fixed_x / kBase;
++    *y1 = fixed_y / kBase;
++    *res_x = fixed_x % kBase;
++    *res_y = fixed_y % kBase;
+     if (*res_x < 0 && *res_x > -kBase) {
+       *res_x = kBase + *res_x;
+     }
+@@ -170,10 +173,16 @@
+     return;
+   }
+   if (fabs(matrix_.b) < kFix16 && fabs(matrix_.c) < kFix16) {
+-    int dest_width =
+-        static_cast<int>(matrix_.a > 0 ? ceil(matrix_.a) : floor(matrix_.a));
+-    int dest_height =
+-        static_cast<int>(matrix_.d > 0 ? -ceil(matrix_.d) : -floor(matrix_.d));
++    const float dest_width_f =
++        matrix_.a > 0 ? ceilf(matrix_.a) : floorf(matrix_.a);
++    const float dest_height_f =
++        matrix_.d > 0 ? -ceilf(matrix_.d) : -floorf(matrix_.d);
++    if (!CStretchEngine::IsValidDestinationDimension(dest_width_f) ||
++        !CStretchEngine::IsValidDestinationDimension(dest_height_f)) {
++      return;
++    }
++    int dest_width = static_cast<int>(dest_width_f);
++    int dest_height = static_cast<int>(dest_height_f);
+     result_clip.Offset(-result_rect.left, -result_rect.top);
+     stretcher_ = std::make_unique<CFX_ImageStretcher>(
+         &storer_, src_, dest_width, dest_height, result_clip,
+@@ -183,12 +192,20 @@
+     return;
+   }
+ 
+-  int stretch_width = static_cast<int>(ceil(hypotf(matrix_.a, matrix_.b)));
++  const float stretch_width_f = ceilf(hypotf(matrix_.a, matrix_.b));
++  if (!CStretchEngine::IsValidDestinationDimension(stretch_width_f)) {
++    return;
++  }
++  int stretch_width = static_cast<int>(stretch_width_f);
+   if (stretch_width == 0) {
+     return;
+   }
+ 
+-  int stretch_height = static_cast<int>(ceil(hypotf(matrix_.c, matrix_.d)));
++  const float stretch_height_f = ceilf(hypotf(matrix_.c, matrix_.d));
++  if (!CStretchEngine::IsValidDestinationDimension(stretch_height_f)) {
++    return;
++  }
++  int stretch_height = static_cast<int>(stretch_height_f);
+   if (stretch_height == 0) {
+     return;
+   }
+diff --git a/core/fpdfapi/parser/cpdf_object_unittest.cpp b/core/fpdfapi/parser/cpdf_object_unittest.cpp
+--- a/core/fpdfapi/parser/cpdf_object_unittest.cpp
++++ b/core/fpdfapi/parser/cpdf_object_unittest.cpp
+@@ -26,7 +26,9 @@
+ #include "core/fpdfapi/parser/cpdf_string.h"
+ #include "core/fxcrt/compiler_specific.h"
+ #include "core/fxcrt/data_vector.h"
++#include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "testing/invalid_seekable_read_stream.h"
+ 
+ namespace {
+ 
+@@ -335,6 +337,39 @@
+   }
+ }
+ 
++TEST(PDFStreamTest, CloneMutationIndependenceAndSnapshots) {
++  // In-memory stream clone stays independent across mutations on both ends.
++  static constexpr auto kInitial = std::to_array<uint8_t>({'a', 'b', 'c'});
++  static constexpr auto kReplacement = std::to_array<uint8_t>({'x', 'y'});
++  auto mem_stream = pdfium::MakeRetain<CPDF_Stream>(kInitial);
++  RetainPtr<CPDF_Stream> mem_clone = ToStream(mem_stream->Clone());
++  ASSERT_TRUE(mem_clone);
++
++  mem_stream->TakeData({'x', 'y'});
++  auto clone_acc = pdfium::MakeRetain<CPDF_StreamAcc>(mem_clone);
++  clone_acc->LoadAllDataRaw();
++  EXPECT_THAT(clone_acc->GetSpan(), testing::ElementsAre('a', 'b', 'c'));
++
++  mem_clone->SetData({'1'});
++  auto orig_acc = pdfium::MakeRetain<CPDF_StreamAcc>(mem_stream);
++  orig_acc->LoadAllDataRaw();
++  EXPECT_EQ(kReplacement.size(), orig_acc->GetSize());
++  EXPECT_THAT(orig_acc->GetSpan(), testing::ElementsAre('x', 'y'));
++
++  // Empty and failing non-span streams clone cleanly to empty streams.
++  for (FX_FILESIZE size : {0, 16}) {
++    auto empty_or_bad = pdfium::MakeRetain<CPDF_Stream>(
++        pdfium::MakeRetain<InvalidSeekableReadStream>(size),
++        pdfium::MakeRetain<CPDF_Dictionary>());
++    RetainPtr<CPDF_Stream> cloned = ToStream(empty_or_bad->Clone());
++    ASSERT_TRUE(cloned);
++    EXPECT_EQ(0u, cloned->GetRawSize());
++    auto acc = pdfium::MakeRetain<CPDF_StreamAcc>(cloned);
++    acc->LoadAllDataRaw();
++    EXPECT_TRUE(acc->GetSpan().empty());
++  }
++}
++
+ TEST_F(PDFObjectsTest, GetType) {
+   // Check for direct objects.
+   for (size_t i = 0; i < direct_objs_.size(); ++i) {
+diff --git a/core/fpdfapi/parser/cpdf_stream.cpp b/core/fpdfapi/parser/cpdf_stream.cpp
+--- a/core/fpdfapi/parser/cpdf_stream.cpp
++++ b/core/fpdfapi/parser/cpdf_stream.cpp
+@@ -10,7 +10,6 @@
+ 
+ #include <sstream>
+ #include <utility>
+-#include <variant>
+ 
+ #include "constants/stream_dict_common.h"
+ #include "core/fpdfapi/parser/cpdf_dictionary.h"
+@@ -21,6 +20,7 @@
+ #include "core/fpdfapi/parser/fpdf_parser_decode.h"
+ #include "core/fpdfapi/parser/fpdf_parser_utility.h"
+ #include "core/fxcrt/cfx_memorystream.h"
++#include "core/fxcrt/cfx_read_only_container_stream.h"
+ #include "core/fxcrt/check.h"
+ #include "core/fxcrt/containers/contains.h"
+ #include "core/fxcrt/data_vector.h"
+@@ -55,16 +55,15 @@
+                          RetainPtr<CPDF_Dictionary> dict)
+     : data_(std::move(file)), dict_(std::move(dict)) {
+   CHECK(dict_->IsInline());
+-  SetLengthInDict(pdfium::checked_cast<int>(
+-      std::get<RetainPtr<IFX_SeekableReadStream>>(data_)->GetSize()));
++  SetLengthInDict(pdfium::checked_cast<int>(data_->GetSize()));
+ }
+ 
+ CPDF_Stream::CPDF_Stream(DataVector<uint8_t> data,
+                          RetainPtr<CPDF_Dictionary> dict)
+-    : data_(std::move(data)), dict_(std::move(dict)) {
++    : data_(pdfium::MakeRetain<CFX_ReadOnlyDataVectorStream>(std::move(data))),
++      dict_(std::move(dict)) {
+   CHECK(dict_->IsInline());
+-  SetLengthInDict(
+-      pdfium::checked_cast<int>(std::get<DataVector<uint8_t>>(data_).size()));
++  SetLengthInDict(pdfium::checked_cast<int>(data_->GetSize()));
+ }
+ 
+ CPDF_Stream::~CPDF_Stream() {
+@@ -98,20 +97,22 @@
+ }
+ 
+ RetainPtr<CPDF_Object> CPDF_Stream::CloneNonCyclic(
+-    bool bDirect,
+-    std::set<const CPDF_Object*>* pVisited) const {
+-  pVisited->insert(this);
+-  auto pAcc = pdfium::MakeRetain<CPDF_StreamAcc>(pdfium::WrapRetain(this));
+-  pAcc->LoadAllDataRaw();
++    bool direct,
++    std::set<const CPDF_Object*>* visited) const {
++  visited->insert(this);
+ 
+   RetainPtr<const CPDF_Dictionary> dict = GetDict();
+-  RetainPtr<CPDF_Dictionary> pNewDict;
+-  if (!pdfium::Contains(*pVisited, dict.Get())) {
+-    pNewDict = ToDictionary(static_cast<const CPDF_Object*>(dict.Get())
+-                                ->CloneNonCyclic(bDirect, pVisited));
+-  }
+-  return pdfium::MakeRetain<CPDF_Stream>(pAcc->DetachData(),
+-                                         std::move(pNewDict));
++  RetainPtr<CPDF_Dictionary> new_dict;
++  if (!pdfium::Contains(*visited, dict.Get())) {
++    new_dict = ToDictionary(static_cast<const CPDF_Object*>(dict.Get())
++                                ->CloneNonCyclic(direct, visited));
++  }
++  RetainPtr<CFX_ReadOnlySpanStream> snapshot = SnapshotData();
++  if (!snapshot) {
++    return pdfium::MakeRetain<CPDF_Stream>(std::move(new_dict));
++  }
++  return pdfium::MakeRetain<CPDF_Stream>(std::move(snapshot),
++                                         std::move(new_dict));
+ }
+ 
+ void CPDF_Stream::SetDataAndRemoveFilter(pdfium::span<const uint8_t> pData) {
+@@ -137,8 +138,23 @@
+ 
+ void CPDF_Stream::TakeData(DataVector<uint8_t> data) {
+   const int size = pdfium::checked_cast<int>(data.size());
+-  data_ = std::move(data);
++  data_ = pdfium::MakeRetain<CFX_ReadOnlyDataVectorStream>(std::move(data));
+   SetLengthInDict(size);
++}
++
++RetainPtr<CFX_ReadOnlySpanStream> CPDF_Stream::SnapshotData() const {
++  FX_FILESIZE size = data_->GetSize();
++  if (size <= 0) {
++    return nullptr;
++  }
++  if (data_->IsReadOnlySpanStream()) {
++    return data_.As<CFX_ReadOnlySpanStream>();
++  }
++  DataVector<uint8_t> result(pdfium::checked_cast<size_t>(size));
++  if (!data_->ReadBlockAtOffset(result, 0)) {
++    return nullptr;
++  }
++  return pdfium::MakeRetain<CFX_ReadOnlyDataVectorStream>(std::move(result));
+ }
+ 
+ void CPDF_Stream::SetDataFromStringstream(fxcrt::ostringstream* stream) {
+@@ -148,20 +164,6 @@
+   }
+   SetData(pdfium::as_byte_span(stream->str())
+               .first(static_cast<size_t>(stream->tellp())));
+-}
+-
+-DataVector<uint8_t> CPDF_Stream::ReadAllRawData() const {
+-  CHECK(IsFileBased());
+-
+-  DataVector<uint8_t> result(GetRawSize());
+-  DCHECK(!result.empty());
+-
+-  auto underlying_stream = std::get<RetainPtr<IFX_SeekableReadStream>>(data_);
+-  if (!underlying_stream->ReadBlockAtOffset(result, 0)) {
+-    return DataVector<uint8_t>();
+-  }
+-
+-  return result;
+ }
+ 
+ bool CPDF_Stream::HasFilter() const {
+@@ -203,16 +205,7 @@
+ }
+ 
+ size_t CPDF_Stream::GetRawSize() const {
+-  if (IsFileBased()) {
+-    return pdfium::checked_cast<size_t>(
+-        std::get<RetainPtr<IFX_SeekableReadStream>>(data_)->GetSize());
+-  }
+-  return std::get<DataVector<uint8_t>>(data_).size();
+-}
+-
+-pdfium::span<const uint8_t> CPDF_Stream::GetInMemoryRawData() const {
+-  DCHECK(IsMemoryBased());
+-  return std::get<DataVector<uint8_t>>(data_);
++  return pdfium::checked_cast<size_t>(data_->GetSize());
+ }
+ 
+ void CPDF_Stream::SetLengthInDict(int length) {
+diff --git a/core/fpdfapi/parser/cpdf_stream.h b/core/fpdfapi/parser/cpdf_stream.h
+--- a/core/fpdfapi/parser/cpdf_stream.h
++++ b/core/fpdfapi/parser/cpdf_stream.h
+@@ -11,9 +11,9 @@
+ 
+ #include <memory>
+ #include <set>
+-#include <variant>
+ 
+ #include "core/fpdfapi/parser/cpdf_object.h"
++#include "core/fxcrt/cfx_read_only_span_stream.h"
+ #include "core/fxcrt/data_vector.h"
+ #include "core/fxcrt/fx_string_wrappers.h"
+ #include "core/fxcrt/retain_ptr.h"
+@@ -35,16 +35,16 @@
+                const CPDF_Encryptor* encryptor) const override;
+ 
+   size_t GetRawSize() const;
+-  // Can only be called when stream is memory-based.
+-  // This is meant to be used by CPDF_StreamAcc only.
+-  // Other callers should use CPDF_StreamAcc to access data in all cases.
+-  pdfium::span<const uint8_t> GetInMemoryRawData() const;
+ 
+   // Copies span or stream into internally-owned buffer.
+   void SetData(pdfium::span<const uint8_t> pData);
+   void SetDataFromStringstream(fxcrt::ostringstream* stream);
+ 
+   void TakeData(DataVector<uint8_t> data);
++
++  // Creates a read only snapshot of the full stream data. If either the stream
++  // is empty or cannot be read, then this function returns nullptr.
++  RetainPtr<CFX_ReadOnlySpanStream> SnapshotData() const;
+ 
+   // Set data and remove "Filter" and "DecodeParms" fields from stream
+   // dictionary. Copies span or stream into internally-owned buffer.
+@@ -53,15 +53,6 @@
+ 
+   void InitStreamFromFile(RetainPtr<IFX_SeekableReadStream> file);
+ 
+-  // Can only be called when a stream is not memory-based.
+-  DataVector<uint8_t> ReadAllRawData() const;
+-
+-  bool IsFileBased() const {
+-    return std::holds_alternative<RetainPtr<IFX_SeekableReadStream>>(data_);
+-  }
+-  bool IsMemoryBased() const {
+-    return std::holds_alternative<DataVector<uint8_t>>(data_);
+-  }
+   bool HasFilter() const;
+ 
+  private:
+@@ -93,7 +84,7 @@
+ 
+   void SetLengthInDict(int length);
+ 
+-  std::variant<RetainPtr<IFX_SeekableReadStream>, DataVector<uint8_t>> data_;
++  RetainPtr<IFX_SeekableReadStream> data_;
+   RetainPtr<CPDF_Dictionary> dict_;
+ };
+ 
+diff --git a/core/fpdfapi/parser/cpdf_stream_acc.cpp b/core/fpdfapi/parser/cpdf_stream_acc.cpp
+--- a/core/fpdfapi/parser/cpdf_stream_acc.cpp
++++ b/core/fpdfapi/parser/cpdf_stream_acc.cpp
+@@ -7,12 +7,12 @@
+ #include "core/fpdfapi/parser/cpdf_stream_acc.h"
+ 
+ #include <utility>
+-#include <variant>
+ 
+ #include "core/fdrm/fx_crypt.h"
+ #include "core/fpdfapi/parser/cpdf_dictionary.h"
+ #include "core/fpdfapi/parser/cpdf_stream.h"
+ #include "core/fpdfapi/parser/fpdf_parser_decode.h"
++#include "core/fxcrt/cfx_read_only_container_stream.h"
+ #include "core/fxcrt/check_op.h"
+ #include "core/fxcrt/compiler_specific.h"
+ #include "core/fxcrt/data_vector.h"
+@@ -76,13 +76,7 @@
+ }
+ 
+ pdfium::span<const uint8_t> CPDF_StreamAcc::GetSpan() const {
+-  if (is_owned()) {
+-    return std::get<DataVector<uint8_t>>(data_);
+-  }
+-  if (stream_ && stream_->IsMemoryBased()) {
+-    return stream_->GetInMemoryRawData();
+-  }
+-  return {};
++  return data_ ? data_->span() : pdfium::span<const uint8_t>();
+ }
+ 
+ uint64_t CPDF_StreamAcc::KeyForCache() const {
+@@ -93,67 +87,26 @@
+   return CryptSha1Generate(GetSpan());
+ }
+ 
+-DataVector<uint8_t> CPDF_StreamAcc::DetachData() {
+-  if (is_owned()) {
+-    return std::move(std::get<DataVector<uint8_t>>(data_));
+-  }
+-
+-  auto span = std::get<pdfium::raw_span<const uint8_t>>(data_);
+-  return DataVector<uint8_t>(span.begin(), span.end());
+-}
+-
+ void CPDF_StreamAcc::ProcessRawData() {
+-  uint32_t dwSrcSize = stream_->GetRawSize();
+-  if (dwSrcSize == 0) {
+-    return;
+-  }
+-
+-  if (stream_->IsMemoryBased()) {
+-    data_ = stream_->GetInMemoryRawData();
+-    return;
+-  }
+-
+-  DataVector<uint8_t> data = ReadRawStream();
+-  if (data.empty()) {
+-    return;
+-  }
+-
+-  data_ = std::move(data);
++  data_ = stream_->SnapshotData();
+ }
+ 
+ void CPDF_StreamAcc::ProcessFilteredData(uint32_t estimated_size,
+                                          bool bImageAcc) {
+-  uint32_t dwSrcSize = stream_->GetRawSize();
+-  if (dwSrcSize == 0) {
++  data_ = stream_->SnapshotData();
++  if (!data_) {
+     return;
+-  }
+-
+-  std::variant<pdfium::raw_span<const uint8_t>, DataVector<uint8_t>> src_data;
+-  pdfium::span<const uint8_t> src_span;
+-  if (stream_->IsMemoryBased()) {
+-    src_span = stream_->GetInMemoryRawData();
+-    src_data = src_span;
+-  } else {
+-    DataVector<uint8_t> temp_src_data = ReadRawStream();
+-    if (temp_src_data.empty()) {
+-      return;
+-    }
+-
+-    src_span = pdfium::span(temp_src_data);
+-    src_data = std::move(temp_src_data);
+   }
+ 
+   std::optional<DecoderArray> decoder_array =
+       GetDecoderArray(stream_->GetDict());
+   if (!decoder_array.has_value() || decoder_array.value().empty()) {
+-    data_ = std::move(src_data);
+     return;
+   }
+ 
+   std::optional<PDFDataDecodeResult> result = PDF_DataDecode(
+-      src_span, estimated_size, bImageAcc, decoder_array.value());
++      GetSpan(), estimated_size, bImageAcc, decoder_array.value());
+   if (!result.has_value()) {
+-    data_ = std::move(src_data);
+     return;
+   }
+ 
+@@ -161,15 +114,9 @@
+   image_param_ = std::move(result.value().image_params);
+ 
+   if (result.value().data.empty()) {
+-    data_ = std::move(src_data);
+     return;
+   }
+ 
+-  data_ = std::move(result.value().data);
++  data_ = pdfium::MakeRetain<CFX_ReadOnlyDataVectorStream>(
++      std::move(result.value().data));
+ }
+-
+-DataVector<uint8_t> CPDF_StreamAcc::ReadRawStream() const {
+-  DCHECK(stream_);
+-  DCHECK(stream_->IsFileBased());
+-  return stream_->ReadAllRawData();
+-}
+diff --git a/core/fpdfapi/parser/cpdf_stream_acc.h b/core/fpdfapi/parser/cpdf_stream_acc.h
+--- a/core/fpdfapi/parser/cpdf_stream_acc.h
++++ b/core/fpdfapi/parser/cpdf_stream_acc.h
+@@ -10,11 +10,10 @@
+ #include <stdint.h>
+ 
+ #include <memory>
+-#include <variant>
+ 
+ #include "core/fxcrt/bytestring.h"
++#include "core/fxcrt/cfx_read_only_span_stream.h"
+ #include "core/fxcrt/data_vector.h"
+-#include "core/fxcrt/raw_span.h"
+ #include "core/fxcrt/retain_ptr.h"
+ #include "core/fxcrt/span.h"
+ 
+@@ -41,7 +40,6 @@
+   uint64_t KeyForCache() const;
+   DataVector<uint8_t> ComputeDigest() const;
+   ByteString GetImageDecoder() const { return image_decoder_; }
+-  DataVector<uint8_t> DetachData();
+ 
+   int GetLength1ForTest() const;
+ 
+@@ -53,18 +51,11 @@
+   void ProcessRawData();
+   void ProcessFilteredData(uint32_t estimated_size, bool bImageAcc);
+ 
+-  // Returns the raw data from `stream_`, or no data on failure.
+-  DataVector<uint8_t> ReadRawStream() const;
++  ByteString image_decoder_;
+ 
+-  bool is_owned() const {
+-    return std::holds_alternative<DataVector<uint8_t>>(data_);
+-  }
+-
+-  ByteString image_decoder_;
+   RetainPtr<const CPDF_Dictionary> image_param_;
+-  // Needs to outlive `data_` when the data is not owned.
+   RetainPtr<const CPDF_Stream> const stream_;
+-  std::variant<pdfium::raw_span<const uint8_t>, DataVector<uint8_t>> data_;
++  RetainPtr<const CFX_ReadOnlySpanStream> data_;
+ };
+ 
+ #endif  // CORE_FPDFAPI_PARSER_CPDF_STREAM_ACC_H_
+diff --git a/core/fpdfapi/parser/cpdf_stream_acc_unittest.cpp b/core/fpdfapi/parser/cpdf_stream_acc_unittest.cpp
+--- a/core/fpdfapi/parser/cpdf_stream_acc_unittest.cpp
++++ b/core/fpdfapi/parser/cpdf_stream_acc_unittest.cpp
+@@ -4,14 +4,61 @@
+ 
+ #include "core/fpdfapi/parser/cpdf_stream_acc.h"
+ 
++#include <stdint.h>
++
+ #include <algorithm>
++#include <array>
+ #include <utility>
+ 
+ #include "core/fpdfapi/parser/cpdf_dictionary.h"
++#include "core/fpdfapi/parser/cpdf_name.h"
+ #include "core/fpdfapi/parser/cpdf_stream.h"
++#include "core/fxcodec/flate/flatemodule.h"
++#include "core/fxcrt/data_vector.h"
++#include "core/fxcrt/fx_safe_types.h"
+ #include "core/fxcrt/fx_stream.h"
++#include "core/fxcrt/numerics/safe_conversions.h"
++#include "core/fxcrt/stl_util.h"
++#include "testing/gmock/include/gmock/gmock.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "testing/invalid_seekable_read_stream.h"
++
++namespace {
++
++class MutableSeekableReadStream final : public IFX_SeekableReadStream {
++ public:
++  CONSTRUCT_VIA_MAKE_RETAIN;
++
++  void OverwriteByte(size_t index, uint8_t value) { data_[index] = value; }
++
++  // IFX_SeekableReadStream:
++  FX_FILESIZE GetSize() override {
++    return pdfium::checked_cast<FX_FILESIZE>(data_.size());
++  }
++  bool ReadBlockAtOffset(pdfium::span<uint8_t> buffer,
++                         FX_FILESIZE offset) override {
++    if (buffer.empty() || offset < 0) {
++      return false;
++    }
++    FX_SAFE_SIZE_T end = buffer.size();
++    end += offset;
++    if (!end.IsValid() || end.ValueOrDie() > data_.size()) {
++      return false;
++    }
++    const size_t start = pdfium::checked_cast<size_t>(offset);
++    fxcrt::Copy(pdfium::span(data_).subspan(start, buffer.size()), buffer);
++    return true;
++  }
++
++ private:
++  explicit MutableSeekableReadStream(pdfium::span<const uint8_t> initial)
++      : data_(initial.begin(), initial.end()) {}
++  ~MutableSeekableReadStream() override = default;
++
++  DataVector<uint8_t> data_;
++};
++
++}  // namespace
+ 
+ TEST(StreamAccTest, ReadRawDataFailed) {
+   auto stream = pdfium::MakeRetain<CPDF_Stream>(
+@@ -34,3 +81,98 @@
+   EXPECT_TRUE(
+       std::equal(std::begin(kData), std::end(kData), span.begin(), span.end()));
+ }
++
++TEST(StreamAccTest, MemoryStreamMutationPreservesLoadedData) {
++  static constexpr auto kInitial = std::to_array<uint8_t>({'a', 'b', 'c', 'd'});
++  static constexpr auto kTakeReplacement = std::to_array<uint8_t>({'x', 'y'});
++  static constexpr auto kSetReplacement =
++      std::to_array<uint8_t>({'1', '2', '3'});
++
++  auto stream = pdfium::MakeRetain<CPDF_Stream>(kInitial);
++  auto stream_acc = pdfium::MakeRetain<CPDF_StreamAcc>(stream);
++  stream_acc->LoadAllDataRaw();
++
++  stream->TakeData(
++      DataVector<uint8_t>(kTakeReplacement.begin(), kTakeReplacement.end()));
++  EXPECT_THAT(stream_acc->GetSpan(), testing::ElementsAre('a', 'b', 'c', 'd'));
++
++  stream->SetData(kSetReplacement);
++  EXPECT_THAT(stream_acc->GetSpan(), testing::ElementsAre('a', 'b', 'c', 'd'));
++}
++
++TEST(StreamAccTest, ImageAccFlateDataSurvivesStreamMutation) {
++  static constexpr auto kImagePayload =
++      std::to_array<uint8_t>({'i', 'm', 'g', '_', 'd', 'a', 't', 'a'});
++  DataVector<uint8_t> encoded = FlateModule::Encode(kImagePayload);
++  ASSERT_FALSE(encoded.empty());
++  const DataVector<uint8_t> expected_encoded = encoded;
++
++  auto dict = pdfium::MakeRetain<CPDF_Dictionary>();
++  dict->SetNewFor<CPDF_Name>("Subtype", "Image");
++  dict->SetNewFor<CPDF_Name>("Filter", "FlateDecode");
++  auto stream =
++      pdfium::MakeRetain<CPDF_Stream>(std::move(encoded), std::move(dict));
++
++  auto stream_acc = pdfium::MakeRetain<CPDF_StreamAcc>(stream);
++  stream_acc->LoadAllDataImageAcc(0);
++  EXPECT_EQ("FlateDecode", stream_acc->GetImageDecoder());
++  ASSERT_EQ(expected_encoded, DataVector<uint8_t>(stream_acc->GetSpan().begin(),
++                                                  stream_acc->GetSpan().end()));
++
++  static constexpr auto kReplacement = std::to_array<uint8_t>({'n', 'e', 'w'});
++  stream->SetDataAndRemoveFilter(kReplacement);
++  EXPECT_EQ("FlateDecode", stream_acc->GetImageDecoder());
++  EXPECT_EQ(expected_encoded, DataVector<uint8_t>(stream_acc->GetSpan().begin(),
++                                                  stream_acc->GetSpan().end()));
++}
++
++TEST(StreamAccTest, FilteredDataSurvivesStreamMutation) {
++  static constexpr auto kPlaintext =
++      std::to_array<uint8_t>({'h', 'e', 'l', 'l', 'o'});
++  DataVector<uint8_t> encoded = FlateModule::Encode(kPlaintext);
++  ASSERT_FALSE(encoded.empty());
++
++  auto dict = pdfium::MakeRetain<CPDF_Dictionary>();
++  dict->SetNewFor<CPDF_Name>("Filter", "FlateDecode");
++  auto stream =
++      pdfium::MakeRetain<CPDF_Stream>(std::move(encoded), std::move(dict));
++
++  auto stream_acc = pdfium::MakeRetain<CPDF_StreamAcc>(stream);
++  stream_acc->LoadAllDataFiltered();
++  ASSERT_THAT(stream_acc->GetSpan(),
++              testing::ElementsAre('h', 'e', 'l', 'l', 'o'));
++
++  stream->TakeData({'z'});
++  EXPECT_THAT(stream_acc->GetSpan(),
++              testing::ElementsAre('h', 'e', 'l', 'l', 'o'));
++}
++
++TEST(StreamAccTest, MutableSeekableStreamSnapshotAndEmptyRead) {
++  static constexpr auto kInitial = std::to_array<uint8_t>({'a', 'b', 'c'});
++  auto backing = pdfium::MakeRetain<MutableSeekableReadStream>(kInitial);
++  EXPECT_FALSE(backing->IsReadOnlySpanStream());
++
++  auto stream = pdfium::MakeRetain<CPDF_Stream>(
++      backing, pdfium::MakeRetain<CPDF_Dictionary>());
++  auto stream_acc = pdfium::MakeRetain<CPDF_StreamAcc>(stream);
++  stream_acc->LoadAllDataRaw();
++
++  RetainPtr<CPDF_Stream> cloned = ToStream(stream->Clone());
++  ASSERT_TRUE(cloned);
++
++  // Mutating the non-span backing stream must not affect `stream_acc` or the
++  // cloned stream.
++  backing->OverwriteByte(0, 'z');
++  EXPECT_THAT(stream_acc->GetSpan(), testing::ElementsAre('a', 'b', 'c'));
++
++  auto clone_acc = pdfium::MakeRetain<CPDF_StreamAcc>(cloned);
++  clone_acc->LoadAllDataRaw();
++  EXPECT_THAT(clone_acc->GetSpan(), testing::ElementsAre('a', 'b', 'c'));
++
++  auto empty_file_stream = pdfium::MakeRetain<CPDF_Stream>(
++      pdfium::MakeRetain<InvalidSeekableReadStream>(0),
++      pdfium::MakeRetain<CPDF_Dictionary>());
++  auto empty_acc = pdfium::MakeRetain<CPDF_StreamAcc>(empty_file_stream);
++  empty_acc->LoadAllDataRaw();
++  EXPECT_TRUE(empty_acc->GetSpan().empty());
++}
+diff --git a/core/fxcrt/cfx_memorystream_unittest.cpp b/core/fxcrt/cfx_memorystream_unittest.cpp
+--- a/core/fxcrt/cfx_memorystream_unittest.cpp
++++ b/core/fxcrt/cfx_memorystream_unittest.cpp
+@@ -56,3 +56,8 @@
+   ASSERT_TRUE(stream->WriteBlock({}));
+   ASSERT_THAT(stream->GetSpan(), testing::ElementsAre('a', 'b', 'c'));
+ }
++
++TEST(CFXMemoryStreamTest, IsReadOnlySpanStreamReturnsFalse) {
++  auto stream = pdfium::MakeRetain<CFX_MemoryStream>();
++  EXPECT_FALSE(stream->IsReadOnlySpanStream());
++}
+diff --git a/core/fxcrt/cfx_read_only_container_stream_unittest.cpp b/core/fxcrt/cfx_read_only_container_stream_unittest.cpp
+--- a/core/fxcrt/cfx_read_only_container_stream_unittest.cpp
++++ b/core/fxcrt/cfx_read_only_container_stream_unittest.cpp
+@@ -26,6 +26,7 @@
+   auto stream =
+       pdfium::MakeRetain<CFX_ReadOnlyDataVectorStream>(std::move(data));
+   EXPECT_EQ(4, stream->GetSize());
++  EXPECT_TRUE(stream->IsReadOnlySpanStream());
+ 
+   uint8_t buffer[2];
+   EXPECT_TRUE(stream->ReadBlockAtOffset(buffer, 1));
+diff --git a/core/fxcrt/cfx_read_only_span_stream.cpp b/core/fxcrt/cfx_read_only_span_stream.cpp
+--- a/core/fxcrt/cfx_read_only_span_stream.cpp
++++ b/core/fxcrt/cfx_read_only_span_stream.cpp
+@@ -37,3 +37,7 @@
+ 
+   return true;
+ }
++
++bool CFX_ReadOnlySpanStream::IsReadOnlySpanStream() {
++  return true;
++}
+diff --git a/core/fxcrt/cfx_read_only_span_stream.h b/core/fxcrt/cfx_read_only_span_stream.h
+--- a/core/fxcrt/cfx_read_only_span_stream.h
++++ b/core/fxcrt/cfx_read_only_span_stream.h
+@@ -18,6 +18,7 @@
+ 
+   // IFX_SeekableReadStream:
+   FX_FILESIZE GetSize() override;
++  bool IsReadOnlySpanStream() final;
+   bool ReadBlockAtOffset(pdfium::span<uint8_t> buffer,
+                          FX_FILESIZE offset) override;
+ 
+diff --git a/core/fxcrt/fx_stream.cpp b/core/fxcrt/fx_stream.cpp
+--- a/core/fxcrt/fx_stream.cpp
++++ b/core/fxcrt/fx_stream.cpp
+@@ -37,3 +37,7 @@
+ FX_FILESIZE IFX_SeekableReadStream::GetPosition() {
+   return 0;
+ }
++
++bool IFX_SeekableReadStream::IsReadOnlySpanStream() {
++  return false;
++}
+diff --git a/core/fxcrt/fx_stream.h b/core/fxcrt/fx_stream.h
+--- a/core/fxcrt/fx_stream.h
++++ b/core/fxcrt/fx_stream.h
+@@ -53,6 +53,8 @@
+  public:
+   virtual bool IsEOF();
+   virtual FX_FILESIZE GetPosition();
++  // Returns true if this instance is a CFX_ReadOnlySpanStream instance.
++  virtual bool IsReadOnlySpanStream();
+   [[nodiscard]] virtual bool ReadBlockAtOffset(pdfium::span<uint8_t> buffer,
+                                                FX_FILESIZE offset) = 0;
+ };
+diff --git a/public/lypdfium_version.h b/public/lypdfium_version.h
+--- a/public/lypdfium_version.h
++++ b/public/lypdfium_version.h
+@@ -3,10 +3,10 @@
+ #define PUBLIC_LYPDFIUM_VERSION_H_
+ 
+ #define LYPDFIUM_VERSION_STRING "1.0.0"
+-#define LYPDFIUM_FILE_VERSION 1,0,0,1
+-#define LYPDFIUM_FILE_VERSION_STRING "1.0.0.1"
++#define LYPDFIUM_FILE_VERSION 1,0,0,2
++#define LYPDFIUM_FILE_VERSION_STRING "1.0.0.2"
+ #define LYPDFIUM_UPSTREAM_REVISION "1348385bb7c8dbc0d667d4b00f038a1d4684a196"
+-#define LYPDFIUM_MAINTENANCE_SERIES "2026-11-backports.1"
++#define LYPDFIUM_MAINTENANCE_SERIES "2026-12-backports.1"
+ 
+ #ifndef RC_INVOKED
+ #include "public/fpdfview.h"
+diff --git a/lypdfium-manifest.json b/lypdfium-manifest.json
+--- a/lypdfium-manifest.json
++++ b/lypdfium-manifest.json
+@@ -1,7 +1,8 @@
+ {
+   "product": "LYpdfium",
+   "version": "1.0.0",
+-  "fileVersion": "1.0.0.1",
++  "fileVersion": "1.0.0.2",
++  "maintenance": "2026-12-backports.1",
+   "library": "LYpdfium.dll",
+   "upgradeMode": "selected_upstream_backports",
+   "upstreamRepository": "https://pdfium.googlesource.com/pdfium.git",
+@@ -19,7 +20,12 @@
+     {"commit":"982029caf385f3dca3ba8ed41760699472c9775f","summary":"Reject AES-192 and clarify per-object key derivation"},
+     {"commit":"4e04b1315dc856dd9d006f1f337eecc05b2ee3ba","summary":"Saturate extreme line coordinates before integer conversion"},
+     {"commit":"4a72657f702e21325a30f7e05bd49125daefc688","summary":"Optimize AGG mask intersection","upstreamMonth":"2026-10","adaptation":"Explicitly bound all three row spans to the intersection width"},
+-    {"commit":"d36b525a88713711f9bae0c793e23b55766a280f","summary":"Preserve PDF major version in non-incremental save headers","upstreamMonth":"2026-10"}
++    {"commit":"d36b525a88713711f9bae0c793e23b55766a280f","summary":"Preserve PDF major version in non-incremental save headers","upstreamMonth":"2026-10"},
++    {"commit":"ae39c9c4702efd96225eaa305268dd2146b1745c","summary":"Decode XMP metadata on save or preserve the original filter and data"},
++    {"commit":"7621defffc178b9f8f54a11d0cdd8c2392a7b355","summary":"Reject invalid and excessive JPEG 2000 image dimensions"},
++    {"commit":"10e3099ec63255f15ef7af9e24fed3d593b3228c","summary":"Limit the size of fonts passed to FreeType"},
++    {"commit":"f49e2ed65c859c50a4c1959b7c57c5b6dec1ab40","summary":"Avoid image transform integer overflow"},
++    {"commit":"9f2c64d5eab35bf07da0542bbbdd38eb1d7a2390","summary":"Keep immutable stream snapshots across data changes"}
+   ],
+   "preservedEquivalent": [
+     {"commit":"89660bafdbdb649c3eac6c6aae259ede7429a10e","summary":"Annotations already use NewIndirect plus MakeReference in the recovered LYPDF fork"}
+@@ -31,5 +37,6 @@
+     {"summary":"XFA/V8 changes and test-only DisplayList migration","reason":"Outside the enabled product features and selected maintenance scope"}
+   ],
+   "configuration": {"is_debug":false,"is_component_build":true,"pdf_enable_v8":false,"pdf_enable_xfa":false,"pdf_use_skia":true,"pdf_use_partition_alloc":false},
+-  "validation": {"nativeUnitTests":9,"runtimeChecks":96,"baselineExportsPreserved":515,"versionExportsAdded":3,"representativeFixtures":7,"engineeringDrawings":2,"engineeringRotationsEach":4,"expandedTests":126,"expandedPassed":117,"expandedKnownFailures":9,"newExpandedFailures":0}
++  "novemberValidation": {"nativeUnitTests":9,"runtimeChecks":96,"baselineExportsPreserved":515,"versionExportsAdded":3,"representativeFixtures":7,"engineeringDrawings":2,"engineeringRotationsEach":4,"expandedTests":126,"expandedPassed":117,"expandedKnownFailures":9,"newExpandedFailures":0},
++  "validation": {"nativeUnitTests":9,"baselineExportsPreserved":559,"managedImports":283,"representativeFixtures":7,"engineeringDrawings":4,"engineeringRotationsEach":4,"pdfiumUnitTests":1087,"pdfiumUnitFailures":6,"expandedTests":127,"expandedKnownFailures":9,"newFailures":0}
+ }
+diff --git a/LYPDFIUM.md b/LYPDFIUM.md
+--- a/LYPDFIUM.md
++++ b/LYPDFIUM.md
+@@ -1,6 +1,6 @@
+ # LYpdfium 1.0.0
+ 
+-LYPDF 维护的 PDF 渲染与编辑内核，基于 Google PDFium。Windows 文件版本为 1.0.0.1，主库为 LYpdfium.dll。原有 FPDF_* C 接口保持，另增加 LYpdfium_GetVersion、LYpdfium_GetUpstreamRevision、LYpdfium_GetBuildInfo，返回的字符串由内核持有。
++LYPDF 维护的 PDF 渲染与编辑内核，基于 Google PDFium。Windows 文件版本为 1.0.0.2，主库为 LYpdfium.dll。原有 FPDF_* C 接口保持，另增加 LYpdfium_GetVersion、LYpdfium_GetUpstreamRevision、LYpdfium_GetBuildInfo，返回的字符串由内核持有。
+ 
+ 本次采用精选补丁移植，保留上游基线 1348385bb7c8dbc0d667d4b00f038a1d4684a196 及 alpha.55 的自定义扩展。没有整体切换到 11 月主线，也没有同步主线全部第三方依赖。来源和未纳入项目见 lypdfium-manifest.json。
+ 
+@@ -8,9 +8,13 @@
+ 
+ 在 LYPDF 根目录执行 `./native/build.ps1`，产物在 native/LYpdfium/out/Release。源码工作分支保存了恢复基线及本轮修改；相邻原 PDFium 工程与 vendor/runtime/alpha.55 保留。
+ 
+-通过验证的完整原生载荷位于 native/dist/LYpdfium-1.0.0/windows-x64。替换时必须使用整套配套 DLL。LYPDF 的发布入口读取 native/active-runtime.json 选择内核，也支持显式的 -PdfiumBuildDirectory 参数。
++通过验证的完整原生载荷位于 native/dist/LYpdfium-1.0.0-2026-12-backports.1/windows-x64。替换时必须使用整套配套 DLL。LYPDF 的发布入口读取 native/active-runtime.json 选择内核，也支持显式的 -PdfiumBuildDirectory 参数。
+ 
+-## 实际验证
++## 2026-12-backports.1
++
++在 11 月维护版和阅读器 11 份项目补丁上移植 5 项上游修复，覆盖 XMP 保存、流快照、JPEG 2000 尺寸、FreeType 输入大小及图像变换。保留原有 559 个导出。保留开发树中禁用拼接数据落盘的改动。对应阅读器配置与回归范围见 ADR-0002。
++
++## 11 月维护版历史验证
+ 
+ - 9 个本轮专项原生测试通过；旧版的 5 个正向回归用例均失败，新版均通过。
+ - 交付 DLL 的 96 项运行检查通过：原 515 个导出全部保留，新增 3 个版本查询导出；PDF 2.0 保存头、失效渐进渲染和 AES-192 拒绝行为符合修复预期；AES-128/256 保存重开通过。

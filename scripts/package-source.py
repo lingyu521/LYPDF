@@ -88,7 +88,9 @@ def main() -> None:
                 "license": legal["spdx"],
                 "revision": revision,
                 "nativeBaseRevision": native_commit,
-                "nativePatchHashes": lock["native"]["annotationPatchSha256"] | lock["native"]["renderPatchSha256"],
+                "nativePatchHashes": (lock["native"]["annotationPatchSha256"]
+                                      | lock["native"]["renderPatchSha256"]
+                                      | lock["native"]["maintenancePatchSha256"]),
                 "managedFiles": source_members,
                 "sourceInputs": {target: sha256(source) for target, source in extras.items()},
             }

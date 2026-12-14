@@ -35,6 +35,23 @@ if ($LASTEXITCODE -ne 0) { throw "Source input preparation failed" }
 
 请在独立的原生构建副本中运行 [native/build.ps1](../../native/build.ps1)。源码 ZIP 的原生基线 df80e0ff77a6 中，fpdfsdk/lypdf_overlay.inc 使用 CRLF，重合灰显补丁使用 LF。[补丁助手](../../native/apply-render-patches.ps1)先核对项目补丁摘要，仅对匹配已知 SHA-256 的这份原始文件转换换行，再验证转换后的 SHA-256。随后执行 Git 正向预检、应用和反向验证。已完整应用的补丁可再次验证。未改写原始 ZIP 和补丁，未放宽其他空白匹配。若解包位置嵌套在另一 Git 工作树，脚本显式指定引擎工作目录，避免 Git 跳过补丁。
 
+## 2026-12-backports.1 回归
+
+`maintenancePatchSha256` 与原来的批注、渲染补丁一起进入源码清单。旧版文字线型主库只供对照。使用相同依赖的前后两版分别启动新进程，`$source` 指向已补丁的引擎目录，`$old` 和 `$new` 指向八个原生 DLL 所在的目录，`$proof` 为本次输出目录。两次使用相同的工程图副本。
+
+~~~powershell
+$common = @('--source-directory', $source, '--baseline', (Join-Path $old 'LYpdfium.dll'), '--expect-upgrade')
+foreach ($pdf in Get-ChildItem -LiteralPath $drawings -File -Filter '*.pdf') {
+    $common += @('--sample', $pdf.FullName)
+}
+python -B native/tests/validate_runtime.py @common --runtime $old --output "$proof/before"
+if ($LASTEXITCODE -ne 0) { throw 'Baseline failed' }
+python -B native/tests/validate_runtime.py @common --runtime $new --output "$proof/after" --baseline-report "$proof/before/report.json" --expect-maintenance 2026-12-backports.1
+if ($LASTEXITCODE -ne 0) { throw 'Runtime regression' }
+~~~
+
+`native/build.ps1 -RunTests` 增加流和图像相关测试，继续执行原有集成测试。当前仍会因已有集成测试失败返回非零，失败范围及未测项见 [ADR-0002](../adr/0002-lypdfium-native-engine.md)。
+
 ## 核查范围和仍需的材料
 
 | 对象 | 现有证据 | 仍需核实 |

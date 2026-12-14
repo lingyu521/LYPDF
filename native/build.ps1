@@ -35,12 +35,15 @@ try {
     & '.\buildtools\win\gn.exe' gen 'out\Release' "--script-executable=$Python"
     if ($LASTEXITCODE -ne 0) { throw 'GN generation failed.' }
     $targets = @('lypdfium', 'lypdf_november_tests')
-    if ($RunTests) { $targets += 'pdfium_embeddertests' }
+    if ($RunTests) { $targets += @('pdfium_unittests', 'pdfium_embeddertests') }
     & '.\third_party\ninja\ninja.exe' -C 'out\Release' -j $Jobs @targets
     if ($LASTEXITCODE -ne 0) { throw 'Native build failed.' }
     if ($RunTests) {
         & '.\out\Release\lypdf_november_tests.exe' '--gtest_output=json:../validation/native-unit-tests.json'
         if ($LASTEXITCODE -ne 0) { throw 'November regression tests failed.' }
+        $maintenanceFilter = 'CFXDIBBaseTest.*:CFXImageTransformerTest.*:PDFStreamTest.*:StreamAccTest.*:CFX_ReadOnlyContainerStreamTest.*'
+        & '.\out\Release\pdfium_unittests.exe' "--gtest_filter=$maintenanceFilter" '--gtest_output=json:../validation/maintenance-unit-tests.json'
+        if ($LASTEXITCODE -ne 0) { throw 'Stream and image regression tests failed.' }
         & '.\out\Release\pdfium_embeddertests.exe' '--gtest_filter=FPDFEditPageEmbedderTest.*:FPDFAnnotEmbedderTest.*:FPDFSaveEmbedderTest.*:PDFEditPatternTest.*' '--gtest_output=json:../validation/embedder-tests.json'
         if ($LASTEXITCODE -ne 0) { throw 'PDFium integration tests failed.' }
     }

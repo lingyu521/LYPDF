@@ -7,9 +7,13 @@ $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../build-inputs.lock.json') -Raw | ConvertFrom-Json -AsHashtable
 # Without an explicit root, git apply silently skips patches inside an enclosing checkout.
 $gitArgs = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source", 'apply')
-foreach ($patchName in 'lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch', 'lypdf-inline-encrypt-trailer.patch') {
+$patches = @('lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch',
+             'lypdf-inline-encrypt-trailer.patch', 'lypdf-disable-splice-dump.patch',
+             'pdfium-2026-12-backports.1.patch')
+foreach ($patchName in $patches) {
     $patchPath = Join-Path $PSScriptRoot "patches/$patchName"
-    $expected = $lock.native.renderPatchSha256[$patchName] ?? $lock.native.annotationPatchSha256[$patchName]
+    $expected = $lock.native.renderPatchSha256[$patchName] ?? $lock.native.annotationPatchSha256[$patchName] ??
+        $lock.native.maintenancePatchSha256[$patchName]
     if (!$expected -or (Get-FileHash -LiteralPath $patchPath).Hash -ne $expected) {
         throw "Unverified native patch: $patchName"
     }

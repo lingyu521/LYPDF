@@ -245,7 +245,8 @@ def inspect_native(archive, source, manifest, directory, candidate):
         for name in ["DEPS", "BUILD.gn", "patches/skia-hairline-raster.patch"]:
             require(engine.getinfo("LYpdfium/" + name).file_size > 0, f"Missing native input: {name}")
     require(archive.getinfo("native/args.gn").file_size > 0, "Missing GN configuration")
-    patches = native["annotationPatchSha256"] | native["renderPatchSha256"]
+    patches = (native["annotationPatchSha256"] | native["renderPatchSha256"]
+               | native.get("maintenancePatchSha256", {}))
     require(patches == manifest["nativePatchHashes"], "Source manifest patch set mismatch")
     for name, expected in patches.items():
         verify(source("native/patches/" + name), expected, name)

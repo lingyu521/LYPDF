@@ -35,7 +35,7 @@ foreach ($project in $lockedProjects) {
         throw "Missing package lock: $($project.Name)"
     }
 }
-foreach ($patchSet in 'annotationPatchSha256','renderPatchSha256') {
+foreach ($patchSet in 'annotationPatchSha256','renderPatchSha256','maintenancePatchSha256') {
     if ($lock.native.Contains($patchSet)) {
         Test-LockedFiles (Join-Path $root 'native/patches') $lock.native[$patchSet]
     }

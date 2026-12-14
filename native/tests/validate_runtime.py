@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+import zlib
 
 import pymupdf as fitz
 
@@ -50,13 +51,19 @@ def main() -> int:
     parser.add_argument('--baseline', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--expect-upgrade', action='store_true')
+    parser.add_argument('--source-directory', type=Path,
+                        help='Extracted LYpdfium source with guard and upstream fixtures')
+    parser.add_argument('--expect-maintenance', help='Require this LYpdfium maintenance series')
     parser.add_argument('--baseline-report', type=Path)
     parser.add_argument('--sample', type=Path, action='append', default=[])
     args = parser.parse_args()
+    if args.expect_maintenance:
+        args.expect_upgrade = True
     runtime = args.runtime.resolve()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     native = Path(__file__).resolve().parents[1]
+    source_root = args.source_directory or native / 'LYpdfium'
     project = native.parent
     dll_path = runtime / 'LYpdfium.dll'
     if not dll_path.exists():
@@ -70,6 +77,10 @@ def main() -> int:
             raise AssertionError(f'{name}: {details}')
 
     try:
+        if args.baseline_report:
+            previous = json.loads(args.baseline_report.read_text(encoding='utf-8'))
+            check('baseline_report_matches_dll', previous.get('passed') is True and
+                  previous.get('dll_sha256') == report['baseline_sha256'])
         previous_exports = exports(args.baseline)
         current_exports = exports(dll_path)
         check('preserve_all_baseline_exports', previous_exports <= current_exports,
@@ -89,6 +100,8 @@ def main() -> int:
         check('managed_pdfium_imports_resolve', required_imports <= current_exports,
               imports=len(required_imports), missing=sorted(required_imports - current_exports))
 
+        if (runtime / 'skia.dll').is_file():
+            report['skia_sha256'] = sha256(runtime / 'skia.dll')
         dll_directory = os.add_dll_directory(str(runtime))
         dll = c.WinDLL(str(dll_path))
         pointer = c.c_void_p
@@ -109,6 +122,9 @@ def main() -> int:
             check('recorded_upstream_revision',
                   upstream() == b'1348385bb7c8dbc0d667d4b00f038a1d4684a196')
             report['engine'] = build_info().decode()
+            if args.expect_maintenance:
+                check('maintenance_series', report['engine'].endswith(f'; maintenance={args.expect_maintenance})'),
+                      actual=report['engine'])
 
         init = bind('FPDF_InitLibrary', None)
         destroy = bind('FPDF_DestroyLibrary', None)
@@ -167,7 +183,7 @@ def main() -> int:
             return document, page
 
         init()
-        token_source = (native / 'LYpdfium/fpdfsdk/fpdf_lyguard.cpp').read_text(encoding='utf-8-sig')
+        token_source = (source_root / 'fpdfsdk/fpdf_lyguard.cpp').read_text(encoding='utf-8-sig')
         token_body = re.search(r'kGuardToken\[\]\s*=\s*\{(.*?)\}', token_source, re.S)[1]
         token = bytes(int(value, 16) for value in re.findall(r'0x([0-9a-fA-F]{2})', token_body))
         token_buffer = c.create_string_buffer(token)
@@ -232,7 +248,6 @@ def main() -> int:
         check('standard_layer_survives_save_and_reload', layer_count(document) == 1)
         report['observations']['custom_edit_pixels_sha256'] = hashlib.sha256(edited_pixels).hexdigest()
         if args.baseline_report:
-            previous = json.loads(args.baseline_report.read_text(encoding='utf-8'))
             check('custom_edit_pixels_match_preserved_runtime',
                   report['observations']['custom_edit_pixels_sha256'] ==
                   previous['observations']['custom_edit_pixels_sha256'])
@@ -268,7 +283,7 @@ def main() -> int:
                      *([integer] * 6), c.POINTER(Pause))
         continue_render = bind('FPDF_RenderPage_Continue', integer, pointer, c.POINTER(Pause))
         finish_render = bind('FPDF_RenderPage_Close', None, pointer)
-        document, page = open_pdf(native / 'LYpdfium/testing/resources/rectangles.pdf')
+        document, page = open_pdf(source_root / 'testing/resources/rectangles.pdf')
         bitmap = bitmap_create(200, 300, 4, None, 0)
         pause = Pause(1, pause_now, None)
         started = start(bitmap, page, 0, 0, 200, 300, 0, 0, c.byref(pause))
@@ -291,13 +306,12 @@ def main() -> int:
                     'annotation_highlight_square_with_ap.pdf')
         rendered = {}
         for name in fixtures:
-            document, page = open_pdf(native / 'LYpdfium/testing/resources' / name)
+            document, page = open_pdf(source_root / 'testing/resources' / name)
             rendered[name] = hashlib.sha256(pixels(page)).hexdigest()
             close_page(page)
             close(document)
         report['observations']['fixture_pixels_sha256'] = rendered
         if args.baseline_report:
-            previous = json.loads(args.baseline_report.read_text(encoding='utf-8'))
             check('representative_fixture_pixels_match_preserved_runtime',
                   rendered == previous['observations']['fixture_pixels_sha256'])
 
@@ -314,9 +328,44 @@ def main() -> int:
             engineering[sample.name] = {'source_sha256': before, 'pixels_sha256': samples}
         report['observations']['engineering'] = engineering
         if args.baseline_report and engineering:
-            previous = json.loads(args.baseline_report.read_text(encoding='utf-8'))
             check('engineering_pixels_match_preserved_runtime',
                   engineering == previous['observations']['engineering'])
+
+        # A full save must remove filters only when the XMP payload is decoded.
+        # Record both outcomes for historical DLLs to allow a before/after run.
+        xml = b'<x:xmpmeta xmlns:x="adobe:ns:meta/">LYPDF metadata</x:xmpmeta>'
+        for codec in ('FlateDecode', 'UnknownFilter'):
+            raw = zlib.compress(xml)
+            path = output / f'xmp-{codec}.pdf'
+            with fitz.open() as fixture:
+                fixture.new_page()
+                fixture.set_xml_metadata(xml.decode())
+                ref = fixture.xref_xml_metadata()
+                fixture.update_stream(ref, raw, compress=False)
+                fixture.xref_set_key(ref, 'Filter', '/' + codec)
+                fixture.xref_set_key(ref, 'DecodeParms', '<< /Predictor 1 >>')
+                fixture.save(path)
+            document, page = open_pdf(path)
+            saved = output / f'xmp-{codec}-saved.pdf'
+            save(document, saved)
+            close_page(page)
+            close(document)
+            with fitz.open(saved) as independent:
+                ref = independent.xref_xml_metadata()
+                data = independent.xref_stream_raw(ref)
+                filter_value = independent.xref_get_key(ref, 'Filter')
+                params = independent.xref_get_key(ref, 'DecodeParms')
+                length = independent.xref_get_key(ref, 'Length')
+                if codec == 'FlateDecode':
+                    valid = data == xml and filter_value[0] == params[0] == 'null'
+                else:
+                    valid = (data == raw and filter_value == ('name', '/' + codec)
+                             and params[0] == 'dict' and '/Predictor 1' in params[1])
+                valid = valid and length == ('int', str(len(data)))
+                report['observations']['xmp_' + codec] = valid
+                if args.expect_maintenance:
+                    check('xmp_roundtrip_' + codec, valid, filter=filter_value,
+                          params=params, length=length)
 
         # Minimal AES-192 reproducer from upstream 982029caf385f3dca3ba8ed41760699472c9775f.
         objects = [

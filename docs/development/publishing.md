@@ -20,6 +20,7 @@
 | `native/LYpdfium/` | LYpdfium 1.0.0 源码、独立版本资源、维护分支和上游补丁清单 |
 | `native/dist/LYpdfium-1.0.0-p2/windows-x64/` | 已验证的 LYpdfium.dll 与完整配套原生依赖 |
 | `native/dist/LYpdfium-1.0.0-annotation-persistence/windows-x64/` | 支持批注差量保存及素材压缩的内测原生运行包 |
+| `native/dist/LYpdfium-1.0.0-2026-12-backports.1/windows-x64/` | beta.3 内测维护版，配套依赖与文字线型版相同，详见 [ADR-0002](../adr/0002-lypdfium-native-engine.md) |
 | `native/active-runtime.json` | 默认发布内核的目录、独立版本及 SHA-256；发布前核对哈希 |
 
 ## 主线验证

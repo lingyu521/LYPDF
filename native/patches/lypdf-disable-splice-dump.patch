@@ -1,0 +1,15 @@
+diff --git a/core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp b/core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp
+--- a/core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp
++++ b/core/fpdfapi/edit/cpdf_pagecontentgenerator.cpp
+@@ -825,11 +825,6 @@
+   buf.write(data.c_str() + cursor, data.GetLength() - cursor);
+ 
+   if (dbg) {
+-    FILE* df = fopen("D:/pdfium/pdfium/out/Release/splice_buf.txt", "wb");
+-    if (df) {
+-      fwrite(buf.str().c_str(), 1, buf.str().size(), df);
+-      fclose(df);
+-    }
+     fprintf(stderr, "[splice] OK: stream=%d spliced, %zu spans\n",
+             stream_index, segs.size());
+   }
