@@ -2,11 +2,13 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.3 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797172189486/LYPDF-1.0.0-beta.3-setup.exe)**
+**[Download LYPDF 1.0.0-beta.4 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.4-build.1797266786108/LYPDF-1.0.0-beta.4-setup.exe)**
 
-[Build 1797172189486 and corresponding source](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.3-build.1797172189486/SHA256SUMS.txt) · [Previous build 1797100977067](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797100977067)
+[Build 1797266786108 and corresponding source](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.4-build.1797266786108/SHA256SUMS.txt) · [Previous release · beta.3](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486)
 
 No sign-in is needed. This beta installer is unsigned. Verify the SHA-256 checksum before running it.
+
+**[What’s new in beta.4](docs/releases/1.0.0-beta.4.md)**  Save searchable OCR text in PDFs, remove LYPDF text layers by page, rotate text boxes, and customize shortcuts. Landscape thumbnails use less space, and region coloring now handles inherited page bounds.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -37,6 +39,8 @@ LYPDF includes PaddleOCR LY Fine-Tuned Edition (`ppocrv6-shx-small`, model pack 
 ### 1.2 Recognize a whole page or a region
 
 Open the **OCR** menu and choose **Recognize Current Page** or **Recognize Text in Region**. Select a region for a title block, schedule, or revision table. Check drawing numbers, revision marks, and discipline codes against the page when the scan is faint, low-resolution, or contains similar-looking characters.
+
+Current-page OCR shows progress and can be canceled. When it finishes, you can select text on the drawing and keep the results as you change pages. Use **Save** or **Save As PDF** to embed an invisible text layer that other PDF readers can select and copy. **OCR → Remove OCR text layer** removes only the text added by LYPDF on the current page or all pages. Save the PDF to keep the change.
 
 <a name="aec-drawing-delivery-workflow"></a>
 
@@ -635,7 +639,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
 
 <a name="check-for-updates"></a>
 
@@ -654,7 +658,7 @@ If an older build asks for a token, download the new installer directly from [Gi
 
 ### 14.1 Drawing, font, and viewer compatibility
 
-Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.3.md)
+Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.4.md)
 
 <a name="verify-deliverables-and-retain-originals"></a>
 
