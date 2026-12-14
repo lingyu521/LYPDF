@@ -63,3 +63,7 @@ MCP 对外坐标为 `displayCropTopLeftPt`：按文档自身 Rotate 展示的 Cr
 ## 更新与反馈
 
 主线仅匿名读取公开 Release 列表。自动检查需要用户启用，浏览器下载由用户确认。GitHub Issues 公开可见，诊断上报走单独的知情确认流程。详见 [ADR-0016](adr/0016-public-updates.md) 和 [隐私说明](../licenses/PRIVACY-NOTICE.md)。
+
+### beta.3 阅读器交互补充
+
+[快捷键与设置](adr/0001-winui-host-and-layering.md) 按命令 ID 复用菜单动作，文本编辑器优先处理输入。[缩略图](adr/0003-serial-rendering-and-tiles.md) 根据当前列数和各行图幅计算显示范围。[整页 OCR](adr/0007-offline-ocr-and-model-packs.md) 在后台完成识别并将可选择文字作为可撤销的页面内容变更。删除仅匹配 LYPDF 的隐形 OCR 标记，常规保存使用现有文档事务。

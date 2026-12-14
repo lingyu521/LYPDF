@@ -75,3 +75,7 @@ Win11 使用相同图纸和首帧用例进行了前后复测。构建 `20261206-
 本机 Windows 11 在 150 页合成图册上旋转第 76 页并完成 Core 快照、文件写入和重新读取。每页含一条批注，另有 100 MiB 附件。以 `5bb0bb2` 的 Core 为对照，各 3 次交错运行，保存线程累计托管分配中位数从 556.9 MiB 降至 200.7 MiB，进程工作集峰值中位数从 705.4 MiB 降至 540.6 MiB。各轮重开后逐页对比缩略图，另用 MuPDF 复核非目标页像素、各页文字和批注及附件摘要。以上为 Core 局部实测，未测量完整窗口交互和多标签长时驻留。
 
 复测时用 [合成与独立核验脚本](../../scripts/check-snapshot-roundtrip.py) 传入一个新的 PDF 文件名创建样本。对旧版和候选分别运行 [快照探针](../../scripts/test-pdf-snapshot-memory.ps1)，传入 `-CandidateDirectory`、独立的 `-EvidenceDirectory` 和同一份 `-FixturePdf`，旧版额外指定 `-LegacyBaseline`。最后向合成与核验脚本依次传入样本和各组结果目录进行逐页对照。
+
+### beta.3 混合图幅缩略图
+
+单列使用 ItemsStackPanel 依照每页实际高度排布，同尺寸多列继续使用 ItemsWrapGrid。两者使用原生虚拟化。多列图幅高度不同时，[ThumbnailRowsPanel](../../src/PdfViewer.WinUI/PdfViewer/WinUI/ThumbnailRowsPanel.cs) 仅在行内取最大高度，按累计行高查找可见范围。保留 GridView 的选择与拖放，按可见行及前后一行调度位图。自定义面板会创建所有项目容器，混排大图册的布局开销高于原生虚拟面板。若大图册实测出现滚动停顿，应单独评估容器虚拟化。

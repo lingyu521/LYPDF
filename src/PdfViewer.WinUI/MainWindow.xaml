@@ -12,6 +12,15 @@
         x:Name="RootGrid"
         AllowDrop="True">
         <Grid.Resources>
+            <ItemsPanelTemplate x:Key="ThumbColumn">
+                <ItemsStackPanel Orientation="Vertical" />
+            </ItemsPanelTemplate>
+            <ItemsPanelTemplate x:Key="ThumbUniform">
+                <ItemsWrapGrid Orientation="Horizontal" Loaded="ThumbnailPanel_Loaded" />
+            </ItemsPanelTemplate>
+            <ItemsPanelTemplate x:Key="ThumbRows">
+                <local:ThumbnailRowsPanel Loaded="ThumbnailPanel_Loaded" />
+            </ItemsPanelTemplate>
             <Thickness x:Key="SidePanelScrollContentPadding">0,0,24,0</Thickness>
             <Style x:Key="SidePanelTabStyle" TargetType="ToggleButton">
                 <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
@@ -114,7 +123,7 @@
             x:Name="MainMenu"
             Grid.Row="1"
             >
-            <MenuBarItem>
+            <MenuBarItem x:Name="FileCommands">
                 <MenuBarItem.Title>
                     <loc:TextExtension Key="S_39932f24fe11" />
                 </MenuBarItem.Title>
@@ -124,13 +133,10 @@
                             <loc:TextExtension Key="S_8becd28438b2" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuOpen_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuOpen" Click="MenuOpen_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_27c228896208" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="O" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSubItem x:Name="MenuRecentFiles" Loaded="RecentFileMenu_Loaded">
                         <MenuFlyoutSubItem.Text>
@@ -143,7 +149,7 @@
                             <loc:TextExtension Key="S_a3030bf8f16d" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem x:Name="MenuSaveAsPdf" Click="MenuSaveAsPdf_Click" KeyboardAcceleratorTextOverride="Ctrl+Shift+S">
+                    <MenuFlyoutItem x:Name="MenuSaveAsPdf" Click="MenuSaveAsPdf_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_b4e82539fb8c" />
                         </MenuFlyoutItem.Text>
@@ -152,12 +158,12 @@
                         <MenuFlyoutSubItem.Text>
                             <loc:TextExtension Key="S_a62f24301b78" />
                         </MenuFlyoutSubItem.Text>
-                        <MenuFlyoutItem Click="MenuRepackAnnotationCopy_Click">
+                        <MenuFlyoutItem x:Name="CmdMenuRepackAnnotationCopy" Click="MenuRepackAnnotationCopy_Click">
                             <MenuFlyoutItem.Text>
                                 <loc:TextExtension Key="S_6298cfec45ce" />
                             </MenuFlyoutItem.Text>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Click="MenuLegacyAnnotationCopy_Click">
+                        <MenuFlyoutItem x:Name="CmdMenuLegacyAnnotationCopy" Click="MenuLegacyAnnotationCopy_Click">
                             <MenuFlyoutItem.Text>
                                 <loc:TextExtension Key="S_5f3410e46b45" />
                             </MenuFlyoutItem.Text>
@@ -168,9 +174,6 @@
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_9a46fcf5ce5f" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="W" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
                     <MenuFlyoutItem x:Name="MenuCombine" Click="MenuCombine_Click">
@@ -194,12 +197,12 @@
                             <loc:TextExtension Key="S_064ddde9efcf" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuExportImages_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuExportImages" Click="MenuExportImages_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_8f4f0d536361" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuRasterPdf_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuRasterPdf" Click="MenuRasterPdf_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_d7f73e1a87b8" />
                         </MenuFlyoutItem.Text>
@@ -215,39 +218,30 @@
                             <loc:TextExtension Key="S_da9fc8ba9497" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuExit_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuExit" Click="MenuExit_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_498e1d59b4d7" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Q" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                 </MenuBarItem.Items>
             </MenuBarItem>
-            <MenuBarItem>
+            <MenuBarItem x:Name="EditCommands">
                 <MenuBarItem.Title>
                     <loc:TextExtension Key="S_051836569928" />
                 </MenuBarItem.Title>
                 <MenuBarItem.Items>
-                    <MenuFlyoutItem Click="MenuUndo_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuUndo" Click="MenuUndo_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_926a50b98ece" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Z" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuRedo_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuRedo" Click="MenuRedo_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_03717b6f1070" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Y" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuCopy_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuCopy" Click="MenuCopy_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_63d90d977348" />
                         </MenuFlyoutItem.Text>
@@ -275,7 +269,7 @@
                     <loc:TextExtension Key="S_b6b5c1084c2e" />
                 </MenuBarItem.Title>
                 <MenuBarItem.Items>
-                    <MenuFlyoutItem Click="MenuToggleContentEditing_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuToggleContentEditing" Click="MenuToggleContentEditing_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_0d94d0b14800" />
                         </MenuFlyoutItem.Text>
@@ -290,12 +284,12 @@
                             <loc:TextExtension Key="S_21b5c0d15d88" />
                         </MenuFlyoutSubItem.Text>
                         <MenuFlyoutSubItem.Items>
-                            <MenuFlyoutItem Click="MenuEraseRectangle_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuEraseRectangle" Click="MenuEraseRectangle_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_f36720962e97" />
                                 </MenuFlyoutItem.Text>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Click="MenuErasePolygon_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuErasePolygon" Click="MenuErasePolygon_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_6cb3ce80fca0" />
                                 </MenuFlyoutItem.Text>
@@ -303,23 +297,23 @@
                         </MenuFlyoutSubItem.Items>
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuColorProcess_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuColorProcess" Click="MenuColorProcess_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_7c75bfac41c6" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="RegionColorWithin_Click" Tag="RegionColorWithin">
+                    <MenuFlyoutItem x:Name="CmdRegionColorWithin" Click="RegionColorWithin_Click" Tag="RegionColorWithin">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_fd90d5db5a74" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="RegionColor_Click" Tag="RegionColorTouching">
+                    <MenuFlyoutItem x:Name="CmdRegionColor" Click="RegionColor_Click" Tag="RegionColorTouching">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_46c6c51753df" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuSnapshot_Click" Tag="snapshot">
+                    <MenuFlyoutItem x:Name="CmdMenuSnapshot" Click="MenuSnapshot_Click" Tag="snapshot">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_699ea2523018" />
                         </MenuFlyoutItem.Text>
@@ -350,32 +344,23 @@
                         </ToggleMenuFlyoutItem.Text>
                     </ToggleMenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuFitW_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuFitW" Click="MenuFitW_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_c1f31e481aaa" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Number1" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuFitPage_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuFitPage" Click="MenuFitPage_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_45f54aaa27f0" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Number2" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuRotate_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuRotate" Click="MenuRotate_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_a9f175b29857" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="R" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuRotateCcw_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuRotateCcw" Click="MenuRotateCcw_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_ecb8775e2c84" />
                         </MenuFlyoutItem.Text>
@@ -409,13 +394,13 @@
                             <loc:TextExtension Key="S_bb7163e82e30" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="BtnBookmarkPageLabels_Click">
+                    <MenuFlyoutItem x:Name="CmdBtnBookmarkPageLabels" Click="BtnBookmarkPageLabels_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_16bf1670c6f2" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuPageNumbers_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuPageNumbers" Click="MenuPageNumbers_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_2e9c6adeb097" />
                         </MenuFlyoutItem.Text>
@@ -425,12 +410,12 @@
                             <loc:TextExtension Key="S_496be806606b" />
                         </MenuFlyoutSubItem.Text>
                         <MenuFlyoutSubItem.Items>
-                            <MenuFlyoutItem Click="MenuHeaderFooter_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuHeaderFooter" Click="MenuHeaderFooter_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_7c6a5914125d" />
                                 </MenuFlyoutItem.Text>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Click="MenuRemoveHeaderFooter_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuRemoveHeaderFooter" Click="MenuRemoveHeaderFooter_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_6c4693085a3d" />
                                 </MenuFlyoutItem.Text>
@@ -442,12 +427,12 @@
                             <loc:TextExtension Key="S_aa9f217c8186" />
                         </MenuFlyoutSubItem.Text>
                         <MenuFlyoutSubItem.Items>
-                            <MenuFlyoutItem Click="MenuWatermark_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuWatermark" Click="MenuWatermark_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_4bf3154bb118" />
                                 </MenuFlyoutItem.Text>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Click="MenuRemoveWatermark_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuRemoveWatermark" Click="MenuRemoveWatermark_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_c37ff1f85fb4" />
                                 </MenuFlyoutItem.Text>
@@ -466,7 +451,7 @@
                             <loc:TextExtension Key="S_652f41705814" />
                         </MenuFlyoutSubItem.Text>
                         <MenuFlyoutSubItem.Items>
-                            <MenuFlyoutItem Click="MenuSignatures_Click">
+                            <MenuFlyoutItem x:Name="CmdMenuSignatures" Click="MenuSignatures_Click">
                                 <MenuFlyoutItem.Text>
                                     <loc:TextExtension Key="S_5ac09534f660" />
                                 </MenuFlyoutItem.Text>
@@ -474,27 +459,27 @@
                         </MenuFlyoutSubItem.Items>
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuCompareB_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuCompareB" Click="MenuCompareB_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_29bcd7d7888d" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuCycleOverlayMode_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuCycleOverlayMode" Click="MenuCycleOverlayMode_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_c8b7d76eda77" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuExportOverlay_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuExportOverlay" Click="MenuExportOverlay_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_0fdf871332e0" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuExportOverlayVector_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuExportOverlayVector" Click="MenuExportOverlayVector_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_1ed37d7a4e0a" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuExitOverlay_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuExitOverlay" Click="MenuExitOverlay_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_01e3130764cd" />
                         </MenuFlyoutItem.Text>
@@ -544,12 +529,12 @@
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MenuFlattenAll_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuFlattenAll" Click="MenuFlattenAll_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_79502915fad3" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="BtnClearAnnots_Click">
+                    <MenuFlyoutItem x:Name="CmdBtnClearAnnots" Click="BtnClearAnnots_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_726746cf2de9" />
                         </MenuFlyoutItem.Text>
@@ -562,12 +547,12 @@
                     </ToggleMenuFlyoutItem>
                 </MenuBarItem.Items>
             </MenuBarItem>
-            <MenuBarItem>
+            <MenuBarItem x:Name="MeasureCommands">
                 <MenuBarItem.Title>
                     <loc:TextExtension Key="S_c7d9b81a063e" />
                 </MenuBarItem.Title>
                 <MenuBarItem.Items>
-                    <MenuFlyoutItem Click="MeasurementCalibrate_Click">
+                    <MenuFlyoutItem x:Name="CmdMeasurementCalibrate" Click="MeasurementCalibrate_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_e5318a7939d3" />
                         </MenuFlyoutItem.Text>
@@ -577,23 +562,23 @@
                             <loc:TextExtension Key="S_2596139dced2" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MeasurementSettings_Click">
+                    <MenuFlyoutItem x:Name="CmdMeasurementSettings" Click="MeasurementSettings_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_facef2c39bb2" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MeasurementStart_Click" Tag="Length">
+                    <MenuFlyoutItem x:Name="CmdMeasurementStartLength" Click="MeasurementStart_Click" Tag="Length">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_fcd53935fd79" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MeasurementStart_Click" Tag="Horizontal">
+                    <MenuFlyoutItem x:Name="CmdMeasurementStartHorizontal" Click="MeasurementStart_Click" Tag="Horizontal">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_979b25861227" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MeasurementStart_Click" Tag="Vertical">
+                    <MenuFlyoutItem x:Name="CmdMeasurementStartVertical" Click="MeasurementStart_Click" Tag="Vertical">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_f8a279f7585a" />
                         </MenuFlyoutItem.Text>
@@ -631,7 +616,7 @@
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Click="MeasurementEdit_Click">
+                    <MenuFlyoutItem x:Name="CmdMeasurementEdit" Click="MeasurementEdit_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_7d1f82357f86" />
                         </MenuFlyoutItem.Text>
@@ -648,7 +633,7 @@
                     <loc:TextExtension Key="S_9efe01f647d6" />
                 </MenuBarItem.Title>
                 <MenuBarItem.Items>
-                    <MenuFlyoutItem Click="MenuNewWindow_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuNewWindow" Click="MenuNewWindow_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_8b78022ec20a" />
                         </MenuFlyoutItem.Text>
@@ -659,21 +644,15 @@
                             <loc:TextExtension Key="S_8de5902a414e" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuPrevTab_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuPrevTab" Click="MenuPrevTab_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_08a9ee384d97" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuNextTab_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuNextTab" Click="MenuNextTab_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_2e8dcbdcc98c" />
                         </MenuFlyoutItem.Text>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Tab" Modifiers="Control" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem x:Name="MenuToolbarManager" >
@@ -683,17 +662,17 @@
                     </MenuFlyoutSubItem>
                 </MenuBarItem.Items>
             </MenuBarItem>
-            <MenuBarItem>
+            <MenuBarItem x:Name="HelpCommands">
                 <MenuBarItem.Title>
                     <loc:TextExtension Key="S_a57cfcb8428d" />
                 </MenuBarItem.Title>
                 <MenuBarItem.Items>
-                    <MenuFlyoutItem Click="MenuOpenLogFolder_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuOpenLogFolder" Click="MenuOpenLogFolder_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_97b941731a33" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuRecoverDocuments_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuRecoverDocuments" Click="MenuRecoverDocuments_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_7dc67b7da661" />
                         </MenuFlyoutItem.Text>
@@ -704,7 +683,7 @@
                             <loc:TextExtension Key="S_7f68ebad19ba" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Click="MenuAbout_Click">
+                    <MenuFlyoutItem x:Name="CmdMenuAbout" Click="MenuAbout_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_c6bd5c5ab4d3" />
                         </MenuFlyoutItem.Text>
@@ -2214,6 +2193,7 @@
                                 </Grid>
                                 <GridView
                                     x:Name="ThumbList"
+                                    ItemsPanel="{StaticResource ThumbColumn}"
                                     Grid.Row="1"
                                     Padding="4,0,4,4"
                                     DragItemsStarting="ThumbList_DragItemsStarting" DragItemsCompleted="ThumbList_DragItemsCompleted" DragOver="ThumbList_DragOver" DragLeave="ThumbList_DragLeave" Drop="ThumbList_Drop" SelectionChanged="ThumbList_SelectionChanged" ContextRequested="ThumbList_ContextRequested"
@@ -2230,20 +2210,16 @@
                                     <AutomationProperties.Name>
                                         <loc:TextExtension Key="S_a8aa9ab3ec11" />
                                     </AutomationProperties.Name>
-                                    <GridView.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <ItemsWrapGrid Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </GridView.ItemsPanel>
                                     <GridView.ItemContainerStyle>
                                         <Style TargetType="GridViewItem">
                                             <Setter Property="HorizontalContentAlignment" Value="Center" />
-                                            <Setter Property="Padding" Value="2,2,2,2" />
+                                            <Setter Property="Margin" Value="0,1" />
+                                            <Setter Property="Padding" Value="2,0" />
                                         </Style>
                                     </GridView.ItemContainerStyle>
                                     <GridView.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Margin="2,2,2,2" Spacing="4">
+                                            <StackPanel Margin="2,1" Spacing="3">
                                                 <Border
                                                     Padding="0,0,0,0"
                                                     HorizontalAlignment="Center"
@@ -2263,7 +2239,7 @@
                                                         </Image.Height>
                                                     </Image>
                                                 </Border>
-                                                <TextBlock HorizontalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}">
+                                                <TextBlock HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" Style="{StaticResource UiCaptionTextBlockStyle}">
                                                     <TextBlock.Text>
                                                         <Binding Path="Label" />
                                                     </TextBlock.Text>

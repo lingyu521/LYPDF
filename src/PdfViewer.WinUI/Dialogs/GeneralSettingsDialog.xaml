@@ -120,6 +120,7 @@
                                 </TextBlock.Text>
                             </TextBlock>
                         </ListViewItem>
+                        <ListViewItem x:Name="SettingsShortcutsCategory" Tag="shortcuts" Padding="8,10" />
                     </ListView>
                 </Grid>
             </Border>
@@ -443,6 +444,9 @@
                         HorizontalContentAlignment="Stretch"
                          />
                 </ScrollViewer>
+                <ContentControl x:Name="SettingsShortcutsPage"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                    Visibility="Collapsed" />
                 <TextBlock
                     x:Name="SettingsNoResults"
                     HorizontalAlignment="Center"

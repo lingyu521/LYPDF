@@ -210,6 +210,8 @@ public sealed partial class MainWindow
 				RefreshAnnoPanelList();
 				RebuildAnnotLayer();
 				RequestRender("PersistAndReloadAsync");
+				if (CursorModeNow == CursorMode.Select)
+					await EnsureTextSnapshotAsync();
 			}
 			TxtStatus.Text = cacheOnly ? UiText.LF($"{reason} 已应用。") : UiText.LF($"{reason} 已保存并重载。");
 			Logger.Info("[" + reason + "] 事务提交并重载完成");

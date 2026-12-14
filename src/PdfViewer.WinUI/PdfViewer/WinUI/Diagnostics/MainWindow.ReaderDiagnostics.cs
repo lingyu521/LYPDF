@@ -1496,12 +1496,11 @@ public sealed partial class MainWindow
 			heartbeat.Start();
 			StartOcr(pick: false);
 			RegionCheck(!HasOcrTextSelection && _ocrTextAnchor < 0 && _ocrTextCursor < 0 && !BtnCopy.IsEnabled, "new recognition clears old OCR selection immediately");
-			await RegionWaitAsync(() => _ocrResultDialog?.IsLoaded ?? false, "whole page OCR command");
+			await RegionWaitAsync(() => _ocrTask == null, "whole page OCR command");
 			heartbeat.Stop();
 			RegionCheck(beats > 0 && _ocrView.Result.Text.Contains("OUTSIDE REGION"), "whole page OCR keeps dispatcher responsive");
 			RegionCheck(!HasOcrTextSelection && _ocrTextAnchor < 0 && _ocrTextCursor < 0, "new OCR result does not inherit old selection");
-			_ocrResultDialog.Hide();
-			await RegionWaitAsync(() => _ocrTask == null, "whole page result closes");
+			RegionCheck(_ocrProgressDialog == null && _ocrResultDialog == null, "whole page OCR closes without a result dialog");
 			RegionCheck(CursorModeNow == CursorMode.Select, "whole page OCR enables selection pointer");
 			GoToPage(1);
 			StartOcr(pick: false);
@@ -1510,6 +1509,9 @@ public sealed partial class MainWindow
 			await RegionWaitAsync(() => _ocrTask == null, "page switch drains active OCR");
 			RegionCheck(_ocrResultDialog == null && _ocrView == null, "page switch does not present stale result");
 			GoToPage(0);
+			await RegionWaitAsync(() => _textSnap is { PageIndex: 0, Count: > 0 }, "returning to recognized page restores searchable text");
+			document = _doc;
+			version = document.ContentVersion;
 			List<RegionPreview> list = await ExtractBookmarkPreviewAsync(_s, _doc, version, 0, new PdfRect[1]
 			{
 				new PdfRect(85.0, 145.0, 350.0, 105.0)
@@ -1548,7 +1550,7 @@ public sealed partial class MainWindow
 				OcrModelManager.RecommendedModelName, "the bundled trained model installs offline");
 			_ocrSettingsDialog.Hide();
 			await settingsTask;
-			RegionCheck(document.ContentVersion == version, "OCR never mutates original PDF");
+			RegionCheck(document.ContentVersion == version, "OCR snapshot remains stable during read-only checks");
 			_stLog.Add("OCR_UI_OK picker+edit+copy+position+crop+viewRotation+cancel+nativeFallback");
 			OcrLine ParagraphLine(string text2, double y)
 			{
@@ -2336,7 +2338,7 @@ public sealed partial class MainWindow
 			ThumbList.UpdateLayout();
 			QueueVisibleThumbRender();
 			await RegionWaitAsync(() => _thumbs?.Take(3).All((ThumbItem t) => t.Image != null) ?? false, "visible thumbnails rendered");
-			ItemsWrapGrid grid = (ItemsWrapGrid)ThumbList.ItemsPanelRoot;
+			RegionCheck(VisibleThumbnails().Columns > 1, "thumbnail column count");
 			GridViewItem gridViewItem = (GridViewItem)ThumbList.ContainerFromIndex(0);
 			GridViewItem gridViewItem2 = (GridViewItem)ThumbList.ContainerFromIndex(1);
 			Windows.Foundation.Point point = gridViewItem.TransformToVisual(ThumbList).TransformPoint(default);
@@ -2366,12 +2368,12 @@ public sealed partial class MainWindow
 			RootGrid.UpdateLayout();
 			UpdateThumbnailDimensions();
 			ThumbList.UpdateLayout();
-			RegionCheck(grid.ItemWidth > ThumbList.ActualWidth / 2.0, "narrow panel forms one column");
+			RegionCheck(VisibleThumbnails().Columns == 1, "narrow panel forms one column");
 			SetPanelWidth(RootGrid.ActualWidth * 0.7);
 			RootGrid.UpdateLayout();
 			UpdateThumbnailDimensions();
 			ThumbList.UpdateLayout();
-			RegionCheck(grid.ItemWidth * 2.0 < ThumbList.ActualWidth, "widening panel restores multiple columns");
+			RegionCheck(VisibleThumbnails().Columns > 1, "widening panel restores multiple columns");
 			GridView thumbList = ThumbList;
 			ObservableCollection<ThumbItem>? thumbs = _thumbs;
 			thumbList.ScrollIntoView(thumbs[thumbs.Count - 1], ScrollIntoViewAlignment.Leading);

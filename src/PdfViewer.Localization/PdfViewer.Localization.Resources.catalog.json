@@ -16583,5 +16583,200 @@
     "key": "S_0c23adb947a0",
     "zhCN": "拖动圆点旋转，按住 Shift 每 15° 吸附。",
     "enUS": "Drag the round handle to rotate. Hold Shift to snap to 15° increments."
+  },
+  {
+    "key": "S_6f2a57fbd94c",
+    "zhCN": "删除 OCR 文字层…",
+    "enUS": "Remove OCR text layer…"
+  },
+  {
+    "key": "S_8fdb1c0d1056",
+    "zhCN": "正在准备本地 OCR…",
+    "enUS": "Preparing offline OCR…"
+  },
+  {
+    "key": "S_9ee08dfa40b5",
+    "zhCN": "正在识别第 {0} 页",
+    "enUS": "Recognizing page {0}"
+  },
+  {
+    "key": "S_dda2138a7594",
+    "zhCN": "正在识别区块 {0}/{1}",
+    "enUS": "Recognizing block {0} of {1}"
+  },
+  {
+    "key": "S_aca8d681ae7e",
+    "zhCN": "正在生成可搜索文字层…",
+    "enUS": "Creating searchable text…"
+  },
+  {
+    "key": "S_7cc75180e482",
+    "zhCN": "本页未识别到文字。",
+    "enUS": "No text recognized on this page."
+  },
+  {
+    "key": "S_cca7e2be09f5",
+    "zhCN": "第 {0} 页文字可选，保存 PDF 后生效。",
+    "enUS": "Text on page {0} is selectable. Save the PDF to keep it."
+  },
+  {
+    "key": "S_248619f057d0",
+    "zhCN": "签名文档仅临时识别，未改写 PDF。",
+    "enUS": "OCR is temporary for signed documents. The PDF was left intact."
+  },
+  {
+    "key": "S_3ad749cd123a",
+    "zhCN": "本页已有文字，未重复添加 OCR 文字层。",
+    "enUS": "Existing text was preserved without adding duplicate OCR text."
+  },
+  {
+    "key": "S_85c1d3ab0840",
+    "zhCN": "无法保存 OCR 文字层。",
+    "enUS": "Could not save the OCR text layer."
+  },
+  {
+    "key": "S_252e46d44256",
+    "zhCN": "删除 OCR 文字层",
+    "enUS": "Remove OCR text layer"
+  },
+  {
+    "key": "S_e2168a291113",
+    "zhCN": "添加 OCR 文字层",
+    "enUS": "Add OCR text layer"
+  },
+  {
+    "key": "S_6a694dffc9ea",
+    "zhCN": "仅移除 LYPDF 生成的隐形 OCR 文字，保留原图、原生文字和批注。可撤销，保存后写入文件。",
+    "enUS": "Remove only invisible OCR text created by LYPDF. Images, original text and annotations are preserved. You can undo before saving."
+  },
+  {
+    "key": "S_9ea6c6fda5f1",
+    "zhCN": "未找到 LYPDF 生成的 OCR 文字层。",
+    "enUS": "No LYPDF OCR text layer found."
+  },
+  {
+    "key": "S_8dfb1bfc337b",
+    "zhCN": "已移除 OCR 文字层，可撤销。",
+    "enUS": "OCR text layer removed. You can undo this change."
+  },
+  {
+    "key": "S_ee2638183d3e",
+    "zhCN": "快捷键",
+    "enUS": "Keyboard shortcuts"
+  },
+  {
+    "key": "S_890754c849b3",
+    "zhCN": "搜索命令或快捷键",
+    "enUS": "Search commands or shortcuts"
+  },
+  {
+    "key": "S_3b6c48ce496b",
+    "zhCN": "全部恢复默认",
+    "enUS": "Reset all"
+  },
+  {
+    "key": "S_ee3e0e5c3400",
+    "zhCN": "点击右侧按键后输入新组合。Backspace 清除，Esc 取消，保存后生效。",
+    "enUS": "Click a shortcut and press new keys. Backspace clears it. Esc cancels. Save to apply."
+  },
+  {
+    "key": "S_52496e5aeff4",
+    "zhCN": "未分配",
+    "enUS": "Unassigned"
+  },
+  {
+    "key": "S_927d7957ab3f",
+    "zhCN": "{0} 已用于「{1}」，请先清除原绑定。",
+    "enUS": "{0} is assigned to “{1}”. Clear that binding first."
+  },
+  {
+    "key": "S_ddde08946298",
+    "zhCN": "还原",
+    "enUS": "Reset"
+  },
+  {
+    "key": "S_f7f51800bf2f",
+    "zhCN": "默认快捷键",
+    "enUS": "Default shortcut"
+  },
+  {
+    "key": "S_3f65b0adabf4",
+    "zhCN": "请按键…",
+    "enUS": "Press keys…"
+  },
+  {
+    "key": "S_ce1267ae4509",
+    "zhCN": "该按键已保留或不支持，请换一个组合。",
+    "enUS": "This key is reserved or unsupported. Choose another combination."
+  },
+  {
+    "key": "S_51a6d437e893",
+    "zhCN": "没有匹配的命令。",
+    "enUS": "No matching commands."
+  },
+  {
+    "key": "S_dc3efc081264",
+    "zhCN": "打印 PDF…",
+    "enUS": "Print PDF…"
+  },
+  {
+    "key": "S_2ab56b3e9ae3",
+    "zhCN": "全选本页文字",
+    "enUS": "Select all text on page"
+  },
+  {
+    "key": "S_31f360a1da62",
+    "zhCN": "查找下一个",
+    "enUS": "Find next"
+  },
+  {
+    "key": "S_4e2e84d811da",
+    "zhCN": "查找上一个",
+    "enUS": "Find previous"
+  },
+  {
+    "key": "S_cfb2531ec552",
+    "zhCN": "实际大小",
+    "enUS": "Actual size"
+  },
+  {
+    "key": "S_e59ae97924d6",
+    "zhCN": "第一页",
+    "enUS": "First page"
+  },
+  {
+    "key": "S_378bb0eec39f",
+    "zhCN": "最后一页",
+    "enUS": "Last page"
+  },
+  {
+    "key": "S_c88afb91a3b0",
+    "zhCN": "插入 PDF 页面…",
+    "enUS": "Insert PDF pages…"
+  },
+  {
+    "key": "S_ede3ba6d9c74",
+    "zhCN": "跳转到页码",
+    "enUS": "Go to page"
+  },
+  {
+    "key": "S_a97da66228ce",
+    "zhCN": "选择指针",
+    "enUS": "Select"
+  },
+  {
+    "key": "S_173ca221563d",
+    "zhCN": "组合批注",
+    "enUS": "Group annotations"
+  },
+  {
+    "key": "S_7552b3202fcf",
+    "zhCN": "取消组合",
+    "enUS": "Ungroup"
+  },
+  {
+    "key": "S_bf0e669bc629",
+    "zhCN": "第 {0} 个标签页",
+    "enUS": "Tab {0}"
   }
 ]

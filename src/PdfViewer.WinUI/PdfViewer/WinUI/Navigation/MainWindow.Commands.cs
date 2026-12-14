@@ -80,20 +80,6 @@ public sealed partial class MainWindow
 		return true;
 	}
 
-	private void InitializeSaveShortcuts()
-	{
-		AddControlShortcut(RootGrid, VirtualKey.S, shift: false, () => Save(saveAs: false));
-		AddControlShortcut(RootGrid, VirtualKey.S, shift: true, () => Save(saveAs: true));
-
-		bool Save(bool saveAs)
-		{
-			if (DialogHost.IsOpen)
-				return false;
-			RunWindowCommand(() => SaveCurrentPdfAsync(saveAs: saveAs), saveAs ? "KEYBOARD-SAVE-AS" : "KEYBOARD-SAVE");
-			return true;
-		}
-	}
-
 	private static void AddControlShortcut(UIElement owner, VirtualKey key, bool shift, Func<bool> handle)
 	{
 		var accelerator = new KeyboardAccelerator

@@ -39,6 +39,8 @@ public sealed class ViewerPreferences
 
 	public ToolbarLayout? Toolbars { get; set; }
 
+	public System.Collections.Generic.Dictionary<string, string>? Shortcuts { get; set; }
+
 	public int ThemeIndex { get; set; } = 2;
 
 	public int BackdropIndex { get; set; }

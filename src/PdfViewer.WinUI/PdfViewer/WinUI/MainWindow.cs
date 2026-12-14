@@ -5514,35 +5514,6 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private void InitializeAnnotationGroupShortcuts()
-	{
-		bool[] array = new bool[2] { false, true };
-		foreach (bool ungroup in array)
-		{
-			KeyboardAccelerator keyboardAccelerator = new KeyboardAccelerator
-			{
-				Key = VirtualKey.G,
-				Modifiers = (VirtualKeyModifiers)(1 | (ungroup ? 4 : 0))
-			};
-			keyboardAccelerator.Invoked += (KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e) =>
-			{
-				if (!ClipboardTextFocus())
-				{
-					e.Handled = true;
-					if (ungroup)
-					{
-						UngroupSelectedAnnotations();
-					}
-					else
-					{
-						GroupSelectedAnnotations();
-					}
-				}
-			};
-			RootGrid.KeyboardAccelerators.Add(keyboardAccelerator);
-		}
-	}
-
 	private void DrawAnnotationGroupSelection()
 	{
 		List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet();
@@ -9888,6 +9859,7 @@ public sealed partial class MainWindow : Window
 		var lasso = new MenuFlyoutItem { Text = UiText.L("套索选择"), KeyboardAcceleratorTextOverride = "Shift+O" };
 		lasso.Click += (_, _) => ToggleAnnotationLasso();
 		menu.Items.Insert(position++, lasso);
+		RegisterKey("Lasso", AnnotationMenu, lasso, ToggleAnnotationLasso, "Shift+O");
 		position = menu.Items.IndexOf(MenuInsertImageAnnotation) + 1;
 		var stamps = new MenuFlyoutSubItem { Text = UiText.L("图章") };
 		stamps.Items.Add(new MenuFlyoutItem { Text = UiText.L("图章"), IsEnabled = false });
@@ -9909,6 +9881,13 @@ public sealed partial class MainWindow : Window
 			var command = new MenuFlyoutItem { Text = UiText.L(label), Tag = button.Tag };
 			command.Click += (_, args) => AnnotTool_Click(button, args);
 			menu.Items.Insert(position++, command);
+			RegisterKey("Tool." + button.Name, menu, command, () => AnnotTool_Click(button, new RoutedEventArgs()), label switch
+			{
+				"矩形" => "R", "椭圆" => "E", "多边形" => "Shift+P", "修订云线" => "C",
+				"直线" => "L", "折线" => "Shift+L", "自由笔" => "P", "文本框" => "T",
+				"引线文本框" => "Q", "高亮" => "H", "下划线" => "U", "删除线" => "D",
+				_ => ""
+			});
 		}
 	}
 
@@ -13909,47 +13888,22 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		VirtualKey key = e.Key;
-		bool flag = (((uint)(key - 33) <= 3u || key == VirtualKey.Insert));
-		if (!flag || new VirtualKey[4]
+		if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End or VirtualKey.Insert)
+			|| BookmarkModifier(VirtualKey.Shift) || BookmarkModifier(VirtualKey.Menu)
+			|| BookmarkModifier(VirtualKey.LeftWindows) || BookmarkModifier(VirtualKey.RightWindows))
+			return;
+		if (BookmarkModifier(VirtualKey.Control))
 		{
-			VirtualKey.Shift,
-			VirtualKey.Menu,
-			VirtualKey.LeftWindows,
-			VirtualKey.RightWindows
-		}.Any(BookmarkModifier))
-		{
+			if (e.Key == VirtualKey.PageUp) BtnPrev_Click(null, null);
+			else if (e.Key == VirtualKey.PageDown) BtnNext_Click(null, null);
+			else return;
+			e.Handled = true;
 			return;
 		}
-		flag = BookmarkModifier(VirtualKey.Control);
-		if (flag)
-		{
-			key = e.Key;
-			bool flag2 = (uint)(key - 33) <= 1u;
-			flag = !flag2;
-		}
-		if (!flag)
-		{
-			e.Handled = true;
-			switch (e.Key)
-			{
-			case VirtualKey.PageUp:
-				BtnPrev_Click(null, null);
-				break;
-			case VirtualKey.PageDown:
-				BtnNext_Click(null, null);
-				break;
-			case VirtualKey.Home:
-				JumpDocumentBoundary(last: false);
-				break;
-			case VirtualKey.End:
-				JumpDocumentBoundary(last: true);
-				break;
-			case VirtualKey.Insert:
-				RunWindowCommand(() => InsertDocumentByKeyboardAsync());
-				break;
-			}
-		}
+		// Route navigation keys before the focused toolbar can consume them.
+		var label = new ShortcutKey((int)e.Key, 0).ToString();
+		if (_keysByGesture.TryGetValue(label, out var run))
+			e.Handled = run();
 	}
 
 	private async Task InsertDocumentByKeyboardAsync()
@@ -18819,20 +18773,6 @@ public sealed partial class MainWindow : Window
 
 	private void InitializeFormatPainter()
 	{
-		KeyboardAccelerator keyboardAccelerator = new KeyboardAccelerator
-		{
-			Key = VirtualKey.C,
-			Modifiers = (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift)
-		};
-		keyboardAccelerator.Invoked += (KeyboardAccelerator _, KeyboardAcceleratorInvokedEventArgs e) =>
-		{
-			if (!ClipboardTextFocus() && !DialogHost.IsOpen)
-			{
-				e.Handled = true;
-				BeginFormatPainter();
-			}
-		};
-		RootGrid.KeyboardAccelerators.Add(keyboardAccelerator);
 		TglFormatPainter.Checked += (object _, RoutedEventArgs _) =>
 		{
 			UiCommand.Start(() => ApplyReviewedButtonIconsAsync());
@@ -23106,7 +23046,6 @@ public sealed partial class MainWindow : Window
 
 	private void InitializeAnnotationActions()
 	{
-		InitializeAnnotationGroupShortcuts();
 		InitializeAnnotationOrderShortcuts();
 	}
 
@@ -23137,7 +23076,7 @@ public sealed partial class MainWindow : Window
 		Add(UiText.L("格式刷"), () =>
 		{
 			BeginFormatPainter(fromList);
-		}, (flag & flag2) && selected.Any(((int Page, AnnotSpec Spec) a) => AnnotationAppearance.CanCapture(a.Spec)), "Ctrl+Shift+C");
+		}, (flag & flag2) && selected.Any(((int Page, AnnotSpec Spec) a) => AnnotationAppearance.CanCapture(a.Spec)), ShortcutLabel("FormatPainter"));
 		if (_formatPainterActive && _formatPainterSource != null)
 		{
 			Add(UiText.L("应用格式"), () =>
@@ -30662,6 +30601,8 @@ public sealed partial class MainWindow : Window
 			GeneralSettingsDialog dialog = new GeneralSettingsDialog(CurrentGeneralSettings(fontPath), currentAutomation, _automationEndpointPath);
 			_settingsDialog = dialog;
 			dialog.CreateOcrPage = BuildOcrSettingsPanel;
+			var shortcutDraft = new Dictionary<string, string>(_activeKeys);
+			dialog.CreateShortcutPage = () => BuildShortcutPage(shortcutDraft);
 			dialog.Closing += (ContentDialog _, ContentDialogClosingEventArgs args) =>
 			{
 				if (_ocrModelChanging)
@@ -30696,7 +30637,8 @@ public sealed partial class MainWindow : Window
 								AutomationConfigurationStore.Save(values2, path);
 								flag2 = true;
 							}
-							SaveGeneralSettings(values, preferencesPath, fontPath);
+							SaveGeneralSettings(values, preferencesPath, fontPath, shortcutDraft);
+							ApplyReaderShortcuts();
 							savedSettingsStatus = TxtStatus.Text;
 							automationChanged = flag;
 							updatedAutomation = values2;
@@ -30752,7 +30694,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private void SaveGeneralSettings(GeneralSettings values, string? preferencesPath = null, string? fontPath = null)
+	private void SaveGeneralSettings(GeneralSettings values, string? preferencesPath = null, string? fontPath = null, Dictionary<string,string>? shortcuts = null)
 	{
 		int theme = values.Theme;
 		bool flag = ((theme < 0 || theme > 3));
@@ -30792,6 +30734,7 @@ public sealed partial class MainWindow : Window
 		GeneralSettings generalSettings = new GeneralSettings(_viewerPreferences.ThemeIndex, _viewerPreferences.BackdropIndex,
 			UiFonts.PreferSystem, _viewerPreferences.PanelWidth, _viewerPreferences.ThumbnailSize, _viewerPreferences.UiLanguage,
 			_viewerPreferences.ProductIconScheme, _viewerPreferences.AnnotationAuthor);
+		var previousShortcuts = _viewerPreferences.Shortcuts;
 		string iconScheme = ProductIconSchemes.Normalize(values.IconScheme);
 		string text = values.SystemFont ? "system" : "sarasa";
 		bool flag7 = text != UiFonts.SelectedFontId;
@@ -30809,6 +30752,9 @@ public sealed partial class MainWindow : Window
 			_viewerPreferences.ThumbnailSize = values.ThumbnailSize;
 			_viewerPreferences.UiLanguage = values.UiLanguage;
 			_viewerPreferences.ProductIconScheme = iconScheme;
+			if (shortcuts != null)
+				_viewerPreferences.Shortcuts = shortcuts.Where(pair => _shortcutCommands[pair.Key].Default != pair.Value)
+					.ToDictionary(pair => pair.Key, pair => pair.Value);
 			_viewerPreferences.AnnotationAuthor = values.AnnotationAuthor;
 			_viewerPreferences.Save(preferencesPath);
 		}
@@ -30821,6 +30767,7 @@ public sealed partial class MainWindow : Window
 			_viewerPreferences.UiLanguage = generalSettings.UiLanguage;
 			_viewerPreferences.ProductIconScheme = generalSettings.IconScheme;
 			_viewerPreferences.AnnotationAuthor = generalSettings.AnnotationAuthor;
+			_viewerPreferences.Shortcuts = previousShortcuts;
 			if (flag7 || fontPath != null)
 			{
 				UiFonts.SaveChoice(choice, fontPath);
@@ -32691,74 +32638,7 @@ public sealed partial class MainWindow : Window
 	private void SetupAccessibility()
 	{
 		InitializeDocumentKeyboard();
-		var lassoShortcut = new KeyboardAccelerator { Key = VirtualKey.O, Modifiers = VirtualKeyModifiers.Shift };
-		lassoShortcut.Invoked += (_, args) =>
-		{
-			if (_doc != null && !DialogHost.IsOpen && !DocumentKeyboardEditingFocus())
-			{
-				ToggleAnnotationLasso();
-				args.Handled = true;
-			}
-		};
-		RootGrid.KeyboardAccelerators.Add(lassoShortcut);
-		Acc(VirtualKey.O, VirtualKeyModifiers.Control, () =>
-		{
-			BtnOpen_Click(null, null);
-		});
-		Acc(VirtualKey.P, VirtualKeyModifiers.Control, () =>
-		{
-			RunWindowCommand(() => ShowPrintAsync());
-		});
-		Acc(VirtualKey.W, VirtualKeyModifiers.Control, CloseCurrentFile);
-		Acc(VirtualKey.Tab, VirtualKeyModifiers.Control, ActivateNextTab);
-		Acc(VirtualKey.Tab, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, ActivatePrevTab);
-		for (int num = 0; num < 9; num++)
-		{
-			int idx = num;
-			Acc((VirtualKey)(49 + num), VirtualKeyModifiers.Control, () =>
-			{
-				ActivateTabByIndex(idx);
-			});
-		}
-		Acc(VirtualKey.O, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
-		{
-			BtnCompareB_Click(null, null);
-		});
-		Acc(VirtualKey.E, VirtualKeyModifiers.Control, () =>
-		{
-			RunWindowCommand(() => ExportOverlayAsync());
-		});
-		Acc(VirtualKey.C, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
-		{
-			RunWindowCommand(() => ColorProcessAsync());
-		});
-		Acc(VirtualKey.Add, VirtualKeyModifiers.Control, () =>
-		{
-			BtnZoomIn_Click(null, null);
-		});
-		Acc(VirtualKey.Subtract, VirtualKeyModifiers.Control, () =>
-		{
-			BtnZoomOut_Click(null, null);
-		});
-		Acc((VirtualKey)187, VirtualKeyModifiers.Control, () =>
-		{
-			BtnZoomIn_Click(null, null);
-		});
-		Acc((VirtualKey)189, VirtualKeyModifiers.Control, () =>
-		{
-			BtnZoomOut_Click(null, null);
-		});
-		Acc(VirtualKey.Number1, VirtualKeyModifiers.Control, () =>
-		{
-			BtnFitW_Click(null, null);
-		});
-		Acc(VirtualKey.Number2, VirtualKeyModifiers.Control, () =>
-		{
-			BtnFitPage_Click(null, null);
-		});
-		Acc(VirtualKey.F, VirtualKeyModifiers.Control, FocusFindInput);
-		Acc(VirtualKey.Z, VirtualKeyModifiers.Control, UndoAnnot);
-		Acc(VirtualKey.Y, VirtualKeyModifiers.Control, RedoAnnot);
+		InitializeReaderShortcuts();
 		AutomationProperties.SetName(TxtFind, UiText.L("查找文本"));
 		AutomationProperties.SetName(TxtFindHits, UiText.L("查找命中数"));
 		AutomationProperties.SetName(CmbTheme, UiText.L("主题"));
@@ -32767,23 +32647,7 @@ public sealed partial class MainWindow : Window
 		AutomationProperties.SetName(TxtZoom, UiText.L("缩放比例"));
 		AutomationProperties.SetName(TxtStatus, UiText.L("状态"));
 		AutomationProperties.SetName(OverlayBar, UiText.L("对比模式浮动工具栏"));
-		void Acc(VirtualKey key, VirtualKeyModifiers mods, Action act)
-		{
-			KeyboardAccelerator keyboardAccelerator = new KeyboardAccelerator
-			{
-				Key = key,
-				Modifiers = mods
-			};
-			keyboardAccelerator.Invoked += (KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs e) =>
-			{
-				if ((key != VirtualKey.Z && key != VirtualKey.Y) || !ClipboardTextFocus())
-				{
-					e.Handled = true;
-					act();
-				}
-			};
-			RootGrid.KeyboardAccelerators.Add(keyboardAccelerator);
-		}
+
 	}
 
 	internal string? AutomationNameOf(FrameworkElement el)
@@ -34591,7 +34455,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (wheelDelta != 0)
 		{
-			int value = (ThumbList.ItemsPanelRoot as ItemsWrapGrid)?.FirstVisibleIndex ?? 0;
+			int value = VisibleThumbnails().First;
 			_thumbSize = Math.Clamp(_thumbSize * Math.Pow(1.15, (double)wheelDelta / 120.0), 80.0, 400.0);
 			UpdateThumbnailDimensions();
 			ThumbList.UpdateLayout();
@@ -34604,30 +34468,60 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	private double _thumbnailCellWidth = 164;
+
+	private void ThumbnailPanel_Loaded(object sender, RoutedEventArgs args)
+	{
+		ConfigureThumbnailPanel((Panel)sender);
+		QueueVisibleThumbRender();
+	}
+
+	private void ConfigureThumbnailPanel(Panel panel)
+	{
+		if (panel is ThumbnailRowsPanel rows)
+			rows.Configure(_thumbnailCellWidth);
+		else if (panel is ItemsWrapGrid grid)
+		{
+			grid.ItemWidth = _thumbnailCellWidth;
+			grid.ItemHeight = Math.Ceiling((_thumbs?.FirstOrDefault()?.DisplayHeight ?? 0) + 26);
+		}
+	}
+
+	private (int First, int Last, int Columns) VisibleThumbnails() => ThumbList.ItemsPanelRoot switch
+	{
+		ItemsStackPanel column => (column.FirstVisibleIndex, column.LastVisibleIndex, 1),
+		ItemsWrapGrid grid => (grid.FirstVisibleIndex, grid.LastVisibleIndex,
+			ThumbnailColumns.Count(grid.ActualWidth, _thumbnailCellWidth)),
+		ThumbnailRowsPanel rows => rows.Visible(_thumbScrollViewer?.VerticalOffset ?? 0,
+			_thumbScrollViewer?.ViewportHeight ?? ThumbList.ActualHeight),
+		_ => (0, 0, 1)
+	};
+
 	private void UpdateThumbnailDimensions()
 	{
-		if (_thumbs == null || _doc == null)
-		{
-			return;
-		}
-		double num = Math.Min(_thumbSize, Math.Max(60.0, ThumbList.ActualWidth - 32.0));
-		double num2 = 0.0;
+		if (_thumbs == null || _doc == null) return;
+		InvalidateThumbnailDropGeometry();
+		double available = ThumbList.ActualWidth - ThumbList.Padding.Left - ThumbList.Padding.Right;
+		double width = Math.Min(_thumbSize, Math.Max(60, available - 24));
+		_thumbnailCellWidth = width + 24;
+		bool uniform = true;
 		foreach (ThumbItem thumb in _thumbs)
 		{
-			(double Width, double Height) pageSize = _doc.GetPageSize(thumb.Page);
-			double item = pageSize.Width;
-			double num3 = pageSize.Height / Math.Max(1.0, item);
-			thumb.DisplayWidth = Math.Min(num, 480.0 / Math.Max(0.01, num3));
-			thumb.DisplayHeight = thumb.DisplayWidth * num3;
-			num2 = Math.Max(num2, thumb.DisplayHeight);
+			var page = _doc.GetPageSize(thumb.Page);
+			double ratio = page.Height / Math.Max(1, page.Width);
+			thumb.DisplayWidth = Math.Min(width, 480 / Math.Max(0.01, ratio));
+			thumb.DisplayHeight = thumb.DisplayWidth * ratio;
+			uniform &= Math.Abs(thumb.DisplayHeight - _thumbs[0].DisplayHeight) < 0.5;
 		}
-		if (ThumbList.ItemsPanelRoot is ItemsWrapGrid itemsWrapGrid)
-		{
-			itemsWrapGrid.ItemWidth = num + 24.0;
-			itemsWrapGrid.ItemHeight = num2 + 44.0;
-		}
-		double num4 = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
-		_thumbRenderW = (int)Math.Clamp(Math.Ceiling(num * num4), 80.0, 1000.0);
+		// Keep native virtualization for single columns and uniform grids.
+		string key = ThumbnailColumns.Count(available, _thumbnailCellWidth) == 1
+			? "ThumbColumn" : uniform ? "ThumbUniform" : "ThumbRows";
+		var template = (ItemsPanelTemplate)RootGrid.Resources[key];
+		if (ThumbList.ItemsPanel != template)
+			ThumbList.ItemsPanel = template;
+		ConfigureThumbnailPanel(ThumbList.ItemsPanelRoot);
+		double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1;
+		_thumbRenderW = (int)Math.Clamp(Math.Ceiling(width * scale), 80, 1000);
 	}
 
 	private void RefreshThumbList()
@@ -34717,10 +34611,10 @@ public sealed partial class MainWindow : Window
 		int version = _thumbContentVersion;
 		int renderW = _thumbRenderW;
 		int documentVersion = doc.ContentVersion;
-		ItemsWrapGrid itemsWrapGrid = ThumbList.ItemsPanelRoot as ItemsWrapGrid;
-		int num = Math.Clamp(itemsWrapGrid?.FirstVisibleIndex ?? 0, 0, list.Count - 1);
-		int num2 = Math.Clamp(itemsWrapGrid?.LastVisibleIndex ?? 0, num, list.Count - 1);
-		int num3 = Math.Max(1, (int)(ThumbList.ActualWidth / Math.Max(1.0, itemsWrapGrid?.ItemWidth ?? 224.0)));
+		var visible = VisibleThumbnails();
+		int num = Math.Clamp(visible.First, 0, list.Count - 1);
+		int num2 = Math.Clamp(visible.Last, num, list.Count - 1);
+		int num3 = visible.Columns;
 		int[] pages = (from i in Enumerable.Range(Math.Max(0, num - num3), Math.Min(list.Count, num2 + num3 + 1) - Math.Max(0, num - num3))
 			where list[i].Image == null || list[i].RenderVersion != version || (double)list[i].Image.PixelWidth < (double)renderW * 0.9
 			select i).ToArray();
@@ -38212,7 +38106,6 @@ public sealed partial class MainWindow : Window
 		InitializeClipboardShortcuts();
 		InitializeAnnotationActions();
 		InitializeFormatPainter();
-		InitializeSaveShortcuts();
 		KeyboardAccelerator keyboardAccelerator4 = new KeyboardAccelerator
 		{
 			Key = VirtualKey.Escape

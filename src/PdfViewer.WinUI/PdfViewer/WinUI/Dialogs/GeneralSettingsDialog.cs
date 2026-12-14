@@ -32,6 +32,8 @@ public sealed partial class GeneralSettingsDialog : ContentDialog
 
 	internal Func<string?>? ChooseAutomationFolder { get; set; }
 
+	internal Func<UIElement>? CreateShortcutPage { get; set; }
+
 	internal Func<UIElement>? CreateOcrPage { get; set; }
 
 	internal string SelectedCategory => ((SettingsCategories.SelectedItem as ListViewItem)?.Tag as string) ?? "";
@@ -39,6 +41,7 @@ public sealed partial class GeneralSettingsDialog : ContentDialog
 	internal GeneralSettingsDialog(GeneralSettings current, AutomationConfiguration? automation = null, string? endpointPath = null)
 	{
 		InitializeComponent();
+		SettingsShortcutsCategory.Content = UiText.L("快捷键");
 		SettingsAnnotationAuthor.Header = UiText.L("批注作者");
 		SettingsAnnotationAuthor.Description = UiText.L("新建批注和回复使用此名称。留空使用 Windows 用户名。");
 		SettingsAnnotationAuthor.MaxLength = ViewerPreferences.AnnotationAuthorMaximumLength;
@@ -261,6 +264,9 @@ public sealed partial class GeneralSettingsDialog : ContentDialog
 		SettingsAppearancePage.Visibility = ((!(selectedCategory == "appearance")) ? Visibility.Collapsed : Visibility.Visible);
 		SettingsWorkspacePage.Visibility = ((!(selectedCategory == "workspace")) ? Visibility.Collapsed : Visibility.Visible);
 		SettingsAutomationPage.Visibility = ((!(selectedCategory == "automation")) ? Visibility.Collapsed : Visibility.Visible);
+		SettingsShortcutsPage.Visibility = selectedCategory == "shortcuts" ? Visibility.Visible : Visibility.Collapsed;
+		if (selectedCategory == "shortcuts" && SettingsShortcutsPage.Content == null)
+			SettingsShortcutsPage.Content = CreateShortcutPage?.Invoke();
 		SettingsOcrPage.Visibility = ((!(selectedCategory == "ocr")) ? Visibility.Collapsed : Visibility.Visible);
 		if (selectedCategory == "ocr" && SettingsOcrHost.Content == null && CreateOcrPage != null)
 		{
@@ -288,6 +294,7 @@ public sealed partial class GeneralSettingsDialog : ContentDialog
 			["appearance"] = "外观 字体 主题 图标 关联 紫蓝 珊瑚红 冰蓝 青绿 冷灰色 背景 材质 系统 语言 中文 英文 appearance theme icon coral blue green cool gray font mica acrylic language chinese english",
 			["workspace"] = "工作区 侧栏 宽度 缩略图 大小 批注作者 用户名 workspace thumbnail annotation author username",
 			["automation"] = "智能体 接入 MCP 授权 目录 文件夹 输出 连接 endpoint automation",
+			["shortcuts"] = "快捷键 按键 自定义 键盘 命令 shortcuts hotkeys keyboard",
 			["ocr"] = "OCR 模型与设置 文字识别 离线 精度 缓存 导入 Small Tiny recognition model quality cache offline import"
 		};
 		foreach (ListViewItem item in SettingsCategories.Items.OfType<ListViewItem>())

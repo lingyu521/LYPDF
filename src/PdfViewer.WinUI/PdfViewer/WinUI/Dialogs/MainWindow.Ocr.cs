@@ -86,27 +86,28 @@ public sealed partial class MainWindow
 	{
 		ToolTipService.SetToolTip(BtnRegionOcr, UiText.L("框选识别文字…"));
 		AutomationProperties.SetName(BtnRegionOcr, UiText.L("框选识别文字…"));
-		Add(UiText.L("当前页识别…"), () =>
+		Add("OcrPage", UiText.L("当前页识别…"), () =>
 		{
 			StartOcr(pick: false);
 		});
-		Add(UiText.L("框选识别文字…"), () =>
+		Add("OcrRegion", UiText.L("框选识别文字…"), () =>
 		{
 			StartOcr(pick: true);
 		});
-		Add(UiText.L("取消识别"), CancelOcr);
+		Add("CancelOcr", UiText.L("取消识别"), CancelOcr);
 		OcrMenu.Items.Add(new MenuFlyoutSeparator());
-		Add(UiText.L("查看识别结果…"), async () =>
+		Add("OcrResults", UiText.L("查看识别结果…"), async () =>
 		{
 			await ShowOcrResultAsync();
 		});
-		Add(UiText.L("清除识别定位框"), () =>
+		Add("ClearOcrLocation", UiText.L("清除识别定位框"), () =>
 		{
 			_ocrSelectedLine = -1;
 			OcrResultLayer.Children.Clear();
 		});
 		OcrMenu.Items.Add(new MenuFlyoutSeparator());
-		Add(UiText.L("OCR 模型与设置…"), async () =>
+		Add("DeleteOcr", UiText.L("删除 OCR 文字层…"), () => RunWindowCommand(DeleteOcrLayerAsync));
+		Add("OcrSettings", UiText.L("OCR 模型与设置…"), async () =>
 		{
 			await ShowOcrSettingsAsync();
 		});
@@ -122,7 +123,7 @@ public sealed partial class MainWindow
 			}
 		};
 		_ocrIdleTimer.Start();
-		void Add(string text, Action action)
+		void Add(string id, string text, Action action)
 		{
 			MenuFlyoutItem menuFlyoutItem = new MenuFlyoutItem
 			{
@@ -133,6 +134,11 @@ public sealed partial class MainWindow
 				action();
 			};
 			OcrMenu.Items.Add(menuFlyoutItem);
+			if (id != "CancelOcr")
+				RegisterKey(id, OcrMenu, menuFlyoutItem, action, id switch
+				{
+					"OcrPage" => "Ctrl+Shift+T", "OcrRegion" => "Ctrl+Alt+T", _ => ""
+				});
 		}
 	}
 
@@ -167,7 +173,7 @@ public sealed partial class MainWindow
 
 	private async void StartOcr(bool pick)
 	{
-		if (_ocrCancel != null || _ocrManaging || _regionDialogOpen || _colorWorkflowRunning || _bookmarkPick != null || DialogHost.IsOpen || _doc == null || _overlayOn || _shutdownRequested)
+		if (_ocrCancel != null || _ocrManaging || _saveRunning || _historyRunning || _pageEditInFlight || _documentOutputBusy || _regionDialogOpen || _colorWorkflowRunning || _bookmarkPick != null || DialogHost.IsOpen || _doc == null || _overlayOn || _shutdownRequested)
 		{
 			TxtStatus.Text = UiText.L("请先打开 PDF，并结束当前操作。");
 			return;
@@ -187,6 +193,27 @@ public sealed partial class MainWindow
 		}
 	}
 
+	// Only remember successful full-page commands. The service owns the actual
+	// text and its eviction policy; no page handles or second text cache here.
+	private readonly ConditionalWeakTable<PdfDocument, Dictionary<int, (OcrCacheKey Key, OcrPageFrame Frame)>> _ocrPages = new();
+	private ContentDialog? _ocrProgressDialog;
+
+	private void RestorePageOcr()
+	{
+		if (_shutdownRequested || _ocrCancel != null || _doc is not { IsDisposed: false } doc ||
+			_ocrService?.CacheEnabled != true || !_ocrPages.TryGetValue(doc, out var pages) ||
+			!pages.TryGetValue(_page, out var saved))
+			return;
+		if (saved.Key.ContentVersion != doc.ContentVersion || _ocrService.Cache.Get(saved.Key) is not { } result)
+		{
+			pages.Remove(_page);
+			return;
+		}
+		_ocrView = new OcrView(doc, doc.ContentVersion, _page, saved.Frame, result);
+		_ocrRegionResult = false;
+		_ocrSelectedLine = -1;
+	}
+
 	private async Task RunOcrAsync(bool pick)
 	{
 		using var operation = ReliabilityDiagnostics.Begin(DiagnosticKind.Ocr);
@@ -194,7 +221,13 @@ public sealed partial class MainWindow
 		TabSession session = _s;
 		int page = _page;
 		int version = doc.ContentVersion;
-		CancellationTokenSource cancel = new CancellationTokenSource();
+		using var cancel = new CancellationTokenSource();
+		Task dialogTask = null;
+		bool finishing = false;
+		bool success = false;
+		bool embedded = false;
+		var bar = new ProgressBar { IsIndeterminate = true, Height = 5 };
+		var stage = new TextBlock { Text = UiText.L("正在准备本地 OCR…"), TextWrapping = TextWrapping.Wrap };
 		try
 		{
 			_ocrCancel = cancel;
@@ -209,6 +242,24 @@ public sealed partial class MainWindow
 				_ocrRegionResult = false;
 				_ocrSelectedLine = -1;
 				OcrResultLayer.Children.Clear();
+				if (!pick)
+				{
+					var dialog = _ocrProgressDialog = new ContentDialog
+					{
+						Title = UiText.LF($"正在识别第 {page + 1} 页"),
+						Content = new StackPanel { Spacing = 12, Children = { stage, bar } },
+						CloseButtonText = UiText.L("取消识别")
+					};
+					var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+					dialog.Opened += (_, _) => opened.TrySetResult();
+					dialog.Closing += (_, _) =>
+					{
+						if (!finishing) cancel.Cancel();
+					};
+					dialogTask = DialogHost.ShowAsync(dialog, RootGrid);
+					await await Task.WhenAny(opened.Task, dialogTask);
+					cancel.Token.ThrowIfCancellationRequested();
+				}
 				OcrPageFrame frame = await Task.Run(async () =>
 				{
 					using (await PdfiumGate.EnterAsync())
@@ -252,18 +303,38 @@ public sealed partial class MainWindow
 					throw new OperationCanceledException();
 				}
 				OcrService service = Ocr;
-				Progress<string> progress = new Progress<string>((string text) =>
+				OcrCacheKey? cacheKey = null;
+				var tiles = new Progress<(int Completed, int Total)>(value =>
 				{
-					if (_ocrCancel == cancel && Current())
-					{
-						TxtStatus.Text = text + UiText.L(" Esc 取消");
-					}
+					if (_ocrCancel != cancel || finishing || !Current() || value.Total <= 0) return;
+					int block = Math.Min(value.Total, value.Completed + 1);
+					stage.Text = UiText.LF($"正在识别区块 {block}/{value.Total}");
+					bar.IsIndeterminate = value.Completed == 0;
+					bar.Maximum = value.Total;
+					bar.Value = value.Completed;
+					TxtStatus.Text = stage.Text + UiText.L(" Esc 取消");
 				});
-				OcrResult ocrResult = await Task.Run(() => service.RecognizeAsync(doc, version, page, region, OcrStrategy.ForceOcr, _ocrQuality, Current, cancel.Token, progress));
-				if (!Current())
+				OcrResult ocrResult = await Task.Run(() => service.RecognizeAsync(doc, version, page, region,
+					OcrStrategy.ForceOcr, _ocrQuality, Current, cancel.Token, tileProgress: tiles,
+					cacheIdentity: key => cacheKey = key), cancel.Token);
+				if (!Current()) throw new OperationCanceledException();
+				if (!pick && !doc.HasSignatures && ocrResult.Lines.Count > 0)
 				{
-					throw new OperationCanceledException();
+					stage.Text = UiText.L("正在生成可搜索文字层…");
+					bar.IsIndeterminate = true;
+					int changes = await ChangeOcrTextLayerAsync(session, doc, version, page, ocrResult, cancel.Token,
+						() =>
+						{
+							embedded = true;
+							finishing = true;
+							doc = session.Doc;
+							version = doc.ContentVersion;
+						});
+					if (changes != 0 && !embedded || !Current()) throw new OperationCanceledException();
 				}
+				if (!pick && !embedded && service.CacheEnabled && cacheKey is { } key)
+					_ocrPages.GetOrCreateValue(doc)[page] = (key, frame);
+				success = true;
 				_ocrView = new OcrView(doc, version, page, frame, ocrResult);
 				_ocrRegionResult = pick;
 				operation?.Complete();
@@ -289,30 +360,47 @@ public sealed partial class MainWindow
 					CancelBookmarkPick();
 					_ocrPicking = false;
 				}
+				finishing = true;
+				if (dialogTask != null && !dialogTask.IsCompleted) _ocrProgressDialog?.Hide();
+				if (dialogTask != null) await dialogTask;
+				_ocrProgressDialog = null;
 				_ocrCancel = null;
 				_ocrRegionCursorActive = false;
 				_ocrLastUse = DateTime.UtcNow;
 				UpdatePageCursor();
 			}
-			if (_ocrView != null && !_shutdownRequested)
+			if (success && Current() && OcrViewValid)
 			{
-				await ShowOcrResultAsync();
-				if (!pick && OcrViewValid)
+				if (pick)
+					await ShowOcrResultAsync();
+				else
 				{
 					SetCursorMode(CursorMode.Select);
+					RedrawOcrOverlay();
+					TxtStatus.Text = _ocrView.Result.Lines.Count == 0
+						? UiText.L("本页未识别到文字。")
+						: embedded ? UiText.LF($"第 {page + 1} 页文字可选，保存 PDF 后生效。")
+						: doc.HasSignatures ? UiText.L("签名文档仅临时识别，未改写 PDF。")
+						: UiText.L("本页已有文字，未重复添加 OCR 文字层。");
 				}
+			}
+			else if (!success && !_shutdownRequested)
+			{
+				RedrawOcrOverlay();
 			}
 		}
 		finally
 		{
-			if (cancel != null)
+			if (_ocrCancel == cancel)
 			{
-				((IDisposable)cancel).Dispose();
+				_ocrProgressDialog = null;
+				_ocrCancel = null;
+				_ocrRegionCursorActive = false;
 			}
 		}
 		bool Current()
 		{
-			if (!_shutdownRequested && !doc.IsDisposed && _doc == doc && _s == session && page == _page)
+			if ((embedded || !cancel.IsCancellationRequested) && !_shutdownRequested && !doc.IsDisposed && _doc == doc && _s == session && page == _page)
 			{
 				return doc.ContentVersion == version;
 			}
@@ -440,7 +528,8 @@ public sealed partial class MainWindow
 			_ocrSelectionLines.Clear();
 			_ocrTextAnchor = (_ocrTextCursor = -1);
 			_ocrTextDragging = false;
-			return;
+			RestorePageOcr();
+			if (_ocrView == null) return;
 		}
 		OcrResultLayer.Width = ContentHost.Width;
 		OcrResultLayer.Height = ContentHost.Height;
@@ -544,6 +633,7 @@ public sealed partial class MainWindow
 		{
 			Ocr.CacheEnabled = false;
 			Ocr.Cache.Clear();
+			_ocrPages.Clear();
 		};
 		try
 		{
@@ -581,6 +671,7 @@ public sealed partial class MainWindow
 		void ClearOcrResults()
 		{
 			Ocr.Cache.Clear();
+			_ocrPages.Clear();
 			_ocrView = null;
 			OcrResultLayer.Children.Clear();
 		}

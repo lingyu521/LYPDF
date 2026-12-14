@@ -36,7 +36,8 @@ public sealed class OcrService : IDisposable
 		_modelVersion = modelVersion;
 	}
 
-	public async Task<OcrResult> RecognizeAsync(PdfDocument doc, int version, int page, PdfRect? mediaRegion, OcrStrategy strategy, OcrQuality quality, Func<bool> isCurrent, CancellationToken cancellation, IProgress<string>? progress = null, OcrRecognitionMode mode = OcrRecognitionMode.Automatic, bool trimLineWhitespace = false, bool includeAnnotations = true, bool reuseCachedPage = false, bool correctDrawingNumberPunctuation = false)
+	public async Task<OcrResult> RecognizeAsync(PdfDocument doc, int version, int page, PdfRect? mediaRegion, OcrStrategy strategy, OcrQuality quality, Func<bool> isCurrent, CancellationToken cancellation, IProgress<string>? progress = null, OcrRecognitionMode mode = OcrRecognitionMode.Automatic, bool trimLineWhitespace = false, bool includeAnnotations = true, bool reuseCachedPage = false, bool correctDrawingNumberPunctuation = false,
+		IProgress<(int Completed, int Total)>? tileProgress = null, Action<OcrCacheKey>? cacheIdentity = null)
 	{
 		await _queue.WaitAsync(cancellation);
 		try
@@ -91,6 +92,7 @@ public sealed class OcrService : IDisposable
 				(adaptDrawingNumber ? 64 : 0) + (padDrawingNumber ? 128 : 0)));
 			if (CacheEnabled)
 			{
+				cacheIdentity?.Invoke(key);
 				OcrResult ocrResult = Cache.Get(key);
 				if ((object)ocrResult != null)
 				{
@@ -162,6 +164,7 @@ public sealed class OcrService : IDisposable
 			for (int i = 0; i < tiles.Count; i++)
 			{
 				Check();
+				tileProgress?.Report((i, tiles.Count));
 				progress?.Report($"OCR 区块 {i + 1}/{tiles.Count}…");
 				OcrBitmap image2;
 				using (await PdfiumGate.EnterAsync())
@@ -195,6 +198,7 @@ public sealed class OcrService : IDisposable
 				}
 			}
 			Check();
+			tileProgress?.Report((tiles.Count, tiles.Count));
 			OcrResult result2 = new OcrResult(lines2, "OCR", model, time);
 			if (CacheEnabled)
 			{
