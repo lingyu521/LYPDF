@@ -1,6 +1,10 @@
 # LYPDF MCP 更新记录
 
-**当前适用 LYPDF 1.0.0-beta.3 测试发布版。** GPLv3 桌面版可免费用于个人、单位及商业用途，MCP 文件访问和输出仍按用户的授权范围执行。以下版本条目保留各自的历史背景。[项目许可](../legal/PROJECT-LICENSING.md)
+**当前适用 LYPDF 1.0.0-beta.4 测试发布版。** GPLv3 桌面版可免费用于个人、单位及商业用途，MCP 文件访问和输出仍按用户的授权范围执行。以下版本条目保留各自的历史背景。[项目许可](../legal/PROJECT-LICENSING.md)
+
+## 1.15.79 · LYPDF 1.0.0-beta.4
+
+- PDF 与 CAD 工作进程使用与阅读器相同的 LYpdfium 1.0.0.2。自动化协议、工具清单及目录授权不变。[桌面版本记录](../releases/1.0.0-beta.4.md)
 
 ## 1.15.78 · LYPDF 1.0.0-beta.3
 

@@ -1,6 +1,6 @@
-# beta.3 对应源码复核与备料
+# beta.4 对应源码复核与备料
 
-适用于附带 OCR 发行模型的 beta.3 修订。旧候选缺少该项时，核验会停止。先从已确认的发行位置取得配对的安装包、源码 ZIP 和校验值。清单与文件一同被替换时，单靠文件摘要无法确认发布者。
+适用于附带 OCR 发行模型的 beta.3 与 beta.4 修订。旧候选缺少该项时，核验会停止。先从已确认的发行位置取得配对的安装包、源码 ZIP 和校验值。清单与文件一同被替换时，单靠文件摘要无法确认发布者。
 
 ## 核对发行件
 
@@ -64,6 +64,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime regression' }
 2026-12-12，权利人就四套应用与 PDF 文件关联 ICO 和 PNG 确认「是，均由我制作或我有分发权」。对应 [14 份备选图标及预览文件摘要](../../Resources/IconLibrary/schemes/assets.json)、[默认应用图标](../../src/PdfViewer.WinUI/app.ico) 和 [默认 PDF 图标](../../Resources/IconLibrary/pdf-document/LYPDF-PDF.ico)。确认的范围为项目方分发本版，不能从中推定全部素材均为独创或授予下游额外的独立再许可、商标使用权。参见[第三方声明](../legal/THIRD-PARTY-NOTICES.md)。
 
 核查仅验证本批文件及记录之间的一致性。外部依赖的取得、授权主体、许可组合、签名、安装及完整复建仍需分别记录。用下载方式分发时，需按选择的许可交付方式持续提供适用的对应源码，并验证接收者能从发行位置实际取得各项材料。
+
+### beta.4 原生复建与回归
+
+在独立的 LYpdfium 源码树中备齐依赖和 args.gn 后，从阅读器根目录运行以下命令。使用 Windows 11、PowerShell 7.4 或更新版、含 x64 mt.exe 的 Windows SDK 和可用的 Python 路径。
+
+```powershell
+./native/build.ps1 -SourceDirectory 'D:\build\LYpdfium' -Python 'D:\tools\python.exe' -RunTests
+```
+
+[归档输入准备](../../native/prepare-fixed-inputs.ps1)校验 Skia 细线补丁和三个测试用 PDF 的原始及 LF 摘要。未识别的变更会终止构建。测试用 PDF 仅在指定 -RunTests 时处理。原始归档保持不变。
+
+[参考环境测试](../../native/run-reference-tests.ps1)仅对临时测试程序副本合并 en-US 活动代码页，测试结束清理副本。在引擎 validation 目录查看 all-unit-tests.json、embedder-tests.json 和两个专项报告。直接运行原始测试程序可对照本机默认代码页。字体测试临时使用约 512 MiB 内存。对外分发时须核对实际载荷与构建锁及配对源码。
 
 ### 原始资料
 

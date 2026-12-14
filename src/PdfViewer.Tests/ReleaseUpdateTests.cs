@@ -48,6 +48,24 @@ public class ReleaseUpdateTests
     }
 
     [Fact]
+    public async Task BetaFourSupersedesBetaThreeWithoutOfferingDowngrade()
+    {
+        var previous = new UpdateBuild("1.0.0-beta.3", 1797263918121);
+        var latest = new UpdateBuild("1.0.0-beta.4", previous.Number + 1);
+        // Each independent check starts on the first page.
+        HttpClient NewClient() => new(new Stub(_ => Page(
+            Entry(previous.Number + 2), Entry(latest.Number, latest.Version))));
+        using var upgrade = NewClient();
+        var update = await new GitHubReleaseUpdates(upgrade).CheckAsync(previous, default);
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, update.Status);
+        Assert.Equal(latest.Version, update.Release!.Build.Version);
+
+        using var current = NewClient();
+        var again = await new GitHubReleaseUpdates(current).CheckAsync(latest, default);
+        Assert.Equal(UpdateCheckStatus.Current, again.Status);
+    }
+
+    [Fact]
     public async Task IgnoreUnpublishedOrMismatchedAssets()
     {
         long n = Current.Number + 2;

@@ -150,6 +150,10 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 
 可重建内容包括 `artifacts/build/` 和空闲期间确认失效的 `artifacts/staging/` 构建。清理前核对路径和构建进程。清理旧样机时检查 Debug、Release 的 `latest.json`，保留当前指向的目录以及仍用于验收、复现或回退的历史样机。应用源文件、独立依赖、样图、原生引擎和恢复证据按用途归档。备份时保留锁文件、可获取的离线包源和独立依赖。旧恢复底包只作历史对照。
 
+### beta.4 本地内测
+
+阅读器为 1.0.0-beta.4，Windows 文件版本 1.0.0.4。保留同一份原生引擎维护版和配套文件，执行[归档与回归步骤](source-companion.md)。打包使用本次 publish.ps1 输出的具体 Release 目录、对应源码和安装收据。公开下载链接只在公开发布后变更。参考[内测说明](../releases/1.0.0-beta.4.md)。
+
 ### beta.3 交付复核
 
 固定本机 SDK 和锁定依赖后，运行原有 Release 构建、渲染和崩溃恢复验证。新增脚本使用独立的验收目录，样本应为专用测试文件。
@@ -178,7 +182,7 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 
 [更新决策](../adr/0016-public-updates.md) 适用于当前主线。旧私有版用户可直接访问 [Releases](https://github.com/lingyu521/LYPDF/releases) 获取安装包。不要把个人访问令牌放入项目文件、发布脚本或反馈。
 
-本轮按项目方决定保留现有 .NET、Windows App SDK 及共享运行库版本，保留严格维护检查及其未通过记录。继续使用 1.0.0-beta.3，只递增构建号。公开测试使用与收据匹配的 Prerelease 标签，不覆盖旧 Release，不上传任何训练原始材料。
+本轮按项目方决定保留现有 .NET、Windows App SDK 及共享运行库版本，保留严格维护检查及其未通过记录。此前的 beta.3 维护构建只递增构建号。beta.4 使用 1.0.0-beta.4 和 Windows 文件版本 1.0.0.4，继续递增构建号。公开测试使用与收据匹配的 Prerelease 标签，不覆盖旧 Release，不上传任何训练原始材料。
 
 - 用 scripts/test-update-check.ps1 -CandidateDirectory <候选目录> -EvidenceDirectory <新目录> 单独执行离线模拟更新测试，不需要其他自检标志。
 - 用 scripts/test-diagnostic-routes.ps1 运行配套 ASP.NET Core 路由和隔离 SQLite，用 scripts/test-mcp-stdio.py 检查实际进程通信。不得将未接入网络的测试标注为真实 HTTPS 已通过。

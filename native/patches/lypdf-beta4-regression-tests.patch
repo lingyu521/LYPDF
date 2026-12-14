@@ -1,0 +1,103 @@
+--- a/core/fpdfapi/edit/cpdf_pagecontentgenerator_unittest.cpp
++++ b/core/fpdfapi/edit/cpdf_pagecontentgenerator_unittest.cpp
+@@ -301,8 +301,8 @@
+   const ByteString kCompareString1 =
+       "q .5 .69999999 .34999999 rg 1 .89999998 0 RG /";
+-  // Color RGB values used are integers divided by 255.
+-  const ByteString kCompareString2 = " gs BT 1 0 0 1 100 100 Tm /";
++  // LYpdfium resets inherited scaling, rise and spacing on each fragment.
++  const ByteString kCompareString2 = " gs BT 100 Tz 0 Ts 1 0 0 1 100 100 Tm /";
+   const ByteString kCompareString3 =
+-      " 10 Tf 0 Tr [<48656C6C6F20576F726C64>] TJ ET Q\n";
++      " 10 Tf 0 Tr 0 Tc 0 Tw [<48656C6C6F20576F726C64>] TJ ET Q\n";
+   EXPECT_LT(kCompareString1.GetLength() + kCompareString2.GetLength() +
+                 kCompareString3.GetLength(),
+@@ -380,7 +380,7 @@
+   ByteString last_string = text_string.Substr(first_resource_at.value());
+   // q and Q must be outside the BT .. ET operations
+-  ByteString compare_string1 = "q 0 0 5 4 re W* n BT /";
++  ByteString compare_string1 = "q 0 0 5 4 re W* n BT 100 Tz 0 Ts /";
+   ByteString compare_string2 =
+-      " 15.5 Tf 4 Tr [<4920616D20696E646972656374>] TJ ET Q\n";
++      " 15.5 Tf 4 Tr 0 Tc 0 Tw [<4920616D20696E646972656374>] TJ ET Q\n";
+   EXPECT_LT(compare_string1.GetLength() + compare_string2.GetLength(),
+             text_string.GetLength());
+--- a/core/fxge/cfx_font_unittest.cpp
++++ b/core/fxge/cfx_font_unittest.cpp
+@@ -8,7 +8,26 @@
+ #include <vector>
+
++#include "core/fxcrt/cfx_read_only_span_stream.h"
++#include "core/fxge/cfx_face.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "testing/utils/file_util.h"
+ #include "testing/utils/path_service.h"
++
++// Use the same valid, padded test font on both sides of the FreeType cap.
++// No font in the test archive or on the user's system is modified.
++TEST(CfxFontTest, LYpdfiumMemoryFontBoundary) {
++  constexpr size_t kLimit = 512u * 1024 * 1024;
++  auto bytes = GetFileContents(PathService::GetTestFilePath(
++      "fonts/ahem/Ahem.ttf").c_str());
++  ASSERT_FALSE(bytes.empty());
++  bytes.resize(kLimit + 1);
++  auto load_face = [&](size_t length) {
++    auto stream = pdfium::MakeRetain<CFX_ReadOnlySpanStream>(
++        pdfium::span<const uint8_t>(bytes).first(length));
++    return CFX_Face::New(nullptr, stream, 0);
++  };
++  EXPECT_TRUE(load_face(kLimit));
++  EXPECT_FALSE(load_face(kLimit + 1));
++}
+
+ TEST(CfxFontTest, GetCharCodesAndIndices) {
+--- a/core/fxcodec/jpx/jpx_unittest.cpp
++++ b/core/fxcodec/jpx/jpx_unittest.cpp
+@@ -33,4 +33,47 @@
+
+ }  // namespace
++
++// A one-pixel grayscale codestream. Only parse its header, never allocate a
++// raster for a large size. Keep tile and image sizes equal in each test.
++TEST(fxcodec, LYpdfiumJpxHeaderBounds) {
++  auto data = std::to_array<uint8_t>({
++      0xff, 0x4f, 0xff, 0x51, 0x00, 0x29, 0x00, 0x00, 0x00, 0x00,
++      0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
++      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
++      0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++      0x00, 0x01, 0x07, 0x01, 0x01, 0xff, 0x52, 0x00, 0x0c, 0x00,
++      0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x04, 0x00, 0x01, 0xff,
++      0x5c, 0x00, 0x04, 0x40, 0x40, 0xff, 0x64, 0x00, 0x25, 0x00,
++      0x01, 0x43, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x20, 0x62,
++      0x79, 0x20, 0x4f, 0x70, 0x65, 0x6e, 0x4a, 0x50, 0x45, 0x47,
++      0x20, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x20, 0x32,
++      0x2e, 0x35, 0x2e, 0x34, 0xff, 0x90, 0x00, 0x0a, 0x00, 0x00,
++      0x00, 0x00, 0x00, 0x13, 0x00, 0x01, 0xff, 0x93, 0xc7, 0xd4,
++      0x04, 0x08, 0x7b, 0xff, 0xd9,
++  });
++  auto put = [&](size_t offset, uint32_t value) {
++    for (size_t i = 0; i < 4; ++i) {
++      data[offset + i] = static_cast<uint8_t>(value >> (24 - 8 * i));
++    }
++  };
++  auto accepts = [&](uint32_t width, uint32_t height, uint32_t x, uint32_t y) {
++    put(8, width);
++    put(12, height);
++    put(16, x);
++    put(20, y);
++    put(24, width);
++    put(28, height);
++    return !!CJPX_Decoder::Create(data, CJPX_Decoder::ColorSpaceOption::kNone,
++                                  0, /*strict_mode=*/true);
++  };
++  constexpr uint32_t kLimit = 64u * 1024 * 1024 - 1;
++  ASSERT_TRUE(accepts(1, 1, 0, 0));
++  EXPECT_TRUE(accepts(kLimit, 1, 0, 0));
++  EXPECT_TRUE(accepts(1, kLimit, 0, 0));
++  EXPECT_FALSE(accepts(kLimit + 1, 1, 0, 0));
++  EXPECT_FALSE(accepts(1, kLimit + 1, 0, 0));
++  EXPECT_FALSE(accepts(1, 1, 1, 0));
++  EXPECT_FALSE(accepts(1, 1, 0, 2));
++}
+
+ TEST(fxcodec, DecodeDataNullDecodeData) {

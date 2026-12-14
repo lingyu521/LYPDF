@@ -244,6 +244,11 @@ def inspect_native(archive, source, manifest, directory, candidate):
                 "PDFium license mismatch")
         for name in ["DEPS", "BUILD.gn", "patches/skia-hairline-raster.patch"]:
             require(engine.getinfo("LYpdfium/" + name).file_size > 0, f"Missing native input: {name}")
+        for name, hashes in native.get("archiveLineEndings", {}).items():
+            raw = engine.read("LYpdfium/" + name)
+            require(hashlib.sha256(raw).hexdigest().upper() in (hashes["crlf"], hashes["lf"]),
+                    f"Unknown native input: {name}")
+            verify(raw.replace(b"\r\n", b"\n"), hashes["lf"], name)
     require(archive.getinfo("native/args.gn").file_size > 0, "Missing GN configuration")
     patches = (native["annotationPatchSha256"] | native["renderPatchSha256"]
                | native.get("maintenancePatchSha256", {}))

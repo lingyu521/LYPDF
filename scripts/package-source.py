@@ -58,6 +58,12 @@ def main() -> None:
         if native.comment.decode().strip() != native_commit or native.testzip() is not None:
             parser.error("The native source archive does not match the locked LYpdfium base commit.")
 
+        for name, hashes in lock["native"]["archiveLineEndings"].items():
+            raw = native.read("LYpdfium/" + name)
+            if (hashlib.sha256(raw).hexdigest().upper() not in (hashes["crlf"], hashes["lf"]) or
+                    hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest().upper() != hashes["lf"]):
+                parser.error(f"Unexpected bytes in native archive: {name}")
+
     committed = git(root, "archive", "--format=zip", "--prefix=LYPDF/", revision)
     name = f"LYPDF-{legal['version']}-GPLv3-{revision[:12]}-source.zip"
     args.output.mkdir(parents=True, exist_ok=True)

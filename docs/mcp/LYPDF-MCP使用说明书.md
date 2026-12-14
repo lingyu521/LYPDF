@@ -1,6 +1,6 @@
 # LYPDF MCP 使用说明书
 
-适用 **LYPDF 1.0.0-beta.3 测试发布版（Windows x64）**。LYPDF MCP 提供本机 stdio 接入、自动化契约 1 和 24 项工具。让智能体先连接、再读取图纸，涉及写入时先核对目标文件。 [项目许可](../legal/PROJECT-LICENSING.md) · [隐私说明](../../licenses/PRIVACY-NOTICE.md)
+适用 **LYPDF 1.0.0-beta.4 测试发布版（Windows x64）**。LYPDF MCP 提供本机 stdio 接入、自动化契约 1 和 24 项工具。让智能体先连接、再读取图纸，涉及写入时先核对目标文件。 [项目许可](../legal/PROJECT-LICENSING.md) · [隐私说明](../../licenses/PRIVACY-NOTICE.md)
 
 [1. 选择模式](#choose-mode) · [2. 接入后台模式](#connect-worker) · [3. 接入当前窗口](#connect-window) · [4. 试用提示词](#first-task) · [5. 单张图纸重命名](#drawing-rename) · [6. 其他工作流](#workflows) · [7. 工具速查](#tool-list) · [8. 排查与授权](#troubleshoot)
 

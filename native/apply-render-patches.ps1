@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$SourceDirectory)
+param([Parameter(Mandatory)][string]$SourceDirectory, [switch]$IncludeTests)
 
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
@@ -10,6 +10,7 @@ $gitArgs = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source", 'ap
 $patches = @('lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch',
              'lypdf-inline-encrypt-trailer.patch', 'lypdf-disable-splice-dump.patch',
              'pdfium-2026-12-backports.1.patch')
+if ($IncludeTests) { $patches += 'lypdf-beta4-regression-tests.patch' }
 foreach ($patchName in $patches) {
     $patchPath = Join-Path $PSScriptRoot "patches/$patchName"
     $expected = $lock.native.renderPatchSha256[$patchName] ?? $lock.native.annotationPatchSha256[$patchName] ??

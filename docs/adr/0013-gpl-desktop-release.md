@@ -2,7 +2,7 @@
 
 - 状态　已采纳，适用于本地首发候选
 - 日期　2026-12-06
-- 范围　0.3.0-alpha.56 起的 gpl-desktop，含 1.0.0-beta.1 测试发布版及 1.0.0-beta.3 本地内测修订
+- 范围　0.3.0-alpha.56 起的 gpl-desktop，含 1.0.0-beta.1 测试发布版及 1.0.0-beta.3、1.0.0-beta.4 本地内测修订
 - 替代　[ADR-0011](0011-apache-desktop-release.md)
 
 ## 决策
