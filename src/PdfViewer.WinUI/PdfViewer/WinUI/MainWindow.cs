@@ -30373,14 +30373,6 @@ public sealed partial class MainWindow : Window
 					LastColorSummary = "CANCELED";
 					return;
 				}
-				RegionGeometry regionGeometry;
-				using (await PdfiumGate.EnterAsync())
-				{
-					CheckColorSession(session, doc, version, cancel.Token);
-					regionGeometry = RegionPageGeometry(doc, page);
-				}
-				PdfRect value = selected.Value;
-				PdfRect region = new PdfRect(value.X + (double)regionGeometry.CropL - (double)regionGeometry.L, value.Y + (double)regionGeometry.T - (double)regionGeometry.CropT, value.Width, value.Height);
 				ColorEditor editor = new ColorEditor();
 				editor.SetValue(_regionUnifiedColor);
 				RecentRegionColors recentColors = CreateRegionRecentColors(editor);
@@ -30503,7 +30495,8 @@ public sealed partial class MainWindow : Window
 				ColorProcessingOptions options = new ColorProcessingOptions
 				{
 					Mode = ColorProcessMode.UnifiedColor,
-					Region = region,
+					// ToPagePt already removed view and page rotation. The engine uses the visible page origin.
+					Region = selected.Value,
 					RegionMode = appliedMode,
 					ProcessPaths = (paths.IsChecked == true),
 					ProcessText = (text.IsChecked == true),

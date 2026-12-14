@@ -178,15 +178,16 @@ public sealed class ColorProcessingEngine
 		{
 			int count = PdfiumNative.FPDFPage_CountObjects(page);
 			_selectionInPdf = null;
-			PdfRect? region = opt.Region;
-			if (region.HasValue)
+			if (opt.Region is PdfRect region)
 			{
-				PdfRect valueOrDefault = region.GetValueOrDefault();
-				if (!PdfiumNative.FPDFPage_GetMediaBox(page, out var left, out var _, out var _, out var top))
+				// Use the effective page bounds from the same page we edit. The leaf
+				// dictionary may inherit MediaBox and CropBox from different ancestors.
+				if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds) ||
+					!RegionColorSelection.TryMapToPdf(region, bounds, out var selection))
 				{
 					throw new IOException("无法读取区域染色页面尺寸。");
 				}
-				_selectionInPdf = new PdfRect((double)left + valueOrDefault.X, (double)top - valueOrDefault.Y - valueOrDefault.Height, valueOrDefault.Width, valueOrDefault.Height);
+				_selectionInPdf = selection;
 			}
 			ProcessList((int i) => PdfiumNative.FPDFPage_GetObject(page, i), count, opt, res, 0, inheritedLayer: false, Matrix3x2.Identity);
 			if (res.PageChangedFlag)

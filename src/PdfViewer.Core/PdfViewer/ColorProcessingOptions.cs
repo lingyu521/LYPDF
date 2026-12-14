@@ -7,6 +7,7 @@ public sealed class ColorProcessingOptions
 {
 	public int[]? LayerIndices;
 
+	/// <summary>Selection in points from the top left of the unrotated visible page.</summary>
 	public PdfRect? Region;
 
 	public RegionColorMode RegionMode;
