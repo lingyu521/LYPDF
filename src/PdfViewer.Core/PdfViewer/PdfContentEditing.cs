@@ -835,12 +835,9 @@ public static class PdfContentEditing
 
 	private static void Origin(nint page, out double left, out double top)
 	{
-		if (!PdfiumNative.FPDFPage_GetMediaBox(page, out var left2, out var _, out var _, out var top2))
-		{
-			throw new IOException("Invalid page MediaBox.");
-		}
-		left = left2;
-		top = top2;
+		var bounds = PdfPageBox.ReadVisible(page);
+		left = bounds.Left;
+		top = bounds.Top;
 	}
 
 	private static PdfContentKind Kind(int kind)

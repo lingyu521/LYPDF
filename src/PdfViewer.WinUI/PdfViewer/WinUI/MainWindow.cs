@@ -1920,46 +1920,6 @@ public sealed partial class MainWindow : Window
 
 	private sealed record RegionViewport(int Page, double Zoom, int Rotation, bool AutoFit, bool WholePage, double H, double V);
 
-	private sealed record RegionGeometry(double W, double H, int Rotation, float L, float B, float R, float T, float CropL, float CropB, float CropR, float CropT)
-	{
-		public bool Supported
-		{
-			get
-			{
-				if (W > 0.0 && H > 0.0 && CropR > CropL && CropT > CropB && (double)CropL >= (double)L - 0.1 && (double)CropB >= (double)B - 0.1 && (double)CropR <= (double)R + 0.1)
-				{
-					return (double)CropT <= (double)T + 0.1;
-				}
-				return false;
-			}
-		}
-
-		public RegionBookmarkPage Frame => new RegionBookmarkPage(CropR - CropL, CropT - CropB, Rotation);
-
-		public OcrPageFrame OcrFrame => new OcrPageFrame(L, B, W, H, CropL, CropB, CropR - CropL, CropT - CropB, Rotation);
-
-		public bool Matches(RegionGeometry other)
-		{
-			if (Rotation == other.Rotation)
-			{
-				return new double[10]
-				{
-					W - other.W,
-					H - other.H,
-					L - other.L,
-					B - other.B,
-					R - other.R,
-					T - other.T,
-					CropL - other.CropL,
-					CropB - other.CropB,
-					CropR - other.CropR,
-					CropT - other.CropT
-				}.All((double v) => Math.Abs(v) < 0.1);
-			}
-			return false;
-		}
-	}
-
 	private sealed record RegionPreview(int Page, string[] Texts, string Title, string Status, bool NeedsReview = false, bool RegionValid = true);
 
 	private sealed record SnapWeightRequest(bool Enabled, TabSession? Session, PdfDocument? Document, PdfDocument? Comparison, int Sessions);
@@ -4254,7 +4214,7 @@ public sealed partial class MainWindow : Window
 	private MeasurementScale? CurrentPageMeasurementScale => AnnotsHere.LastOrDefault(a => a.PageMeasurementScale != null)?.PageMeasurementScale;
 
 	private MeasurementScale? CurrentMeasurementScale => _doc == null ? null : _viewerPreferences.MeasurementScalePerPage
-		? CurrentPageMeasurementScale : MeasurementScale.FromRatio(_viewerPreferences.MeasurementGlobalRatio);
+		? CurrentPageMeasurementScale : MeasurementScale.FromRatio(_viewerPreferences.MeasurementGlobalRatio, _doc.GetCachedUserUnit(_page));
 
 	private UndoRedoManager _undo => _s.Undo;
 
@@ -8786,7 +8746,8 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		var (num, num2) = doc.GetMediaBox(_page);
+		var visible = doc.GetVisibleBox(_page);
+		var (num, num2) = (visible.Width, visible.Height);
 		if (num <= 0.0 || num2 <= 0.0)
 		{
 			return;
@@ -8825,7 +8786,7 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		double num7 = CadDrawingMath.DisplaySpacing(_gridSpacingMillimetres * 2.834645669291339, k * Math.Max(0.01, _zoom), num5 - num3, num6 - num4);
+		double num7 = CadDrawingMath.DisplaySpacing(_gridSpacingMillimetres / PageMillimetresPerUnit, k * Math.Max(0.01, _zoom), num5 - num3, num6 - num4);
 		if (!double.IsFinite(num7) || num7 <= 0.0)
 		{
 			return;
@@ -13021,6 +12982,15 @@ public sealed partial class MainWindow : Window
 		return textSnap.Pick(num, num2) >= 0;
 	}
 
+	private static void SizeToolbarIconButton(ButtonBase button)
+	{
+		button.Width = 30;
+		button.MinHeight = button.Height = 28;
+		button.Padding = new Thickness(0);
+		button.HorizontalContentAlignment = HorizontalAlignment.Center;
+		button.VerticalContentAlignment = VerticalAlignment.Center;
+	}
+
 	internal async Task ApplyModeIconsAsync(bool force = false)
 	{
 		await ApplyOneModeIconAsync(TglModeSelect, "Select", force);
@@ -13043,11 +13013,7 @@ public sealed partial class MainWindow : Window
 			Windows.UI.Color color = CommandIconColor(btn.IsChecked == true);
 			if (btn.IsChecked == on && !(color != fg) && !(image2 == null))
 			{
-				btn.Padding = new Thickness(0.0);
-				btn.HorizontalContentAlignment = HorizontalAlignment.Center;
-				btn.VerticalContentAlignment = VerticalAlignment.Center;
-				btn.Width = 32.0;
-				btn.Height = 32.0;
+				SizeToolbarIconButton(btn);
 				image2.Tag = state;
 				btn.Content = image2;
 			}
@@ -13315,9 +13281,9 @@ public sealed partial class MainWindow : Window
 			{
 				using PdfDocument pdfDocument = new PdfDocument(path);
 				int num = Math.Clamp(pageIndex, 0, pdfDocument.PageCount - 1);
-				(double Width, double Height) mediaBox = pdfDocument.GetMediaBox(num);
-				double item = mediaBox.Width;
-				double item2 = mediaBox.Height;
+				var visible = pdfDocument.GetVisibleBox(num);
+				double item = visible.Width;
+				double item2 = visible.Height;
 				spec.VectorPdf = VectorSnapshot.Capture(pdfDocument, num, new PdfRect(0.0, 0.0, item, item2));
 				spec.VectorPdf = VectorSnapshot.RotatePage(spec.VectorPdf, pdfDocument.GetPageRotation(num));
 				using PdfDocument pdfDocument2 = new PdfDocument(spec.VectorPdf);
@@ -15046,6 +15012,8 @@ public sealed partial class MainWindow : Window
 		if (selSpec.Type == "text")
 		{
 			int nearest = -1;
+			if (CanRotateTextFrame(selSpec) && Dist(ToDip(TextRotationGrip(selSpec)), contentPt) <= 8.0)
+				return TextRotationHandle;
 			// Keep the center available for moving or double-clicking small text at low zoom.
 			var firstCorner = ToDip(handlePoints[0]);
 			double tolerance = Math.Min(6.0, 0.25 * Math.Min(
@@ -15287,6 +15255,14 @@ public sealed partial class MainWindow : Window
 			return true;
 
 		_geomMoved = true;
+		if (_textFrameDrag?.Rotation is { } rotation)
+		{
+			ClearGeometryControlSnap();
+			rotation.Drag(selSpec, _geomDownPage, new PdfPoint(x, y), curveAngleSnapOverride ?? DrawingShiftDown);
+			if (preview)
+				RebuildAnnotLayer(includeDraft: false, refreshPanels: true);
+			return true;
+		}
 		var previousSnap = _snapIndicator;
 		var previousKind = _snapKind;
 		var requested = _geometryControlStart.Offset(x - _geomDownPage.X, y - _geomDownPage.Y);
@@ -15761,7 +15737,7 @@ public sealed partial class MainWindow : Window
 		double item2 = tuple.Y0;
 		double item3 = tuple.X1;
 		double item4 = tuple.Y1;
-		if ((s.Type != "line" || s.Locked) &&
+		if (s.Type != "polygon" && (s.Type != "line" || s.Locked) &&
 			(s.Measurement is not { } measurement || !MeasurementGeometry.IsLinearDimension(measurement.Kind)))
 		{
 			Microsoft.UI.Xaml.Shapes.Rectangle rectangle = CreateAnnotationSelectionFrame(item, item2, item3, item4);
@@ -15812,6 +15788,8 @@ public sealed partial class MainWindow : Window
 		}
 		double num4 = 8.0 * num2;
 		PdfPoint[] handlePoints = GetHandlePoints(s);
+		if (CanRotateTextFrame(s))
+			DrawTextRotationGrip(s, handlePoints[1], num2, stroke, fill);
 		for (int i = 0; i < handlePoints.Length; i++)
 		{
 			PdfPoint pdfPoint = handlePoints[i];
@@ -16733,17 +16711,14 @@ public sealed partial class MainWindow : Window
 					}
 					try
 					{
-						if (!PdfiumNative.FPDFPage_GetMediaBox(num2, out var left, out var bottom, out var right, out var top))
+						var visible = PdfPageBox.ReadVisible(num2);
+						PdfiumNative.FS_POINTF[] array = region.Select(p =>
 						{
-							throw new IOException(UiText.L("擦除页面尺寸无效。"));
-						}
-						PdfiumNative.FS_POINTF[] array = region.Select((PdfPoint p) => new PdfiumNative.FS_POINTF
-						{
-							x = (float)((double)left + p.X),
-							y = (float)((double)top - p.Y)
+							var native = visible.ToPdf(p);
+							return new PdfiumNative.FS_POINTF { x = (float)native.X, y = (float)native.Y };
 						}).ToArray();
 						int num3 = PdfiumNative.FPDFPage_EraseContent(num2, array, array.Length);
-						Logger.Info($"[ERASE] native processed={num3} media=({left},{bottom},{right},{top})");
+						Logger.Info($"[ERASE] native processed={num3} visible={visible}");
 						if (num3 < 0)
 						{
 							throw new IOException(UiText.L("原生擦除失败。"));
@@ -20097,10 +20072,7 @@ public sealed partial class MainWindow : Window
 					missing++;
 					continue;
 				}
-				btn.Padding = new Thickness(0.0);
-				btn.HorizontalContentAlignment = HorizontalAlignment.Center;
-				btn.VerticalContentAlignment = VerticalAlignment.Center;
-				btn.Height = 32.0;
+				SizeToolbarIconButton(btn);
 				btn.Content = image;
 				ok++;
 			}
@@ -22457,6 +22429,7 @@ public sealed partial class MainWindow : Window
 		bool perPage = _viewerPreferences.MeasurementScalePerPage;
 		if (!calibrate && !perPage)
 			return false;
+		double userUnit = doc.GetCachedUserUnit(page);
 		var currentScale = CurrentMeasurementScale;
 		string calibrationUnit = DefaultMeasurementLengthUnit;
 		NumberBox value = new NumberBox
@@ -22464,7 +22437,7 @@ public sealed partial class MainWindow : Window
 			Header = (calibrate ? UiText.L("已知实际长度") : UiText.L("比例分母（1 : n）")),
 			Minimum = 1E-06,
 			Value = calibrate ? 1000.0 / MeasurementGeometry.UnitMillimetres(calibrationUnit)
-				: currentScale?.RatioDenominator() ?? _viewerPreferences.MeasurementGlobalRatio,
+				: currentScale?.RatioDenominator(userUnit) ?? _viewerPreferences.MeasurementGlobalRatio,
 			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
 		};
 		ComboBox unit = MeasurementUnits(calibrationUnit);
@@ -22512,8 +22485,8 @@ public sealed partial class MainWindow : Window
 			try
 			{
 				result = (calibrate ? MeasurementScale.Calibrate(first.Value, second.Value, value.Value,
-					((AnnotationMeasurementUnitChoice)unit.SelectedItem).Unit) : MeasurementScale.FromRatio(value.Value));
-				if (!perPage && !ValidMeasurementRatio(result.RatioDenominator()))
+					((AnnotationMeasurementUnitChoice)unit.SelectedItem).Unit) : MeasurementScale.FromRatio(value.Value, userUnit));
+				if (!perPage && !ValidMeasurementRatio(result.RatioDenominator(userUnit)))
 					throw new ArgumentException(UiText.L("请输入有效的全局测量比例。"));
 			}
 			catch (ArgumentException ex)
@@ -22536,7 +22509,7 @@ public sealed partial class MainWindow : Window
 		}
 		else
 		{
-			var settings = CaptureMeasurementSettings() with { GlobalRatio = result.RatioDenominator() };
+			var settings = CaptureMeasurementSettings() with { GlobalRatio = result.RatioDenominator(userUnit) };
 			if (!TrySaveMeasurementSettings(settings, preferencesPath, out string saveError))
 			{
 				TxtStatus.Text = saveError;
@@ -22898,7 +22871,7 @@ public sealed partial class MainWindow : Window
 				continue;
 			}
 			Windows.UI.Color fg = CommandIconColor(button is ToggleButton { IsChecked: true });
-			Microsoft.UI.Xaml.Controls.Image image = await Icons.CreateAsync(key, 24.0, fg);
+			Microsoft.UI.Xaml.Controls.Image image = await Icons.CreateAsync(key, 20.0, fg);
 			if (generation != _measurementIconGeneration || _shutdownRequested)
 			{
 				break;
@@ -27708,6 +27681,11 @@ public sealed partial class MainWindow : Window
 			}
 			PropTextFont.SelectedItem = FormattedTextOutlineProvider.InstalledName(selSpec.FontFamily);
 			PropTextSize.Value = selSpec.FontSize;
+			bool simpleText = selSpec.Type == "text" && !selSpec.HasCallout && !HasMultipleAnnotationSelection;
+			PropTextRotation.Visibility = simpleText ? Visibility.Visible : Visibility.Collapsed;
+			PropTextRotation.IsEnabled = simpleText && CanRotateTextFrame(selSpec);
+			PropTextRotation.Value = simpleText ? Math.Round(TextFrameRotation.Normalize(selSpec.Rotation), 4) : 0;
+			Grid.SetColumnSpan(PropTextSize, simpleText ? 1 : 2);
 			bool flag = ((selSpec == _inlineTextSpec) ? _inlineFrame : selSpec.TextFrame);
 			PropTextAlignment.SelectedIndex = selSpec == _inlineTextSpec ? _inlineAlignment : selSpec.TextAlignment;
 			PropTextFrame.IsChecked = flag;
@@ -27725,7 +27703,7 @@ public sealed partial class MainWindow : Window
 			PropTextFrameColor.IsEnabled = !selSpec.Locked & flag;
 			SelectAciItem(PropLineColor, selSpec.Color);
 			PropLineColor.Header = selSpec.HasCallout ? UiText.L("文字与引线颜色")
-				: selSpec.Type == "text" ? UiText.L("文字颜色") : null;
+				: selSpec.Type == "text" ? UiText.L("文字颜色") : UiText.L("线条颜色");
 			AnnotSpec? selectedFill = selectedAnnotationSet.FirstOrDefault(HasShapeFillProperties);
 			AnnotSpec fillSpec = selectedFill ?? selSpec;
 			SelectFillColorItem(PropFillColor, fillSpec.FillColor);
@@ -28586,6 +28564,8 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	private double PageMillimetresPerUnit => (_doc?.GetCachedUserUnit(_page) ?? 1) * 25.4 / 72;
+
 	private void UpdateGeometry(AnnotSpec spec)
 	{
 		if (spec.Pts.Count == 0)
@@ -28599,14 +28579,14 @@ public sealed partial class MainWindow : Window
 			propGeoX.Text = text5;
 			return;
 		}
-		double num = spec.Pts.Min((PdfPoint p) => p.X);
-		double num2 = spec.Pts.Min((PdfPoint p) => p.Y);
-		double num3 = spec.Pts.Max((PdfPoint p) => p.X);
-		double num4 = spec.Pts.Max((PdfPoint p) => p.Y);
-		PropGeoX.Text = (num / 2.834645669291339).ToString("F1");
-		PropGeoY.Text = (num2 / 2.834645669291339).ToString("F1");
-		PropGeoW.Text = ((num3 - num) / 2.834645669291339).ToString("F1");
-		PropGeoH.Text = ((num4 - num2) / 2.834645669291339).ToString("F1");
+		var points = spec.Type == "text" && !spec.HasCallout && spec.Pts.Count >= 2
+			? TextAnnotationGeometry.Frame(spec) : spec.Pts;
+		double left = points.Min(p => p.X), top = points.Min(p => p.Y);
+		double mm = PageMillimetresPerUnit;
+		PropGeoX.Text = (left * mm).ToString("F1");
+		PropGeoY.Text = (top * mm).ToString("F1");
+		PropGeoW.Text = ((points.Max(p => p.X) - left) * mm).ToString("F1");
+		PropGeoH.Text = ((points.Max(p => p.Y) - top) * mm).ToString("F1");
 	}
 
 	private void PropFillScale_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs e)
@@ -29239,43 +29219,8 @@ public sealed partial class MainWindow : Window
 
 	private static RegionBookmarkPage VisibleBookmarkFrame(PdfDocument doc, int page)
 	{
-		(double Width, double Height) pageSize = doc.GetPageSize(page);
-		double item = pageSize.Width;
-		double item2 = pageSize.Height;
-		int pageRotation = doc.GetPageRotation(page);
-		if (pageRotation % 2 != 0)
-		{
-			return new RegionBookmarkPage(item2, item, pageRotation);
-		}
-		return new RegionBookmarkPage(item, item2, pageRotation);
-	}
-
-	private static RegionGeometry RegionPageGeometry(PdfDocument doc, int index)
-	{
-		nint num = PdfiumNative.FPDF_LoadPageMetadata(doc.DocPtr, index);
-		if (num == IntPtr.Zero)
-		{
-			throw new IOException(UiText.L("无法加载页面。"));
-		}
-		try
-		{
-			if (!PdfiumNative.FPDFPage_GetMediaBox(num, out var left, out var bottom, out var right, out var top))
-			{
-				throw new IOException(UiText.L("无法读取页面尺寸。"));
-			}
-			if (!PdfiumNative.FPDFPage_GetCropBox(num, out var left2, out var bottom2, out var right2, out var top2))
-			{
-				left2 = left;
-				bottom2 = bottom;
-				right2 = right;
-				top2 = top;
-			}
-			return new RegionGeometry(right - left, top - bottom, doc.GetPageRotation(index), left, bottom, right, top, left2, bottom2, right2, top2);
-		}
-		finally
-		{
-			PdfiumNative.FPDF_ClosePage(num);
-		}
+		var visible = doc.GetVisibleBox(page);
+		return new RegionBookmarkPage(visible.Width, visible.Height, doc.GetPageRotation(page));
 	}
 
 	private async Task<List<RegionPreview>> ExtractBookmarkPreviewAsync(TabSession session, PdfDocument doc, int version, int referencePage, PdfRect[] regions, int[] pages, string template, CancellationToken cancellation, Action<int, int>? progress = null, RegionBookmarkPlacement? placement = null, OcrStrategy strategy = OcrStrategy.NativeOnly, bool correctDrawingFrame = false, bool singleLine = true)
@@ -29283,13 +29228,13 @@ public sealed partial class MainWindow : Window
 		return await Task.Run(async () =>
 		{
 			List<RegionPreview> rows = new List<RegionPreview>();
-			RegionGeometry reference;
+			PdfPageGeometry reference;
 			using (await PdfiumGate.EnterAsync())
 			{
 				Check();
-				reference = RegionPageGeometry(doc, referencePage);
+				reference = doc.GetPageGeometry(referencePage);
 			}
-			if (!reference.Supported)
+			if (!reference.HasValidCrop)
 			{
 				throw new IOException(UiText.L("参考页裁剪边界无效。"));
 			}
@@ -29313,11 +29258,11 @@ public sealed partial class MainWindow : Window
 			int[] array = pages;
 			foreach (int page in array)
 			{
-				RegionGeometry current;
+				PdfPageGeometry current;
 				using (await PdfiumGate.EnterAsync())
 				{
 					Check();
-					current = RegionPageGeometry(doc, page);
+					current = doc.GetPageGeometry(page);
 				}
 				PdfPoint? pdfPoint = null;
 				if (correctDrawingFrame)
@@ -29329,7 +29274,7 @@ public sealed partial class MainWindow : Window
 					}
 				}
 				List<PdfRect> mapped = new List<PdfRect>();
-				bool flag = current.Supported;
+				bool flag = current.HasValidCrop;
 				PdfRect[] array2 = regions;
 				PdfRect mapped2;
 				for (int j = 0; j < array2.Length; mapped.Add(mapped2), j++)
@@ -29367,7 +29312,7 @@ public sealed partial class MainWindow : Window
 					foreach (PdfRect item in mapped)
 					{
 						Check();
-						PdfRect visibleRegion = current.OcrFrame.VisibleRegion;
+						var visibleRegion = current.VisibleOffset;
 						PdfRect value = new PdfRect(item.X + visibleRegion.X, item.Y + visibleRegion.Y, item.Width, item.Height);
 						List<OcrResult> list = results;
 						list.Add(await Ocr.RecognizeAsync(doc, version, page, value, strategy, _ocrQuality, Current, cancellation, null, singleLine ? OcrRecognitionMode.SingleLine : OcrRecognitionMode.Automatic));
@@ -29394,7 +29339,6 @@ public sealed partial class MainWindow : Window
 					list2.Add(new RegionPreview(page2, texts, title, status, flag2));
 				}
 				progress?.Invoke(rows.Count, pages.Length);
-				current = null;
 			}
 			return rows.OrderBy((RegionPreview r) => r.Page).ToList();
 		}, cancellation);
@@ -29406,7 +29350,7 @@ public sealed partial class MainWindow : Window
 				throw new OperationCanceledException(UiText.L("文档或内容已改变，请重新框选。"));
 			}
 		}
-		PdfPoint? Corner(int page, RegionGeometry geometry)
+		PdfPoint? Corner(int page, PdfPageGeometry geometry)
 		{
 			Check();
 			PdfRect pdfRect = DrawingFrameRegistration.SearchWindow(geometry.Frame);
@@ -30572,8 +30516,8 @@ public sealed partial class MainWindow : Window
 		return new (ButtonBase, string, double)[13]
 		{
 			(TglFormatPainter, "FormatPainter", 20.0),
-			(BtnClearAnnots, "Clear", 24.0),
-			(BtnFlatten, "Flatten", 24.0),
+			(BtnClearAnnots, "Clear", 20.0),
+			(BtnFlatten, "Flatten", 20.0),
 			(BtnInsertImage, "InsertImage", 20.0),
 			(BtnPanelBookmark, "PanelBookmarks", 20.0),
 			(BtnPanelPage, "PanelPages", 20.0),
@@ -30581,9 +30525,9 @@ public sealed partial class MainWindow : Window
 			(BtnPanelProp, "PanelProperties", 20.0),
 			(BtnPanelLayers, "PanelLayers", 20.0),
 			(BtnPanelFind, "Search", 20.0),
-			(BtnDrawingTemplate, "DrawingTemplate", 24.0),
-			(BtnDrawingDirectory, "DrawingDirectory", 24.0),
-			(BtnDrawingRename, "DrawingRename", 24.0)
+			(BtnDrawingTemplate, "DrawingTemplate", 20.0),
+			(BtnDrawingDirectory, "DrawingDirectory", 20.0),
+			(BtnDrawingRename, "DrawingRename", 20.0)
 		};
 	}
 
@@ -32547,8 +32491,8 @@ public sealed partial class MainWindow : Window
 		{
 			Grid grid = new Grid
 			{
-				ColumnSpacing = 8.0,
-				RowSpacing = 6.0,
+				ColumnSpacing = 6.0,
+				RowSpacing = 3.0,
 				HorizontalAlignment = HorizontalAlignment.Stretch
 			};
 			grid.ColumnDefinitions.Add(new ColumnDefinition
@@ -34926,11 +34870,7 @@ public sealed partial class MainWindow : Window
 				if (!(image2 == null))
 				{
 					image2.Tag = state;
-					button.Width = 36.0;
-					button.Height = 32.0;
-					button.Padding = new Thickness(0.0);
-					button.HorizontalContentAlignment = HorizontalAlignment.Center;
-					button.VerticalContentAlignment = VerticalAlignment.Center;
+					SizeToolbarIconButton(button);
 					button.Content = image2;
 				}
 			}
@@ -35590,7 +35530,7 @@ public sealed partial class MainWindow : Window
 			}
 			if (frame.Id == "Annotations")
 			{
-				toolbarFlowPanel.Padding = new Thickness(4.0);
+				toolbarFlowPanel.Padding = new Thickness(2.0);
 			}
 			foreach (Border item4 in toolbarFlowPanel.Children.OfType<Border>())
 			{
@@ -35602,6 +35542,10 @@ public sealed partial class MainWindow : Window
 		{
 			ConfigureNavigationToolbar(flag3);
 		}
+		if (content.Content is ToolbarFlowPanel panel)
+			foreach (var button in panel.Children.OfType<ButtonBase>())
+				if (button.Width == 30 || button.Content is Microsoft.UI.Xaml.Controls.Image)
+					SizeToolbarIconButton(button);
 		MeasureToolbarContent(frame, flag3, flag);
 		frame.Shell.SizeChanged -= ToolbarShellSizeChanged;
 		frame.Shell.SizeChanged += ToolbarShellSizeChanged;
@@ -39667,7 +39611,8 @@ public sealed partial class MainWindow : Window
 			SelectionLayer.Height = num2;
 			CopiedSnapshotLayer.Width = num;
 			CopiedSnapshotLayer.Height = num2;
-			var (pt, pt2) = doc.GetMediaBox(_page);
+			var visible = doc.GetVisibleBox(_page);
+			var (pt, pt2) = (visible.Width, visible.Height);
 			InlineTextLayer.Width = ViewportZoomMath.PtToDip(pt);
 			InlineTextLayer.Height = ViewportZoomMath.PtToDip(pt2);
 			SelRotate.Angle = num3;
@@ -40162,9 +40107,9 @@ public sealed partial class MainWindow : Window
 			(double X, double Y) tuple = ToPagePt(contentPt);
 			double item = tuple.X;
 			double item2 = tuple.Y;
-			(double Width, double Height) mediaBox = doc.GetMediaBox(_page);
-			double item3 = mediaBox.Width;
-			double item4 = mediaBox.Height;
+			var visible = doc.GetVisibleBox(_page);
+			double item3 = visible.Width;
+			double item4 = visible.Height;
 			double num = item;
 			double num2 = item4 - item2;
 			if (num < 0.0 || num2 < 0.0 || num > item3 || num2 > item4)
@@ -40172,7 +40117,8 @@ public sealed partial class MainWindow : Window
 				StPos.Text = "";
 				return;
 			}
-			StPos.Text = $"X {num / 72.0 * 25.4:0.00} · Y {num2 / 72.0 * 25.4:0.00} mm";
+			double mm = PageMillimetresPerUnit;
+			StPos.Text = $"X {num * mm:0.00} · Y {num2 * mm:0.00} mm";
 		}
 		catch
 		{

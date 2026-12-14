@@ -439,6 +439,8 @@ internal static class CadPdfPageUnits
 			{
 				throw new IOException("Cyclic PDF cross-reference chain.");
 			}
+			if ((uint)position >= (uint)bytes.Length)
+				throw new IOException("PDF cross-reference offset is outside the file.");
 			_pos = position;
 			if (Token() != "xref")
 			{
@@ -829,26 +831,31 @@ internal static class CadPdfPageUnits
 
 	private static readonly ConditionalWeakTable<PdfDocument, Cache> Caches = new ConditionalWeakTable<PdfDocument, Cache>();
 
+	// Bounded, read-only fast path for plain page trees. The document retains
+	// only geometry, never the parser, decoded streams or native handles.
+	internal sealed record PageTree(double[] Units, PdfRect?[] MediaBoxes);
+
+	internal static PageTree? TryReadSourceGeometry(byte[] source, int count)
+	{
+		try
+		{
+			var parser = new Parser(source, inspectVectorPlot: true);
+			var units = parser.ReadPages();
+			return units.Length == count ? new PageTree(units, parser.MediaBoxes.ToArray()) : null;
+		}
+		catch (Exception error) when (error is IOException or OverflowException or NotSupportedException or ArgumentException)
+		{
+			return null;
+		}
+	}
+
 	public static double[] Read(PdfDocument document)
 	{
 		if (Caches.TryGetValue(document, out Cache value) && value.Revision == document.ContentVersion)
 		{
 			return value.Units;
 		}
-		byte[] bytes;
-		if (document.HasSignatures)
-		{
-			bytes = document.GetOriginalBytes();
-		}
-		else
-		{
-			using MemoryStream memoryStream = new MemoryStream();
-			if (!PdfiumSave.SaveTo(document.DocPtr, memoryStream).ok)
-			{
-				throw new IOException("CAD page-unit inspection could not create a read-only snapshot.");
-			}
-			bytes = memoryStream.ToArray();
-		}
+		byte[] bytes = SnapshotBytes(document);
 		Parser parser = new Parser(bytes);
 		double[] array = parser.ReadPages();
 		if (array.Length != document.PageCount)
@@ -860,14 +867,23 @@ internal static class CadPdfPageUnits
 		return array;
 	}
 
+	private static Cache? Current(PdfDocument document) =>
+		Caches.TryGetValue(document, out var cache) && cache.Revision == document.ContentVersion ? cache : null;
+
+	internal static PdfRect? CachedMediaBox(PdfDocument document, int page) => Current(document)?.MediaBoxes[page];
+	internal static double? CachedUnit(PdfDocument document, int page) => Current(document)?.Units[page];
+
+	internal static PageTree ReadGeometry(PdfDocument document)
+	{
+		var units = Read(document);
+		var cache = Current(document) ?? throw new IOException("PDF page tree changed during geometry inspection.");
+		return new PageTree(units, cache.MediaBoxes);
+	}
+
 	internal static PdfRect? ReadMediaBox(PdfDocument document, int page)
 	{
 		Read(document);
-		if (!Caches.TryGetValue(document, out Cache value))
-		{
-			return null;
-		}
-		return value.MediaBoxes[page];
+		return CachedMediaBox(document, page);
 	}
 
 	public static double[] ReadForExport(PdfDocument document, IReadOnlyList<int> selected)

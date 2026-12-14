@@ -16568,5 +16568,20 @@
     "key": "S_0e90547f308e",
     "zhCN": "{0}已完成，可拖动控制点调整。",
     "enUS": "{0} created. Drag its control points to adjust it."
+  },
+  {
+    "key": "S_98eeb3717a1b",
+    "zhCN": "旋转角度 (°)",
+    "enUS": "Rotation (°)"
+  },
+  {
+    "key": "S_91dce531d275",
+    "zhCN": "旋转文本框",
+    "enUS": "Rotate text box"
+  },
+  {
+    "key": "S_0c23adb947a0",
+    "zhCN": "拖动圆点旋转，按住 Shift 每 15° 吸附。",
+    "enUS": "Drag the round handle to rotate. Hold Shift to snap to 15° increments."
   }
 ]

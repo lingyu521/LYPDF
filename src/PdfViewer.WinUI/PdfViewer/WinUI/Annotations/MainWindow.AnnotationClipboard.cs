@@ -228,7 +228,7 @@ public sealed partial class MainWindow
 			}
 			try
 			{
-				return new AnnotationPageFrame(OcrPdfRenderer.Frame(document, page));
+				return new AnnotationPageFrame(OcrPdfRenderer.Frame(document, page), document.GetCachedUserUnit(page));
 			}
 			catch (IOException)
 			{
@@ -521,14 +521,15 @@ public sealed partial class MainWindow
 			{
 				return true;
 			}
-			(double Width, double Height) mediaBox = document.GetMediaBox(page);
-			double item = mediaBox.Width;
-			double item2 = mediaBox.Height;
+			var visible = document.GetVisibleBox(page);
+			double item = visible.Width;
+			double item2 = visible.Height;
 			double num3 = -(document.GetPageRotation(page) * 90 + NormRot());
 			bool flag = Math.Abs(num3 % 180.0) > 1.0;
 			(double Width, double Height) tuple = ImagePhysicalDimensions(decoder);
-			double item3 = tuple.Width;
-			double item4 = tuple.Height;
+			double unit = document.GetCachedUserUnit(page);
+			double item3 = tuple.Width / unit;
+			double item4 = tuple.Height / unit;
 			byte[] vectorPdf = VectorSnapshot.FromImage(pixels, (int)w, (int)h, item3, item4);
 			PdfPoint pdfPoint = at ?? ClipboardPastePoint(new Windows.Foundation.Point(Scroller.ViewportWidth / 2.0, Scroller.ViewportHeight / 2.0));
 			double num4 = (flag ? item4 : item3);
@@ -672,9 +673,9 @@ public sealed partial class MainWindow
 			return;
 		}
 		double num = (flag ? pdfRect.Width : pdfRect.Height);
-		if (!(Math.Abs(result - num * 25.4 / 72.0) < 0.051))
+		if (!(Math.Abs(result - num * PageMillimetresPerUnit) < 0.051))
 		{
-			double num2 = result * 72.0 / 25.4;
+			double num2 = result / PageMillimetresPerUnit;
 			double num3 = (flag ? (num2 / pdfRect.Width) : 1.0);
 			double num4 = (flag ? 1.0 : (num2 / pdfRect.Height));
 			if (PropImageKeepAspect.IsChecked == true || DrawingShiftDown)

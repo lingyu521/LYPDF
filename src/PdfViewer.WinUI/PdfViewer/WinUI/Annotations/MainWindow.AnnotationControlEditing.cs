@@ -83,6 +83,7 @@ public sealed partial class MainWindow
 			? ArcRotationGrip(arc) : AnnotationArcGeometry.EditHandlePoint(arc, (ArcEditHandle)_geomVertex),
 		GeomDrag.Vertex => annotation.HasCallout
 			? AnnotationCalloutGeometry.Controls(annotation)[_geomVertex] : annotation.Pts[_geomVertex],
+		GeomDrag.Resize when _geomHandle == TextRotationHandle => TextRotationGrip(annotation),
 		_ => GetHandlePoints(annotation)[_geomHandle]
 	};
 
@@ -112,7 +113,7 @@ public sealed partial class MainWindow
 		}
 		if (allowGrid && _gridSnapEnabled)
 		{
-			var grid = CadDrawingMath.SnapGrid(point, _gridSpacingMillimetres * 2.834645669291339);
+			var grid = CadDrawingMath.SnapGrid(point, _gridSpacingMillimetres / PageMillimetresPerUnit);
 			if (allowed == null || allowed(grid))
 				return Mark(grid, "格栅点");
 		}

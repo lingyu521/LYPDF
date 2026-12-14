@@ -7,25 +7,8 @@ public static class RegionColorSelection
 {
 	public const double BoundaryTolerance = 0.0001;
 
-	internal static bool TryMapToPdf(PdfRect region, PdfiumNative.FS_RECTF bounds, out PdfRect selection)
-	{
-		selection = default;
-		if (!float.IsFinite(bounds.left) || !float.IsFinite(bounds.top) ||
-			!float.IsFinite(bounds.right) || !float.IsFinite(bounds.bottom) ||
-			bounds.right <= bounds.left || bounds.top <= bounds.bottom)
-			return false;
-
-		// PDF object coordinates point up. The selection is already independent of rotation.
-		double left = bounds.left + region.X;
-		double bottom = bounds.top - region.Y - region.Height;
-		if (!double.IsFinite(left) || !double.IsFinite(bottom) ||
-			!double.IsFinite(left + region.Width) || !double.IsFinite(bottom + region.Height) ||
-			region.Width <= 0 || region.Height <= 0)
-			return false;
-
-		selection = new PdfRect(left, bottom, region.Width, region.Height);
-		return true;
-	}
+	internal static bool TryMapToPdf(PdfRect region, PdfiumNative.FS_RECTF bounds, out PdfRect selection) =>
+		PdfPageBox.FromNative(bounds).TryToPdf(region, out selection);
 
 	public static bool Matches(PdfRect bounds, Matrix3x2 ancestor, PdfRect selection, RegionColorMode mode)
 	{

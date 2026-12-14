@@ -16,7 +16,11 @@ public sealed record MeasurementScale(double MillimetresPerPoint, string Source 
 		return measurementScale;
 	}
 
-	public double RatioDenominator() => MillimetresPerPoint / PaperMillimetresPerPoint;
+	public double RatioDenominator(double userUnit = 1.0)
+	{
+		Positive(userUnit);
+		return MillimetresPerPoint / (PaperMillimetresPerPoint * userUnit);
+	}
 
 	public static MeasurementScale Calibrate(PdfPoint a, PdfPoint b, double actualLength, string unit)
 	{

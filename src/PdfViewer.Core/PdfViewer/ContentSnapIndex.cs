@@ -231,13 +231,10 @@ public sealed class ContentSnapIndex
 		{
 			throw new IOException("吸附页面加载失败。");
 		}
-		if (!PdfiumNative.FPDFPage_GetMediaBox(num, out var originX, out var _, out var _, out var top))
-		{
-			PdfiumNative.FPDF_ClosePage(num);
-			throw new IOException("吸附页面尺寸无效。");
-		}
+		PdfPageBox bounds;
 		try
 		{
+			bounds = PdfPageBox.ReadVisible(num);
 			PdfiumNative.FS_MATRIX parent = new PdfiumNative.FS_MATRIX
 			{
 				a = 1f,
@@ -261,7 +258,7 @@ public sealed class ContentSnapIndex
 				{
 					throw new IOException("页面矢量超过两百万线段，请分区处理。");
 				}
-				result.Add(new Segment(new PdfPoint(a.X - (double)originX, (double)top - a.Y), new PdfPoint(b.X - (double)originX, (double)top - b.Y), curveId));
+				result.Add(new Segment(bounds.FromPdf(a), bounds.FromPdf(b), curveId));
 			}
 		}
 		static PdfiumNative.FS_MATRIX Compose(PdfiumNative.FS_MATRIX child, PdfiumNative.FS_MATRIX fS_MATRIX)

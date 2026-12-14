@@ -244,7 +244,7 @@ public static class PdfTextUrlWatermark
 
 	private static PageProof CaptureProof(PdfDocument doc, int index, PageText page, HashSet<nint>? excludedText)
 	{
-		if (!PdfiumNative.FPDF_GetPageBoundingBox(page.Page, out var bounds))
+		if (!PdfPageBox.TryReadVisible(page.Page, out var bounds))
 		{
 			throw new IOException("无法核对页面边界。");
 		}

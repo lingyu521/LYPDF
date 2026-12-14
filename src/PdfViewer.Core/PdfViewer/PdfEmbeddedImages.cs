@@ -34,10 +34,7 @@ public static class PdfEmbeddedImages
 		}
 		try
 		{
-			if (!PdfiumNative.FPDFPage_GetMediaBox(num, out var left, out var _, out var _, out var top))
-			{
-				throw new IOException("Invalid image page bounds.");
-			}
+			var bounds = PdfPageBox.ReadVisible(num);
 			List<PdfEmbeddedImage> result = new List<PdfEmbeddedImage>();
 			int visits = 0;
 			int num2 = PdfiumNative.FPDFPage_CountObjects(num);
@@ -106,7 +103,7 @@ public static class PdfEmbeddedImages
 				PdfPoint Convert(double x, double y)
 				{
 					PdfPoint pdfPoint = matrix2.Map(x, y);
-					return new PdfPoint(pdfPoint.X - (double)left, (double)top - pdfPoint.Y);
+					return bounds.FromPdf(pdfPoint);
 				}
 			}
 		}

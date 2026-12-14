@@ -18,7 +18,7 @@ public static class PdfPageReplacement
 			throw new ArgumentException("Target and source page lists must have the same length and unique targets.");
 		}
 
-		var oldPages = targetPages.Select(index => InspectPage(target.DocPtr, index)).ToArray();
+		var oldPages = targetPages.Select(index => InspectPage(target, index)).ToArray();
 		target.ReleasePageCache();
 		if (source.Pages.Distinct().Count() == source.Pages.Length)
 		{
@@ -68,7 +68,7 @@ public static class PdfPageReplacement
 				{
 					continue;
 				}
-				var after = PageFrame(page);
+				var after = PageFrame(result, targetPages[i]);
 				for (int j = 0; j < before.Count; j++)
 				{
 					nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, j);
@@ -117,9 +117,9 @@ public static class PdfPageReplacement
 		return Save(result.DocPtr);
 	}
 
-	private static (int Count, double Height, PdfiumNative.FS_RECTF Crop) InspectPage(nint doc, int index)
+	private static (int Count, double Height, PdfiumNative.FS_RECTF Crop) InspectPage(PdfDocument doc, int index)
 	{
-		nint page = LoadMetadata(doc, index);
+		nint page = LoadMetadata(doc.DocPtr, index);
 		try
 		{
 			int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
@@ -127,7 +127,7 @@ public static class PdfPageReplacement
 			{
 				return (0, 0, default);
 			}
-			var (height, crop) = PageFrame(page);
+			var (height, crop) = PageFrame(doc, index);
 			return (count, height, crop);
 		}
 		finally
@@ -148,15 +148,12 @@ public static class PdfPageReplacement
 			right > newCrop.right + tolerance || bottom < newCrop.bottom - tolerance || top > newCrop.top + tolerance);
 	}
 
-	private static (double Height, PdfiumNative.FS_RECTF Crop) PageFrame(nint page)
+	private static (double Height, PdfiumNative.FS_RECTF Crop) PageFrame(PdfDocument document, int index)
 	{
-		if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var crop) ||
-			!PdfiumNative.FPDFPage_GetMediaBox(page, out _, out float bottom, out _, out float top) ||
-			!float.IsFinite(top - bottom) || top <= bottom)
-		{
+		var geometry = document.GetPageGeometry(index);
+		if (!geometry.HasValidCrop)
 			throw new IOException("无法校验批注所在页面的页框。");
-		}
-		return (top - bottom, crop);
+		return (geometry.Media.Height, geometry.Visible.Native);
 	}
 
 	private static nint LoadMetadata(nint document, int index)

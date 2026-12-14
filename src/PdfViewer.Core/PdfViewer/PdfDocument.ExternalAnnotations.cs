@@ -215,7 +215,7 @@ public sealed partial class PdfDocument
 
 		ChangeExternalStyledLine(item, (page, annotation) =>
 		{
-			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds))
+			if (!PdfPageBox.TryReadVisible(page, out var bounds))
 				return false;
 			var first = new PdfiumNative.FS_POINTF { x = (float)(bounds.left + start.X), y = (float)(bounds.top - start.Y) };
 			var second = new PdfiumNative.FS_POINTF { x = (float)(bounds.left + end.X), y = (float)(bounds.top - end.Y) };
@@ -231,7 +231,7 @@ public sealed partial class PdfDocument
 
 		ChangeExternalStyledLine(item, (page, annotation) =>
 		{
-			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds))
+			if (!PdfPageBox.TryReadVisible(page, out var bounds))
 				return false;
 			var vertices = new PdfiumNative.FS_POINTF[current.Count];
 			for (int i = 0; i < vertices.Length; i++)
@@ -423,7 +423,7 @@ public sealed partial class PdfDocument
 		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
 		if (count > 0)
 		{
-			bool hasBounds = PdfiumNative.FPDF_GetPageBoundingBox(page, out var pageBounds);
+			bool hasBounds = PdfPageBox.TryReadVisible(page, out var pageBounds);
 			for (int i = 0; i < count; i++)
 			{
 				nint annot = PdfiumNative.FPDFPage_GetAnnot(page, i);
@@ -584,8 +584,8 @@ public sealed partial class PdfDocument
 		if (!_annotationAppearanceUsage.TryGetValue(index, out var appearance))
 		{
 			// Managed annotation points use the zero-origin media box convention.
-			double? height = PdfiumNative.FPDFPage_GetMediaBox(page, out var left, out var bottom, out _, out var top) &&
-				left == 0 && bottom == 0 ? top : null;
+			var media = KnownMediaBox(index);
+			double? height = media.IsValid && media.Left == 0 && media.Bottom == 0 ? media.Top : null;
 			appearance = AnnotationAppearanceInterop.Classify(page, height);
 			_annotationAppearanceUsage.Add(index, appearance);
 		}

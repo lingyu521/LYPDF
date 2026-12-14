@@ -1,5 +1,4 @@
 using System.Linq;
-using PdfViewer.Cad;
 using PdfViewer.Ocr;
 
 namespace PdfViewer.Annotations;
@@ -20,6 +19,6 @@ public sealed record AnnotationPageFrame(OcrPageFrame Frame, double UserUnit = 1
 
 	public static AnnotationPageFrame Read(PdfDocument document, int page)
 	{
-		return new AnnotationPageFrame(OcrPdfRenderer.Frame(document, page), CadPdfPageUnits.Read(document)[page]);
+		return new AnnotationPageFrame(OcrPdfRenderer.Frame(document, page), document.GetPageUserUnit(page));
 	}
 }

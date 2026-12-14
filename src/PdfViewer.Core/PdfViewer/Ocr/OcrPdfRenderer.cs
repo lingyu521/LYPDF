@@ -3,47 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using PdfViewer.Cad;
 
 namespace PdfViewer.Ocr;
 
 public static class OcrPdfRenderer
 {
-	public static OcrPageFrame Frame(PdfDocument doc, int page)
-	{
-		nint num = PdfiumNative.FPDF_LoadPageMetadata(doc.DocPtr, page);
-		if (num == IntPtr.Zero)
-		{
-			throw new IOException("无法读取 OCR 页面。");
-		}
-		try
-		{
-			PdfRect? pdfRect = null;
-			if (PdfiumNative.FPDFPage_GetMediaBox(num, out var left, out var bottom, out var right, out var top) && new float[4] { left, bottom, right, top }.All(float.IsFinite) && left != right && bottom != top)
-			{
-				pdfRect = new PdfRect(Math.Min(left, right), Math.Min(bottom, top), Math.Abs((double)right - (double)left), Math.Abs((double)top - (double)bottom));
-			}
-			PdfRect? pdfRect2 = pdfRect;
-			if (!pdfRect2.HasValue)
-			{
-				pdfRect = CadPdfPageUnits.ReadMediaBox(doc, page);
-			}
-			if (pdfRect.HasValue)
-			{
-				PdfRect valueOrDefault = pdfRect.GetValueOrDefault();
-				if (!PdfiumNative.FPDF_GetPageBoundingBox(num, out var rect) || !new float[4] { rect.left, rect.bottom, rect.right, rect.top }.All(float.IsFinite) || rect.right <= rect.left || rect.top <= rect.bottom)
-				{
-					throw new IOException("OCR 页面裁剪边界无效。");
-				}
-				return new OcrPageFrame(valueOrDefault.X, valueOrDefault.Y, valueOrDefault.Width, valueOrDefault.Height, rect.left, rect.bottom, rect.right - rect.left, rect.top - rect.bottom, doc.GetPageRotation(page));
-			}
-			throw new IOException("无效 MediaBox。");
-		}
-		finally
-		{
-			PdfiumNative.FPDF_ClosePage(num);
-		}
-	}
+	public static OcrPageFrame Frame(PdfDocument doc, int page) => doc.GetPageGeometry(page).OcrFrame;
 
 	public static OcrBitmap Render(PdfDocument doc, int page, OcrPageFrame frame, PdfRect displayRegion, OcrQuality quality, double? dpi = null, bool includeAnnotations = true, bool reuseCachedPage = false)
 	{

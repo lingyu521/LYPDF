@@ -987,7 +987,8 @@ public sealed partial class MainWindow
 			AnnotDocTranslate.Y = y;
 			AnnotLayer.Width = num;
 			AnnotLayer.Height = num2;
-			var (num4, num5) = doc.GetMediaBox(_page);
+			var visible = doc.GetVisibleBox(_page);
+			var (num4, num5) = (visible.Width, visible.Height);
 			StampGhostLayer.Width = num4 * 1.3333333333333333;
 			StampGhostLayer.Height = num5 * 1.3333333333333333;
 			AnnotRotate.Angle = num3;
@@ -1656,7 +1657,8 @@ public sealed partial class MainWindow
 		{
 			return (X: px, Y: py);
 		}
-		var (num2, num3) = doc.GetMediaBox(_page);
+		var visible = doc.GetVisibleBox(_page);
+		var (num2, num3) = (visible.Width, visible.Height);
 		return num switch
 		{
 			1 => (X: num3 - py, Y: px), 
@@ -1867,9 +1869,9 @@ public sealed partial class MainWindow
 		}
 		(double, double, double, double) tuple = PtsBoxToDisplay(new PdfPoint(num, num2), new PdfPoint(num3, num4));
 		int num5 = (_doc.GetPageRotation(_page) % 4 + 4) % 4;
-		(double Width, double Height) mediaBox = _doc.GetMediaBox(_page);
-		double item = mediaBox.Width;
-		double item2 = mediaBox.Height;
+		var visible = _doc.GetVisibleBox(_page);
+		double item = visible.Width;
+		double item2 = visible.Height;
 		(double, double, double, double, double, double) tuple2 = num5 switch
 		{
 			1 => (0.0, -1.0, item2, 1.0, 0.0, 0.0), 

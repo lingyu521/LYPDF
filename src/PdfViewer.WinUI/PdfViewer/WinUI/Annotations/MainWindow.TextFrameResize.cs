@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using PdfViewer.Annotations;
 using PdfViewer.Localization;
 using PdfViewer.Services.Annotations;
@@ -32,7 +35,7 @@ public sealed partial class MainWindow
 	}
 
 	private sealed record TextFrameDrag(TabSession Session, int Page, AnnotSpec Target, TextFrameSize Before,
-		double Width, double Height, double NaturalWidth, double NaturalHeight);
+		double Width, double Height, double NaturalWidth, double NaturalHeight, TextFrameRotation? Rotation = null);
 	private TextFrameDrag? _textFrameDrag;
 	private static readonly InputCursor TextFrameHorizontalCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
 	private static readonly InputCursor TextFrameVerticalCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth);
@@ -56,6 +59,8 @@ public sealed partial class MainWindow
 			_geomDrag == GeomDrag.None && InContentBox(point) ? HitTestHandle(point) : -1;
 		if (handle < 0)
 			return null;
+		if (handle == TextRotationHandle)
+			return CurHand;
 		// Rotate a unit direction rather than the frame diagonal: even very wide or
 		// narrow rectangles retain diagonal corner grips. Include the viewer transform.
 		var target = _selSpec!;
@@ -85,6 +90,8 @@ public sealed partial class MainWindow
 
 	private TextFrameDrag BeginTextFrameResize(AnnotSpec text)
 	{
+		if (_geomHandle == TextRotationHandle)
+			return new(_s, _page, text, TextFrameSize.Capture(text), 0, 0, 0, 0, new TextFrameRotation(text));
 		var frame = TextAnnotationGeometry.Frame(text);
 		var natural = text.TextContentWidth.HasValue && text.TextContentHeight.HasValue
 			? null : FormattedTextOutlineProvider.Get(text);
@@ -129,7 +136,14 @@ public sealed partial class MainWindow
 		if (_textFrameDrag is not { } drag)
 			return false;
 		_textFrameDrag = null;
-		if (cancel || !TextFrameDragCurrent(drag))
+		if (drag.Rotation is { } rotation)
+		{
+			if (cancel || !TextFrameDragCurrent(drag))
+				rotation.Restore(drag.Target);
+			else
+				RecordTextRotation(drag.Session, drag.Page, drag.Target, rotation);
+		}
+		else if (cancel || !TextFrameDragCurrent(drag))
 		{
 			drag.Before.Apply(drag.Target);
 		}
@@ -165,5 +179,71 @@ public sealed partial class MainWindow
 				UpdatePageCursor();
 		}
 		return true;
+	}
+
+	private const int TextRotationHandle = 8;
+
+	private bool CanRotateTextFrame(AnnotSpec text) =>
+		text is { Type: "text", HasCallout: false, Locked: false, Pts.Count: >= 2 } &&
+		!HasMultipleAnnotationSelection && _inlineTextEditor == null && !_pageEditInFlight &&
+		_doc is { HasSignatures: false } && AnnotsHere.Contains(text);
+
+	private PdfPoint TextRotationGrip(AnnotSpec text)
+	{
+		var origin = text.Pts[0];
+		var top = origin.Offset(TextAnnotationGeometry.FrameWidth(text) / 2, -18 / Math.Max(_zoom, 1e-6));
+		return AnnotationPlacement.Rotate(top, origin, text.Rotation);
+	}
+
+	private void DrawTextRotationGrip(AnnotSpec text, PdfPoint top, double scale, Brush stroke, Brush fill)
+	{
+		const double dip = 96.0 / 72;
+		var grip = TextRotationGrip(text);
+		AnnotLayer.Children.Add(new Line
+		{
+			X1 = top.X * dip, Y1 = top.Y * dip, X2 = grip.X * dip, Y2 = grip.Y * dip,
+			Stroke = stroke, StrokeThickness = scale, IsHitTestVisible = false, Tag = "hl-band:seladorn"
+		});
+		double r = 5 * scale;
+		var knob = new Ellipse
+		{
+			Width = 2 * r, Height = 2 * r, Stroke = stroke, StrokeThickness = 2 * scale,
+			Fill = fill, IsHitTestVisible = false, Tag = "hl-band:seladorn"
+		};
+		Canvas.SetLeft(knob, grip.X * dip - r);
+		Canvas.SetTop(knob, grip.Y * dip - r);
+		AnnotLayer.Children.Add(knob);
+	}
+
+	private void PropTextRotation_Changed(NumberBox sender, NumberBoxValueChangedEventArgs e)
+	{
+		if (_propUpdating || _geomDrag != GeomDrag.None || _selSpec is not { } text || !CanRotateTextFrame(text))
+			return;
+		var before = new TextFrameRotation(text);
+		before.RotateTo(text, e.NewValue);
+		RecordTextRotation(_s, _page, text, before);
+		RebuildAnnotLayer();
+		RefreshPropPanel();
+	}
+
+	private void RecordTextRotation(TabSession session, int page, AnnotSpec text, TextFrameRotation before)
+	{
+		if (before.Angle == text.Rotation)
+			return;
+		string id = text.Id;
+		var after = new TextFrameRotation(text);
+		void Restore(TextFrameRotation state)
+		{
+			if (!session.AnnotsByPage.TryGetValue(page, out var annots) ||
+				annots.FirstOrDefault(a => a.Id == id) is not { Type: "text", Pts.Count: >= 2 } target)
+				return;
+			state.Restore(target);
+			if (_book.Active == session && _page == page)
+			{
+				RebuildAnnotLayer();
+				RefreshPropPanel();
+			}
+		}
+		session.Undo.Push(new LambdaCommand(UiText.L("旋转文本框"), _ => Restore(after), _ => Restore(before)));
 	}
 }

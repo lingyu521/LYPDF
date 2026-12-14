@@ -151,7 +151,7 @@ public static class VectorSnapshot
 
 	public static byte[] Capture(PdfDocument source, int pageIndex, PdfRect region)
 	{
-		if (region.Width <= 0.0 || region.Height <= 0.0)
+		if (!source.GetVisibleBox(pageIndex).TryToPdf(region, out var region2))
 		{
 			throw new ArgumentException("快照范围无效。");
 		}
@@ -173,11 +173,6 @@ public static class VectorSnapshot
 			}
 			try
 			{
-				if (!PdfiumNative.FPDFPage_GetMediaBox(num2, out var left, out var _, out var _, out var top))
-				{
-					throw new IOException("快照页面尺寸无效。");
-				}
-				PdfRect region2 = new PdfRect((double)left + region.X, (double)top - region.Y - region.Height, region.Width, region.Height);
 				if (ClearPaperBackground(num2, region2) && PdfiumNative.FPDFPage_GenerateContent(num2) == 0)
 				{
 					throw new IOException("快照背景更新失败。");
@@ -197,8 +192,8 @@ public static class VectorSnapshot
 				{
 					a = 1f,
 					d = 1f,
-					e = (float)((double)(0f - left) - region.X),
-					f = (float)((double)(0f - top) + region.Y + region.Height)
+					e = (float)-region2.X,
+					f = (float)-region2.Y
 				};
 				PdfiumNative.FS_RECTF clip = new PdfiumNative.FS_RECTF
 				{

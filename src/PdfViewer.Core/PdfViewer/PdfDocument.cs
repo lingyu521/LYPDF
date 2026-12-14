@@ -58,10 +58,6 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	private readonly double[] _pageH;
 
-	private readonly double[] _mediaW;
-
-	private readonly double[] _mediaH;
-
 	private readonly int[] _pageRotate;
 
 	private readonly string[] _pageLabels;
@@ -231,37 +227,33 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			InitializeReadOnlyFormRendering();
 			_pageW = new double[PageCount];
 			_pageH = new double[PageCount];
-			_mediaW = new double[PageCount];
-			_mediaH = new double[PageCount];
+			_mediaBoxes = new PdfPageBox[PageCount];
+			_visibleBoxes = new PdfPageBox[PageCount];
 			_pageRotate = new int[PageCount];
 			_pageLabels = new string[PageCount];
+			bool inheritedPaper = false;
 			for (int i = 0; i < PageCount; i++)
 			{
 				_pageLabels[i] = ReadPageLabelNative(i);
 				nint num2 = PdfiumNative.FPDF_LoadPageMetadata(_doc, i);
-				if (num2 != IntPtr.Zero)
+				if (num2 == IntPtr.Zero)
+					continue;
+				try
 				{
 					_pageW[i] = PdfiumNative.FPDF_GetPageWidth(num2);
 					_pageH[i] = PdfiumNative.FPDF_GetPageHeight(num2);
-					float left = 0f;
-					float bottom = 0f;
-					float right = 0f;
-					float top = 0f;
-					if (PdfiumNative.FPDFPage_GetMediaBox(num2, out left, out bottom, out right, out top))
-					{
-						_mediaW[i] = right - left;
-						_mediaH[i] = top - bottom;
-					}
-					else
-					{
-						_mediaW[i] = _pageW[i];
-						_mediaH[i] = _pageH[i];
-					}
-					int num3 = PdfiumNative.FPDFPage_GetRotation(num2);
-					_pageRotate[i] = (num3 % 360 + 360) % 360;
-					ReleasePage(num2);
+					_mediaBoxes[i] = PdfPageBox.ReadDirectMedia(num2);
+					inheritedPaper |= !_mediaBoxes[i].IsValid;
+					if (PdfPageBox.TryReadVisible(num2, out var bounds))
+						_visibleBoxes[i] = PdfPageBox.FromNative(bounds);
+					_pageRotate[i] = PdfiumNative.FPDFPage_GetRotation(num2) & 3;
 				}
+				finally { ReleasePage(num2); }
 			}
+			_needsPageTree = inheritedPaper || _rawBytes.AsSpan().IndexOf("/UserUnit"u8) >= 0 ||
+				_rawBytes.AsSpan().IndexOf("/ObjStm"u8) >= 0;
+			if (_needsPageTree)
+				_sourceGeometry = Cad.CadPdfPageUnits.TryReadSourceGeometry(_rawBytes, PageCount);
 		}
 		catch
 		{
@@ -277,7 +269,10 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	public (double Width, double Height) GetMediaBox(int index)
 	{
-		return (Width: _mediaW[index], Height: _mediaH[index]);
+		var box = KnownMediaBox(index);
+		if (!box.IsValid)
+			box = _visibleBoxes[index];
+		return (box.Width, box.Height);
 	}
 
 	public int GetPageRotation(int index)
@@ -300,12 +295,13 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			try
 			{
 				PdfiumNative.FPDFPage_SetRotation(num, rotateIndex);
+				_pageRotate[index] = PdfiumNative.FPDFPage_GetRotation(num) & 3;
 			}
 			finally
 			{
 				ReleasePage(num);
 			}
-			_pageRotate[index] = rotateIndex;
+			ContentVersion++;
 			PdfiumNative.FPDF_GetPageSizeByIndex(_doc, index, out _pageW[index], out _pageH[index]);
 		}
 	}
@@ -1662,7 +1658,9 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 				}
 				try
 				{
-					PdfiumNative.FPDFPage_GetMediaBox(num5, out var left, out var _, out var _, out var top);
+					if (!PdfPageBox.TryReadVisible(num5, out var bounds))
+						continue;
+					var (left, top) = (bounds.left, bounds.top);
 					int num6 = PdfiumNative.FPDFPage_GetAnnotCount(num5);
 					for (int num7 = 0; num7 < num6; num7++)
 					{

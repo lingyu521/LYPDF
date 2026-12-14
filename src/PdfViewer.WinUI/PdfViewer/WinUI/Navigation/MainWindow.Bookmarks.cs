@@ -941,11 +941,7 @@ public sealed partial class MainWindow
 					}
 					try
 					{
-						PdfiumNative.FPDFPage_GetCropBox(page, out var left, out var bottom, out var right, out var top);
-						if (right <= left || top <= bottom)
-						{
-							PdfiumNative.FPDFPage_GetMediaBox(page, out left, out bottom, out right, out top);
-						}
+						var (left, bottom, right, top) = PdfPageBox.ReadVisible(page);
 						bounds = MapRect(left, bottom, right, top);
 						view2 = destination.View;
 						if ((uint)(view2 - 6) <= 2u)

@@ -260,7 +260,7 @@ public sealed partial class MainWindow
 			}
 			if (spec.IsFillHighlight && spec.HasFillContent)
 				AddAnnotationMoveTint(move, spec, elements);
-			else if (elements.Length == 0 && spec.Pts.Count > 0)
+			else if (elements.Length == 0 && spec.Pts.Count > 0 && spec.Type != "polygon")
 			{
 				// Viewport-cropped images can start outside the visible area of a selected group.
 				var (x0, y0, x1, y1) = AnnotBoundsPt(spec);

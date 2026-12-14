@@ -222,6 +222,11 @@ public sealed partial class MainWindow
 					{
 						if (path != null)
 							diskVersion = new(path, AssemblyMergeDestination.ExistingIdentity(path), document.GetOriginalSha256());
+						try { document.PreparePhysicalGeometry(); }
+						catch (Exception error) when (error is IOException or NotSupportedException or OverflowException or ArgumentException)
+						{
+							Logger.Info("[PAGE] Paper metadata unavailable: " + error.Message);
+						}
 						bool handCursor = document.PageCount > 1 && !DrawingPdfClassifier.IsDrawing(document);
 						return (document, handCursor, AnnotPdfReader.Read(document));
 					}

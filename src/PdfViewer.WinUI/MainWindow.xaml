@@ -735,10 +735,10 @@
                 ScrollViewer.ZoomMode="Disabled">
                 <local:ToolbarFlowPanel
                     x:Name="AdvancedEditToolbar"
-                    Padding="6,0,6,0"
+                    Padding="3,0,3,0"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
-                    Spacing="6">
+                    Spacing="2">
                     <TextBlock
                         VerticalAlignment="Center"
                         Style="{StaticResource UiCaptionTextBlockStyle}"
@@ -759,23 +759,23 @@
                     </Button>
                     <Button
                         x:Name="BtnRegionColorWithin"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="RegionColorWithin_Click" />
                     <Button
                         x:Name="BtnRegionColor"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="RegionColor_Click" />
                     <Button
                         x:Name="BtnRegionOcr"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="RegionOcr_Click">
                         <Viewbox Width="20" Height="20">
@@ -793,9 +793,9 @@
                     </Button>
                     <Button
                         x:Name="BtnInsertImage"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="MenuInsertImage_Click">
                         <Viewbox Width="20" Height="20">
@@ -823,9 +823,9 @@
                     </Button>
                     <ToggleButton
                         x:Name="TglEraseContent"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="AnnotTool_Click"
                         Tag="erase">
@@ -839,9 +839,9 @@
                     </ToggleButton>
                     <ToggleButton
                         x:Name="TglErasePolygon"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="AnnotTool_Click"
                         Tag="erasepolygon">
@@ -866,9 +866,9 @@
                     </ToggleButton>
                     <ToggleButton
                         x:Name="TglAnnotSnapshot"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="AnnotTool_Click"
                         Tag="snapshot">
@@ -904,19 +904,19 @@
                 ScrollViewer.ZoomMode="Disabled">
                 <local:ToolbarFlowPanel
                     x:Name="ToolbarArea"
-                    Padding="6,4,6,4"
-                    Spacing="8">
+                    Padding="3,2,3,2"
+                    Spacing="2">
                     <local:ToolbarFlowPanel
                         Grid.Column="0"
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
-                        Spacing="8" />
+                        Spacing="2" />
                     <local:ToolbarFlowPanel
                         Grid.Column="1"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
-                        Spacing="8">
+                        Spacing="2">
                         <TextBlock
                             VerticalAlignment="Center"
                             Style="{StaticResource UiCaptionTextBlockStyle}"
@@ -940,8 +940,8 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotationLasso"
-                            Width="32"
-                            Height="32"
+                            Width="30"
+                            Height="28"
                             Click="Lasso_Click"
                             Content="⌁" />
                         <ToggleButton
@@ -1007,7 +1007,7 @@
             <ScrollViewer
                 x:Name="ViewToolbarScroll"
                 Grid.Row="1"
-                Padding="12,0,12,0"
+                Padding="4,0,4,0"
                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
                 ScrollViewer.ZoomMode="Disabled">
@@ -1015,7 +1015,7 @@
                     x:Name="ViewToolbar"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
-                    Spacing="8">
+                    Spacing="2">
                     <AutomationProperties.Name>
                         <loc:TextExtension Key="S_1cefcbf0cbd3" />
                     </AutomationProperties.Name>
@@ -1030,7 +1030,7 @@
                     </TextBlock>
                     <Button
                         x:Name="BtnZoomOut"
-                        Width="36"
+                        Width="30"
                         Click="BtnZoomOut_Click"
                         Content="−">
                         <AutomationProperties.Name>
@@ -1046,7 +1046,7 @@
                         TextAlignment="Center" />
                     <Button
                         x:Name="BtnZoomIn"
-                        Width="36"
+                        Width="30"
                         Click="BtnZoomIn_Click"
                         Content="+">
                         <AutomationProperties.Name>
@@ -1122,12 +1122,12 @@
                     <Border
                         Width="1"
                         Height="24"
-                        Margin="4,0,4,0"
+                        Margin="2,0,2,0"
                         Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                     <Button
                         x:Name="BtnDocRotateLeft"
-                        Width="36"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="0,0,0,0"
                         Click="DocRotateLeft_Click"
                         IsEnabled="False">
@@ -1141,8 +1141,8 @@
                     </Button>
                     <Button
                         x:Name="BtnDocRotateRight"
-                        Width="36"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="0,0,0,0"
                         Click="DocRotateRight_Click"
                         IsEnabled="False">
@@ -1159,7 +1159,7 @@
             <ScrollViewer
                 x:Name="MeasurementToolbarScroll"
                 Grid.Row="2"
-                Padding="12,0,12,0"
+                Padding="4,0,4,0"
                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
                 ScrollViewer.ZoomMode="Disabled">
@@ -1167,7 +1167,7 @@
                     x:Name="MeasurementToolbar"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
-                    Spacing="6">
+                    Spacing="2">
                     <AutomationProperties.Name>
                         <loc:TextExtension Key="S_8374a540adb6" />
                     </AutomationProperties.Name>
@@ -1183,8 +1183,8 @@
                     <ToggleButton
                         x:Name="TglMeasureCalibrate"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementCalibrate_Click">
                         <ToolTipService.ToolTip>
@@ -1198,13 +1198,13 @@
                     <Border
                         Width="1"
                         Height="24"
-                        Margin="4,0,4,0"
+                        Margin="2,0,2,0"
                         Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                     <ToggleButton
                         x:Name="TglMeasureLength"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Length">
@@ -1219,8 +1219,8 @@
                     <ToggleButton
                         x:Name="TglMeasureHorizontal"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Horizontal">
@@ -1235,8 +1235,8 @@
                     <ToggleButton
                         x:Name="TglMeasureVertical"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Vertical">
@@ -1251,8 +1251,8 @@
                     <ToggleButton
                         x:Name="TglMeasurePolylength"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Polylength">
@@ -1267,13 +1267,13 @@
                     <Border
                         Width="1"
                         Height="24"
-                        Margin="4,0,4,0"
+                        Margin="2,0,2,0"
                         Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                     <ToggleButton
                         x:Name="TglMeasurePerimeter"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Perimeter">
@@ -1288,8 +1288,8 @@
                     <ToggleButton
                         x:Name="TglMeasureArea"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Area">
@@ -1304,8 +1304,8 @@
                     <ToggleButton
                         x:Name="TglMeasureAngle"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="38"
-                        Height="32"
+                        Width="30"
+                        Height="28"
                         Padding="2,2,2,2"
                         Click="MeasurementStart_Click"
                         Tag="Angle">
@@ -1320,7 +1320,7 @@
                     <Border
                         Width="1"
                         Height="24"
-                        Margin="4,0,4,0"
+                        Margin="2,0,2,0"
                         Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                     <Button x:Name="BtnMeasurementSettings" Click="MeasurementSettings_Click">
                         <loc:TextExtension Key="S_41be96023a52" />
@@ -1334,19 +1334,19 @@
                 ScrollViewer.ZoomMode="Disabled">
                 <local:ToolbarFlowPanel
                     x:Name="DrawingToolbar"
-                    Padding="6,0,6,0"
+                    Padding="3,0,3,0"
                     VerticalAlignment="Center"
                     Orientation="Horizontal"
-                    Spacing="6">
+                    Spacing="2">
                     <AutomationProperties.Name>
                         <loc:TextExtension Key="S_0400b77eb7c5" />
                     </AutomationProperties.Name>
                     <Button
                         x:Name="BtnDrawingTemplate"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="MenuDrawingInfo_Click">
                         <ToolTipService.ToolTip>
@@ -1360,9 +1360,9 @@
                     <Button
                         x:Name="BtnDrawingDirectory"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="MenuDrawingDirectory_Click"
                         IsEnabled="False">
@@ -1377,9 +1377,9 @@
                     <Button
                         x:Name="BtnDrawingRename"
                         Foreground="{ThemeResource PanelFg}"
-                        Width="36"
-                        Height="32"
-                        MinHeight="32"
+                        Width="30"
+                        Height="28"
+                        MinHeight="28"
                         Padding="0,0,0,0"
                         Click="DrawingRename_Click">
                         <ToolTipService.ToolTip>
@@ -2745,6 +2745,24 @@
                             x:Name="PanelPropHost"
                             Visibility="Visible">
                             <Grid.Resources>
+                                <Style TargetType="TextBox">
+                                    <Setter Property="MinHeight" Value="28" />
+                                    <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
+                                    <Setter Property="Padding" Value="7,3" />
+                                </Style>
+                                <Style TargetType="ComboBox">
+                                    <Setter Property="MinHeight" Value="28" />
+                                    <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
+                                    <Setter Property="Padding" Value="8,3,24,3" />
+                                </Style>
+                                <Style TargetType="NumberBox">
+                                    <Setter Property="MinHeight" Value="28" />
+                                    <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
+                                </Style>
+                                <Style TargetType="CheckBox">
+                                    <Setter Property="MinHeight" Value="28" />
+                                    <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
+                                </Style>
                                 <Style
                                     x:Key="PropCaptionTextBlockStyle"
                                     BasedOn="{StaticResource UiCaptionTextBlockStyle}"
@@ -2760,7 +2778,7 @@
                             </Grid.Resources>
                             <Grid
                                 x:Name="PropPanelHost"
-                                Padding="12,10,12,10"
+                                Padding="8,6,8,6"
                                 >
                                 <ScrollViewer
                                     x:Name="PropScroll"
@@ -2770,13 +2788,13 @@
                                     <StackPanel
                                         x:Name="PropScrollContent"
                                         Padding="{StaticResource SidePanelScrollContentPadding}"
-                                        Spacing="8">
+                                        Spacing="5">
                                         <TextBlock Style="{StaticResource PropBodyTextBlockStyle}">
                                             <TextBlock.Text>
                                                 <loc:TextExtension Key="S_86de52d17820" />
                                             </TextBlock.Text>
                                         </TextBlock>
-                                        <StackPanel x:Name="PropTextLineGroup" Spacing="6" Visibility="Collapsed">
+                                        <StackPanel x:Name="PropTextLineGroup" Spacing="3" Visibility="Collapsed">
                                             <TextBox x:Name="PropTextLineLabel" MaxLength="128"
                                                      GotFocus="TextLineField_GotFocus" LostFocus="TextLineField_LostFocus" KeyDown="TextLineField_KeyDown" />
                                             <ComboBox x:Name="PropTextLineConnector" HorizontalAlignment="Stretch"
@@ -2784,7 +2802,7 @@
                                             <TextBox x:Name="PropTextLineSpacing" MaxLength="16"
                                                      GotFocus="TextLineField_GotFocus" LostFocus="TextLineField_LostFocus" KeyDown="TextLineField_KeyDown" />
                                         </StackPanel>
-                                        <StackPanel x:Name="PropStyledLineGroup" Spacing="6" Visibility="Collapsed">
+                                        <StackPanel x:Name="PropStyledLineGroup" Spacing="3" Visibility="Collapsed">
                                             <TextBox x:Name="PropStyledLineName" IsReadOnly="True">
                                                 <TextBox.Header>
                                                     <loc:TextExtension Key="S_14eb4ff0a114" />
@@ -2803,62 +2821,64 @@
                                         </StackPanel>
                                         <StackPanel
                                             x:Name="AnnoPropsBlock"
-                                            Spacing="6"
+                                            Spacing="3"
                                             Visibility="Collapsed">
-                                            <TextBlock Margin="0,4,0,0" Style="{StaticResource PropCaptionTextBlockStyle}">
+                                            <TextBlock Margin="0,1,0,0" Style="{StaticResource PropCaptionTextBlockStyle}">
                                                 <TextBlock.Text>
                                                     <loc:TextExtension Key="S_ae9451f8cc46" />
                                                 </TextBlock.Text>
                                             </TextBlock>
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    Style="{StaticResource PropCaptionTextBlockStyle}"
-                                                    Text="X" />
-                                                <TextBox
-                                                    x:Name="PropGeoX"
-                                                    Width="62"
-                                                    FontSize="{StaticResource UiCompactFontSize}"
-                                                    IsReadOnly="True"
-                                                    Text="—" />
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    Style="{StaticResource PropCaptionTextBlockStyle}"
-                                                    Text="Y" />
-                                                <TextBox
-                                                    x:Name="PropGeoY"
-                                                    Width="62"
-                                                    FontSize="{StaticResource UiCompactFontSize}"
-                                                    IsReadOnly="True"
-                                                    Text="—" />
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    Style="{StaticResource PropCaptionTextBlockStyle}"
-                                                    Text="W" />
-                                                <TextBox
-                                                    x:Name="PropGeoW"
-                                                    Width="62"
-                                                    KeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
-                                                    FontSize="{StaticResource UiCompactFontSize}"
-                                                    IsReadOnly="True"
-                                                    Text="—" />
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    Style="{StaticResource PropCaptionTextBlockStyle}"
-                                                    Text="H" />
-                                                <TextBox
-                                                    x:Name="PropGeoH"
-                                                    Width="62"
-                                                    KeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
-                                                    FontSize="{StaticResource UiCompactFontSize}"
-                                                    IsReadOnly="True"
-                                                    Text="—" />
-                                            </StackPanel>
+                                            <local:ToolbarFlowPanel Orientation="Horizontal" Spacing="4">
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Style="{StaticResource PropCaptionTextBlockStyle}"
+                                                        Text="X" />
+                                                    <TextBox
+                                                        x:Name="PropGeoX"
+                                                        Width="57" MinHeight="28" Padding="5,2"
+                                                        FontSize="{StaticResource UiCompactFontSize}"
+                                                        IsReadOnly="True"
+                                                        Text="—" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Style="{StaticResource PropCaptionTextBlockStyle}"
+                                                        Text="Y" />
+                                                    <TextBox
+                                                        x:Name="PropGeoY"
+                                                        Width="57" MinHeight="28" Padding="5,2"
+                                                        FontSize="{StaticResource UiCompactFontSize}"
+                                                        IsReadOnly="True"
+                                                        Text="—" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Style="{StaticResource PropCaptionTextBlockStyle}"
+                                                        Text="W" />
+                                                    <TextBox
+                                                        x:Name="PropGeoW"
+                                                        Width="57" MinHeight="28" Padding="5,2"
+                                                        KeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
+                                                        FontSize="{StaticResource UiCompactFontSize}"
+                                                        IsReadOnly="True"
+                                                        Text="—" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Style="{StaticResource PropCaptionTextBlockStyle}"
+                                                        Text="H" />
+                                                    <TextBox
+                                                        x:Name="PropGeoH"
+                                                        Width="57" MinHeight="28" Padding="5,2"
+                                                        KeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
+                                                        FontSize="{StaticResource UiCompactFontSize}"
+                                                        IsReadOnly="True"
+                                                        Text="—" />
+                                                </StackPanel>
+                                            </local:ToolbarFlowPanel>
                                             <StackPanel
                                                 x:Name="PropImageSizeGroup"
-                                                Spacing="6"
+                                                Spacing="3"
                                                 Visibility="Collapsed">
                                                 <NumberBox
                                                     x:Name="PropImageScale"
@@ -2899,7 +2919,7 @@
                                                              KeyDown="PropMeasurementText_KeyDown">
                                                         <TextBox.Header><loc:TextExtension Key="S_515559957fd3" /></TextBox.Header>
                                                     </TextBox>
-                                                    <Grid ColumnSpacing="6">
+                                                    <Grid ColumnSpacing="3">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="*" />
@@ -2934,14 +2954,9 @@
                                                 Height="1"
                                                 Margin="0,2,0,2"
                                                 Background="{ThemeResource DividerColor}" />
-                                            <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
-                                                <TextBlock.Text>
-                                                    <loc:TextExtension Key="S_a65778cd9221" />
-                                                </TextBlock.Text>
-                                            </TextBlock>
                                             <StackPanel
                                                 x:Name="PropTextGroup"
-                                                Spacing="6"
+                                                Spacing="3"
                                                 Visibility="Collapsed">
                                                 <ComboBox
                                                     x:Name="PropTextFont"
@@ -2951,17 +2966,33 @@
                                                         <loc:TextExtension Key="S_078838da4218" />
                                                     </ComboBox.Header>
                                                 </ComboBox>
-                                                <NumberBox
-                                                    x:Name="PropTextSize"
-                                                    ValueChanged="PropTextSize_Changed"
-                                                    Maximum="288"
-                                                    Minimum="4"
-                                                    SpinButtonPlacementMode="Compact"
-                                                    Value="14">
-                                                    <NumberBox.Header>
-                                                        <loc:TextExtension Key="S_ade5806816d4" />
-                                                    </NumberBox.Header>
-                                                </NumberBox>
+                                                <Grid ColumnSpacing="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <NumberBox MinWidth="0" HorizontalAlignment="Stretch"
+                                                        x:Name="PropTextSize"
+                                                        ValueChanged="PropTextSize_Changed"
+                                                        Maximum="288"
+                                                        Minimum="4"
+                                                        SpinButtonPlacementMode="Compact"
+                                                        Value="14">
+                                                        <NumberBox.Header>
+                                                            <loc:TextExtension Key="S_ade5806816d4" />
+                                                        </NumberBox.Header>
+                                                    </NumberBox>
+                                                    <NumberBox x:Name="PropTextRotation" Grid.Column="1" MinWidth="0"
+                                                        HorizontalAlignment="Stretch" SpinButtonPlacementMode="Compact"
+                                                        SmallChange="1" LargeChange="15" ValueChanged="PropTextRotation_Changed">
+                                                        <NumberBox.Header>
+                                                            <loc:TextExtension Key="S_98eeb3717a1b" />
+                                                        </NumberBox.Header>
+                                                        <ToolTipService.ToolTip>
+                                                            <loc:TextExtension Key="S_0c23adb947a0" />
+                                                        </ToolTipService.ToolTip>
+                                                    </NumberBox>
+                                                </Grid>
                                                 <ComboBox
                                                     x:Name="PropTextAlignment"
                                                     HorizontalAlignment="Stretch"
@@ -3008,7 +3039,7 @@
                                                     <loc:TextExtension Key="S_aa2e1d5b8882" />
                                                 </TextBlock.Text>
                                             </TextBlock>
-                                            <Grid ColumnSpacing="8">
+                                            <Grid ColumnSpacing="5">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
@@ -3042,7 +3073,7 @@
                                                 x:Name="PropLineStyleGroup"
                                                 HorizontalContentAlignment="Stretch"
                                                 >
-                                                <StackPanel Spacing="6">
+                                                <StackPanel Spacing="3">
                                                     <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                         <TextBlock.Text>
                                                             <loc:TextExtension Key="S_14eb4ff0a114" />
@@ -3052,7 +3083,7 @@
                                                         x:Name="PropLineStyle"
                                                         HorizontalAlignment="Stretch"
                                                         SelectionChanged="PropLineStyle_SelectionChanged" />
-                                                    <StackPanel x:Name="PropCloudIntensityGroup" Visibility="Collapsed" Spacing="6">
+                                                    <StackPanel x:Name="PropCloudIntensityGroup" Visibility="Collapsed" Spacing="3">
                                                         <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                             <TextBlock.Text>
                                                                 <loc:TextExtension Key="S_815d49f49f88" />
@@ -3073,7 +3104,7 @@
                                                 x:Name="PropFillGroup"
                                                 HorizontalContentAlignment="Stretch"
                                                 >
-                                                <StackPanel Spacing="6">
+                                                <StackPanel Spacing="3">
                                                     <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                         <TextBlock.Text>
                                                             <loc:TextExtension Key="S_82c944717d6b" />
@@ -3125,7 +3156,7 @@
                                                     </NumberBox>
                                                     <StackPanel
                                                         x:Name="PropDotDensityGroup"
-                                                        Spacing="6"
+                                                        Spacing="3"
                                                         Visibility="Collapsed">
                                                         <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                             <TextBlock.Text>
@@ -3156,7 +3187,7 @@
                                             </ContentControl>
                                             <StackPanel
                                                 x:Name="PropOpacityGroup"
-                                                Spacing="6">
+                                                Spacing="3">
                                                 <TextBlock
                                                     x:Name="PropFillOpacityLabel"
                                                     Style="{StaticResource PropCaptionTextBlockStyle}">
@@ -3173,7 +3204,7 @@
                                             </StackPanel>
                                             <StackPanel
                                                 x:Name="PropArrowGroup"
-                                                Spacing="6">
+                                                Spacing="3">
                                                 <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                     <TextBlock.Text>
                                                         <loc:TextExtension Key="S_256ea3d60ea1" />
@@ -3241,10 +3272,10 @@
                     </AutomationProperties.Name>
                     <local:ToolbarFlowPanel
                         x:Name="AnnotBar"
-                        Padding="8,10,8,10"
+                        Padding="2"
                         HorizontalAlignment="Center"
                         Orientation="Vertical"
-                        Spacing="6">
+                        Spacing="2">
                         <TextBlock
                             HorizontalAlignment="Center"
                             Style="{StaticResource UiCaptionTextBlockStyle}"
@@ -3256,7 +3287,7 @@
                         </TextBlock>
                         <ToggleButton
                             x:Name="TglAnnotRect"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="▭"
                             Tag="rect">
@@ -3269,7 +3300,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotEllipse"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="◯"
                             Tag="ellipse">
@@ -3282,7 +3313,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotPen"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="✎"
                             Tag="pen">
@@ -3295,7 +3326,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotLine"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="╱"
                             Tag="line">
@@ -3307,14 +3338,14 @@
                             </ToolTipService.ToolTip>
                         </ToggleButton>
                         <ToggleButton x:Name="TglAnnotArc"
-                            Width="36" Click="AnnotTool_Click" Content="⌒" Tag="arc" />
+                            Width="30" Click="AnnotTool_Click" Content="⌒" Tag="arc" />
                         <ToggleButton x:Name="TglAnnotEllipseArc"
-                            Width="36" Click="AnnotTool_Click" Content="◠" Tag="ellipsearc" />
+                            Width="30" Click="AnnotTool_Click" Content="◠" Tag="ellipsearc" />
                         <ToggleButton x:Name="TglAnnotSector"
-                            Width="36" Click="AnnotTool_Click" Content="◔" Tag="arcsector" />
+                            Width="30" Click="AnnotTool_Click" Content="◔" Tag="arcsector" />
                         <ToggleButton
                             x:Name="TglAnnotPolyline"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="⋀"
                             Tag="polyline">
@@ -3327,7 +3358,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotPolygon"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="⬠"
                             Tag="polygon">
@@ -3340,7 +3371,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotRevisionCloud"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="☁"
                             Tag="cloud">
@@ -3353,7 +3384,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotText"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="T"
                             Tag="text">
@@ -3366,13 +3397,13 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotCallout"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="↖"
                             Tag="callout" />
                         <ToggleButton
                             x:Name="TglAnnotCloudCallout"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="☁"
                             Tag="cloudcallout" />
@@ -3382,7 +3413,7 @@
                             Background="{ThemeResource DividerColor}" />
                         <ToggleButton
                             x:Name="TglAnnotHighlight"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="▨"
                             Tag="highlight">
@@ -3395,7 +3426,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotUnderline"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="U"
                             Tag="underline">
@@ -3408,7 +3439,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotStrikeout"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="S"
                             Tag="strikeout">
@@ -3421,7 +3452,7 @@
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglAnnotSquiggly"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Content="≈"
                             Tag="squiggly">
@@ -3438,7 +3469,7 @@
                             Background="{ThemeResource DividerColor}" />
                         <ToggleButton
                             x:Name="TglAnnotStamp"
-                            Width="36"
+                            Width="30"
                             Click="AnnotTool_Click"
                             Tag="stamp">
                             <AutomationProperties.Name>
@@ -3455,8 +3486,8 @@
                             Background="{ThemeResource DividerColor}" />
                         <Button
                             x:Name="BtnClearAnnots"
-                            Width="36"
-                            Height="32"
+                            Width="30"
+                            Height="28"
                             Padding="0,0,0,0"
                             Click="BtnClearAnnots_Click">
                             <AutomationProperties.Name>
@@ -3469,8 +3500,8 @@
                         </Button>
                         <Button
                             x:Name="BtnFlatten"
-                            Width="36"
-                            Height="32"
+                            Width="30"
+                            Height="28"
                             Padding="0,0,0,0"
                             Click="BtnFlatten_Click">
                             <AutomationProperties.Name>
@@ -3489,8 +3520,8 @@
                         </Button>
                         <ToggleButton
                             x:Name="TglFormatPainter"
-                            Width="36"
-                            Height="32"
+                            Width="30"
+                            Height="28"
                             Padding="0,0,0,0"
                             Click="FormatPainter_Click">
                             <AutomationProperties.Name>

@@ -182,7 +182,7 @@ public sealed class ColorProcessingEngine
 			{
 				// Use the effective page bounds from the same page we edit. The leaf
 				// dictionary may inherit MediaBox and CropBox from different ancestors.
-				if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds) ||
+				if (!PdfPageBox.TryReadVisible(page, out var bounds) ||
 					!RegionColorSelection.TryMapToPdf(region, bounds, out var selection))
 				{
 					throw new IOException("无法读取区域染色页面尺寸。");

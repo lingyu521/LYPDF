@@ -43,7 +43,7 @@ public static partial class PdfLinks
 		nint links = 0;
 		try
 		{
-			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds))
+			if (!PdfPageBox.TryReadVisible(page, out var bounds))
 			{
 				return Array.Empty<PdfLinkAnnotation>();
 			}

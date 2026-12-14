@@ -18,6 +18,9 @@ public sealed partial class MainWindow
 	private void UpdatePageStatus(PdfDocument document)
 	{
 		(double width, double height) = document.GetMediaBox(_page);
+		double unit = document.GetCachedUserUnit(_page);
+		width *= unit;
+		height *= unit;
 		double widthMm = width / 72 * 25.4;
 		double heightMm = height / 72 * 25.4;
 		StSize.Text = UiText.LF($"页面 {width:0}×{height:0} pt ｜ {widthMm:0.0}×{heightMm:0.0} mm");

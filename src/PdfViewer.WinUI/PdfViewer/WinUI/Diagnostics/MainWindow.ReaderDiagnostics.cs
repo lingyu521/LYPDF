@@ -3998,7 +3998,7 @@ public sealed partial class MainWindow
 			nint page2 = _doc.OpenPage(_page);
 			try
 			{
-				PdfiumNative.FPDFPage_GetMediaBox(page2, out var left, out var bottom, out var right, out var top);
+				var (left, bottom, right, top) = PdfPageBox.ReadVisible(page2);
 				num = right - left;
 				num2 = top - bottom;
 				for (int i = 0; i < PdfiumNative.FPDFPage_CountObjects(page2); i++)

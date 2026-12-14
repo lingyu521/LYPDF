@@ -104,7 +104,7 @@ public static class CadSceneExtractor
 		}
 		try
 		{
-			CadPageTransform transform = GetTransform(num, CadPdfPageUnits.Read(document)[pageIndex]);
+			CadPageTransform transform = GetTransform(num, document.GetPageUserUnit(pageIndex));
 			return (Width: transform.WidthMm, Height: transform.HeightMm);
 		}
 		finally
@@ -700,26 +700,9 @@ public static class CadSceneExtractor
 
 	private static CadPageTransform GetTransform(nint page, double unit)
 	{
-		if (!PdfiumNative.FPDFPage_GetMediaBox(page, out var left, out var bottom, out var right, out var top))
-		{
-			throw new IOException("Invalid PDF MediaBox.");
-		}
-		double num = Math.Min(left, right);
-		double num2 = Math.Max(left, right);
-		double num3 = Math.Min(bottom, top);
-		double num4 = Math.Max(bottom, top);
-		if (PdfiumNative.FPDFPage_GetCropBox(page, out var left2, out var bottom2, out var right2, out var top2))
-		{
-			num = Math.Max(num, Math.Min(left2, right2));
-			num2 = Math.Min(num2, Math.Max(left2, right2));
-			num3 = Math.Max(num3, Math.Min(bottom2, top2));
-			num4 = Math.Min(num4, Math.Max(bottom2, top2));
-		}
-		if (num2 <= num || num4 <= num3 || !double.IsFinite(num2 - num) || !double.IsFinite(num4 - num3))
-		{
-			throw new IOException("Invalid visible PDF page dimensions.");
-		}
-		return new CadPageTransform(new CadRect(num, num3, num2, num4), PdfiumNative.FPDFPage_GetRotation(page), unit);
+		var box = PdfPageBox.ReadVisible(page);
+		return new CadPageTransform(new CadRect(box.Left, box.Bottom, box.Right, box.Top),
+			PdfiumNative.FPDFPage_GetRotation(page), unit);
 	}
 
 	private static bool ContainsHiddenLayer(PdfDocument document, nint obj, int[] hiddenLayers, CancellationToken cancellation, int depth)

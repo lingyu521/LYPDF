@@ -59,7 +59,7 @@ public static partial class PdfLinks
 		try
 		{
 			var result = new List<PdfLinkAnnotation>();
-			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds))
+			if (!PdfPageBox.TryReadVisible(page, out var bounds))
 			{
 				throw new IOException("Could not read the link page bounds.");
 			}
@@ -236,7 +236,7 @@ public static partial class PdfLinks
 		nint page = OpenPage(doc, pageIndex);
 		try
 		{
-			if (!PdfiumNative.FPDF_GetPageBoundingBox(page, out var bounds) ||
+			if (!PdfPageBox.TryReadVisible(page, out var bounds) ||
 				!double.IsFinite(area.X + area.Y + area.Width + area.Height) ||
 				area.X < 0 || area.Y < 0 || area.Width <= 0 || area.Height <= 0 ||
 				area.X + area.Width > bounds.right - bounds.left + 0.1 ||
