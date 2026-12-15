@@ -32,6 +32,7 @@ public sealed record ExternalPdfAnnotation(int Page, int Index, int Subtype, Pdf
 	public bool CanEditContents { get; init; }
 	public (PdfPoint Start, PdfPoint End)? LineEndpoints { get; init; }
 	public bool CanAdopt { get; internal init; }
+	public bool IsImageMarkup { get; internal init; }
 	public bool CanTranslateAsWhole { get; init; }
 	public bool IsStyledLine { get; init; }
 	public string StyledLineName { get; init; } = string.Empty;
@@ -206,7 +207,18 @@ public sealed partial class PdfDocument
 			throw new InvalidOperationException("This PDF annotation cannot be moved.");
 
 		ChangeExternalMarkup(item, (_, annotation) =>
-			PdfiumNative.FPDFAnnot_TranslateLypdfStyledLine(annotation, (float)delta.X, -(float)delta.Y) != 0);
+		{
+			if (!item.IsImageMarkup)
+				return PdfiumNative.FPDFAnnot_TranslateLypdfStyledLine(annotation, (float)delta.X, -(float)delta.Y) != 0;
+			// Move the PDF appearance as one object. Do not decode or flatten the embedded image.
+			if (item.IsLocked || PdfiumNative.FPDFAnnot_GetRect(annotation, out var rect) == 0 ||
+				Math.Abs(delta.X) > 1E8 || Math.Abs(delta.Y) > 1E8) return false;
+			rect.left += (float)delta.X;
+			rect.right += (float)delta.X;
+			rect.top -= (float)delta.Y;
+			rect.bottom -= (float)delta.Y;
+			return PdfiumNative.FPDFAnnot_SetRect(annotation, ref rect) != 0;
+		});
 	}
 
 	public void SetExternalAnnotationLineEndpoints(ExternalPdfAnnotation item, PdfPoint start, PdfPoint end)
@@ -327,28 +339,29 @@ public sealed partial class PdfDocument
 		return adopted!;
 	}
 
-	private static AnnotSpec? ReadAdoptableMarkup(nint annotation, double height)
+	internal static AnnotSpec? ReadAdoptableMarkup(nint annotation, double height, bool inGroup = false)
 	{
 		const int blocked = AnnotPdfWriter.ANNOT_READONLY | AnnotPdfWriter.ANNOT_LOCKED | AnnotPdfWriter.ANNOT_LOCKEDCONTENTS |
 			AnnotPdfWriter.ANNOT_INVISIBLE | AnnotPdfWriter.ANNOT_HIDDEN | AnnotPdfWriter.ANNOT_NOVIEW;
 		if ((PdfiumNative.FPDFAnnot_GetFlags(annotation) & blocked) != 0 || AnnotPdfReader.HasOwnedMetadata(annotation) ||
-			PdfiumNative.FPDFAnnot_HasKey(annotation, "GroupNesting") != 0 ||
-			PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0 ||
+			(!inGroup && (PdfiumNative.FPDFAnnot_HasKey(annotation, "GroupNesting") != 0 ||
+				PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0)) ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "Measure") != 0 ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "Image") != 0 ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "ITEx") != 0 ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "OC") != 0 ||
-			PdfiumNative.FPDFAnnot_HasKey(annotation, "Rotation") != 0 ||
-			PdfiumNative.FPDFAnnot_HasKey(annotation, "Rotate") != 0 ||
+			!RevuMarkupInterop.IsUnrotated(annotation, "Rotation") ||
+			(PdfiumNative.FPDFAnnot_GetSubtype(annotation) != PdfiumNative.FPDF_ANNOT_FREETEXT &&
+				!RevuMarkupInterop.IsUnrotated(annotation, "Rotate")) ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "AS") != 0) return null;
 		return PdfiumNative.FPDFAnnot_GetSubtype(annotation) switch
 		{
 			PdfiumNative.FPDF_ANNOT_FREETEXT => BluebeamCalloutInterop.Read(annotation, 0, height,
-				plain: PdfiumNative.FPDFAnnot_HasKey(annotation, "CL") == 0),
+				plain: PdfiumNative.FPDFAnnot_HasKey(annotation, "CL") == 0, inGroup: inGroup),
 			PdfiumNative.FPDF_ANNOT_SQUARE or PdfiumNative.FPDF_ANNOT_CIRCLE or PdfiumNative.FPDF_ANNOT_POLYGON or
-			PdfiumNative.FPDF_ANNOT_POLYLINE => BluebeamShapeInterop.Read(annotation, height, allowBasic: true),
+			PdfiumNative.FPDF_ANNOT_POLYLINE => BluebeamShapeInterop.Read(annotation, height, allowBasic: true, inGroup: inGroup),
 			PdfiumNative.FPDF_ANNOT_LINE when StandardLineInterop.IsCandidate(annotation) =>
-				StandardLineInterop.Read(annotation, height, null),
+				StandardLineInterop.Read(annotation, height, null, allowRevu: true, inGroup: inGroup),
 			_ => null
 		};
 	}
@@ -549,6 +562,12 @@ public sealed partial class PdfDocument
 						endpoints = (new(start.x - pageBounds.left, pageBounds.top - start.y),
 							new(end.x - pageBounds.left, pageBounds.top - end.y));
 					}
+					bool imageMarkup = subtype == PdfiumNative.FPDF_ANNOT_SQUARE && !hasParent &&
+						(flags & (ExternalPdfAnnotation.LockFlags | AnnotPdfWriter.ANNOT_LOCKEDCONTENTS | AnnotPdfWriter.ANNOT_INVISIBLE)) == 0 &&
+						PdfiumNative.FPDFAnnot_HasKey(annot, "Image") != 0 &&
+						PdfiumNative.FPDFAnnot_HasKey(annot, "GroupNesting") == 0 &&
+						PdfiumNative.FPDFAnnot_HasKey(annot, "AP") != 0 &&
+						AnnotPdfReader.StringValue(annot, "IT", 64) == "SquareImage";
 					bool isStyledLine = (subtype is PdfiumNative.FPDF_ANNOT_LINE or PdfiumNative.FPDF_ANNOT_POLYLINE) &&
 						PdfiumNative.FPDFAnnot_HasKey(annot, "LineStyle") != 0;
 					bool nativePolyline = subtype == PdfiumNative.FPDF_ANNOT_POLYLINE && isStyledLine;
@@ -574,7 +593,8 @@ public sealed partial class PdfDocument
 						LineEndpoints = endpoints,
 						CanAdopt = canConvert && !hasParent && !isStyledLine && !appearance.Native.Contains(i) &&
 							ReadAdoptableMarkup(annot, media.Top) != null && AnnotationAppearanceInterop.CanRecordAppearance(annot),
-						CanTranslateAsWhole = endpoints.HasValue || vertices != null,
+						IsImageMarkup = imageMarkup,
+						CanTranslateAsWhole = endpoints.HasValue || vertices != null || canConvert && imageMarkup && hasBounds,
 						IsStyledLine = isStyledLine,
 						StyledLineName = styledLineName,
 						TextPatternScale = styledLineName is "Gas" or "Hot Water"
@@ -654,6 +674,8 @@ public sealed partial class PdfDocument
 			var media = KnownMediaBox(index);
 			double? height = media.IsValid && media.Left == 0 && media.Bottom == 0 ? media.Top : null;
 			appearance = AnnotationAppearanceInterop.Classify(page, height);
+			if (height.HasValue && AllowsEditRecovery)
+				RevuMarkupInterop.Collect(page, height.Value, appearance);
 			_annotationAppearanceUsage.Add(index, appearance);
 		}
 		return appearance;

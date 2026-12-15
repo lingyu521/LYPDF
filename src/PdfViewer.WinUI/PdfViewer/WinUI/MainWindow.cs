@@ -23224,6 +23224,21 @@ public sealed partial class MainWindow : Window
 				});
 			}, enabled: true));
 		}
+		else if (list.Count > 1 && list[0].GroupId is { Length: > 0 } groupId &&
+			list.All(item => item.GroupId == groupId && !item.Locked) && _doc is { HasSignatures: false })
+		{
+			var member = _selSpec != null && list.Contains(_selSpec) ? _selSpec : list[0];
+			menu.Items.Add(Item(UiText.L("进入组内编辑"), "", () => Run(() =>
+			{
+				if (fromList && !AnnotsHere.Contains(member))
+				{
+					var page = _s.AnnotsByPage.FirstOrDefault(pair => pair.Value.Contains(member));
+					if (page.Value == null) return;
+					GoToPage(page.Key);
+				}
+				EnterAnnotationGroupEditing(member);
+			}), enabled: true));
+		}
 		menu.Items.Add(Item(UiText.L("成组"), "\ue8fd", () =>
 		{
 			Run(() =>
@@ -27407,7 +27422,8 @@ public sealed partial class MainWindow : Window
 		{
 			if (HitTestOne(AnnotsHere[num3], num, num2))
 			{
-				return AnnotsHere[num3];
+				return TextAnnotationGeometry.RevuLabelAt(AnnotsHere, new(num, num2),
+					AnnotationGroupEditActive ? _annotationEditingGroupId : null) ?? AnnotsHere[num3];
 			}
 		}
 		return null;

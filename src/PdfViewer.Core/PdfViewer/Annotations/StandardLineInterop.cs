@@ -14,7 +14,7 @@ internal static class StandardLineInterop
 	private const string EmptyDash = @"\[\s*\]\s*" + Number + @"\s+d";
 	private static readonly Regex SimpleStroke = new(
 		@"\A\s*(?<saved>q\s+)?(?:(?<r>" + Number + @")\s+(?<g>" + Number + @")\s+(?<b>" + Number +
-		@")\s+RG|(?<gray>" + Number + @")\s+G)\s+(?<width>" + Number + @")\s+w\s+" +
+		@")\s+RG|(?<gray>" + Number + @")\s+G)\s+(?:(?:" + Number + @"\s+){3}rg\s+)?(?<width>" + Number + @")\s+w\s+" +
 		@"(?:0\s+J\s+)?(?:[012]\s+j\s+)?(?:\[\s*(?<dashes>(?:" + Number + @"(?:\s+" + Number + @"){0,7})?)\s*\]\s*" +
 		@"(?<phase>" + Number + @")\s+d\s+)?(?<x0>" + Number + @")\s+(?<y0>" + Number + @")\s+m\s+" +
 		@"(?<x1>" + Number + @")\s+(?<y1>" + Number + @")\s+l\s+S(?:\s*" + EmptyDash +
@@ -33,12 +33,13 @@ internal static class StandardLineInterop
 		PdfiumNative.FPDFAnnot_HasKey(annotation, "LineStyle") == 0 &&
 		PdfiumNative.FPDFAnnot_HasKey(annotation, "LineStyleName") == 0;
 
-	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous)
+	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous, bool allowRevu = false, bool inGroup = false)
 	{
 		// Admit flat-ended opaque lines with standard stroke parameters and keep
 		// private patterns and other appearance-dependent features native.
 		if (!double.IsFinite(pageHeight) || PdfiumNative.FPDFAnnot_GetFlags(annotation) != AnnotPdfWriter.ANNOT_PRINT ||
-			UnsupportedKeys.Any(key => PdfiumNative.FPDFAnnot_HasKey(annotation, key) != 0) ||
+			UnsupportedKeys.Any(key => !(allowRevu && key == "IC") && !(inGroup && key is "IRT" or "RT") &&
+				PdfiumNative.FPDFAnnot_HasKey(annotation, key) != 0) ||
 			PdfiumNative.FPDFAnnot_GetAP(annotation, 1, 0, 0) > 2 ||
 			PdfiumNative.FPDFAnnot_GetAP(annotation, 2, 0, 0) > 2 ||
 			PdfiumNative.FPDFAnnot_GetLine(annotation, out var start, out var end) == 0 ||

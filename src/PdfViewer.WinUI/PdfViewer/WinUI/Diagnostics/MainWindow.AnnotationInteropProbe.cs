@@ -83,6 +83,75 @@ public sealed partial class MainWindow
 		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, Before = before, ExtraLeaders = extras + 1, Coverage = coverage }));
 	}
 
+	// The fixture is an isolated copy with grouped text labels and ellipses. Do not log drawing content.
+	private async Task VerifyRevuGroupsAsync(string directory, string log)
+	{
+		string pdf = Path.Combine(directory, "edited-groups.pdf");
+		File.Copy(Path.Combine(directory, "markup-source.pdf"), pdf);
+		RegionCheck(await OpenPdfAsync(pdf), "open grouped annotation fixture");
+		SetContinuousReading(false);
+		SetCursorMode(CursorMode.Select);
+		await SetContentSnapEnabledAsync(enabled: false);
+		_gridSnapEnabled = false;
+		await RegionWaitAsync(() => Scroller.ActualWidth > 100 && _s.BookmarkReadOperations == 0, "prepare group test");
+		var groupCount = _s.AnnotsByPage.Values.SelectMany(items => items).Where(IsRevu).GroupBy(s => s.GroupId).Count();
+		RegionCheck(groupCount > 0 && !_s.HasUnsavedAnnotations, "editable groups on clean open");
+		var observations = new List<object>();
+		var edits = new List<(int Page, string Group, string Id, string Text, string Other, PdfPoint Point)>();
+		foreach (int page in _s.AnnotsByPage.Keys.Order().ToArray())
+		{
+			GoToPage(page);
+			GoToFitPage(page);
+			await RegionWaitAsync(() => _page == page && InContentBox(ToDip(new(100, 100))), "show grouped page");
+			SelectAnnot(null);
+			var labels = AnnotsHere.Where(s => IsRevu(s) && s.Type == "text").ToArray();
+			if (labels.Length == 0) continue;
+			var picks = labels.Where(s => HitTestAnnot(ToDip(Center(s))) == s).ToArray();
+			observations.Add(new { Page = page + 1, Labels = labels.Length, Hits = picks.Length });
+			RegionCheck(picks.Length == labels.Length, $"hit every distinct group label on page {page+1} ({picks.Length}/{labels.Length})");
+			var label = picks[0];
+			var members = AnnotsHere.Where(s => s.GroupId == label.GroupId).ToArray();
+			var other = members.First(s => s.Type != "text");
+			var original = members.Select(AnnotationGrouping.Geometry.Capture).ToArray();
+			var center = Center(label);
+			var point = ToDip(center);
+			RegionCheck(TryPickAnnotAt(point) && GetSelectedAnnotationSet().Count == members.Length, "one click selects group");
+			RegionCheck(TryBeginGeomDrag(point) && UpdateGeomDrag(ToDip(center.Offset(16, 12))), "start group move");
+			EndGeomDrag(ToDip(center.Offset(16, 12)));
+			RegionCheck(GeometryMatches(members, original, new(16, 12)), "group translation");
+			UndoAnnot();
+			await RegionWaitAsync(() => !_historyRunning && GeometryMatches(members, original, default), "undo move");
+			RedoAnnot();
+			await RegionWaitAsync(() => !_historyRunning && GeometryMatches(members, original, new(16, 12)), "redo move");
+			RegionCheck(OpenAnnotationPropertiesAt(ToDip(Center(label))) && _inlineTextSpec == label &&
+				_inlineTextEditor != null && AnnotationGroupEditActive && GetSelectedAnnotationSet().Count == 1,
+				"double-click opens only the group label");
+			string value = "QA" + (page + 1);
+			_inlineTextEditor!.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, value);
+			FinishInlineText();
+			RegionCheck(label.Text == value, "change text in group");
+			ExitAnnotationGroupEditing();
+			edits.Add((page, label.GroupId!, label.Id, value, other.Id, other.Pts[0]));
+		}
+		await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "prepare group save");
+		RegionCheck(await SaveCurrentPdfAsync(), "save grouped file");
+		using (await PdfiumGate.EnterAsync())
+		{
+			using var reopened = new PdfDocument(pdf);
+			var all = AnnotPdfReader.Read(reopened);
+			RegionCheck(all.Values.SelectMany(p => p).Where(IsRevu).GroupBy(s => s.GroupId).Count() == groupCount, "round-trip groups");
+			foreach (var test in edits)
+			{
+				var items = all[test.Page].Where(s => s.GroupId == test.Group).ToArray();
+				RegionCheck(items.Single(s => s.Id == test.Id).Text == test.Text &&
+					items.Single(s => s.Id == test.Other).Pts[0].Equals(test.Point), "read back group label and border");
+			}
+		}
+		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, Groups = groupCount, observations }));
+		static bool IsRevu(AnnotSpec s) => s.GroupId?.StartsWith("Revu:", StringComparison.Ordinal) == true;
+		static PdfPoint Center(AnnotSpec s) => new((s.Pts[0].X + s.Pts[1].X) / 2, (s.Pts[0].Y + s.Pts[1].Y) / 2);
+	}
+
 	private async Task RunAnnotationInteropProbeAsync(string directory)
 	{
 		string log = Path.Combine(directory, "annotation-interop.json");
@@ -91,6 +160,12 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
+			if (Environment.GetEnvironmentVariable("LYPDF_GROUP_MARKUP_PROBE") == "1")
+			{
+				await VerifyRevuGroupsAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("LYPDF_ADOPT_MARKUP_PROBE") == "1")
 			{
 				await VerifyEditableMarkupAsync(directory, log);

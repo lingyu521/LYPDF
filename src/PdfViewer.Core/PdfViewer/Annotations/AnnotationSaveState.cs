@@ -12,9 +12,10 @@ namespace PdfViewer.Annotations;
 // Asset digests keep large bitmap and PDF payloads out of the comparison JSON.
 public sealed class AnnotationSaveState
 {
-	private sealed record Entry(string Id, byte[] Metadata, byte[]? Raster, byte[]? Vector)
+	private sealed record Entry(string Id, string? RevuGroup, byte[] Metadata, byte[]? Raster, byte[]? Vector)
 	{
 		internal static Entry Capture(AnnotSpec spec, Dictionary<byte[], byte[]> hashes) => new(spec.Id,
+			spec.GroupId?.StartsWith(RevuMarkupInterop.GroupPrefix, StringComparison.Ordinal) == true ? spec.GroupId : null,
 			SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(spec, MetadataOptions)),
 			Digest(spec.RasterBgra, hashes), Digest(spec.VectorPdf, hashes));
 
@@ -89,7 +90,7 @@ public sealed class AnnotationSaveState
 	public readonly record struct Delta(int Added, int Modified, int Removed, int Pages);
 
 	private sealed record PageEdit(int Index, Dictionary<string, Entry> Existing, HashSet<string> Deleted,
-		HashSet<string> Changed, List<AnnotSpec> Desired, AnnotSpec[] Fresh)
+		HashSet<string> Changed, List<AnnotSpec> Desired, AnnotSpec[] Fresh, HashSet<string> Detached)
 	{
 		public IEnumerable<AnnotSpec> Writes => Desired.Where(spec => Changed.Contains(spec.Id)).Concat(Fresh);
 	}
@@ -122,11 +123,24 @@ public sealed class AnnotationSaveState
 			var changed = pending.Values.Where(item => existing.TryGetValue(item.Id, out var original) &&
 				(!original.Matches(item) || reencode?.Contains(item.Id) == true))
 				.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+			var detached = new HashSet<string>(StringComparer.Ordinal);
+			if (before.Any(s => s.RevuGroup != null))
+			{
+				// In-place replacement preserves /IRT links. When membership changes, detach
+				// all surviving members together so a deleted primary never leaves orphans.
+				var broken = before.Where(s => s.RevuGroup != null &&
+						(!pending.TryGetValue(s.Id, out var next) || s.RevuGroup != next.RevuGroup))
+					.Select(s => s.RevuGroup).ToHashSet(StringComparer.Ordinal);
+				foreach (var entry in before)
+					if (entry.RevuGroup != null && broken.Contains(entry.RevuGroup) && pending.ContainsKey(entry.Id))
+						detached.Add(entry.Id);
+				changed.UnionWith(detached);
+			}
 			if (prepareWrite != null)
 				specs = specs.Select(spec => changed.Contains(spec.Id) || !existing.ContainsKey(spec.Id)
 					? prepareWrite(spec) : spec).ToList();
 			var fresh = specs.Where(item => !existing.ContainsKey(item.Id)).ToArray();
-			edits.Add(new(index, existing, deleted, changed, specs, fresh));
+			edits.Add(new(index, existing, deleted, changed, specs, fresh, detached));
 		}
 		var assets = storage == AnnotationStorageMode.LegacyEditableCopy ? null :
 			new AnnotationAssetStorage.WriteSession(snapshot, edits.SelectMany(edit => edit.Writes));
@@ -139,7 +153,7 @@ public sealed class AnnotationSaveState
 	private static void ApplyPage(PdfDocument snapshot, PageEdit edit, AnnotationAssetStorage.WriteSession? assets,
 		bool combineCloudAppearance)
 	{
-		var (index, existing, deleted, changed, desired, fresh) = edit;
+		var (index, existing, deleted, changed, desired, fresh, detached) = edit;
 		nint page = PdfiumNative.FPDF_LoadPage(snapshot.DocPtr, index);
 		if (page == IntPtr.Zero)
 			throw new IOException("Unable to load the page with annotation changes.");
@@ -174,6 +188,8 @@ public sealed class AnnotationSaveState
 					if (!positions.TryAdd(id, i))
 						throw new IOException("An editable annotation ID is ambiguous on this PDF page.");
 					pageOrder[i] = id;
+					if (deleted.Contains(id) && PdfiumNative.FPDFAnnot_HasKey(handle, "Popup") != 0)
+						CollectOwnedPopup(page, i, handle, replacedParts);
 					if (editing && sharedShape && partIndex >= 0)
 						replacedParts.Add(partIndex);
 					syncClouds |= hasCloudPart;
@@ -196,7 +212,9 @@ public sealed class AnnotationSaveState
 				if (sharedHatch)
 					BluebeamHatchInterop.PreserveUnchangedTile(page, slot, PdfiumNative.FPDFPage_GetAnnotCount(page) - 1,
 						pageH, recoverHatch, spec, AnnotationAssetStorage.For(snapshot));
-				if (PdfiumNative.FPDFAnnot_CommitReplacement(page, slot) == 0)
+				if (detached.Contains(spec.Id))
+					CommitDetachedMember(page, slot);
+				else if (PdfiumNative.FPDFAnnot_CommitReplacement(page, slot) == 0)
 					throw new IOException("Unable to replace an editable annotation in place.");
 			}
 			for (int i = count - 1; i >= 0; i--)
@@ -215,6 +233,56 @@ public sealed class AnnotationSaveState
 				AnnotPdfWriter.LinkReplies(page);
 		}
 		finally { PdfiumNative.FPDF_ClosePage(page); }
+	}
+
+	private static void CollectOwnedPopup(nint page, int slot, nint annotation, HashSet<int> removed)
+	{
+		nint popup = PdfiumNative.FPDFAnnot_GetLinkedAnnot(annotation, "Popup");
+		if (popup == 0) return;
+		try
+		{
+			if (AnnotPdfReader.StringValue(popup, "Subtype", 64) != "Popup") return;
+			nint parent = PdfiumNative.FPDFAnnot_GetLinkedAnnot(popup, "Parent");
+			if (parent == 0) return;
+			try
+			{
+				int index = PdfiumNative.FPDFPage_GetAnnotIndex(page, popup);
+				if (index >= 0 && index != slot && PdfiumNative.FPDFPage_GetAnnotIndex(page, parent) == slot)
+					removed.Add(index);
+			}
+			finally { PdfiumNative.FPDFPage_CloseAnnot(parent); }
+		}
+		finally { PdfiumNative.FPDFPage_CloseAnnot(popup); }
+	}
+
+	private static void CommitDetachedMember(nint page, int slot)
+	{
+		// Keep the PDF object identity: /Popup and other dictionaries can point back to it.
+		// LYpdfium's CommitReplacement clears old group and reply links when its writer
+		// markers are retired. Stage them on the disposable save snapshot only, then
+		// verify both the markers and the old relationship are gone before saving.
+		nint original = PdfiumNative.FPDFPage_GetAnnot(page, slot);
+		if (original == 0) throw new IOException("Missing group member.");
+		try
+		{
+			void Retire(string link, string marker)
+			{
+				if (PdfiumNative.FPDFAnnot_HasKey(original, link) == 0) return;
+				if (PdfiumNative.FPDFAnnot_HasKey(original, marker) != 0 ||
+					PdfiumNative.FPDFAnnot_SetStringValue(original, marker, "detach") == 0)
+					throw new IOException("Unable to retire the original group link.");
+			}
+			Retire("GroupNesting", "PV_CloudPart");
+			Retire("IRT", "PV_ParentId");
+			if (PdfiumNative.FPDFAnnot_CommitReplacement(page, slot) == 0 ||
+				PdfiumNative.FPDFAnnot_HasKey(original, "GroupNesting") != 0 ||
+				PdfiumNative.FPDFAnnot_HasKey(original, "IRT") != 0 ||
+				PdfiumNative.FPDFAnnot_HasKey(original, "RT") != 0 ||
+				PdfiumNative.FPDFAnnot_HasKey(original, "PV_CloudPart") != 0 ||
+				PdfiumNative.FPDFAnnot_HasKey(original, "PV_ParentId") != 0)
+				throw new IOException("Unable to detach the original PDF group in place.");
+		}
+		finally { PdfiumNative.FPDFPage_CloseAnnot(original); }
 	}
 
 	private static void RestorePageOrder(nint page, List<AnnotSpec> desired, string?[] original,

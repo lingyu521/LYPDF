@@ -285,7 +285,8 @@ public sealed partial class MainWindow
 			item.Area.Width > 0 && item.Area.Height > 0 &&
 			x >= item.Area.X && y >= item.Area.Y && x <= item.Area.X + item.Area.Width && y <= item.Area.Y + item.Area.Height &&
 			(!item.CanEditPolylineVertices || HitExternalLineGeometry(item, new PdfPoint(x, y)));
-		var hit = candidates.LastOrDefault(item => !item.HasInvisibleCadShxAppearance && Hit(item))
+		var hit = candidates.LastOrDefault(item => !item.IsLocked && !item.HasInvisibleCadShxAppearance && Hit(item))
+			?? candidates.LastOrDefault(item => !item.HasInvisibleCadShxAppearance && Hit(item))
 			?? candidates.LastOrDefault(Hit);
 		return hit == null ? null : (hit, new(session, document, version, page, candidates, [hit.Index]));
 	}

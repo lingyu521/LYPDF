@@ -295,3 +295,10 @@ Win11 Debug 构建 20261213-014924-454-21bc9881 沿用上节自检入口。指�
 - 保存时把全部引线绘入外观流，标准 FreeText 的 CL 保存首条有效引线。LYPDF 通过 PV_Spec 还原其余可编辑端点。LYpdfium 数值数组接口每次最多读取 16 个数，外部 CLEx 只接收完整的平面坐标对。无法完整识别的复合结构保留原对象。第三方编辑器重建外观时不保证保留额外引线。
 - 新建普通批注的初始线宽为 0.3 mm。普通多边形默认透明底、红色 45° 细斜线。旧版 0.15 mm 初始线宽及配套默认红色斜线按新值读取，保留其他自定义样式。新保存的预设优先，升级时不改写用户配置文件。图案线宽与轮廓线宽分开，栅格路径按像素覆盖率混色，矢量绘制和 PDF 外观共享线宽缩放规则。
 - [几何测试](../../src/PdfViewer.Tests/TextAnnotationGeometryTests.cs) 覆盖引线、云线顶点、图案线宽与统一文字样式。[引注验收](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.AnnotationCalloutProbe.cs) 覆盖预览、拖动、撤销、重做及保存重开。[外部批注验收](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.AnnotationInteropProbe.cs) 在隔离目录用含可转换引注的测试副本验证转换、编辑与保存，不把工程样本加入仓库。
+
+## 2026-12-15 Revu 组合和画布选择
+
+- 对可恢复编辑、媒体框原点为零的页面，按页读取主批注的 GroupNesting、成员的 RT /Group 和 IRT 指向。允许文字作为主批注。成员必须能逐项解析，标识唯一且无锁定、隐藏、嵌套或回复冲突。无法确认完整性的组合继续保留原生对象。普通 Revu 批注还需符合 16 位大写字母标识、已知主题和对应类型的几何及外观限制。
+- 读取只缓存页面索引和组标识。每次打开独立生成编辑模型，原生绘制跳过已接管的对象，打开文件不会产生编辑记录。单击选择整组，双击编号进入文字编辑，右键可进入组内编辑，Esc 退出。交叠时优先命中旋转后的编号文字框。处于组内编辑时仅对当前组优先处理。图片批注 SquareImage 支持保留原始图像及外观的整体平移。
+- 组关系不变时沿用原位差量替换，保留原始组引用。解组或删除部分成员时，原位更新所有幸存成员，核对旧引用已移除，保留弹出注释的父对象，避免重开后重新成组。未改动的组不重写。
+- [几何测试](../../src/PdfViewer.Tests/TextAnnotationGeometryTests.cs) 覆盖旋转与重叠命中。[外部批注验收](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.AnnotationInteropProbe.cs) 的调试选项 LYPDF_GROUP_MARKUP_PROBE=1 配合 LYPDF_ANNOTATION_INTEROP_PROBE=1，使用隔离目录中的 markup-source.pdf 副本。样本应在各页包含可区分的文字和图形组合。验证逐个编号中心命中、选择、拖动、撤销、重做、双击改字与保存回读。

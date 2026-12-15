@@ -6,7 +6,11 @@ using System.Linq;
 namespace PdfViewer.Annotations;
 
 internal sealed record AnnotationAppearanceUsage(HashSet<int> Native, HashSet<int> SharedHatches,
-	Dictionary<int, int> SharedShapes, HashSet<int> SharedShapeParts);
+	Dictionary<int, int> SharedShapes, HashSet<int> SharedShapeParts)
+{
+	// Only immutable membership data is cached. Each document snapshot gets independent specs.
+	internal Dictionary<int, string?> DirectMarkups { get; } = new();
+}
 
 internal static class AnnotationAppearanceInterop
 {

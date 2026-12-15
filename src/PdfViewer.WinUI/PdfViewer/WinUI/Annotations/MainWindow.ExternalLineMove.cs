@@ -102,6 +102,9 @@ public sealed partial class MainWindow
 
 	private bool HitExternalLineGeometry(ExternalPdfAnnotation line, PdfPoint point)
 	{
+		if (line.IsImageMarkup)
+			return point.X >= line.Area.X && point.X <= line.Area.X + line.Area.Width &&
+				point.Y >= line.Area.Y && point.Y <= line.Area.Y + line.Area.Height;
 		double tolerance = Math.Max(2, 8 / Math.Max(.01, DrawingPixelsPerPoint)) + Math.Max(0, line.LineWidth ?? 0) / 2;
 		if (line.PolylineVertices != null)
 		{

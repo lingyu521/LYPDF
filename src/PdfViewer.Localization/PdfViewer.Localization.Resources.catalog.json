@@ -16803,5 +16803,15 @@
     "key": "S_8774f56771bf",
     "zhCN": "已选中外部批注。右键选择“转为可编辑批注”可修改图形与样式。",
     "enUS": "External markup selected. Right-click and choose “Convert to Editable Markup” to edit its shape and style."
+  },
+  {
+    "key": "S_9378604ec647",
+    "zhCN": "进入组内编辑",
+    "enUS": "Edit Group"
+  },
+  {
+    "key": "S_57ae9a442bfb",
+    "zhCN": "已选中图片批注。可以整体移动，保留原始图片。",
+    "enUS": "Image markup selected. Drag to move it without changing the original image."
   }
 ]

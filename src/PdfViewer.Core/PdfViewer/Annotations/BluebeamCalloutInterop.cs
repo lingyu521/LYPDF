@@ -15,7 +15,7 @@ internal static partial class BluebeamCalloutInterop
 		PdfiumNative.FPDFAnnot_HasKey(annotation, "CL") != 0 &&
 		AnnotPdfReader.StringValue(annotation, "IT", 64) == "FreeTextCallout";
 
-	internal static AnnotSpec? Read(nint annotation, nint companion, double pageHeight, AnnotSpec? previous = null, bool plain = false)
+	internal static AnnotSpec? Read(nint annotation, nint companion, double pageHeight, AnnotSpec? previous = null, bool plain = false, bool inGroup = false)
 	{
 		if (plain && (PdfiumNative.FPDFAnnot_GetSubtype(annotation) != PdfiumNative.FPDF_ANNOT_FREETEXT ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "CL") != 0 ||
@@ -23,13 +23,13 @@ internal static partial class BluebeamCalloutInterop
 			return null;
 		if ((!plain && !IsCandidate(annotation)) || !double.IsFinite(pageHeight) ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "BsiCLAux") != 0 ||
-			PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0 ||
+			(!inGroup && PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0) ||
 			PdfiumNative.FPDFAnnot_GetRect(annotation, out var box) == 0)
 			return null;
 
 		bool cloud = AnnotPdfReader.StringValue(annotation, "ITEx", 64) == "PolyText";
 		if (cloud != (companion != 0) ||
-			!cloud && PdfiumNative.FPDFAnnot_HasKey(annotation, "GroupNesting") != 0 ||
+			!cloud && !inGroup && PdfiumNative.FPDFAnnot_HasKey(annotation, "GroupNesting") != 0 ||
 			SharedMarkupFields.ReadNumbers(annotation, "Rotation", 1).Any(value => Math.Abs(value % 360) > 0.001f))
 			return null;
 
@@ -52,7 +52,13 @@ internal static partial class BluebeamCalloutInterop
 
 		double left = box.left + border[0], right = box.right - border[2];
 		double top = pageHeight - box.top + border[3], bottom = pageHeight - box.bottom - border[1];
+		// /Rotate describes a counterclockwise turn in PDF coordinates. The editor uses top-left origins.
+		var rotation = SharedMarkupFields.ReadNumbers(annotation, "Rotate", 1);
+		if (PdfiumNative.FPDFAnnot_HasKey(annotation, "Rotate") != 0 &&
+			(rotation.Length != 1 || rotation[0] % 90 != 0)) return null;
+		int turn = (int)((rotation.FirstOrDefault() % 360 + 360) % 360);
 		double frameWidth = right - left, frameHeight = bottom - top;
+		if (turn is 90 or 270) (frameWidth, frameHeight) = (frameHeight, frameWidth);
 		if (frameWidth is <= 0 or > 14400 || frameHeight is <= 0 or > 14400 ||
 			!double.IsFinite(frameWidth) || !double.IsFinite(frameHeight))
 			return null;
@@ -101,13 +107,18 @@ internal static partial class BluebeamCalloutInterop
 		var scales = SharedMarkupFields.ReadNumbers(annotation, "LES", 1);
 		double? arrowScale = ending == PdfMarkupLineEnding.None ? null :
 			scales.Length == 1 && scales[0] is > 0 and <= 128 ? scales[0] : width;
-		var first = new PdfPoint(left, top);
-		var last = new PdfPoint(right, bottom);
+		var first = turn switch
+		{
+			90 => new PdfPoint(left, bottom), 180 => new PdfPoint(right, bottom),
+			270 => new PdfPoint(right, top), _ => new PdfPoint(left, top)
+		};
+		var last = AnnotationPlacement.Rotate(first.Offset(frameWidth, frameHeight), first, -turn);
+		var localPort = AnnotationPlacement.Rotate(port, first, turn);
 		var spec = new AnnotSpec
 		{
-			Id = id, Type = "text", Text = text,
+			Id = id, Type = "text", Text = text, Rotation = -turn,
 			Callout = plain ? AnnotationCallout.None : cloud ? AnnotationCallout.Cloud : AnnotationCallout.Arrow,
-			CalloutPortPosition = plain ? null : new PdfPoint((port.X - left) / frameWidth, (port.Y - top) / frameHeight),
+			CalloutPortPosition = plain ? null : new PdfPoint((localPort.X - first.X) / frameWidth, (localPort.Y - first.Y) / frameHeight),
 			CalloutStrokeColor = plain || stroke == textColor ? null : stroke,
 			CalloutArrowScale = plain ? null : arrowScale,
 			Pts = plain ? [first, last] : [first, last, elbow, tip],

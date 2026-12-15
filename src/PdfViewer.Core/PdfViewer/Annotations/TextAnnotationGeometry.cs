@@ -6,6 +6,33 @@ namespace PdfViewer.Annotations;
 
 public static class TextAnnotationGeometry
 {
+	// An outer rectangle or the pick tolerance of a crossing leader must not swallow a
+	// Revu label. In a dense cluster use the closest label centre, then paint order.
+	public static AnnotSpec? RevuLabelAt(IReadOnlyList<AnnotSpec> items, PdfPoint point, string? editingGroup)
+	{
+		AnnotSpec? best = null;
+		double distance = double.PositiveInfinity;
+		for (int i = items.Count - 1; i >= 0; --i)
+		{
+			var label = items[i];
+			if (label.Type != "text" || label.HasCallout || label.Pts.Count < 2 || label.Locked ||
+				label.GroupId?.StartsWith(RevuMarkupInterop.GroupPrefix, StringComparison.Ordinal) != true ||
+				(editingGroup != null && label.GroupId != editingGroup)) continue;
+			PdfPoint origin = label.Pts[0];
+			var local = AnnotationPlacement.Rotate(point, origin, -label.Rotation);
+			double x = local.X - origin.X, y = local.Y - origin.Y;
+			double width = FrameWidth(label), height = FrameHeight(label);
+			if (x < 0 || y < 0 || x > width || y > height) continue;
+			x -= width / 2;
+			y -= height / 2;
+			double d = x * x + y * y;
+			if (d >= distance) continue;
+			best = label;
+			distance = d;
+		}
+		return best;
+	}
+
 	public static double ContentWidth(AnnotSpec spec) =>
 		spec.TextContentWidth ?? spec.TextBoxWidth ??
 		(spec.Pts.Count >= 2 ? Math.Abs(spec.Pts[1].X - spec.Pts[0].X) : 0.0);

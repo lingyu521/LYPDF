@@ -310,7 +310,13 @@ public static class AnnotPdfReader
 					try
 					{
 						AnnotSpec? spec = ReadOwnedAnnotation(num2, assets);
-						if (appearance.SharedShapes.TryGetValue(j, out int partIndex))
+						if (appearance.DirectMarkups.TryGetValue(j, out string? group))
+						{
+							spec = PdfDocument.ReadAdoptableMarkup(num2, pageHeight, inGroup: group != null)
+								?? throw new IOException("The external markup changed during loading.");
+							spec.GroupId = group;
+						}
+						else if (appearance.SharedShapes.TryGetValue(j, out int partIndex))
 							spec = AnnotationAppearanceInterop.ReadSharedShape(num, num2, partIndex, pageHeight, spec);
 						else if (appearance.SharedHatches.Contains(j))
 							spec = BluebeamHatchInterop.Read(num2, pageHeight, spec);

@@ -10,6 +10,35 @@ namespace PdfViewer.Tests;
 public class TextAnnotationGeometryTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(-90)]
+    [InlineData(-180)]
+    [InlineData(-270)]
+    public void RevuLabelsUseTheirRotatedFrameAndRespectTheActiveGroup(double rotation)
+    {
+        AnnotSpec Label(string id, double dx)
+        {
+            var label = new AnnotSpec
+            {
+                Type = "text", Text = "A", GroupId = id, Rotation = rotation, TextBoxWidth = 40, TextBoxHeight = 12
+            };
+            TextAnnotationGeometry.PlaceFrameAtOrigin(label, new(60 + dx, 80));
+            return label;
+        }
+
+        var a = Label("Revu:A", 0);
+        var b = Label("Revu:B", 3);
+        var center = AnnotationPlacement.Rotate(new(80, 86), a.Pts[0], rotation);
+        Assert.Same(a, TextAnnotationGeometry.RevuLabelAt([a, b], center, null));
+        Assert.Same(b, TextAnnotationGeometry.RevuLabelAt([a, b], center, b.GroupId));
+        Assert.Null(TextAnnotationGeometry.RevuLabelAt([a], center, b.GroupId));
+        Assert.Null(TextAnnotationGeometry.RevuLabelAt([a], center.Offset(100, 100), null));
+        Assert.Null(TextAnnotationGeometry.RevuLabelAt([Label("local", 0)], center, null));
+        a.Locked = true;
+        Assert.Null(TextAnnotationGeometry.RevuLabelAt([a], center, null));
+    }
+
+    [Theory]
     [InlineData("<span style=\"font-family:Helvetica; font-size:12pt\">Note</span>", "Helvetica", 12)]
     [InlineData("<span>Note</span>", "Helvetica", 12)]
     [InlineData("<span style=\"font-family:Segoe UI Variable; font-size:10.5pt\">Polygon Cloud+</span>", "Segoe UI Variable", 10.5)]

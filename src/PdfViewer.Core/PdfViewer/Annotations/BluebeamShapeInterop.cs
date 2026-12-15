@@ -27,7 +27,7 @@ internal static class BluebeamShapeInterop
 				PdfiumNative.FPDFAnnot_HasKey(annotation, "BE") != 0);
 	}
 
-	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous = null, bool allowBasic = false)
+	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous = null, bool allowBasic = false, bool inGroup = false)
 	{
 		const int hidden = AnnotPdfWriter.ANNOT_INVISIBLE | AnnotPdfWriter.ANNOT_HIDDEN | AnnotPdfWriter.ANNOT_NOVIEW;
 		const int locked = AnnotPdfWriter.ANNOT_READONLY | AnnotPdfWriter.ANNOT_LOCKED | AnnotPdfWriter.ANNOT_LOCKEDCONTENTS;
@@ -35,7 +35,7 @@ internal static class BluebeamShapeInterop
 		if ((flags & hidden) != 0 || previous?.Measurement != null || previous?.HasCallout == true ||
 			previous?.LineStyle == LineStyles.Wavy || !double.IsFinite(pageHeight) ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "Measure") != 0 ||
-			PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0 ||
+			(!inGroup && PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0) ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "ITEx") != 0 || AnnotPdfReader.IsCloudPart(annotation) ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "PatternName") != 0 ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "AS") != 0 ||
