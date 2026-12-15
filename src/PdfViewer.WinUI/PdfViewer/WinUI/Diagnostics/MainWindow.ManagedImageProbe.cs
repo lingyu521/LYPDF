@@ -91,10 +91,38 @@ public sealed partial class MainWindow
 		GoToFitPage(_page);
 		SelectAnnot(null);
 		var source = AnnotsHere.Single(s => s.Id == edits[0].Id);
-		BeginImageLeader(source);
 		var tip = source.Pts[0].Offset(-60, -35);
-		RegionCheck(CommitImageLeader(ToDip(tip)) && AnnotsHere.Any(s =>
-			s.GroupId == source.GroupId && s.Type == "polyline" && IsDefault(s)), "image leader width");
+		var originalGroup = source.GroupId;
+		source.Color = 0xff1767a2;
+		source.Thickness = 1.7;
+		BeginImageLeader(source);
+		RegionCheck(CommitImageLeader(ToDip(tip)) && source.ImageOutline &&
+			source.Color == 0xff1767a2 && source.Thickness == 1.7, "retain custom image outline");
+		UndoAnnot();
+		await RegionWaitAsync(() => !_historyRunning && source.GroupId == originalGroup, "undo custom leader");
+		SelectAnnot(source);
+		PropImageOutline.IsChecked = false;
+		RegionCheck(!source.ImageOutline, "prepare image without an outline");
+		var savedStroke = (source.Color, source.Thickness);
+		BeginImageLeader(source);
+		UpdateImageLeaderPreview(ToDip(tip));
+		CancelImageLeader();
+		RegionCheck(!source.ImageOutline && source.GroupId == originalGroup, "cancel leaves image untouched");
+		BeginImageLeader(source);
+		RegionCheck(CommitImageLeader(ToDip(source.Pts[0])) && !source.ImageOutline &&
+			source.GroupId == originalGroup, "invalid leader position leaves image untouched");
+		RegionCheck(CommitImageLeader(ToDip(tip)) && RedOutline(source) && AnnotsHere.Any(s =>
+			s.GroupId == source.GroupId && s.Type == "polyline" && s.Color == 0xffff0000 && IsDefault(s)),
+			"add a red 0.3 mm outline and leader together");
+		var newGroup = source.GroupId;
+		UndoAnnot();
+		await RegionWaitAsync(() => !_historyRunning && source.GroupId == originalGroup &&
+			!source.ImageOutline && (source.Color, source.Thickness) == savedStroke &&
+			!AnnotsHere.Any(a => a.GroupId == newGroup), "undo both outline and leader");
+		RedoAnnot();
+		await RegionWaitAsync(() => !_historyRunning && RedOutline(source) &&
+			source.GroupId == newGroup && AnnotsHere.Count(a => a.GroupId == newGroup) == 2,
+			"redo both outline and leader");
 
 		SetAnnotTool(CloudCalloutTool);
 		StartCalloutCloudRectangle(new(170, 200), new(170, 200));
@@ -146,11 +174,14 @@ public sealed partial class MainWindow
 			RegionCheck(items.Single(a => a.Id == cloud.Id) is { Callout: AnnotationCallout.Cloud, Text: "" } &&
 				items.Single(a => a.Id == arrow.Id).Text == "QA", "reopen cloud and arrow");
 			RegionCheck(items.Single(a => a.Id == fill.Id).IsFillHighlight, "reopen highlighted fill");
-			RegionCheck(items.Single(a => a.Id == source.Id).GroupId == source.GroupId &&
-				source.GroupId != null, "reopen image group");
+			var reopened = items.Single(a => a.Id == source.Id);
+			RegionCheck(reopened.GroupId == source.GroupId && source.GroupId != null && RedOutline(reopened) &&
+				items.Any(a => a.GroupId == reopened.GroupId && a.Type == "polyline" &&
+				a.Color == 0xffff0000 && IsDefault(a)), "reopen red image outline and leader");
 		}
 		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, hand, direct, panels, resized,
-			Moved = edits.Count, pageReports, CloudBlank = true, RowHeight = AnnoListPanel.RowHeight }));
+			Moved = edits.Count, pageReports, ImageLeaderOutline = true, CloudBlank = true, RowHeight = AnnoListPanel.RowHeight }));
+		static bool RedOutline(AnnotSpec s) => s.ImageOutline && s.Color == 0xffff0000 && IsDefault(s);
 		static bool IsDefault(AnnotSpec s) => Math.Abs(s.Thickness * 25.4 / 72 - .3) < 1e-6;
 		static bool Near(PdfPoint p, PdfPoint q) => Math.Abs(p.X - q.X) < .02 && Math.Abs(p.Y - q.Y) < .02;
 	}

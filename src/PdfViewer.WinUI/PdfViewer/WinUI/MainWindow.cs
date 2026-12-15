@@ -20339,6 +20339,7 @@ public sealed partial class MainWindow : Window
 		int page = _page;
 		int index = AnnotsHere.IndexOf(imageLeaderSource);
 		string before = imageLeaderSource.GroupId;
+		var outlineBefore = (imageLeaderSource.ImageOutline, imageLeaderSource.Color, imageLeaderSource.Thickness);
 		string group = (string.IsNullOrWhiteSpace(before) ? Guid.NewGuid().ToString("N") : before);
 		leader.GroupId = group;
 		leader.Author = _viewerPreferences.EffectiveAnnotationAuthor;
@@ -20360,7 +20361,10 @@ public sealed partial class MainWindow : Window
 		return true;
 		void Apply()
 		{
-			ResolveImage().GroupId = group;
+			var image = ResolveImage();
+			image.GroupId = group;
+			if (!outlineBefore.ImageOutline)
+				ApplyNewImageOutline(image);
 			InsertAnnot(page, AnnotationClipboard.Decode(payload).Items[0], index);
 		}
 		AnnotSpec ResolveImage()
@@ -20377,7 +20381,9 @@ public sealed partial class MainWindow : Window
 		}
 		void Undo()
 		{
-			ResolveImage().GroupId = before;
+			var image = ResolveImage();
+			image.GroupId = before;
+			(image.ImageOutline, image.Color, image.Thickness) = outlineBefore;
 			RemoveAnnotById(page, leader.Id);
 		}
 	}
