@@ -82,7 +82,7 @@ internal sealed class NativeImeEdit
 	// Bounds are physical screen pixels.
 	internal static NativeImeEdit? TryShow(nint owner, RectInt32 bounds, string text, int selectionStart, int selectionLength,
 		Action<NativeImeEditResult> closed, bool multiline = false, bool keepTextOnEscape = false,
-		Action<NativeImeEditResult>? changed = null, bool useChildWindow = false, int alignment = 0)
+		Action<NativeImeEditResult>? changed = null, bool useChildWindow = false, int alignment = 0, bool wrap = false)
 	{
 		if (owner == 0 || bounds.Width < 8 || bounds.Height < 8 || GetWindowThreadProcessId(owner, out _) != GetCurrentThreadId())
 			return null;
@@ -90,7 +90,7 @@ internal sealed class NativeImeEdit
 		var editor = new NativeImeEdit(text, selectionStart, selectionLength, multiline, keepTextOnEscape, useChildWindow, closed, changed);
 		try
 		{
-			if (!editor.Open(owner, bounds, alignment))
+			if (!editor.Open(owner, bounds, alignment, wrap))
 			{
 				editor.Close(NativeImeCloseReason.Discard);
 				return null;
@@ -107,7 +107,7 @@ internal sealed class NativeImeEdit
 
 	internal void FlushAndClose() => Close(NativeImeCloseReason.Blur);
 
-	private bool Open(nint owner, RectInt32 bounds, int alignment)
+	private bool Open(nint owner, RectInt32 bounds, int alignment, bool wrap)
 	{
 		_owner = owner;
 		Point origin = new() { X = bounds.X, Y = bounds.Y };
@@ -124,7 +124,8 @@ internal sealed class NativeImeEdit
 		if (!SetWindowSubclass(_popup, PopupProcedure, 1, reference))
 			return false;
 
-		uint editorStyle = WsChild | WsVisible | EsAutoHScroll | (_multiline ? EsMultiline | EsAutoVScroll | EsWantReturn : 0u);
+		uint editorStyle = WsChild | WsVisible | (_multiline && wrap ? 0u : EsAutoHScroll) |
+			(_multiline ? EsMultiline | EsAutoVScroll | EsWantReturn : 0u);
 		if (_multiline)
 			editorStyle |= (uint)Math.Clamp(alignment, 0, 2); // ES_LEFT, ES_CENTER, ES_RIGHT
 		_edit = CreateWindowExW(0, "EDIT", "", editorStyle, 0, 0, area.Right, area.Bottom, _popup, 0, 0, 0);

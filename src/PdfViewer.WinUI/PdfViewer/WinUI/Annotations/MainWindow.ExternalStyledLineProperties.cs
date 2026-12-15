@@ -220,14 +220,14 @@ public sealed partial class MainWindow
 
 	private void ShowExternalStyledLineProperties()
 	{
-		if (CurrentStyledLinePropertyTarget().HasValue &&
+		if ((CurrentStyledLinePropertyTarget().HasValue || ExternalPointerMarkup is { IsImageMarkup: true }) &&
 			(_annotationSideTab != 3 || _sidePanelCollapsed || _annotationPaneCollapsed))
 			SelectPanelTab(3);
 	}
 
 	private bool SelectStyledLineFromAnnotationList(AnnoRow[] rows)
 	{
-		if (rows is not [{ External: { IsStyledLine: true } selected }] ||
+		if (rows is not [{ External: { } selected }] || (!selected.IsStyledLine && !selected.IsImageMarkup) ||
 			_doc is not { IsDisposed: false } document)
 			return false;
 		if (document.LoadedExternalAnnotations?.Contains(selected) != true)

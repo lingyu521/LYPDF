@@ -64,10 +64,14 @@ public sealed partial class MainWindow
 		var start = new PdfPoint(x, y);
 		var selection = previousSelection ?? ExternalPointerMarkup;
 		int? endpoint = _selSpec is null ? ExternalLineEndpointAt(selection, point) : null;
-		var line = endpoint.HasValue ? selection : CursorModeNow == CursorMode.Hand
+		// The press handler clears the live selection before routing the pointer.
+		// Preserve the chosen image even over a crossing annotation or another image.
+		bool selectedImage = selection is { IsImageMarkup: true } && HitExternalLine(selection, start);
+		var line = endpoint.HasValue || selectedImage ? selection : CursorModeNow == CursorMode.Hand
 			? (selection != null && HitExternalLine(selection, start) ? selection : null)
 			: document.LoadedExternalAnnotations?.LastOrDefault(mark => HitExternalLine(mark, start));
-		if (line == null || (!endpoint.HasValue && (AnnotationEditControlAt(point) || HitTestAnnot(point) != null)))
+		if (line == null || (!endpoint.HasValue && !selectedImage &&
+			(AnnotationEditControlAt(point) || HitTestAnnot(point) != null)))
 			return false;
 
 		SelectAnnot(null);
@@ -261,6 +265,8 @@ public sealed partial class MainWindow
 		_externalLineHandles.Clear();
 	}
 
+	private readonly SolidColorBrush ImageDragFill = new(Windows.UI.Color.FromArgb(42, 30, 144, 255));
+
 	private void PositionExternalPointerAdornments(ExternalPdfAnnotation markup)
 	{
 		var move = _externalLineMove is { } active && ExternalLineMoveIsCurrent(active) ? active : null;
@@ -271,6 +277,8 @@ public sealed partial class MainWindow
 			Canvas.SetLeft(frame, ViewportZoomMath.PtToDip(markup.Area.X + delta.X));
 			Canvas.SetTop(frame, ViewportZoomMath.PtToDip(markup.Area.Y + delta.Y));
 			frame.Visibility = endpointPreview ? Visibility.Collapsed : Visibility.Visible;
+			if (markup.IsImageMarkup)
+				frame.Fill = delta.Equals(default(PdfPoint)) ? null : ImageDragFill;
 		}
 
 		if (_externalLineGuide is not { } guide || _externalLineHandles.Count != ExternalLineVertexCount(markup))

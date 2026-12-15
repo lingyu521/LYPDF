@@ -191,6 +191,13 @@ public sealed class AnnotSpec
 
 	public double TextBoxHeight { get; set; }
 
+	// Line advance in em for fixed-width frames. Zero retains the legacy auto-growing layout.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public double TextWrapLineScale { get; set; }
+
+	[JsonIgnore]
+	public bool WrapText => TextWrapLineScale is >= 0.5 and <= 4 && TextBoxMinWidth is > 4 and <= 100000;
+
 	public double VectorRotation { get; set; }
 
 	public double OriginalWidthPt { get; set; }

@@ -20468,6 +20468,7 @@ public sealed partial class MainWindow : Window
 				TextVerticalAlignment = _inlineVerticalAlignment,
 				TextBoxMinHeight = _inlineMinHeight,
 				TextBoxMinWidth = inlineTextSpec.TextBoxMinWidth,
+				TextWrapLineScale = inlineTextSpec.TextWrapLineScale,
 				Rotation = inlineTextSpec.Rotation,
 				Pts = [inlineTextSpec.Pts[0]]
 			};
@@ -20481,7 +20482,7 @@ public sealed partial class MainWindow : Window
 					paragraph.SetLineSpacing(Microsoft.UI.Text.LineSpacingRule.Exactly, (float)line.Advance);
 			}
 			const double dipPerPoint = 96.0 / 72.0;
-			double editorLineHeight = TextAnnotationGeometry.ContentHeight(annotSpec);
+			double editorLineHeight = annotSpec.WrapText ? lines.Sum(l => l.Advance) : TextAnnotationGeometry.ContentHeight(annotSpec);
 			double naturalWidth = textOutline?.MaxX ?? 4.0 + annotSpec.FontSize;
 			double naturalHeight = textOutline?.MaxY ?? editorLineHeight;
 			bool keepFrameSize = _inlineTextExisting && inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
@@ -20495,7 +20496,7 @@ public sealed partial class MainWindow : Window
 			_inlineFirstBaselineDip = lines.Count > 0 ? lines[0].Baseline * dipPerPoint : null;
 			Canvas.SetLeft(inlineTextEditor, glyphOrigin.X * dipPerPoint);
 			Canvas.SetTop(inlineTextEditor, glyphOrigin.Y * dipPerPoint);
-			inlineTextEditor.Width = Math.Max(1.0, naturalWidth * dipPerPoint);
+			inlineTextEditor.Width = Math.Max(1.0, (annotSpec.WrapText ? annotSpec.TextBoxMinWidth : naturalWidth) * dipPerPoint);
 			inlineTextEditor.Height = Math.Max(naturalHeight, editorLineHeight) * dipPerPoint;
 			RefreshInlineTextSurface(inlineTextSpec, preserveLegacyLayout ? inlineTextSpec : annotSpec);
 			PropTextFrameColor.IsEnabled = !inlineTextSpec.Locked && _inlineFrame;
@@ -20841,7 +20842,7 @@ public sealed partial class MainWindow : Window
 			Template = template,
 			AcceptsReturn = true,
 			IsTabStop = true,
-			TextWrapping = TextWrapping.NoWrap,
+			TextWrapping = spec.WrapText ? TextWrapping.Wrap : TextWrapping.NoWrap,
 			MinWidth = 0.0,
 			MinHeight = 0.0,
 			Padding = new Thickness(ViewportZoomMath.PtToDip(FormattedTextOutlineProvider.TextInset), 0,
@@ -27647,6 +27648,7 @@ public sealed partial class MainWindow : Window
 		RefreshTextLineProperties();
 		AnnotSpec selSpec = _selSpec;
 		List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet();
+		RefreshMarkupTypeAndImage(selSpec, selectedAnnotationSet);
 		AnnoPropsBlock.Visibility = ((selSpec == null) ? Visibility.Collapsed : Visibility.Visible);
 		StackPanel annoPropsBlock = AnnoPropsBlock;
 		PdfDocument? doc = _doc;
@@ -32379,7 +32381,7 @@ public sealed partial class MainWindow : Window
 			return false;
 		}
 		SetTextFrameDimensions(spec, textOutline.MaxX, textOutline.MaxY, keepFrameSize ? TextFrameDimensions(spec) : null);
-		spec.TextOutline = textOutline.Polys.Select((List<PdfPoint> poly) => poly.Select((PdfPoint p) => AnnotationPlacement.Rotate(new PdfPoint(p.X / spec.FontSize, p.Y / spec.FontSize), new PdfPoint(0.0, 0.0), spec.Rotation)).ToList()).ToList();
+		spec.TextOutline = TextContours(spec, textOutline);
 		return true;
 	}
 

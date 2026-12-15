@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -15,11 +16,11 @@ namespace PdfViewer.WinUI;
 public sealed partial class MainWindow
 {
 	private sealed record TextFrameSize(PdfPoint Origin, PdfPoint Opposite, double? Width, double Height,
-		double MinWidth, double MinHeight, double? ContentWidth, double? ContentHeight)
+		double MinWidth, double MinHeight, double? ContentWidth, double? ContentHeight, List<List<PdfPoint>>? Outline)
 	{
 		internal static TextFrameSize Capture(AnnotSpec text) =>
 			new(text.Pts[0], text.Pts[1], text.TextBoxWidth, text.TextBoxHeight,
-				text.TextBoxMinWidth, text.TextBoxMinHeight, text.TextContentWidth, text.TextContentHeight);
+				text.TextBoxMinWidth, text.TextBoxMinHeight, text.TextContentWidth, text.TextContentHeight, text.TextOutline);
 
 		internal void Apply(AnnotSpec text)
 		{
@@ -31,6 +32,7 @@ public sealed partial class MainWindow
 			text.TextBoxMinHeight = MinHeight;
 			text.TextContentWidth = ContentWidth;
 			text.TextContentHeight = ContentHeight;
+			text.TextOutline = Outline;
 		}
 	}
 
@@ -111,7 +113,8 @@ public sealed partial class MainWindow
 		var local = AnnotationPlacement.Rotate(new PdfPoint(dx, dy), default, -text.Rotation);
 		bool left = handle is 0 or 6 or 7, right = handle is 2 or 3 or 4;
 		bool top = handle is 0 or 1 or 2, bottom = handle is 4 or 5 or 6;
-		double width = left || right ? Math.Max(drag.NaturalWidth, drag.Width + (left ? -local.X : local.X)) : drag.Width;
+		double minimum = text.WrapText ? Math.Min(drag.Width, text.FontSize + 2 * FormattedTextOutlineProvider.TextInset) : drag.NaturalWidth;
+		double width = left || right ? Math.Max(minimum, drag.Width + (left ? -local.X : local.X)) : drag.Width;
 		double height = top || bottom ? Math.Max(drag.NaturalHeight, drag.Height + (top ? -local.Y : local.Y)) : drag.Height;
 		const double tolerance = 0.001;
 		bool widthChanged = Math.Abs(width - drag.Width) > tolerance;
@@ -121,13 +124,30 @@ public sealed partial class MainWindow
 			before.Apply(text);
 			return;
 		}
+		var outline = before.Outline;
+		var naturalWidth = drag.NaturalWidth;
+		var naturalHeight = drag.NaturalHeight;
+		if (text.WrapText && widthChanged)
+		{
+			text.TextBoxMinWidth = width;
+			var shape = FormattedTextOutlineProvider.Get(text);
+			if (shape == null)
+			{
+				before.Apply(text);
+				return;
+			}
+			naturalWidth = shape.MaxX;
+			naturalHeight = shape.MaxY;
+			height = Math.Max(height, naturalHeight);
+			outline = TextContours(text, shape);
+		}
 		var origin = AnnotationPlacement.Rotate(before.Origin.Offset(left ? drag.Width - width : 0,
 			top ? drag.Height - height : 0), before.Origin, text.Rotation);
 		var opposite = AnnotationPlacement.Rotate(origin.Offset(width, height), origin, text.Rotation);
 		var resized = new TextFrameSize(origin, opposite, width, height,
-			widthChanged ? (width > drag.NaturalWidth + tolerance ? width : 0) : before.MinWidth,
+			widthChanged ? (text.WrapText || width > minimum + tolerance ? width : 0) : before.MinWidth,
 			heightChanged ? (height > drag.NaturalHeight + tolerance ? height : 0) : before.MinHeight,
-			drag.NaturalWidth, drag.NaturalHeight);
+			naturalWidth, naturalHeight, outline);
 		resized.Apply(text);
 	}
 

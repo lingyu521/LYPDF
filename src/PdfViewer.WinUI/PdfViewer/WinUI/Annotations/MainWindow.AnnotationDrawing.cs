@@ -1173,8 +1173,6 @@ public sealed partial class MainWindow
 			PdfPoint pdfPoint = TextAnnotationGeometry.GlyphOrigin(s);
 			if (s.HasCallout)
 				DrawCalloutParts(AnnotLayer, s, num2);
-			double length3 = pdfPoint.X * num;
-			double length4 = pdfPoint.Y * num;
 			uint background = s.FillColor;
 			if (PdfContentOps.A(background) > 0)
 			{
@@ -1195,13 +1193,13 @@ public sealed partial class MainWindow
 			if (s.TextContentWidth.HasValue && s.TextContentHeight.HasValue && s.TextOutline is { Count: > 0 } contours)
 				glyphs = CreateTextOutlineVisual(s, contours, num);
 			else
-				glyphs = CreateFallbackTextVisual(s, num);
+				glyphs = WrappedTextPreview(s, num, ref pdfPoint) ?? CreateFallbackTextVisual(s, num);
 			glyphs.Name = "TextAnnotationGlyphs";
 			glyphs.Tag = "hl-band:" + s.Id;
 			glyphs.Opacity = num2;
 			glyphs.RenderTransform = new RotateTransform { Angle = s.Rotation };
-			Canvas.SetLeft(glyphs, length3);
-			Canvas.SetTop(glyphs, length4);
+			Canvas.SetLeft(glyphs, pdfPoint.X * num);
+			Canvas.SetTop(glyphs, pdfPoint.Y * num);
 			AnnotLayer.Children.Add(glyphs);
 			if (!s.TextFrame)
 			{

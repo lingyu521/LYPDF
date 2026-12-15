@@ -11,6 +11,8 @@ using Microsoft.UI.Xaml.Media;
 using PdfViewer.Annotations;
 using PdfViewer.Automation;
 using PdfViewer.Services.App;
+using PdfViewer.Services.Annotations;
+using PdfViewer.Localization;
 
 namespace PdfViewer.WinUI;
 
@@ -152,6 +154,127 @@ public sealed partial class MainWindow
 		static PdfPoint Center(AnnotSpec s) => new((s.Pts[0].X + s.Pts[1].X) / 2, (s.Pts[0].Y + s.Pts[1].Y) / 2);
 	}
 
+	private async Task VerifyRevuFramesAsync(string directory, string log)
+	{
+		string pdf = Path.Combine(directory, "edited-frames.pdf");
+		File.Copy(Path.Combine(directory, "markup-source.pdf"), pdf);
+		RegionCheck(await OpenPdfAsync(pdf), "open markup fixture");
+		SetContinuousReading(false);
+		SetCursorMode(CursorMode.Select);
+		await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations is { Count: > 0 } && AnnotationOrderAvailable &&
+			Scroller.ActualWidth > 100 && _s.BookmarkReadOperations == 0, "prepare frame probe");
+		var images = _doc!.LoadedExternalAnnotations!.Where(m => m.IsImageMarkup && m.CanTranslateAsWhole).ToArray();
+		var layouts = new List<object>();
+		var boxes = _s.AnnotsByPage.Values.SelectMany(a => a).Where(s => s.WrapText && s.Type == "text").ToArray();
+		var wrappedCallouts = 0;
+		foreach (var box in boxes)
+		{
+			var lines = new List<FormattedTextOutlineProvider.LinePlacement>();
+			var shape = FormattedTextOutlineProvider.Get(box, lines);
+			RegionCheck(shape != null && shape.Polys.SelectMany(p => p).All(p =>
+				p.X <= box.TextBoxWidth + .5 && p.Y <= box.TextBoxHeight + .5),
+				"wrapped content fits the original frame");
+			if (box.HasCallout && lines.Count > 1) wrappedCallouts++;
+			if (box.HasCallout || box.Text?.Length < 20) continue;
+			layouts.Add(new { Length = box.Text?.Length, box.FontSize, box.Rotation, Width = box.TextBoxWidth,
+				Height = box.TextBoxHeight, InkBottom = shape?.MaxY, Starts = lines.Select(l => l.Start).ToArray() });
+		}
+		File.WriteAllText(Path.Combine(directory, "layout.json"), JsonSerializer.Serialize(new { layouts, wrappedCallouts }));
+		RegionCheck(wrappedCallouts > 0, "find a multiline callout");
+		int attempted = 0, selected = 0, direct = 0;
+		foreach (var image in images)
+		{
+			if (_page != image.Page) GoToPage(image.Page);
+			SelectAnnot(null);
+			var box = image.Area;
+			var point = ToDip(new(box.X + box.Width / 2, box.Y + box.Height / 2));
+			attempted++;
+			if (TryBeginExternalLineMove(point, null))
+			{
+				if (ExternalPointerMarkup == image) direct++;
+				CancelGeomDrag();
+			}
+			SetExternalPointerMarkup(_doc, image);
+			var previous = ExternalPointerMarkup;
+			ClearExternalPointerSelection();
+			if (TryBeginExternalLineMove(point, previous))
+			{
+				if (ExternalPointerMarkup == image) selected++;
+				CancelGeomDrag();
+			}
+		}
+		File.WriteAllText(Path.Combine(directory, "picks.json"), JsonSerializer.Serialize(new { attempted, selected, direct }));
+		var source = images.First();
+		GoToPage(source.Page);
+		SelectAnnot(null);
+		var rect = source.Area;
+		var center = new PdfPoint(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+		var endpoint = ToDip(center.Offset(35, 24));
+		SetExternalPointerMarkup(_doc, source);
+		ClearExternalPointerSelection();
+		RegionCheck(TryBeginExternalLineMove(ToDip(center), source) && ExternalPointerMarkup == source &&
+			UpdateGeomDrag(endpoint), "begin image drag");
+		RegionCheck(await FinishExternalLineMoveAsync(endpoint, true), "finish image drag");
+		var moved = _doc!.LoadedExternalAnnotations!.Single(a => a.Page == source.Page && a.Index == source.Index);
+		RegionCheck(Math.Abs(moved.Area.X - rect.X - 35) < .01 && Math.Abs(moved.Area.Y - rect.Y - 24) < .01, "verify image movement");
+		RegionCheck(attempted > 0 && attempted == selected, "drag every selected image");
+		RegionCheck(PropMarkupType.Text == UiText.L("图片") && PropNativeImageGroup.Visibility == Visibility.Visible,
+			"show image properties");
+		RegionCheck(PropScrollContent.Children.IndexOf(PropMarkupTypeRow) == 1 &&
+			PropDefaultHeading.Visibility == Visibility.Collapsed, "first visible property is the type");
+		PropNativeImageRatio.IsChecked = true;
+		PropNativeImageW.Text = ImageMillimetres(rect.Width * .8);
+		PropNativeImageX.Text = ImageMillimetres(rect.X + 30);
+		await ApplyNativeImageBoundsAsync();
+		var scaled = _doc!.LoadedExternalAnnotations!.Single(a => a.Page == source.Page && a.Index == source.Index);
+		RegionCheck(Math.Abs(scaled.Area.X - rect.X - 30) < .01 && Math.Abs(scaled.Area.Width - rect.Width * .8) < .01 &&
+			Math.Abs(scaled.Area.Height - rect.Height * .8) < .01, "apply image geometry and aspect ratio");
+		bool HasSize(double width) => !_historyRunning && _doc?.LoadedExternalAnnotations?.Any(a =>
+			a.Page == source.Page && a.Index == source.Index && Math.Abs(a.Area.Width - width) < .01) == true;
+		UndoAnnot();
+		await RegionWaitAsync(() => HasSize(rect.Width), "undo image size");
+		RedoAnnot();
+		await RegionWaitAsync(() => HasSize(scaled.Area.Width), "redo image size");
+		SelectAnnot(null);
+		ClearExternalPointerSelection();
+		var paragraph = AnnotsHere.Where(a => a.WrapText && !a.HasCallout).MaxBy(a => a.Text?.Length ?? 0)!;
+		var colored = AnnotsHere.First(a => a.WrapText && !a.HasCallout && a.FillColor == 0xff80ff80 && a.Color == 0xff8000ff);
+		var leader = AnnotsHere.Where(a => a.WrapText && a.HasCallout).MaxBy(a => a.Text?.Length ?? 0)!;
+		var edits = new List<(string Id, string Value, double Width)>();
+		foreach (var target in new[] { paragraph, colored, leader })
+		{
+			SelectAnnot(null);
+			var middle = new PdfPoint((target.Pts[0].X + target.Pts[1].X) / 2, (target.Pts[0].Y + target.Pts[1].Y) / 2);
+			RegionCheck(OpenAnnotationPropertiesAt(ToDip(middle)) && _inlineTextSpec == target &&
+				_inlineTextEditor?.TextWrapping == TextWrapping.Wrap, "open wrapped editor " + target.Type + target.FontSize);
+			RegionCheck(PropMarkupType.Text == AnnotationName(target), "show markup type");
+			RegionCheck(_inlineTextEditor!.Width < target.TextBoxMinWidth * 1.34, "keep inline editor within width");
+			double width = target.TextBoxMinWidth;
+			string value = (target.Text ?? "").TrimEnd() + " QA";
+			SetInlineText(value);
+			FinishInlineText();
+			RegionCheck(target.Text == value && target.TextOutline?.Count > 0 &&
+				Math.Abs(target.TextBoxWidth.GetValueOrDefault() - width) < .01, "edit within frame");
+			edits.Add((target.Id, value, width));
+		}
+		await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "prepare save");
+		RegionCheck(await SaveCurrentPdfAsync(), "save frame edits");
+		using (await PdfiumGate.EnterAsync())
+		{
+			using var reopened = new PdfDocument(pdf);
+			var read = AnnotPdfReader.Read(reopened)[source.Page];
+			foreach (var edit in edits)
+			{
+				var text = read.Single(s => s.Id == edit.Id);
+				RegionCheck(text.Text == edit.Value && text.WrapText && text.TextOutline?.Count > 0 &&
+					Math.Abs(text.TextBoxWidth.GetValueOrDefault() - edit.Width) < .01, "recover wrapped text");
+			}
+			var actual = reopened.ReadExternalAnnotationsOnPage(source.Page).Single(a => a.Index == source.Index);
+			RegionCheck(actual.Area.Equals(scaled.Area), "recover image bounds");
+		}
+		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, attempted, selected, direct, wrappedCallouts, Edits = edits.Count }));
+	}
+
 	private async Task RunAnnotationInteropProbeAsync(string directory)
 	{
 		string log = Path.Combine(directory, "annotation-interop.json");
@@ -160,6 +283,12 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
+			if (Environment.GetEnvironmentVariable("LYPDF_FRAME_MARKUP_PROBE") == "1")
+			{
+				await VerifyRevuFramesAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("LYPDF_GROUP_MARKUP_PROBE") == "1")
 			{
 				await VerifyRevuGroupsAsync(directory, log);

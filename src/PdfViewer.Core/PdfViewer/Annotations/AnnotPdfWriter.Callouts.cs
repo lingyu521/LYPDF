@@ -157,7 +157,7 @@ public static partial class AnnotPdfWriter
 		var size = FontSize(spec.FontSize);
 		string horizontal = Math.Clamp(spec.TextAlignment, 0, 2) switch { 1 => "center", 2 => "right", _ => "left" };
 		string vertical = Math.Clamp(spec.TextVerticalAlignment, 0, 2) switch { 1 => "middle", 2 => "bottom", _ => "top" };
-		string css = FormattableString.Invariant($"font: {FontFamily(spec.FontFamily)} {size:0.###}pt; text-align:{horizontal}; text-valign:{vertical}; margin:2pt; line-height:{size * 1.4:0.###}pt; color:#{spec.Color & 0xffffff:X6}");
+		string css = FormattableString.Invariant($"font: {FontFamily(spec.FontFamily)} {size:0.###}pt; text-align:{horizontal}; text-valign:{vertical}; margin:2pt; line-height:{size * (spec.WrapText ? spec.TextWrapLineScale : 1.4):0.###}pt; color:#{spec.Color & 0xffffff:X6}");
 		string defaultAppearance = FormattableString.Invariant($"{PdfContentOps.Rgb(outline)} rg /Helv {size:0.###} Tf");
 		if (PdfiumNative.FPDFAnnot_SetLypdfMarkupBorder(annotation, spec.TextFrame ? (float)strokeWidth : 0,
 				dashes, (nuint)dashes.Length, alpha > 0 ? (float)alpha : -1) == 0 ||

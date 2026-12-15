@@ -2765,11 +2765,56 @@
                                         x:Name="PropScrollContent"
                                         Padding="{StaticResource SidePanelScrollContentPadding}"
                                         Spacing="5">
-                                        <TextBlock Style="{StaticResource PropBodyTextBlockStyle}">
+                                        <TextBlock x:Name="PropDefaultHeading" Style="{StaticResource PropBodyTextBlockStyle}">
                                             <TextBlock.Text>
                                                 <loc:TextExtension Key="S_86de52d17820" />
                                             </TextBlock.Text>
                                         </TextBlock>
+                                        <Grid x:Name="PropMarkupTypeRow" ColumnSpacing="10" Visibility="Collapsed">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock VerticalAlignment="Center" Style="{StaticResource PropCaptionTextBlockStyle}">
+                                                <TextBlock.Text><loc:TextExtension Key="S_bf02b8dad698" /></TextBlock.Text>
+                                            </TextBlock>
+                                            <TextBlock Grid.Column="1" x:Name="PropMarkupType" TextWrapping="Wrap" Style="{StaticResource PropBodyTextBlockStyle}" />
+                                        </Grid>
+                                        <StackPanel x:Name="PropNativeImageGroup" Spacing="4" Visibility="Collapsed">
+                                            <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
+                                                <TextBlock.Text><loc:TextExtension Key="S_96d8d98cef13" /></TextBlock.Text>
+                                            </TextBlock>
+                                            <local:ToolbarFlowPanel Orientation="Horizontal" Spacing="4">
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <TextBlock Text="X" Width="14" VerticalAlignment="Center" Style="{StaticResource PropCaptionTextBlockStyle}" />
+                                                    <TextBox x:Name="PropNativeImageX" Width="78" MinHeight="28" Padding="4,2" MaxLength="18"
+                                                        KeyDown="NativeImageField_KeyDown" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <TextBlock Text="Y" Width="14" VerticalAlignment="Center" Style="{StaticResource PropCaptionTextBlockStyle}" />
+                                                    <TextBox x:Name="PropNativeImageY" Width="78" MinHeight="28" Padding="4,2" MaxLength="18"
+                                                        KeyDown="NativeImageField_KeyDown" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <TextBlock Text="W" Width="14" VerticalAlignment="Center" Style="{StaticResource PropCaptionTextBlockStyle}" />
+                                                    <TextBox x:Name="PropNativeImageW" Width="78" MinHeight="28" Padding="4,2" MaxLength="18"
+                                                        KeyDown="NativeImageField_KeyDown" TextChanged="NativeImageSize_Changed" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <TextBlock Text="H" Width="14" VerticalAlignment="Center" Style="{StaticResource PropCaptionTextBlockStyle}" />
+                                                    <TextBox x:Name="PropNativeImageH" Width="78" MinHeight="28" Padding="4,2" MaxLength="18"
+                                                        KeyDown="NativeImageField_KeyDown" TextChanged="NativeImageSize_Changed" />
+                                                </StackPanel>
+                                            </local:ToolbarFlowPanel>
+                                            <local:ToolbarFlowPanel Orientation="Horizontal" Spacing="6">
+                                                <CheckBox x:Name="PropNativeImageRatio" IsChecked="True" MinWidth="0">
+                                                    <CheckBox.Content><loc:TextExtension Key="S_021ce9c1ab90" /></CheckBox.Content>
+                                                </CheckBox>
+                                                <Button x:Name="PropNativeImageApply" MinWidth="52" Padding="8,3" Click="ApplyNativeImage_Click">
+                                                    <Button.Content><loc:TextExtension Key="S_63c73c4730f4" /></Button.Content>
+                                                </Button>
+                                            </local:ToolbarFlowPanel>
+                                        </StackPanel>
                                         <StackPanel x:Name="PropTextLineGroup" Spacing="3" Visibility="Collapsed">
                                             <TextBox x:Name="PropTextLineLabel" MaxLength="128"
                                                      GotFocus="TextLineField_GotFocus" LostFocus="TextLineField_LostFocus" KeyDown="TextLineField_KeyDown" />

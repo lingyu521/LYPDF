@@ -16813,5 +16813,35 @@
     "key": "S_57ae9a442bfb",
     "zhCN": "已选中图片批注。可以整体移动，保留原始图片。",
     "enUS": "Image markup selected. Drag to move it without changing the original image."
+  },
+  {
+    "key": "S_bf02b8dad698",
+    "zhCN": "批注类型",
+    "enUS": "Markup type"
+  },
+  {
+    "key": "S_82c4b5c27405",
+    "zhCN": "多种批注",
+    "enUS": "Multiple markup types"
+  },
+  {
+    "key": "S_96d8d98cef13",
+    "zhCN": "位置和尺寸（毫米）",
+    "enUS": "Position and size (mm)"
+  },
+  {
+    "key": "S_fbda8e6d1d50",
+    "zhCN": "调整图片位置和尺寸",
+    "enUS": "Adjust image position and size"
+  },
+  {
+    "key": "S_28a59c2e3e4e",
+    "zhCN": "请输入有效的图片位置和尺寸。",
+    "enUS": "Enter a valid image position and size."
+  },
+  {
+    "key": "S_0a6fa4e0ef1c",
+    "zhCN": "已更新图片位置和尺寸，可撤销。",
+    "enUS": "Image position and size updated. You can undo this change."
   }
 ]

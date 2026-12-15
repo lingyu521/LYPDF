@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Text;
 using System.Linq;
+using System.Globalization;
 using PdfViewer.Annotations;
 
 namespace PdfViewer.Services.Annotations;
@@ -32,6 +33,61 @@ public static class FormattedTextOutlineProvider
 	public const double TextInset = 2.0;
 	public readonly record struct LinePlacement(int Start, double Left, double Baseline, double Advance);
 
+	// Lines refer to the original UTF-16 offsets. Soft breaks never enter /Contents,
+	// RichEdit ranges, clipboard text or undo history.
+	private static List<(int Start, string Text)> LayoutLines(AnnotSpec spec, Graphics graphics, StringFormat format)
+	{
+		var result = new List<(int, string)>();
+		string source = spec.Text!;
+		double available = spec.TextBoxMinWidth - 2 * TextInset;
+		var advances = new Dictionary<(string, double, string), double>();
+		var fonts = new Dictionary<(string, double), Font>();
+		double Advance(int position, string element)
+		{
+			var run = spec.TextRuns?.FirstOrDefault(r => r.Start <= position && position - r.Start < r.Length);
+			string face = run?.FontFamily ?? spec.FontFamily;
+			double size = Math.Clamp(run?.FontSize ?? spec.FontSize, 4, 288);
+			var key = (face, size, element);
+			if (advances.TryGetValue(key, out double width)) return width;
+			if (!fonts.TryGetValue((face, size), out var font))
+				fonts[(face, size)] = font = new Font(face, (float)size, FontStyle.Regular, GraphicsUnit.Pixel);
+			return advances[key] = graphics.MeasureString(element, font, int.MaxValue, format).Width;
+		}
+
+		try
+		{
+			int start = 0, offset = 0;
+			double used = 0;
+			while (offset < source.Length)
+			{
+				if (source[offset] == '\n')
+				{
+					result.Add((start, source[start..offset]));
+					start = ++offset;
+					used = 0;
+					continue;
+				}
+				if (!spec.WrapText) { offset++; continue; }
+				int length = StringInfo.GetNextTextElementLength(source.AsSpan(offset));
+				double advance = Advance(offset, source.Substring(offset, length));
+				if (offset > start && used + advance > available + .01)
+				{
+					result.Add((start, source[start..offset]));
+					start = offset;
+					used = 0;
+				}
+				used += advance;
+				offset += length;
+			}
+			result.Add((start, source[start..]));
+			return result;
+		}
+		finally
+		{
+			foreach (var font in fonts.Values) font.Dispose();
+		}
+	}
+
 	public static TextOutline? Get(AnnotSpec spec) => Get(spec, null);
 
 	public static TextOutline? Get(AnnotSpec spec, List<LinePlacement>? linePlacements)
@@ -45,9 +101,8 @@ public static class FormattedTextOutlineProvider
 		using StringFormat stringFormat = (StringFormat)StringFormat.GenericTypographic.Clone();
 		stringFormat.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
 		List<List<(string, string, double, double, TextOutline)>> list = new List<List<(string, string, double, double, TextOutline)>>();
-		int index = 0;
-		string[] array = spec.Text.Split('\n');
-		foreach (string text in array)
+		var lines = LayoutLines(spec, graphics, stringFormat);
+		foreach (var (index, text) in lines)
 		{
 			List<(string, string, double, double, TextOutline)> list2 = new List<(string, string, double, double, TextOutline)>();
 			int offset = 0;
@@ -65,7 +120,7 @@ public static class FormattedTextOutlineProvider
 				}
 				string text3 = text.Substring(offset, Math.Max(1, num2));
 				var outline = TextOutlineProvider.Get(text3, text2, (float)num);
-				if (spec.HasCallout && outline == null && !string.IsNullOrWhiteSpace(text3))
+				if ((spec.HasCallout || spec.WrapText) && outline == null && !string.IsNullOrWhiteSpace(text3))
 				{
 					// RichEdit can report a fallback face that GDI+ cannot outline.
 					foreach (string fallback in new[] { spec.FontFamily, TextOutlineProvider.DefaultFontFamily, FontFamily.GenericSansSerif.Name })
@@ -86,9 +141,9 @@ public static class FormattedTextOutlineProvider
 				offset += text3.Length;
 			}
 			list.Add(list2);
-			index += text.Length + 1;
 		}
 		double num3 = Math.Max(1.0, list.Max((List<(string Text, string Font, double Size, double Width, TextOutline Outline)> l) => l.Sum(((string Text, string Font, double Size, double Width, TextOutline Outline) p) => p.Width)));
+		if (spec.WrapText) num3 = spec.TextBoxMinWidth - 2 * TextInset;
 		double y = TextInset;
 		double inkTop = double.PositiveInfinity;
 		double inkBottom = double.NegativeInfinity;
@@ -99,14 +154,16 @@ public static class FormattedTextOutlineProvider
 			MinY = 0.0,
 			MaxX = num3 + 2 * TextInset
 		};
-		int paragraphStart = 0;
+		int lineIndex = 0;
 		foreach (List<(string, string, double, double, TextOutline)> item2 in list)
 		{
 			double num4 = item2.Sum(((string Text, string Font, double Size, double Width, TextOutline Outline) p) => p.Width);
 			double ascent = item2.Select(((string Text, string Font, double Size, double Width, TextOutline Outline) p) => p.Outline?.Ascent ?? p.Size).DefaultIfEmpty(spec.FontSize).Max();
 			double num5 = item2.Select(((string Text, string Font, double Size, double Width, TextOutline Outline) p) => p.Size * 1.4).DefaultIfEmpty(spec.FontSize * 1.4).Max();
+			if (spec.WrapText)
+				num5 = item2.Select(p => p.Item3).DefaultIfEmpty(spec.FontSize).Max() * spec.TextWrapLineScale;
 			double x = TextInset + ((spec.TextAlignment == 1) ? ((num3 - num4) / 2.0) : ((spec.TextAlignment == 2) ? (num3 - num4) : 0.0));
-			linePlacements?.Add(new LinePlacement(paragraphStart, x, y + ascent, num5));
+			linePlacements?.Add(new LinePlacement(lines[lineIndex].Start, x, y + ascent, num5));
 			foreach (var part in item2)
 			{
 				if (part.Item5 != null)
@@ -123,16 +180,17 @@ public static class FormattedTextOutlineProvider
 					}
 				}
 				x += part.Item4;
-				paragraphStart += part.Item1.Length;
 			}
 			y += num5;
-			paragraphStart++;
+			lineIndex++;
 		}
 		// Match the bottom margin to the visible top margin. Count deliberately
 		// empty paragraphs at either end as text rather than extra padding.
 		double trailingLines = y - endOfLastInkLine;
 		double topMargin = Math.Max(2.0, inkTop - firstInkLine + 2.0);
 		textOutline.MaxY = double.IsFinite(inkBottom) ? inkBottom + topMargin + trailingLines : y + 2.0;
+		if (spec.WrapText && double.IsFinite(inkBottom))
+			textOutline.MaxY = inkBottom + TextInset + trailingLines;
 		return textOutline;
 	}
 }

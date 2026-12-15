@@ -9,6 +9,31 @@ namespace PdfViewer.Tests;
 
 public class TextAnnotationGeometryTests
 {
+    [Fact]
+    public void RevuVisibleRunsOverrideAnOlderBodyColorWithoutAcceptingMixedColors()
+    {
+        const string uniform = """<body style="color:#0000ff"><p style="color:#8000ff"><span style="color:#8000ff; font-family:KaiTi; font-size:22pt">First</span><span> second</span></p><p /></body>""";
+        Assert.True(BluebeamCalloutInterop.TryReadUniformStyle(uniform, ("KaiTi", 22), out var face, 0xff0000ff, out var ink, 0xff8000ff));
+        Assert.Equal(("KaiTi", 22d), face);
+        Assert.Equal(0xff8000ffu, ink);
+        Assert.False(BluebeamCalloutInterop.TryReadUniformStyle(uniform.Replace("<span>", "<span style='color:#ff0000'>"),
+            ("KaiTi", 22), out _, 0xff0000ff, out _, 0xff8000ff));
+    }
+
+    [Fact]
+    public void FixedWidthLayoutPersistsWithoutAddingLineBreaksToTheSource()
+    {
+        var box = new AnnotSpec { Type = "text", Text = "中文 ABCD 标点，第二行", TextBoxMinWidth = 52 };
+        Assert.False(box.WrapText);
+        Assert.DoesNotContain("TextWrapLineScale", JsonSerializer.Serialize(box));
+        box.TextWrapLineScale = 1.15;
+        var roundTrip = JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(box))!;
+        Assert.True(roundTrip.WrapText);
+        Assert.Equal(box.Text, roundTrip.Text);
+        roundTrip.TextWrapLineScale = double.PositiveInfinity;
+        Assert.False(roundTrip.WrapText);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-90)]

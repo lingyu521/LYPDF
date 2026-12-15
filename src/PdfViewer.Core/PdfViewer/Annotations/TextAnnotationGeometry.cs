@@ -65,7 +65,7 @@ public static class TextAnnotationGeometry
 						select value.Start - start - offset).DefaultIfEmpty(num4).Min());
 				}
 			}
-			num += Math.Clamp((num2 > 0.0 && double.IsFinite(num2)) ? num2 : spec.FontSize, 4.0, 288.0) * 1.4;
+			num += Math.Clamp((num2 > 0.0 && double.IsFinite(num2)) ? num2 : spec.FontSize, 4.0, 288.0) * (spec.WrapText ? spec.TextWrapLineScale : 1.4);
 			start = num3 + 1;
 		}
 		return num;

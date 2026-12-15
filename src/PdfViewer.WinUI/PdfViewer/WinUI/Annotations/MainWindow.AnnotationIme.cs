@@ -186,7 +186,7 @@ public sealed partial class MainWindow
 			{
 				double scale = DrawingPixelsPerPoint;
 				return new(Math.Max(1, (int)Math.Round(fontSize * scale)),
-					(int)Math.Round(FormattedTextOutlineProvider.TextInset * scale), Math.Clamp(_inlineAlignment, 0, 2));
+					(int)Math.Round(FormattedTextOutlineProvider.TextInset * scale), Math.Clamp(_inlineAlignment, 0, 2), spec.WrapText);
 			}
 			var layout = ReadLayout();
 			RectInt32 previous = StaAnnotationBounds(bounds, layout);
@@ -273,7 +273,7 @@ public sealed partial class MainWindow
 			return;
 		}
 		_nativeAnnotationInput = NativeImeEdit.TryShow(owner, bounds, nativeText, nativeStart, nativeLength,
-			OnClosed, multiline: true, keepTextOnEscape: true, changed: CopyBack, useChildWindow: true);
+			OnClosed, multiline: true, keepTextOnEscape: true, changed: CopyBack, useChildWindow: true, wrap: _inlineTextSpec?.WrapText == true);
 		if (_nativeAnnotationInput != null)
 			Logger.Info("[ANNOT-IME] using native edit for WeType");
 	}
@@ -282,7 +282,7 @@ public sealed partial class MainWindow
 	private static RectInt32 StaAnnotationBounds(RectInt32 bounds, WeTypeAnnotationLayout layout)
 	{
 		// Give the last glyph and caret room when the native font advances round up at this DPI.
-		int extra = Math.Max(Math.Max(3, layout.FontHeight / 2), Math.Clamp(layout.FontHeight * 4, 48, 160) - bounds.Width);
+		int extra = layout.Wrap ? 0 : Math.Max(Math.Max(3, layout.FontHeight / 2), Math.Clamp(layout.FontHeight * 4, 48, 160) - bounds.Width);
 		bounds.X -= (int)Math.Round(extra * (layout.Alignment / 2.0));
 		bounds.Width += extra;
 		bounds.Height = Math.Max(bounds.Height, layout.FontHeight + 2 * layout.Inset + 2);

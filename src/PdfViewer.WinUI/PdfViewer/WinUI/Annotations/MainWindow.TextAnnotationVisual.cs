@@ -57,6 +57,13 @@ public sealed partial class MainWindow
 		var origin = TextAnnotationGeometry.GlyphOrigin(spec);
 		if (spec.TextContentWidth.HasValue && spec.TextContentHeight.HasValue && spec.TextOutline is { Count: > 0 })
 			return origin;
+		if (spec.WrapText && _wrappedPreviews.TryGetValue(spec, out var preview))
+		{
+			double offset = Math.Max(0, TextAnnotationGeometry.FrameHeight(spec) - preview.Height)
+				* Math.Clamp(spec.TextVerticalAlignment, 0, 2) / 2;
+			_inlineHasLegacyLayout = true;
+			return AnnotationPlacement.Rotate(spec.Pts[0].Offset(0, offset), spec.Pts[0], spec.Rotation);
+		}
 		var label = AnnotLayer.Children.OfType<TextBlock>().FirstOrDefault(child =>
 			child.Name == "TextAnnotationGlyphs" && Equals(child.Tag, "hl-band:" + spec.Id));
 		if (label == null || string.IsNullOrWhiteSpace(spec.Text)) return origin;
@@ -116,6 +123,16 @@ public sealed partial class MainWindow
 		string text = GetInlineText();
 		var range = editor.Document.GetRange(0, 0);
 		const Text.PointOptions localPoint = Text.PointOptions.ClientCoordinates | Text.PointOptions.AllowOffClient | Text.PointOptions.Start;
+		// For wrapped paragraphs a logical line may have many visual baselines.
+		// Query RichEdit for the nearest character in the displayed row.
+		if (editor.TextWrapping == TextWrapping.Wrap)
+		{
+			var caret = editor.Document.GetRangeFromPoint(local, Text.PointOptions.ClientCoordinates);
+			if (caret == null) return false;
+			int index = Math.Clamp(caret.StartPosition, 0, text.Length);
+			editor.Document.Selection.SetRange(index, index);
+			return true;
+		}
 		int start = 0, end = 0;
 		double closestLine = double.PositiveInfinity;
 		for (int lineStart = 0; lineStart <= text.Length;)
@@ -192,16 +209,46 @@ public sealed partial class MainWindow
 		return cached.Host;
 	}
 
+	// Imported frames have no LYPDF outline until edited. Keep the preview separate
+	// from the document so viewing and zooming cannot dirty a signed or clean PDF.
+	private sealed record FramePreview(string Text, string Family, double FontSize, double Width,
+		double LineScale, int Alignment, double Rotation, double Height, List<List<PdfPoint>> Glyphs);
+	private readonly ConditionalWeakTable<AnnotSpec, FramePreview> _wrappedPreviews = new();
+
+	private FrameworkElement? WrappedTextPreview(AnnotSpec spec, double scale, ref PdfPoint origin)
+	{
+		if (!spec.WrapText || string.IsNullOrEmpty(spec.Text)) return null;
+		if (!_wrappedPreviews.TryGetValue(spec, out var preview) || preview.Width != spec.TextBoxMinWidth ||
+			preview.Family != spec.FontFamily || preview.FontSize != spec.FontSize || preview.Text != spec.Text ||
+			preview.Alignment != spec.TextAlignment || preview.LineScale != spec.TextWrapLineScale || preview.Rotation != spec.Rotation)
+		{
+			var outline = FormattedTextOutlineProvider.Get(spec);
+			if (outline == null || outline.Polys.Count == 0) return null;
+			preview = new(spec.Text, spec.FontFamily, spec.FontSize, spec.TextBoxMinWidth, spec.TextWrapLineScale,
+				spec.TextAlignment, spec.Rotation, outline.MaxY, TextContours(spec, outline));
+			_wrappedPreviews.Remove(spec);
+			_wrappedPreviews.Add(spec, preview);
+		}
+		double offset = Math.Max(0, TextAnnotationGeometry.FrameHeight(spec) - preview.Height)
+			* Math.Clamp(spec.TextVerticalAlignment, 0, 2) / 2;
+		origin = AnnotationPlacement.Rotate(spec.Pts[0].Offset(0, offset), spec.Pts[0], spec.Rotation);
+		return CreateTextOutlineVisual(spec, preview.Glyphs, scale);
+	}
+
+	private static List<List<PdfPoint>> TextContours(AnnotSpec spec, TextOutline outline) =>
+		outline.Polys.Select(poly => poly.Select(p => AnnotationPlacement.Rotate(
+			new PdfPoint(p.X / spec.FontSize, p.Y / spec.FontSize), default, spec.Rotation)).ToList()).ToList();
+
 	private static TextBlock CreateFallbackTextVisual(AnnotSpec spec, double dipPerPoint)
 	{
 		string text = spec.Text ?? "";
 		var label = new TextBlock
 		{
 			Text = text,
-			FontSize = Math.Max(6.0, spec.FontSize * dipPerPoint),
+			FontSize = Math.Max(spec.WrapText ? 0.1 : 6.0, spec.FontSize * dipPerPoint),
 			FontFamily = new FontFamily(spec.FontFamily),
 			Foreground = new SolidColorBrush(ToColor(spec.Color)),
-			TextWrapping = spec.TextBoxHeight > 0 ? Microsoft.UI.Xaml.TextWrapping.NoWrap : Microsoft.UI.Xaml.TextWrapping.Wrap,
+			TextWrapping = spec.WrapText || spec.TextBoxHeight <= 0 ? TextWrapping.Wrap : TextWrapping.NoWrap,
 			TextAlignment = spec.TextAlignment switch
 			{
 				1 => Microsoft.UI.Xaml.TextAlignment.Center,
@@ -210,6 +257,11 @@ public sealed partial class MainWindow
 			},
 			Width = Math.Max(1.0, TextAnnotationGeometry.ContentWidth(spec) * dipPerPoint)
 		};
+		if (spec.WrapText)
+		{
+			label.LineHeight = label.FontSize * spec.TextWrapLineScale;
+			label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+		}
 		if (spec.TextRuns is not { Count: > 0 } runs)
 			return label;
 		label.Text = "";

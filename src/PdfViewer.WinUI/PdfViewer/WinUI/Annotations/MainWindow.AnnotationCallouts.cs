@@ -106,7 +106,7 @@ public sealed partial class MainWindow
 		{
 			Type = "text", Callout = cloud ? AnnotationCallout.Cloud : AnnotationCallout.Arrow,
 			Pts = [attach, attach, attach, .. _polyPts], Rotation = rotation,
-			TextFrame = true, TextBoxMinWidth = width, TextBoxMinHeight = height, TextBoxWidth = width,
+			TextFrame = true, TextWrapLineScale = 1.15, TextBoxMinWidth = width, TextBoxMinHeight = height, TextBoxWidth = width,
 			TextBoxHeight = height, TextVerticalAlignment = 1,
 			Color = _annotStroke, Thickness = _annotThickness, Arrow = cloud ? ArrowStyles.None : ArrowStyles.Hollow
 		};

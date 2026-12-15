@@ -9,7 +9,7 @@ using Windows.Graphics;
 
 namespace PdfViewer.WinUI;
 
-internal readonly record struct WeTypeAnnotationLayout(int FontHeight, int Inset, int Alignment);
+internal readonly record struct WeTypeAnnotationLayout(int FontHeight, int Inset, int Alignment, bool Wrap = false);
 
 // The EDIT, its popup and its OLE/keyboard message pump belong to the same desktop STA.
 // The WinUI thread exchanges immutable committed values and never sends synchronous window messages.
@@ -192,7 +192,7 @@ internal sealed class WeTypeStaEdit
             if (!ActivatePopup()) return;
             startup = "focus EDIT";
             _native = NativeImeEdit.TryShow(_popup, area, _initial.Text, _initial.SelectionStart, _initial.SelectionLength,
-                NativeClosed, _multiline, _keepOnEscape, SaveChange, useChildWindow: true, alignment: layout?.Alignment ?? 0);
+                NativeClosed, _multiline, _keepOnEscape, SaveChange, useChildWindow: true, alignment: layout?.Alignment ?? 0, wrap: layout?.Wrap == true);
             _editAlignment = layout?.Alignment ?? 0;
             _container = FindWindowExW(_popup, 0, "STATIC", null);
             _edit = _container == 0 ? 0 : FindWindowExW(_container, 0, "EDIT", null);

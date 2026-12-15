@@ -192,7 +192,7 @@ public sealed partial class MainWindow
 
 	private static AnnoRow CreateExternalAnnotationRow(string key, ExternalPdfAnnotation annotation)
 	{
-		string kind = ExternalAnnotationKind(annotation.Subtype);
+		string kind = ExternalMarkupType(annotation);
 		string name = string.IsNullOrWhiteSpace(annotation.Subject) ? kind : annotation.Subject;
 		return new AnnoRow
 		{
@@ -299,8 +299,8 @@ public sealed partial class MainWindow
 			IsReadOnly = !editable || !item.CanEditContents
 		};
 		var details = new List<string>();
+		AddDetail("批注类型", ExternalMarkupType(item));
 		AddDetail("批注作者", item.Author);
-		AddDetail("类型", ExternalAnnotationKind(item.Subtype));
 		AddDetail("创建时间", item.Created?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
 		AddDetail("修改时间", item.Modified?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
 		if (!colorOptions.Stroke)

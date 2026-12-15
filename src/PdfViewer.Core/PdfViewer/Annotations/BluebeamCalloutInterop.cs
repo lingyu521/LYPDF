@@ -91,9 +91,18 @@ internal static partial class BluebeamCalloutInterop
 		if (family.Length == 0 || family.Length > 128)
 			return null;
 		double size = ParseSize(font.Success ? font.Groups[2].Value : PdfFontSize().Match(defaultAppearance).Groups[1].Value);
-		if (!TryReadUniformTypeface(richText, (family, size), out var typeface, CssColor(css) ?? PdfColor(defaultAppearance)))
+		uint? appearanceInk = PdfColor(defaultAppearance);
+		uint? declared = CssColor(css) ?? appearanceInk;
+		if (!TryReadUniformStyle(richText, (family, size), out var typeface, declared, out var visibleColor, appearanceInk))
 			return null;
-		uint textColor = CssColor(css) ?? PdfColor(defaultAppearance) ?? stroke;
+		uint textColor = visibleColor ?? declared ?? stroke;
+		double lineScale = 0;
+		if (!inGroup || frameHeight >= typeface.Size * 2)
+		{
+			var match = CssLineHeight().Match(css);
+			lineScale = double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double advance)
+				&& advance / typeface.Size is >= .5 and <= 4 ? advance / typeface.Size : 1.15;
+		}
 		var alignments = SharedMarkupFields.ReadNumbers(annotation, "Q", 1);
 		int horizontal = CssHorizontal().Match(css).Groups[1].Value.ToLowerInvariant() switch
 		{
@@ -130,7 +139,7 @@ internal static partial class BluebeamCalloutInterop
 			Color = textColor, Thickness = width, TextFrame = style.Width > 0,
 			TextFrameColor = style.Width > 0 ? PdfColor(defaultAppearance) ?? stroke : null,
 			FillColor = style.Stroke, FillOpacity = style.FillOpacity >= 0 ? Math.Clamp(style.FillOpacity, 0, 1) : 1,
-			TextBoxWidth = frameWidth, TextBoxHeight = frameHeight, TextBoxMinWidth = frameWidth, TextBoxMinHeight = frameHeight,
+			TextWrapLineScale = lineScale, TextBoxWidth = frameWidth, TextBoxHeight = frameHeight, TextBoxMinWidth = frameWidth, TextBoxMinHeight = frameHeight,
 			TextAlignment = horizontal, TextVerticalAlignment = vertical, FontFamily = typeface.Family, FontSize = typeface.Size,
 			Locked = (PdfiumNative.FPDFAnnot_GetFlags(annotation) & (AnnotPdfWriter.ANNOT_LOCKED | AnnotPdfWriter.ANNOT_LOCKEDCONTENTS)) != 0,
 			Author = AnnotPdfReader.StringValue(annotation, "T", 8192),
@@ -223,9 +232,14 @@ internal static partial class BluebeamCalloutInterop
 		double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double size) && size is >= 4 and <= 288 ? size : 12;
 
 	internal static bool TryReadUniformTypeface(string richText, (string Family, double Size) defaults,
-		out (string Family, double Size) typeface, uint? defaultColor = null)
+		out (string Family, double Size) typeface, uint? defaultColor = null) =>
+		TryReadUniformStyle(richText, defaults, out typeface, defaultColor, out _);
+
+	internal static bool TryReadUniformStyle(string richText, (string Family, double Size) defaults,
+		out (string Family, double Size) typeface, uint? defaultColor, out uint? visibleColor, uint? appearanceInk = null)
 	{
 		typeface = defaults;
+		visibleColor = null;
 		if (UnsupportedRichStyle().IsMatch(richText))
 			return false;
 		if (!RichSpan().IsMatch(richText))
@@ -241,22 +255,31 @@ internal static partial class BluebeamCalloutInterop
 				DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 65536
 			});
 			var document = XDocument.Load(reader);
-			var inherited = new Dictionary<XElement, (string Family, double Size)>();
+			var inherited = new Dictionary<XElement, ((string Family, double Size) Face, uint? Color)>();
 			(string Family, double Size)? uniform = null;
 			foreach (var element in document.Descendants())
 			{
-				var current = element.Parent is { } parent ? inherited[parent] : defaults;
+				var (current, color) = element.Parent is { } parent ? inherited[parent] : (defaults, defaultColor);
+				// The body can retain an old colour. Only visible runs must agree,
+				// including text directly inside a paragraph and nested spans.
+				string style = (string?)element.Attribute("style") ?? "";
+				if (defaultColor.HasValue && CssColor(style) is uint overrideColor)
+					color = overrideColor;
 				if (element.Name.LocalName.Equals("span", StringComparison.OrdinalIgnoreCase) &&
-					!ReadSpanTypeface(element, ref current, defaultColor))
+					!ReadSpanTypeface(element, ref current, color))
 					return false;
-				inherited.Add(element, current);
+				inherited.Add(element, (current, color));
 				if (!element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
 					continue;
 				if (uniform is { } first && (!first.Family.Equals(current.Family, StringComparison.OrdinalIgnoreCase) ||
 					Math.Abs(first.Size - current.Size) >= .001))
 					return false;
+				if (uniform.HasValue && visibleColor != color) return false;
 				uniform = current;
+				visibleColor = color;
 			}
+			// A stale /DS is safe to supersede when /DA corroborates the visible ink.
+			if (visibleColor.HasValue && visibleColor != defaultColor && visibleColor != appearanceInk) return false;
 			typeface = uniform ?? defaults;
 			return true;
 		}
@@ -320,6 +343,8 @@ internal static partial class BluebeamCalloutInterop
 
 	[GeneratedRegex(@"(?:^|;)\s*font\s*:\s*([^;]+?)\s+([0-9.]+)pt\b", RegexOptions.IgnoreCase)]
 	private static partial Regex CssFont();
+	[GeneratedRegex(@"(?:^|;)\s*line-height\s*:\s*([0-9.]+)pt\b", RegexOptions.IgnoreCase)]
+	private static partial Regex CssLineHeight();
 	[GeneratedRegex(@"/[^\s]+\s+([0-9.]+)\s+Tf\b")]
 	private static partial Regex PdfFontSize();
 	[GeneratedRegex(@"(?:^|;)\s*color\s*:\s*#([0-9a-f]{6})\b", RegexOptions.IgnoreCase)]
