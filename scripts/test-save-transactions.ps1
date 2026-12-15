@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$OriginalPdf,
     [Parameter(Mandatory)][string]$RevisedPdf,
     [string]$SignedFixtures,
+    [switch]$LargeDrawing,
     [ValidateRange(1,10)][int]$Rounds = 3
 )
 $ErrorActionPreference = 'Stop'
@@ -28,6 +29,7 @@ $results = for ($i = 0; $i -lt $cases.Count; $i++) {
         LYPDF_SAVE_ON_EXIT_PROBE = '0'
         LYPDF_EXIT_CONFLICT_PROBE = '0'
         LYPDF_SAVE_AS_PROBE = '0'
+        LYPDF_LARGE_DRAWING_PROBE = $(if ($LargeDrawing) { '1' } else { '0' })
         LYPDF_NEW_BLANK_PDF_PROBE = '0'
     }
     $expected = 'save-on-exit.json'
@@ -57,7 +59,8 @@ $results = for ($i = 0; $i -lt $cases.Count; $i++) {
     }
     $proc = Start-Process @launch
     try {
-        if (!$proc.WaitForExit(110000)) { throw "Timeout in $case. See $directory." }
+        $processTimeoutMs = if ($LargeDrawing) { 600000 } else { 110000 }
+        if (!$proc.WaitForExit($processTimeoutMs)) { throw "Timeout in $case. See $directory." }
         $result = Get-Content -LiteralPath (Join-Path $directory $expected) -Raw | ConvertFrom-Json
         if ($proc.ExitCode -ne 0 -or $result.Passed -ne $true) { throw "Failed $case with exit code $($proc.ExitCode). $($result.Error)" }
         if ((Get-FileHash -LiteralPath $inputPath).Hash -ne $before) { throw 'Original changed.' }

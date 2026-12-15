@@ -221,7 +221,7 @@ public sealed partial class MainWindow
 					try
 					{
 						if (path != null)
-							diskVersion = new(path, AssemblyMergeDestination.ExistingIdentity(path), document.GetOriginalSha256());
+							diskVersion = new(path, AssemblyMergeDestination.ExistingIdentity(path), document.GetOriginalSha256(), RandomAccess.GetLength(lease!));
 						try { document.PreparePhysicalGeometry(); }
 						catch (Exception error) when (error is IOException or NotSupportedException or OverflowException or ArgumentException)
 						{

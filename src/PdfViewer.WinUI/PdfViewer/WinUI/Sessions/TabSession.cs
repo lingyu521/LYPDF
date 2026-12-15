@@ -148,23 +148,14 @@ public sealed class TabSession
 		_annotationSource?.TryGetTarget(out var known) == true && ReferenceEquals(source, known)
 			? _savedAnnotations : null;
 
-	internal (string? Annotations, string? Bookmarks) CaptureRecoveryChanges()
+	internal (string? Annotations, string? Bookmarks, int Schema) CaptureRecoveryChanges()
 	{
-		string? annotations = HasManagedAnnotationChanges ? AnnotationSnapshot() : null;
+		string? annotations = null;
+		int schema = 1;
+		if (HasManagedAnnotationChanges)
+			(annotations, schema) = _savedAnnotations.SerializeRecovery(AnnotsByPage
+				.Where(p => p.Value.Count > 0).OrderBy(p => p.Key).ToDictionary(p => p.Key, p => p.Value));
 		string? bookmarks = PendingBookmarks == null ? null : JsonSerializer.Serialize(PendingBookmarks);
-		return (annotations, bookmarks != SavedBookmarks ? bookmarks : null);
-	}
-
-	private string AnnotationSnapshot()
-	{
-		return AnnotationSnapshot(AnnotsByPage);
-	}
-
-	private static string AnnotationSnapshot(Dictionary<int, List<AnnotSpec>> annotations)
-	{
-		return JsonSerializer.Serialize((from p in annotations
-			where p.Value.Count > 0
-			orderby p.Key
-			select p).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => p.Value), AnnotPdfReader.JsonOptions);
+		return (annotations, bookmarks != SavedBookmarks ? bookmarks : null, schema);
 	}
 }

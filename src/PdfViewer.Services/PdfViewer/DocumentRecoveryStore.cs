@@ -45,10 +45,10 @@ public sealed class DocumentRecoveryStore
 		_directory = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LYPDF", "Recovery");
 	}
 
-	public void Write(Guid id, PdfDocument original, string? annotations, string? bookmarks)
+	public void Write(Guid id, PdfDocument original, string? annotations, string? bookmarks, int schema = 1)
 	{
 		var checkpoint = new DocumentCheckpoint(id, Environment.ProcessId, ProcessStart, DateTimeOffset.UtcNow,
-			Path.GetFullPath(original.FilePath), original.GetOriginalSha256(), original.PageCount, annotations, bookmarks);
+			Path.GetFullPath(original.FilePath), original.GetOriginalSha256(), original.PageCount, annotations, bookmarks) { Schema = schema };
 		byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(checkpoint);
 		if (bytes.Length > MaxCheckpointBytes) throw new IOException("Recovery checkpoint exceeds its size limit.");
 		Directory.CreateDirectory(_directory);
@@ -216,7 +216,7 @@ public sealed class DocumentRecoveryStore
 			if (file.Length > MaxCheckpointBytes || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "N", out Guid id))
 				return null;
 			DocumentCheckpoint? item = JsonSerializer.Deserialize<DocumentCheckpoint>(File.ReadAllBytes(file.FullName));
-			if (item?.Schema == 1 && item.Id == id && item.Pages > 0 && item.Pid > 0 && item.ProcessStart > 0
+			if (item?.Schema is 1 or 2 && item.Id == id && item.Pages > 0 && item.Pid > 0 && item.ProcessStart > 0
 				&& item.Sha256 is { Length: 64 } && Path.IsPathFullyQualified(item.Source)
 				&& (item.Annotations != null || item.Bookmarks != null))
 				return item;

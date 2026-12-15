@@ -74,13 +74,13 @@ public sealed partial class MainWindow
 				ScheduleDocumentCheckpoint(session, tracking);
 				return;
 			}
-			(string? annotations, string? bookmarks) = session.CaptureRecoveryChanges();
+			var (annotations, bookmarks, schema) = session.CaptureRecoveryChanges();
 			tracking.Write = Task.Run(() =>
 			{
 				try
 				{
 					if (annotations == null && bookmarks == null) _recoveryStore.Remove(tracking.Id);
-					else _recoveryStore.Write(tracking.Id, tracking.Document, annotations, bookmarks);
+					else _recoveryStore.Write(tracking.Id, tracking.Document, annotations, bookmarks, schema);
 					tracking.Failed = false;
 				}
 				catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -302,8 +302,7 @@ public sealed partial class MainWindow
 			session.MarkAnnotationsSaved();
 			if (checkpoint.Annotations != null)
 			{
-				var recovered = JsonSerializer.Deserialize<Dictionary<int, List<AnnotSpec>>>(checkpoint.Annotations, AnnotPdfReader.JsonOptions)
-					?? throw new InvalidDataException();
+				var recovered = AnnotationSaveState.DeserializeRecovery(checkpoint.Annotations, checkpoint.Schema, session.AnnotsByPage);
 				if (recovered.Any(page => page.Key < 0 || page.Key >= source.PageCount || page.Value == null || page.Value.Any(a => a == null)))
 					throw new InvalidDataException("Recovery page mapping is invalid.");
 				foreach (int page in session.AnnotsByPage.Keys.ToArray()) session.AnnotsByPage[page] = new List<AnnotSpec>();

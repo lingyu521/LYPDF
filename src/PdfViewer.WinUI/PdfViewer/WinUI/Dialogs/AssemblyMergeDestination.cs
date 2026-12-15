@@ -14,7 +14,7 @@ namespace PdfViewer.WinUI.Dialogs;
 
 internal static class AssemblyMergeDestination
 {
-	internal sealed record Approval(string Path, string? Identity, string? Sha256);
+	internal sealed record Approval(string Path, string? Identity, string? Sha256, long? Length = null);
 
 	internal sealed class RecoveryException(string backupPath, Exception inner) : IOException("输出位置发生冲突，未覆盖新文件。原文件已保留在：", inner)
 	{
@@ -194,7 +194,7 @@ internal static class AssemblyMergeDestination
 		}
 	}
 
-	internal static string? ExistingIdentity(string path)
+	internal static string? ExistingIdentity(string path, long? expectedLength = null)
 	{
 		using SafeFileHandle safeFileHandle = CreateFile(path, 128u, 7u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
 		if (safeFileHandle.IsInvalid)
@@ -205,6 +205,8 @@ internal static class AssemblyMergeDestination
 		{
 			throw new IOException("无法核验输出文件身份。");
 		}
+		if (expectedLength.HasValue && ((long)information.SizeHigh << 32 | information.SizeLow) != expectedLength.Value)
+			return null;
 		return $"{information.VolumeSerialNumber:x8}:{information.FileIndexHigh:x8}{information.FileIndexLow:x8}";
 	}
 
@@ -224,8 +226,13 @@ internal static class AssemblyMergeDestination
 
 		Approval? next = null;
 		string sha256 = snapshot.GetOriginalSha256();
-		PublishCore(approval, snapshot.WriteOriginalTo, CancellationToken.None, retainedBackup: retainedBackup,
-			stagedIdentity: id => next = new Approval(path, id, sha256));
+		long length = 0;
+		PublishCore(approval, stream =>
+		{
+			snapshot.WriteOriginalTo(stream);
+			length = stream.Position;
+		}, CancellationToken.None, retainedBackup: retainedBackup,
+			stagedIdentity: id => next = new Approval(path, id, sha256, length));
 		return next!;
 	}
 

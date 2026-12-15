@@ -328,6 +328,11 @@ public sealed partial class MainWindow
 				{
 					throw new IOException(UiText.L("目标文件已在另一个标签页中打开，请选择其他文件名。"));
 				}
+				// Changed identity or length already proves a conflict. Reject it before
+				// building a large snapshot. The commit still checks identity and hash under lease.
+				if (!createNew && previousVersion?.Identity is { } expected &&
+					await Task.Run(() => AssemblyMergeDestination.ExistingIdentity(target, previousVersion.Length)) != expected)
+					throw new AssemblyMergeDestination.VersionConflictException();
 				if (doc.HasSignatures)
 				{
 					saved = await PersistAndReloadAsync(UiText.L("另存为 PDF"), doc, target, onError, createNew: true);

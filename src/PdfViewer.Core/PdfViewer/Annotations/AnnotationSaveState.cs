@@ -10,7 +10,7 @@ namespace PdfViewer.Annotations;
 
 // A value snapshot of the editable annotations represented by a PDF revision.
 // Asset digests keep large bitmap and PDF payloads out of the comparison JSON.
-public sealed class AnnotationSaveState
+public sealed partial class AnnotationSaveState
 {
 	private sealed record Entry(string Id, string? RevuGroup, byte[] Metadata, byte[]? Raster, byte[]? Vector)
 	{

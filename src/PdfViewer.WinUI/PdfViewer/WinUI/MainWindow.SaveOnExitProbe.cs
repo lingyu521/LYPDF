@@ -101,10 +101,17 @@ public sealed partial class MainWindow
 			await ClickAsync(() => _saveFailureDialog, "SecondaryButton");
 			if (external != null)
 			{
-				await RegionWaitAsync(() => _saveFailureDialog?.IsLoaded == true &&
-					string.IsNullOrEmpty(_saveFailureDialog.SecondaryButtonText), "version conflict without overwrite/retry");
+				bool ConflictShown() => _saveFailureDialog?.IsLoaded == true &&
+					string.IsNullOrEmpty(_saveFailureDialog.SecondaryButtonText);
+				if (LargeDrawing())
+				{
+					var wait = System.Diagnostics.Stopwatch.StartNew();
+					while (!ConflictShown() && !exit.IsCompleted && wait.Elapsed < ExitDeadline()) await Task.Delay(25);
+					RegionCheck(ConflictShown(), "version conflict without overwrite/retry");
+				}
+				else await RegionWaitAsync(ConflictShown, "version conflict without overwrite/retry");
 				await ClickAsync(() => _saveFailureDialog, "CloseButton");
-				await exit.WaitAsync(TimeSpan.FromSeconds(25));
+				await exit.WaitAsync(ExitDeadline());
 				RegionCheck(!_shutdownRequested && _book.Count == 3 && secondTab.HasUnsavedAnnotations &&
 					secondTab.PendingBookmarks?.Any(node => node.Title == "exit-bookmark") == true &&
 					external.SequenceEqual(File.ReadAllBytes(second)), "conflict kept revised disk and unsaved edits");
@@ -122,7 +129,7 @@ public sealed partial class MainWindow
 				Environment.Exit(0);
 				return;
 			}
-			await exit.WaitAsync(TimeSpan.FromSeconds(25));
+			await exit.WaitAsync(ExitDeadline());
 			RegionCheck(_shutdownComplete, "save retry succeeded and continues to save the remaining open PDFs");
 		}
 		catch (Exception error)
@@ -134,6 +141,11 @@ public sealed partial class MainWindow
 			RecordFailure(error);
 			Environment.Exit(1);
 		}
+
+		// A full-size drawing can need two native saves and two complete readbacks.
+		// Long-running acceptance uses explicit opt-in. The normal CI budget stays unchanged.
+		static bool LargeDrawing() => Environment.GetEnvironmentVariable("LYPDF_LARGE_DRAWING_PROBE") == "1";
+		static TimeSpan ExitDeadline() => TimeSpan.FromSeconds(LargeDrawing() ? 120 : 25);
 
 		void RecordFailure(Exception error) =>
 			File.WriteAllText(proof, JsonSerializer.Serialize(new { Passed = false, Error = error.ToString() }));
