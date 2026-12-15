@@ -225,6 +225,7 @@ public sealed partial class MainWindow
 		ToggleButton[] annotToolButtons;
 		if (tool != null && tool != LassoTool && SignedDocumentEditingBlocked())
 		{
+			foreach (var button in _draftButtons) button.IsChecked = (string)button.Tag == _annotTool;
 			annotToolButtons = AnnotToolButtons;
 			foreach (ToggleButton obj in annotToolButtons)
 			{
@@ -366,6 +367,7 @@ public sealed partial class MainWindow
 			flag = false;
 			break;
 		}
+		SyncDraftTool(tool);
 		if (flag)
 		{
 			Scroller.Focus(FocusState.Programmatic);
@@ -428,6 +430,11 @@ public sealed partial class MainWindow
 		}
 		var rawPoint = new PdfPoint(pagePt.X, pagePt.Y);
 		PdfPoint pdfPoint = AssistDrawingPoint(rawPoint, DrawingShiftDown);
+		if (DraftingSymbols.Find(_annotTool) is { } draft)
+		{
+			PickDraft(draft, pdfPoint);
+			return true;
+		}
 		if (startCloudRectangle && _annotTool == CloudCalloutTool)
 		{
 			StartCalloutCloudRectangle(rawPoint, pdfPoint);
@@ -549,6 +556,12 @@ public sealed partial class MainWindow
 		}
 		PdfPoint? snapIndicator = _snapIndicator;
 		PdfPoint pdfPoint = AssistDrawingPoint(new PdfPoint(pagePt.X, pagePt.Y), DrawingShiftDown);
+		if (DraftingSymbols.Find(_annotTool) is { } draft)
+		{
+			PreviewDraft(DraftAt(draft, pdfPoint));
+			if (!Nullable.Equals(snapIndicator, _snapIndicator)) DrawDrawingSnapMarker();
+			return;
+		}
 		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && _inlineTextEditor == null)
 		{
 			PreviewCallout(pdfPoint);
@@ -2482,6 +2495,7 @@ public sealed partial class MainWindow
 
 	private static bool RepeatableAnnotationCommand(string? tool)
 	{
+		if (DraftingSymbols.Find(tool) != null) return true;
 		switch (tool)
 		{
 		case "line":
@@ -2620,6 +2634,12 @@ public sealed partial class MainWindow
 
 	private bool TryUndoAnnotationDraft()
 	{
+		if (_draftStart != null && DraftingSymbols.Find(_annotTool) is { } tool && !AnnotationDrawingCommandBlocked())
+		{
+			StampGhostLayer.Children.Clear();
+			SyncDraftTool(tool.Key);
+			return true;
+		}
 		if ((MultiPointAnnotationActive || _calloutCloudReady) && !_measurementDrawing.HasValue && !_calibratingMeasurement)
 		{
 			PdfDocument doc = _doc;

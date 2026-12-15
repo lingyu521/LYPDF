@@ -89,11 +89,16 @@ public static class Program
 				try { diagnostics.SetEngine(PdfiumNative.EngineIdentity()); }
 				catch (EntryPointNotFoundException) { }
 			}
+			// Routing and startup recovery must decide whether this process should
+			// open the file before any data is read. Leave special launch modes alone.
+			var preparation = startupFiles.Count == 1 && (diagnostics?.RecentStartupFailures ?? 0) < 2 &&
+				automationConfiguration == null && (!isolatedRun || Array.IndexOf(args, ZoomLatencyProbeSwitch) >= 0)
+				? new StartupPdfRead(startupFiles[0]) : null;
 			ComWrappersSupport.InitializeComWrappers();
 			Application.Start(_ =>
 			{
 				SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-				new App(passLaunchArgs ? args : Array.Empty<string>(), startupFiles, openRouter);
+				new App(passLaunchArgs ? args : Array.Empty<string>(), startupFiles, openRouter, preparation);
 			});
 			return 0;
 		}

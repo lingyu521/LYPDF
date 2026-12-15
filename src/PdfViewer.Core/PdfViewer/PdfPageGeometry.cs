@@ -97,7 +97,27 @@ public sealed partial class PdfDocument
 	{
 		if (!_needsPageTree || _sourceGeometry != null || _sourcePageOrderChanged || HasSignatures)
 			return;
+		// A full save just to expand an object stream is expensive on large drawings.
+		// Accept only complete page trees consistent with PDFium's direct boxes.
+		if (CanReuseOriginalForReading && _rawBytes != null &&
+			CadPdfPageUnits.TryReadSourceGeometry(_rawBytes, PageCount, packedGeometry: true) is { } source &&
+			MatchesPaperSizes(source))
+		{
+			_sourceGeometry = source;
+			return;
+		}
 		_sourceGeometry = CadPdfPageUnits.ReadGeometry(this);
+	}
+
+	private bool MatchesPaperSizes(CadPdfPageUnits.PageTree source)
+	{
+		for (int i = 0; i < PageCount; i++)
+		{
+			var paper = PdfPageBox.FromMedia(source.MediaBoxes[i]);
+			if (!paper.IsValid || (_mediaBoxes[i].IsValid && paper != _mediaBoxes[i]))
+				return false;
+		}
+		return true;
 	}
 
 	public double GetPageUserUnit(int index)

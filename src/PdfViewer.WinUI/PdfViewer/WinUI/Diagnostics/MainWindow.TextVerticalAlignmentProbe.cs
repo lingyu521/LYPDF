@@ -36,6 +36,7 @@ public sealed partial class MainWindow
 		{
 			await Task.Run(() => PdfBlankDocument.WriteNew(target, 400, 400, 1));
 			RegionCheck(await OpenPdfAsync(target), "open an isolated blank alignment fixture");
+			await WaitForTextProbeLayoutAsync();
 			await CheckEditingInkAsync(directory);
 			await CheckPointerCaretAsync(directory);
 			const string singleLine = "FRAME";
@@ -209,6 +210,25 @@ public sealed partial class MainWindow
 
 		static bool MovesForward(double[] positions) =>
 			positions[0] + 10 < positions[1] && positions[1] + 10 < positions[2];
+	}
+
+	// OpenPdfAsync can finish before fit-to-page is recomputed for the new
+	// tab. Compare unedited pixels only at a stable zoom and arranged size.
+	private async Task WaitForTextProbeLayoutAsync()
+	{
+		(double Zoom, double Width, double Height) previous = default;
+		int stable = 0;
+		await RegionWaitAsync(() =>
+		{
+			var current = (_zoom, ContentHost.ActualWidth, ContentHost.ActualHeight);
+			bool ready = !_s.WaitingForFirstPage && !_anchorPending && !_pendingRender &&
+				ContentHost.ActualWidth > 0 && ContentHost.ActualHeight > 0 &&
+				Math.Abs(ContentHost.ActualWidth - ContentHost.Width) < 1 &&
+				Math.Abs(ContentHost.ActualHeight - ContentHost.Height) < 1;
+			stable = ready && current == previous ? stable + 1 : 0;
+			previous = current;
+			return stable >= 3;
+		}, "fit-to-page layout is stable for text comparison");
 	}
 
 	private async Task CheckEditingInkAsync(string directory)

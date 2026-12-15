@@ -154,10 +154,14 @@ public static partial class AnnotPdfWriter
 		if (alpha > 0)
 			SetColor(annotation, spec.FillColor, 0);
 		float[] dashes = spec.HasCallout ? PdfContentOps.DashLengths(spec.LineStyle).ToArray() : [];
-		var size = FontSize(spec.FontSize);
+		var size = spec.Draft != null && double.IsFinite(spec.FontSize) && spec.FontSize is >= .01 and <= 28800
+			? spec.FontSize : FontSize(spec.FontSize);
 		string horizontal = Math.Clamp(spec.TextAlignment, 0, 2) switch { 1 => "center", 2 => "right", _ => "left" };
 		string vertical = Math.Clamp(spec.TextVerticalAlignment, 0, 2) switch { 1 => "middle", 2 => "bottom", _ => "top" };
-		string css = FormattableString.Invariant($"font: {FontFamily(spec.FontFamily)} {size:0.###}pt; text-align:{horizontal}; text-valign:{vertical}; margin:2pt; line-height:{size * (spec.WrapText ? spec.TextWrapLineScale : 1.4):0.###}pt; color:#{spec.Color & 0xffffff:X6}");
+		// Draft labels already fit their measured frame. Revu reflows /RC on a group move.
+		int margin = spec.Draft != null && !string.IsNullOrWhiteSpace(spec.GroupId) ? 0 : 2;
+		double lineScale = spec.WrapText || (spec.Draft != null && spec.TextWrapLineScale == 1) ? spec.TextWrapLineScale : 1.4;
+		string css = FormattableString.Invariant($"font: {FontFamily(spec.FontFamily)} {size:0.###}pt; text-align:{horizontal}; text-valign:{vertical}; margin:{margin}pt; line-height:{size * lineScale:0.###}pt; color:#{spec.Color & 0xffffff:X6}");
 		string defaultAppearance = FormattableString.Invariant($"{PdfContentOps.Rgb(outline)} rg /Helv {size:0.###} Tf");
 		if (PdfiumNative.FPDFAnnot_SetLypdfMarkupBorder(annotation, spec.TextFrame ? (float)strokeWidth : 0,
 				dashes, (nuint)dashes.Length, alpha > 0 ? (float)alpha : -1) == 0 ||

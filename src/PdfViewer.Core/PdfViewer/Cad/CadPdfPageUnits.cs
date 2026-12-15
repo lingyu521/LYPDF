@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 
 namespace PdfViewer.Cad;
 
-internal static class CadPdfPageUnits
+internal static partial class CadPdfPageUnits
 {
 	private sealed record Cache(int Revision, double[] Units, Dictionary<int, bool> Patterns, PdfRect?[] MediaBoxes);
 
@@ -19,7 +19,7 @@ internal static class CadPdfPageUnits
 
 	private sealed record Name(string Value);
 
-	private sealed class Parser(byte[] bytes, bool inspectVectorPlot = false)
+	private sealed partial class Parser(byte[] bytes, bool inspectVectorPlot = false, bool packedGeometry = false)
 	{
 		private const int ProbeTokenLimit = 1_000_000;
 		private const int ProbeTokenBytes = 64 * 1024;
@@ -444,6 +444,11 @@ internal static class CadPdfPageUnits
 			_pos = position;
 			if (Token() != "xref")
 			{
+				if (packedGeometry && visited.Count == 1)
+				{
+					ReadPackedIndex(position);
+					return;
+				}
 				throw new NotSupportedException("The PDF uses a compressed cross-reference table; create an unsigned PDF copy before CAD export.");
 			}
 			while (true)
@@ -552,6 +557,8 @@ internal static class CadPdfPageUnits
 			{
 				return value2;
 			}
+			if (packedGeometry && _packed.TryGetValue(obj.Number, out var packed))
+				return _objects[obj] = ReadPackedObject(obj, packed.Stream, packed.Slot);
 			if (!_offsets.TryGetValue(obj.Number, out var value3) || value3 < 0 || value3 >= bytes.Length || !_reading.Add(obj.Number))
 			{
 				throw new IOException("Invalid PDF indirect reference.");
@@ -585,6 +592,8 @@ internal static class CadPdfPageUnits
 								_pos++;
 							}
 							int pos2 = _pos;
+							if (packedGeometry && Get(dictionary, "Length") is not double)
+								throw new IOException("The PDF index requires a direct stream length.");
 							if (!(Resolve(Get(dictionary, "Length")) is double num) || !double.IsFinite(num) || num < 0.0 || num > (double)(bytes.Length - pos2) || num != Math.Floor(num))
 							{
 								throw new IOException("Invalid PDF stream length.");
@@ -835,15 +844,15 @@ internal static class CadPdfPageUnits
 	// only geometry, never the parser, decoded streams or native handles.
 	internal sealed record PageTree(double[] Units, PdfRect?[] MediaBoxes);
 
-	internal static PageTree? TryReadSourceGeometry(byte[] source, int count)
+	internal static PageTree? TryReadSourceGeometry(byte[] source, int count, bool packedGeometry = false)
 	{
 		try
 		{
-			var parser = new Parser(source, inspectVectorPlot: true);
+			var parser = new Parser(source, inspectVectorPlot: true, packedGeometry: packedGeometry);
 			var units = parser.ReadPages();
 			return units.Length == count ? new PageTree(units, parser.MediaBoxes.ToArray()) : null;
 		}
-		catch (Exception error) when (error is IOException or OverflowException or NotSupportedException or ArgumentException)
+		catch (Exception error) when (error is IOException or InvalidDataException or OverflowException or NotSupportedException or ArgumentException)
 		{
 			return null;
 		}

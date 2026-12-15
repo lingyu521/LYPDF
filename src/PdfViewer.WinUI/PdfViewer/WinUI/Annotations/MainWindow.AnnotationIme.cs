@@ -179,9 +179,11 @@ public sealed partial class MainWindow
 			var paper = ToColor(spec.FillColor);
 			uint inkRef = (uint)(ink.R | ink.G << 8 | ink.B << 16);
 			uint paperRef = paper.A == 0 ? 0xFFFFFFu : (uint)(paper.R | paper.G << 8 | paper.B << 16);
-			var firstRun = text.Length == 0 ? null : editor.Document.GetRange(0, 1).CharacterFormat;
-			double fontSize = firstRun is { Size: > 0 } ? firstRun.Size : spec.FontSize;
-			string fontFamily = string.IsNullOrWhiteSpace(firstRun?.Name) ? spec.FontFamily : firstRun.Name;
+			// The independent EDIT has a single typeface. Use the insertion
+			// point's face, including the same resolved Chinese fallback as RichEdit.
+			var insertion = editor.Document.GetRange(start, start).CharacterFormat;
+			double fontSize = insertion.Size > 0 ? insertion.Size : spec.FontSize;
+			string fontFamily = AnnotationTypeface.Family(string.IsNullOrWhiteSpace(insertion.Name) ? spec.FontFamily : insertion.Name);
 			WeTypeAnnotationLayout ReadLayout()
 			{
 				double scale = DrawingPixelsPerPoint;

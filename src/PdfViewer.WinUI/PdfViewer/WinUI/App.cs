@@ -23,16 +23,18 @@ public partial class App : Application
 	private readonly IReadOnlyList<string> _startupFiles;
 
 	private readonly DesktopOpenRouter? _openRouter;
+	private readonly StartupPdfRead? _startupRead;
 
 	private Window? _window;
 
 	internal static string UiFontProbeCase = "normal";
 
-	internal App(string[] args, IReadOnlyList<string>? startupFiles, DesktopOpenRouter? openRouter)
+	internal App(string[] args, IReadOnlyList<string>? startupFiles, DesktopOpenRouter? openRouter, StartupPdfRead? startupRead)
 	{
 		_args = args;
 		_startupFiles = startupFiles ?? Array.Empty<string>();
 		_openRouter = openRouter;
+		_startupRead = startupRead;
 		InitializeComponent();
 		InstallCrashGuards();
 	}
@@ -177,7 +179,7 @@ public partial class App : Application
 		}
 		if (flag | flag2 | flag3 | flag4 | flag5 | flag6 | flag7 | flag8 | flag9 | flag10 | flag11 | flag12 | flag13 | flag16 | flag14 | flag15 | flag17 | flag18 | flag19 | flag20 | flag21 | flag22)
 		{
-			_ = win.OpenStartupFiles();
+			_ = win.OpenStartupFiles(_startupRead);
 			MainWindow mainWindow = win;
 			string mode;
 			if (flag2)
@@ -269,7 +271,7 @@ public partial class App : Application
 		else
 		{
 			AppShellGuard.Acquire();
-			Task startup = win.OpenStartupFiles();
+			Task startup = win.OpenStartupFiles(_startupRead);
 			_openRouter?.Attach(win, startup);
 			if (safeStartup) win.ReportSafeStartup();
 			_ = win.ShowDocumentRecoveryAsync();

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace PdfViewer.WinUI;
@@ -6,6 +7,24 @@ namespace PdfViewer.WinUI;
 public sealed class ThumbItem : INotifyPropertyChanged
 {
 	private WriteableBitmap? _image;
+	private ImageSource? _preview;
+	internal bool PreviewPending { get; set; }
+
+	// Only Image holds the definitive page raster. The temporary view is
+	// displayed immediately but cannot satisfy a render or cache lookup.
+	public ImageSource? DisplayImage => _image ?? _preview;
+
+	internal ImageSource? Preview
+	{
+		set
+		{
+			if (_image == null && _preview != value)
+			{
+				_preview = value;
+				Notify(nameof(DisplayImage));
+			}
+		}
+	}
 
 	private double _width = 200.0;
 
@@ -22,7 +41,9 @@ public sealed class ThumbItem : INotifyPropertyChanged
 			if ((object)_image != value)
 			{
 				_image = value;
-				Notify("Image");
+				_preview = null;
+				Notify(nameof(Image));
+				Notify(nameof(DisplayImage));
 			}
 		}
 	}

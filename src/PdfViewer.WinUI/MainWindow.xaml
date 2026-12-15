@@ -2229,7 +2229,7 @@
                                                     CornerRadius="0">
                                                     <Image Stretch="Uniform">
                                                         <Image.Source>
-                                                            <Binding Path="Image" />
+                                                            <Binding Path="DisplayImage" />
                                                         </Image.Source>
                                                         <Image.Width>
                                                             <Binding Path="DisplayWidth" />

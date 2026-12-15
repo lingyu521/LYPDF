@@ -345,6 +345,41 @@ public static partial class AnnotPdfWriter
 		}
 	}
 
+	// Resolve stable IDs only after every replacement, deletion and page reorder.
+	// Extra document annotations (popups, replies, clouds) also occupy page slots.
+	public static void LinkDraftGroups(nint page, IReadOnlyList<AnnotSpec> items)
+	{
+		if (!items.Any(a => a.Draft != null && !string.IsNullOrWhiteSpace(a.GroupId))) return;
+		var groups = items.Where(a => !string.IsNullOrWhiteSpace(a.GroupId))
+			.GroupBy(a => a.GroupId, StringComparer.Ordinal)
+			.Where(g => g.All(a => a.Draft != null && a.ParentId == null) && g.Count() is >= 2 and <= 32)
+			.Select(g => g.OrderBy(a => a.Draft!.Index).ToArray())
+			.Where(g => DraftingSymbols.Read(g) != null).ToArray();
+		if (groups.Length == 0) return;
+		var slots = groups.SelectMany(g => g).ToDictionary(a => a.Id, _ => -1, StringComparer.Ordinal);
+		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+		for (int i = 0; i < count; i++)
+		{
+			nint mark = PdfiumNative.FPDFPage_GetAnnot(page, i);
+			if (mark == 0) continue;
+			try
+			{
+				string id = AnnotPdfReader.StringValue(mark, "NM", 512);
+				if (!slots.TryGetValue(id, out int index)) continue;
+				if (index != -1 || !AnnotPdfReader.HasOwnedMetadata(mark))
+					throw new IOException("Ambiguous drafting symbol member.");
+				slots[id] = i;
+			}
+			finally { PdfiumNative.FPDFPage_CloseAnnot(mark); }
+		}
+		foreach (var group in groups)
+		{
+			var indices = group.Select(a => slots[a.Id]).ToArray();
+			if (indices.Contains(-1) || PdfiumNative.FPDFPage_SetLypdfDraftGroup(page, indices, (nuint)indices.Length) == 0)
+				throw new IOException("Cannot link all members of a drafting symbol.");
+		}
+	}
+
 	public static void LinkReplies(nint page)
 	{
 		if (PdfiumNative.FPDFAnnot_LinkReplies(page) == 0)

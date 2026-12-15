@@ -15,7 +15,8 @@ public sealed partial class AnnotationSaveState
 	private sealed record Entry(string Id, string? RevuGroup, byte[] Metadata, byte[]? Raster, byte[]? Vector)
 	{
 		internal static Entry Capture(AnnotSpec spec, Dictionary<byte[], byte[]> hashes) => new(spec.Id,
-			spec.GroupId?.StartsWith(RevuMarkupInterop.GroupPrefix, StringComparison.Ordinal) == true ? spec.GroupId : null,
+			spec.Draft != null || spec.GroupId?.StartsWith(RevuMarkupInterop.GroupPrefix, StringComparison.Ordinal) == true
+				? spec.GroupId : null,
 			SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(spec, MetadataOptions)),
 			Digest(spec.RasterBgra, hashes), Digest(spec.VectorPdf, hashes));
 
@@ -67,6 +68,27 @@ public sealed partial class AnnotationSaveState
 		var hashes = new Dictionary<byte[], byte[]>(ReferenceEqualityComparer.Instance);
 		return new(pages.Where(page => page.Value.Count != 0).ToDictionary(page => page.Key,
 			page => page.Value.Select(spec => Entry.Capture(spec, hashes)).ToArray()));
+	}
+
+	// Keep the thumbnail cache key bounded even for pages containing large images.
+	// Metadata and non-null asset digests are fixed-width. Presence bits distinguish
+	// missing assets, empty assets, and the same bytes in different asset slots.
+	public static string PageFingerprint(IReadOnlyList<AnnotSpec> annotations)
+	{
+		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+		var assets = new Dictionary<byte[], byte[]>(ReferenceEqualityComparer.Instance);
+		Span<byte> present = stackalloc byte[2];
+		foreach (var spec in annotations)
+		{
+			var item = Entry.Capture(spec, assets);
+			hash.AppendData(item.Metadata);
+			present[0] = (byte)(item.Raster == null ? 0 : 1);
+			present[1] = (byte)(item.Vector == null ? 0 : 1);
+			hash.AppendData(present);
+			if (item.Raster != null) hash.AppendData(item.Raster);
+			if (item.Vector != null) hash.AppendData(item.Vector);
+		}
+		return Convert.ToHexString(hash.GetHashAndReset());
 	}
 
 	public bool Matches(IReadOnlyDictionary<int, List<AnnotSpec>> pages)
@@ -256,6 +278,7 @@ public sealed partial class AnnotationSaveState
 			if (fresh.Any(item => item.ParentId != null) ||
 				desired.Any(item => item.ParentId is { } parent && (changed.Contains(item.Id) || deleted.Contains(parent))))
 				AnnotPdfWriter.LinkReplies(page);
+			AnnotPdfWriter.LinkDraftGroups(page, desired);
 		}
 		finally { PdfiumNative.FPDF_ClosePage(page); }
 	}

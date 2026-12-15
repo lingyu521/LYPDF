@@ -42,6 +42,30 @@ public static class EditableFontProvider
 		return null;
 	}
 
+	// Coverage is independent of font embedding permissions. Never read the font
+	// file or keep an HDC alive beyond this run.
+	internal static ushort[]? GlyphIndices(string family, string value)
+	{
+		nint dc = CreateCompatibleDC(0);
+		if (dc == 0) return null;
+		nint font = 0, previous = 0;
+		try
+		{
+			font = CreateFontW(-24, 0, 0, 0, 400, 0, 0, 0, 1, 4, 0, 0, 0, family);
+			if (font == 0) return null;
+			previous = SelectObject(dc, font);
+			if (previous == 0 || previous == -1) return null;
+			var glyphs = new ushort[value.Length];
+			return GetGlyphIndicesW(dc, value, value.Length, glyphs, 1) == uint.MaxValue ? null : glyphs;
+		}
+		finally
+		{
+			if (previous != 0 && previous != -1) SelectObject(dc, previous);
+			if (font != 0) DeleteObject(font);
+			DeleteDC(dc);
+		}
+	}
+
 	public static byte[] Read(string family, string text)
 	{
 		text = text.Replace("\r", "").Replace("\n", "");

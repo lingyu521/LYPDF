@@ -61,6 +61,8 @@ public sealed class TabSession
 
 	internal bool WaitingForFirstPage { get; set; }
 
+	internal long OpeningThumbnailUntil { get; set; }
+
 	public int CurrentPage { get; set; }
 
 	public double Zoom { get; set; } = 1.0;

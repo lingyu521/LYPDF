@@ -56,7 +56,7 @@ public sealed partial class MainWindow
 		RegionCheck(adopted.ExtraLeaderCount == extras + 1, "edit converted markup");
 		var polygon = BuildPointSpec("polygon", [new(5, 5), new(100, 5), new(90, 120)]);
 		RegionCheck(polygon.Thickness == AnnotSpec.DefaultStrokePoints && polygon.FillStyle == FillStyles.Hatch &&
-			polygon.HatchColor == 0xffff0000 && polygon.FillLineWidth == HatchPatternOps.FineWidth, "polygon tool defaults");
+			polygon.HatchColor == 0xff994c4c && polygon.FillLineWidth == HatchPatternOps.FineWidth, "polygon tool defaults");
 		CommitSpec(polygon);
 		SelectAnnot(polygon);
 		double[] widths = [HatchPatternOps.FineWidth, .8, 1.6, 2.6];

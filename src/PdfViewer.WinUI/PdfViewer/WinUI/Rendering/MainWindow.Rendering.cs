@@ -360,6 +360,15 @@ public sealed partial class MainWindow
 			{
 				return;
 			}
+			// The maximum zoom debounce can fire synchronously inside SetZoom,
+			// before SizeChanged commits the new scroll anchor. A bounded wait
+			// prevents rasterizing the old rectangle at the new zoom.
+			if (optimized && _continuousReading && _anchorPending)
+			{
+				for (int attempt = 0; attempt < 2 && _anchorPending; attempt++)
+					await Task.Delay(16, cancellationToken);
+				if (!CurrentBaseRequest()) return;
+			}
 			await EnsureSharpPageAsync();
 			if (!CurrentBaseRequest())
 			{
@@ -385,6 +394,17 @@ public sealed partial class MainWindow
 				}
 				else
 				{
+					// A large full-page fallback can occupy the native gate for the
+					// entire next wheel notch. Once the viewport is sharp, wait outside
+					// the gate and allow a newer zoom to cancel this optional work.
+					if (optimized && (long)rasterKey.Width * rasterKey.Height >= 2_000_000 &&
+						SharpPageHasCurrentCoverage(VisiblePageRectangle()))
+					{
+						long remaining = Volatile.Read(ref _backgroundRasterAfter) - Environment.TickCount64;
+						if (remaining > 0)
+							await Task.Delay((int)Math.Min(remaining, 300), cancellationToken);
+						if (!CurrentBaseRequest()) return;
+					}
 					Stopwatch gateWait = Stopwatch.StartNew();
 					await _gate.WaitAsync(cancellationToken);
 					_denseRasterGateWaitMs += gateWait.Elapsed.TotalMilliseconds;
@@ -762,6 +782,13 @@ public sealed partial class MainWindow
 			PdfDocument doc = _doc;
 			if (doc != null && !_shutdownRequested)
 			{
+				if (_continuousReading && _anchorPending &&
+					Environment.TickCount64 < Volatile.Read(ref _backgroundRasterAfter))
+				{
+					sender.Interval = TimeSpan.FromMilliseconds(16);
+					sender.Start();
+					return;
+				}
 				if (TryGetWheelSharpRequest(out long wait))
 				{
 					if (wait > 0 || _anchorPending || ReadingViewportResizePending)

@@ -304,7 +304,7 @@ public sealed partial class MainWindow
 				if (annotation.Type is "line" or "polyline")
 				{
 					if (Decide(Arrow(original, annotation.Arrow)) ||
-						(annotation.ArrowTail != ArrowStyles.None && Decide(Arrow(original.AsEnumerable().Reverse().ToArray(), annotation.ArrowTail))))
+						(annotation.ArrowTail != ArrowStyles.None && Decide(Arrow(original.AsEnumerable().Reverse().ToArray(), annotation.ArrowTail, start:true))))
 						return !containsOnly;
 				}
 				break;
@@ -369,12 +369,14 @@ public sealed partial class MainWindow
 		}
 		return containsOnly && found;
 
-		bool Arrow(IReadOnlyList<PdfPoint> path, ArrowStyles style)
+		bool Arrow(IReadOnlyList<PdfPoint> path, ArrowStyles style, bool start = false)
 		{
 			if (style == ArrowStyles.None)
 				return containsOnly;
 			bool filled = style is not (ArrowStyles.Hollow or ArrowStyles.HollowCircle);
-			return Path(AnnotationStrokeGeometry.Arrow(path, style, annotation.Thickness), closed: true, filled, filled ? 0.0 : radius);
+			var ending = annotation.ImportedPolylineStroke?.ActiveEnding(style,start);
+			var shape = ending?.Shape(path, annotation.Thickness) ?? AnnotationStrokeGeometry.Arrow(path, style, annotation.Thickness);
+			return Path(shape, closed: ending?.Open != true, filled, filled ? 0.0 : radius);
 		}
 	}
 

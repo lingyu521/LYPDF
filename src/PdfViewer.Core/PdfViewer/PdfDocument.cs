@@ -376,14 +376,14 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		int item = tuple.W;
 		int item2 = tuple.H;
 		bool flag = reusePage || _disableLineWeights;
-		nint num = (flag ? AcquirePage(index) : PdfiumNative.FPDF_LoadPage(_doc, index));
+		nint num = (flag ? AcquireRenderPage(index, showExternalAnnotations) : PdfiumNative.FPDF_LoadPage(_doc, index));
 		if (num == IntPtr.Zero)
 		{
 			return default;
 		}
 		try
 		{
-			using var annotationMask = BeginReaderAnnotationRender(index, num, showExternalAnnotations, out int flags);
+			using var annotationMask = BeginReaderAnnotationRender(index, ref num, showExternalAnnotations, out int flags);
 			nint num2 = PdfiumNative.FPDFBitmap_CreateEx(item, item2, 4, IntPtr.Zero, 0);
 			if (num2 == IntPtr.Zero)
 			{
@@ -495,7 +495,8 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		{
 			return _heldPage;
 		}
-		ReleasePageCache();
+		if (_heldPage != 0 || _readerDisplay?._heldIndex != index)
+			ReleasePageCache();
 		nint doc = _doc;
 		if (_disableLineWeights)
 		{
@@ -568,6 +569,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	public void ReleasePageCache()
 	{
+		ReleaseReaderDisplay();
 		ReleaseTextLayerCache();
 		if (_heldPage != IntPtr.Zero)
 		{
@@ -663,14 +665,14 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	public void RenderRegions(int index, double dpi, IReadOnlyList<(double SrcX, double SrcY, double SrcW, double SrcH)> regions, Func<int, RenderedBitmap, bool> onRendered, bool transparentBackground = false, Action<double>? onLoaded = null, bool showExternalAnnotations = false)
 	{
 		Stopwatch stopwatch = Stopwatch.StartNew();
-		nint num = AcquirePage(index);
+		nint num = AcquireRenderPage(index, showExternalAnnotations);
 		stopwatch.Stop();
 		onLoaded?.Invoke(stopwatch.Elapsed.TotalMilliseconds);
 		if (num == IntPtr.Zero)
 		{
 			return;
 		}
-		using var annotationMask = BeginReaderAnnotationRender(index, num, showExternalAnnotations, out int flags);
+		using var annotationMask = BeginReaderAnnotationRender(index, ref num, showExternalAnnotations, out int flags);
 		for (int i = 0; i < regions.Count; i++)
 		{
 			(double, double, double, double) tuple = regions[i];
@@ -695,14 +697,14 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	public void RenderRegionsWithMatrix(int index, double dpi, int viewRotation, double dpiScale, IReadOnlyList<(double DipX, double DipY, double DipW, double DipH)> regions, Func<int, RenderedBitmap, bool> onRendered, Action<double>? onLoaded = null, bool showExternalAnnotations = false)
 	{
 		Stopwatch stopwatch = Stopwatch.StartNew();
-		nint num = AcquirePage(index);
+		nint num = AcquireRenderPage(index, showExternalAnnotations);
 		stopwatch.Stop();
 		onLoaded?.Invoke(stopwatch.Elapsed.TotalMilliseconds);
 		if (num == IntPtr.Zero)
 		{
 			return;
 		}
-		using var annotationMask = BeginReaderAnnotationRender(index, num, showExternalAnnotations, out int flags);
+		using var annotationMask = BeginReaderAnnotationRender(index, ref num, showExternalAnnotations, out int flags);
 		for (int i = 0; i < regions.Count; i++)
 		{
 			(double, double, double, double) tuple = regions[i];
@@ -1019,6 +1021,8 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		double pageHeight = _pageH[index];
 		int height = Math.Max(1, (int)Math.Round(maxWidth * pageHeight / pageWidth));
 		double pixelsPerPoint = maxWidth / (pageWidth / 72.0);
+		if (shouldYield != null && TryRenderDenseThumbnail(index, maxWidth, height, shouldYield, out var thumbnail))
+			return thumbnail == null ? default : new RenderedBitmap(maxWidth, height, pixelsPerPoint, pixelsPerPoint, thumbnail);
 		nint page = PdfiumNative.FPDF_LoadPage(_doc, index);
 		if (page == IntPtr.Zero)
 		{
@@ -1527,12 +1531,12 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		{
 			return;
 		}
-		nint num = AcquirePage(index);
+		nint num = AcquireRenderPage(index, showExternalAnnotations);
 		if (num == IntPtr.Zero)
 		{
 			return;
 		}
-		using var annotationMask = BeginReaderAnnotationRender(index, num, showExternalAnnotations, out int flags);
+		using var annotationMask = BeginReaderAnnotationRender(index, ref num, showExternalAnnotations, out int flags);
 		for (int i = 0; i < regions.Count && !cancellationToken.IsCancellationRequested; i++)
 		{
 			(double, double, double, double) tuple = regions[i];

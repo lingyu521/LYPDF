@@ -179,11 +179,18 @@ public sealed partial class MainWindow
 		if (!_textGlyphVisuals.TryGetValue(contours, out var cached) || cached.Host.Parent != null ||
 			cached.Scale != scale || cached.Rotation != text.Rotation)
 		{
+			// Old GDI+ outlines can contain a different, implicit Chinese face.
+			// Rebuild only the on-screen path when the installed font lacks glyphs.
+			// The cache key and the annotation's original PDF contours stay intact.
+			var visibleContours = contours;
+			if (ReferenceEquals(text.TextOutline, contours) &&
+				FormattedTextOutlineProvider.SubstitutedPreview(text) is { Polys.Count: > 0 } preview)
+				visibleContours = TextContours(text, preview);
 			var geometry = new PathGeometry { FillRule = FillRule.Nonzero };
 			double angle = -text.Rotation * Math.PI / 180;
 			double cosine = Math.Cos(angle) * scale, sine = Math.Sin(angle) * scale;
 			Point Local(PdfPoint p) => new(p.X * cosine - p.Y * sine, p.X * sine + p.Y * cosine);
-			foreach (var contour in contours)
+			foreach (var contour in visibleContours)
 			{
 				if (contour.Count < 3) continue;
 				var figure = new PathFigure { StartPoint = Local(contour[0]), IsClosed = true, IsFilled = true };
@@ -242,11 +249,13 @@ public sealed partial class MainWindow
 	private static TextBlock CreateFallbackTextVisual(AnnotSpec spec, double dipPerPoint)
 	{
 		string text = spec.Text ?? "";
+		var runs = AnnotationTypeface.Resolve(spec);
 		var label = new TextBlock
 		{
 			Text = text,
-			FontSize = Math.Max(spec.WrapText ? 0.1 : 6.0, spec.FontSize * dipPerPoint),
-			FontFamily = new FontFamily(spec.FontFamily),
+			IsTextScaleFactorEnabled = false,
+			FontSize = (runs.Count == 1 ? runs[0].FontSize : Math.Clamp(spec.FontSize, 4, 288)) * dipPerPoint,
+			FontFamily = new FontFamily(runs.Count == 1 ? runs[0].FontFamily : AnnotationTypeface.Family(spec.FontFamily)),
 			Foreground = new SolidColorBrush(ToColor(spec.Color)),
 			TextWrapping = spec.WrapText || spec.TextBoxHeight <= 0 ? TextWrapping.Wrap : TextWrapping.NoWrap,
 			TextAlignment = spec.TextAlignment switch
@@ -262,21 +271,13 @@ public sealed partial class MainWindow
 			label.LineHeight = label.FontSize * spec.TextWrapLineScale;
 			label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
 		}
-		if (spec.TextRuns is not { Count: > 0 } runs)
-			return label;
-		label.Text = "";
-		int position = 0;
-		foreach (var format in runs.OrderBy(run => run.Start))
+		if (runs.Count > 1)
 		{
-			int start = Math.Clamp(format.Start, position, text.Length);
-			int end = Math.Clamp(format.Start + format.Length, start, text.Length);
-			if (start > position)
-				label.Inlines.Add(new Run { Text = text[position..start] });
-			label.Inlines.Add(new Run { Text = text[start..end], FontFamily = new FontFamily(format.FontFamily), FontSize = format.FontSize * dipPerPoint });
-			position = end;
+			label.Text = "";
+			foreach (var run in runs)
+				label.Inlines.Add(new Run { Text = text.Substring(run.Start, run.Length),
+					FontFamily = new FontFamily(run.FontFamily), FontSize = run.FontSize * dipPerPoint });
 		}
-		if (position < text.Length)
-			label.Inlines.Add(new Run { Text = text[position..] });
 		return label;
 	}
 }

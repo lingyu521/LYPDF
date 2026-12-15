@@ -684,6 +684,7 @@ public sealed partial class MainWindow : Window
 											AnnotPdfWriter.WriteAnnotation(num3, item, pageW, pageH, 0, pdfDocument.DocPtr);
 										}
 										AnnotPdfWriter.LinkReplies(num3);
+										AnnotPdfWriter.LinkDraftGroups(num3, list2);
 									}
 									finally
 									{
@@ -1531,6 +1532,7 @@ public sealed partial class MainWindow : Window
 		Resize,
 		Vertex,
 		CalloutText,
+		Draft,
 		ExternalLine
 	}
 
@@ -1950,7 +1952,7 @@ public sealed partial class MainWindow : Window
 
 	private sealed record ThumbnailReorderTiming(double TotalMs, double GateWaitMs, double BeforeSnapshotMs, double EditAndProofMs, double RestoreMs, int PreservedThumbnails, int FullSaveCount);
 
-	private sealed record ThumbnailAnnotationState(int DocumentVersion, string Json);
+	private sealed record ThumbnailAnnotationState(int DocumentVersion, string Fingerprint);
 
 	private sealed class ToolbarFrame
 	{
@@ -2123,7 +2125,7 @@ public sealed partial class MainWindow : Window
 
 	private static readonly string[] MultiPointTools = ["polyline", "polygon", "erasepolygon", "cloud"];
 
-	private uint _annotStroke = 4294901760u;
+	private uint _annotStroke = AnnotSpec.DefaultStrokeColor;
 
 	private uint _annotFill;
 
@@ -3290,7 +3292,8 @@ public sealed partial class MainWindow : Window
 
 	private readonly HashSet<string> _vectorSnapshotPending = new HashSet<string>();
 
-	private readonly Dictionary<string, (byte[] Source, WriteableBitmap Image)> _snapshotRasterCache = new Dictionary<string, (byte[], WriteableBitmap)>();
+	private long _snapshotRasterUse;
+	private readonly Dictionary<(byte[] Source, int Width, int Height), (WriteableBitmap Image, long Used)> _snapshotRasterCache = new();
 
 	private const long SnapshotPreviewMemory = 67108864L;
 
@@ -4491,6 +4494,15 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	// Native page loading cannot be interrupted. Give the next wheel notch a
+	// chance to arrive before letting a background task enter the PDFium gate.
+	private long _backgroundRasterAfter;
+	private bool BackgroundRasterDeferred =>
+		ForegroundRasterWorkPending || Environment.TickCount64 < Volatile.Read(ref _backgroundRasterAfter);
+
+	private void DeferBackgroundRaster() =>
+		Volatile.Write(ref _backgroundRasterAfter, Environment.TickCount64 + 300);
+
 	private bool ForegroundRasterWorkPending
 	{
 		get
@@ -4532,11 +4544,12 @@ public sealed partial class MainWindow : Window
 
 	private static bool DenseRasterBaselineEnabled => !DenseRasterP0Enabled;
 
-	internal Task OpenStartupFiles() =>
-		ObserveReaderWorkAsync(OpenStartupFilesAsync(), "STARTUP-OPEN");
+	internal Task OpenStartupFiles(StartupPdfRead? startup = null) =>
+		ObserveReaderWorkAsync(OpenStartupFilesAsync(startup), "STARTUP-OPEN");
 
-	private async Task OpenStartupFilesAsync()
+	private async Task OpenStartupFilesAsync(StartupPdfRead? startup)
 	{
+		await using var preparation = startup;
 		IReadOnlyList<string>? paths = _pendingStartupFiles;
 		_pendingStartupFiles = null;
 		if (paths == null)
@@ -4554,7 +4567,7 @@ public sealed partial class MainWindow : Window
 			foreach (string path in existing)
 			{
 				if (_shutdownRequested || _closePromptActive) break;
-				await OpenPdfAsync(path);
+				await OpenPdfAsync(path, startup: preparation);
 			}
 		}
 		SyncTabs();
@@ -5570,6 +5583,7 @@ public sealed partial class MainWindow : Window
 				}
 			}
 		}
+		DrawDraftGrips(selectedAnnotationSet);
 	}
 
 	private void DeleteSelectedAnnotationSet()
@@ -5671,7 +5685,9 @@ public sealed partial class MainWindow : Window
 
 	private void RefreshAnnotationRows()
 	{
-		if (!_panelsInited || AnnoListPanel == null)
+		// Defer an empty list until the page presents. Existing rows must
+		// still be replaced immediately when switching to another document.
+		if (!_panelsInited || AnnoListPanel == null || (_s.WaitingForFirstPage && _allAnnotationRows.Count == 0))
 		{
 			return;
 		}
@@ -6229,6 +6245,13 @@ public sealed partial class MainWindow : Window
 		if (_geomDrag != GeomDrag.None)
 		{
 			CancelGeomDrag();
+		}
+		if (annotSpec.Draft != null && !AnnotationGroupEditActive && !string.IsNullOrEmpty(annotSpec.GroupId) &&
+			DraftSelection(AnnotsHere.Where(a => a.GroupId == annotSpec.GroupId), out var members) != null)
+		{
+			SelectAnnotationSet(members, annotSpec);
+			RunWindowCommand(() => EditDraftAsync(annotSpec));
+			return true;
 		}
 		if (string.IsNullOrWhiteSpace(annotSpec.GroupId) || !EnterAnnotationGroupEditing(annotSpec))
 		{
@@ -12645,7 +12668,8 @@ public sealed partial class MainWindow : Window
 		}
 		if (mode == CursorMode.Select)
 		{
-			RunWindowCommand(() => EnterSelectModeAsync());
+			if (!_s.WaitingForFirstPage)
+				RunWindowCommand(() => EnterSelectModeAsync());
 		}
 		else
 		{
@@ -12969,7 +12993,7 @@ public sealed partial class MainWindow : Window
 	private static void SizeToolbarIconButton(ButtonBase button)
 	{
 		button.Width = 30;
-		button.MinHeight = button.Height = 28;
+		button.MinHeight = button.Height = DraftingSymbols.Find(button.Tag as string) != null ? 24 : 28;
 		button.Padding = new Thickness(0);
 		button.HorizontalContentAlignment = HorizontalAlignment.Center;
 		button.VerticalContentAlignment = VerticalAlignment.Center;
@@ -15060,8 +15084,30 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	// A list-selected image must stay draggable even when another annotation
-	// covers its center. Do not change normal hit testing or group selection.
+	// Alt+click targets pictures under other markups. Repeating it cycles
+	// through pictures at that point without modifying the page stacking order.
+	private bool TryPickImageAt(Windows.Foundation.Point point, VirtualKeyModifiers modifiers)
+	{
+		if (modifiers != VirtualKeyModifiers.Menu || _annotTool != null || _contentEditOn ||
+			_pageEditInFlight || CursorModeNow is not (CursorMode.Select or CursorMode.Hand) ||
+			!InContentBox(point)) return false;
+		var (x, y) = ToPagePt(point);
+		var pictures = AnnotsHere.Where(item => item.IsImageAnnotation && IsImageAnnotation(item) &&
+			(!AnnotationGroupEditActive || item.GroupId == _annotationEditingGroupId) &&
+			HitTestOne(item, x, y)).Reverse().ToList();
+		if (pictures.Count == 0) return false;
+		int current = pictures.FindIndex(item => ReferenceEquals(item, _selSpec));
+		var hit = pictures[(current + 1) % pictures.Count];
+		_linkClick = null;
+		_clickCount = 0;
+		SelectAnnotationSet([hit], hit, reuseUnchangedVisuals: true);
+		ShowPointerAnnotationProperties();
+		TxtStatus.Text = UiText.LF($"已选中批注：{AnnotationName(hit)}");
+		return true;
+	}
+
+	// A selected image must stay draggable even when another annotation
+	// covers its center. Keep ordinary hit testing and group selection intact.
 	private AnnotSpec? SelectedImageAt(Windows.Foundation.Point point)
 	{
 		if (_selSpec is not { IsImageAnnotation: true, Locked: false, Pts.Count: >= 2 } selected ||
@@ -15088,6 +15134,7 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
+		if (BeginDraftStretch(contentPt)) return true;
 		var priorSelection = _selSpec;
 		int num = HitTestVertex(contentPt);
 		int branchIndex = priorSelection is { HasCallout: true } && num >= 0 && DrawingShiftDown
@@ -15194,6 +15241,11 @@ public sealed partial class MainWindow : Window
 	internal bool UpdateGeomDrag(Windows.Foundation.Point contentPt, bool? keepAspectOverride = null, bool preview = true,
 		bool? curveAngleSnapOverride = null)
 	{
+		if (_geomDrag == GeomDrag.Draft)
+		{
+			if (StretchDraftAt(contentPt,curveAngleSnapOverride) is { } next) PreviewDraft(next, _draftStretch!.Members);
+			return true;
+		}
 		if (_geomDrag == GeomDrag.None)
 		{
 			return false;
@@ -15466,6 +15518,7 @@ public sealed partial class MainWindow : Window
 
 	internal void EndGeomDrag(Windows.Foundation.Point? releasePoint = null, bool? curveAngleSnapOverride = null)
 	{
+		if (_geomDrag == GeomDrag.Draft) { EndDraftStretch(releasePoint,curveAngleSnapOverride); return; }
 		if (_geomDrag == GeomDrag.None)
 		{
 			return;
@@ -15553,6 +15606,7 @@ public sealed partial class MainWindow : Window
 
 	internal bool CancelGeomDrag()
 	{
+		if (_geomDrag == GeomDrag.Draft) { EndDraftStretch(null); return true; }
 		if (_geomDrag == GeomDrag.None)
 		{
 			return false;
@@ -16155,7 +16209,8 @@ public sealed partial class MainWindow : Window
 			ClearEmbeddedImageContext();
 			return;
 		}
-		EnsureEmbeddedImageIndexAsync();
+		if (!_s.WaitingForFirstPage)
+			_ = EnsureEmbeddedImageIndexAsync();
 		if (!EmbeddedImageTargetCurrent())
 		{
 			return;
@@ -16884,7 +16939,7 @@ public sealed partial class MainWindow : Window
 		if (!_facingPages || !CompanionPage.HasValue || _shutdownRequested)
 		{
 			SpreadPageHost.Visibility = Visibility.Collapsed;
-			if (_doc == null)
+			if (_doc == null && (_spreadSnapshot != null || _spreadBase != null || SpreadPageHost.Children.Count != 0))
 			{
 				_ = ObserveReaderWorkAsync(ReleaseSpreadSnapshotAsync(), "SPREAD-CLEANUP");
 			}
@@ -17812,6 +17867,7 @@ public sealed partial class MainWindow : Window
 						AnnotPdfWriter.SyncCloudParts(num);
 					if (value2.Count != 0)
 						AnnotPdfWriter.LinkReplies(num);
+					AnnotPdfWriter.LinkDraftGroups(num, value2);
 				}
 				finally
 				{
@@ -20273,7 +20329,7 @@ public sealed partial class MainWindow : Window
 			tip,
 		];
 		annotSpec.Pts = list;
-		annotSpec.Color = AnnotationAciRed;
+		annotSpec.Color = AnnotSpec.DefaultStrokeColor;
 		annotSpec.Thickness = AnnotSpec.DefaultStrokePoints;
 		annotSpec.Arrow = ArrowStyles.Filled30;
 		annotSpec.LineStyle = LineStyles.Solid;
@@ -20480,12 +20536,17 @@ public sealed partial class MainWindow : Window
 		try
 		{
 			string inlineText = GetInlineText();
+			var currentRuns = ReadInlineRuns(inlineText);
+			bool originalText = _inlineTextExisting && inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
+				_inlineOpenedRuns is { } originalRuns && currentRuns.SequenceEqual(originalRuns);
 			AnnotSpec annotSpec = new AnnotSpec
 			{
 				Text = inlineText,
 				FontFamily = inlineTextSpec.FontFamily,
 				FontSize = inlineTextSpec.FontSize,
-				TextRuns = ReadInlineRuns(inlineText),
+				// Keep imported metrics, including fractional point sizes and explicit
+				// soft breaks, until the user actually changes the text or its style.
+				TextRuns = originalText ? inlineTextSpec.TextRuns : currentRuns,
 				TextAlignment = _inlineAlignment,
 				TextVerticalAlignment = _inlineVerticalAlignment,
 				TextBoxMinHeight = _inlineMinHeight,
@@ -20508,20 +20569,18 @@ public sealed partial class MainWindow : Window
 			double editorLineHeight = annotSpec.WrapText ? lines.Sum(l => l.Advance) : TextAnnotationGeometry.ContentHeight(annotSpec);
 			double naturalWidth = textOutline?.MaxX ?? 4.0 + annotSpec.FontSize;
 			double naturalHeight = textOutline?.MaxY ?? editorLineHeight;
-			bool keepFrameSize = _inlineTextExisting && inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
-				_inlineMinHeight == inlineTextSpec.TextBoxMinHeight && _inlineOpenedRuns is { } originalRuns &&
-				annotSpec.TextRuns.SequenceEqual(originalRuns);
+			bool keepFrameSize = originalText && _inlineMinHeight == inlineTextSpec.TextBoxMinHeight;
 			var frameSize = keepFrameSize ? TextFrameDimensions(inlineTextSpec) : ((double Width, double Height)?)null;
 			SetTextFrameDimensions(annotSpec, naturalWidth, naturalHeight, frameSize);
-			bool preserveLegacyLayout = _inlineHasLegacyLayout && keepFrameSize &&
-				_inlineAlignment == inlineTextSpec.TextAlignment && _inlineVerticalAlignment == inlineTextSpec.TextVerticalAlignment;
-			PdfPoint glyphOrigin = preserveLegacyLayout ? _inlineGlyphOrigin : TextAnnotationGeometry.GlyphOrigin(annotSpec);
+			bool keepOrigin = keepFrameSize && _inlineAlignment == inlineTextSpec.TextAlignment &&
+				_inlineVerticalAlignment == inlineTextSpec.TextVerticalAlignment;
+			PdfPoint glyphOrigin = keepOrigin ? _inlineGlyphOrigin : TextAnnotationGeometry.GlyphOrigin(annotSpec);
 			_inlineFirstBaselineDip = lines.Count > 0 ? lines[0].Baseline * dipPerPoint : null;
 			Canvas.SetLeft(inlineTextEditor, glyphOrigin.X * dipPerPoint);
 			Canvas.SetTop(inlineTextEditor, glyphOrigin.Y * dipPerPoint);
 			inlineTextEditor.Width = Math.Max(1.0, (annotSpec.WrapText ? annotSpec.TextBoxMinWidth : naturalWidth) * dipPerPoint);
 			inlineTextEditor.Height = Math.Max(naturalHeight, editorLineHeight) * dipPerPoint;
-			RefreshInlineTextSurface(inlineTextSpec, preserveLegacyLayout ? inlineTextSpec : annotSpec);
+			RefreshInlineTextSurface(inlineTextSpec, keepOrigin && _inlineHasLegacyLayout ? inlineTextSpec : annotSpec);
 			PropTextFrameColor.IsEnabled = !inlineTextSpec.Locked && _inlineFrame;
 		}
 		finally
@@ -20537,9 +20596,11 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		RichEditBox editor;
+		List<TextFormatRun> initialRuns;
 		try
 		{
-			editor = CreateInlineTextEditor(spec);
+			initialRuns = AnnotationTypeface.Resolve(spec);
+			editor = CreateInlineTextEditor(spec, initialRuns);
 		}
 		catch (Exception ex)
 		{
@@ -20573,24 +20634,23 @@ public sealed partial class MainWindow : Window
 		// Focusing a caret in a partially visible annotation should not pan the PDF viewport.
 		editor.BringIntoViewRequested += (_, e) => e.Handled = true;
 		var composition = _inlineTextIme = new TextInputComposition(editor);
-		SetInlineText(spec.Text ?? "");
-		Microsoft.UI.Text.ITextRange range = editor.Document.GetRange(0, (spec.Text ?? "").Length);
-		SetInlineRunTypeface(range, spec.FontFamily, spec.FontSize);
-		range.ParagraphFormat.Alignment = RichAlignment(spec.TextAlignment);
-		string initialText = spec.Text ?? "";
+		string initialText = (spec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
+		SetInlineText(initialText);
 		void ApplySavedRuns()
 		{
-			if (spec.TextRuns == null) return;
-			foreach (var run in spec.TextRuns)
+			var range = editor.Document.GetRange(0, initialText.Length);
+			SetInlineRunTypeface(range, editor.FontFamily.Source, editor.FontSize * (72.0 / 96.0));
+			range.ParagraphFormat.Alignment = RichAlignment(spec.TextAlignment);
+			foreach (var run in initialRuns)
 			{
-				int start = Math.Clamp(run.Start, 0, initialText.Length);
-				int end = (int)Math.Clamp((long)run.Start + run.Length, 0, initialText.Length);
-				if (end > start) SetInlineRunTypeface(editor.Document.GetRange(start, end), run.FontFamily, run.FontSize);
+				int end = Math.Min(run.Start + run.Length, initialText.Length);
+				if (end > run.Start)
+					SetInlineRunTypeface(editor.Document.GetRange(run.Start, end), run.FontFamily, run.FontSize);
 			}
 		}
 		ApplySavedRuns();
 		_inlineOpenedRuns = _inlineTextExisting ? ReadInlineRuns(GetInlineText()) : null;
-		editor.Document.Selection.SetRange((spec.Text ?? "").Length, (spec.Text ?? "").Length);
+		editor.Document.Selection.SetRange(initialText.Length, initialText.Length);
 		AutomationProperties.SetName(editor, UiText.L("页面原位文字输入"));
 		void InlineLoaded(object sender, RoutedEventArgs args)
 		{
@@ -20602,6 +20662,7 @@ public sealed partial class MainWindow : Window
 				{
 					ApplySavedRuns();
 					if (_inlineTextExisting) _inlineOpenedRuns = ReadInlineRuns(initialText);
+					ResizeInlineText();
 				}
 			}
 		}
@@ -20713,6 +20774,12 @@ public sealed partial class MainWindow : Window
 			inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
 			_inlineAlignment == inlineTextSpec.TextAlignment && _inlineFrame == inlineTextSpec.TextFrame &&
 			_inlineVerticalAlignment == inlineTextSpec.TextVerticalAlignment && _inlineMinHeight == inlineTextSpec.TextBoxMinHeight;
+		// RichEdit reports sizes rounded to 1/20 pt. Typing in a uniform
+		// imported label should not round its original fractional point size.
+		if (!unchanged && _inlineOpenedRuns is [var opened] && list is [var edited] &&
+			opened.FontSize == edited.FontSize && Math.Abs(inlineTextSpec.FontSize - opened.FontSize) <= 0.0251 &&
+			inlineTextSpec.TextRuns is not { Count: > 0 })
+			list[0] = edited with { FontSize = inlineTextSpec.FontSize };
 		_inlineOpenedRuns = null;
 		_inlineTextIme?.Dispose();
 		_inlineTextIme = null;
@@ -20739,8 +20806,9 @@ public sealed partial class MainWindow : Window
 		}
 		if (_inlineTextExisting && !unchanged)
 		{
-			string fontFamily = inlineTextSpec.FontFamily;
-			double fontSize = inlineTextSpec.FontSize;
+			var uniform = !originalRunsUnchanged && list.Count == 1 ? list[0] : null;
+			string fontFamily = uniform?.FontFamily ?? inlineTextSpec.FontFamily;
+			double fontSize = uniform?.FontSize ?? inlineTextSpec.FontSize;
 			List<TextFormatRun>? runs = originalRunsUnchanged ? inlineTextSpec.TextRuns : list;
 			int? alignment = _inlineAlignment;
 			bool? frame = _inlineFrame;
@@ -20752,6 +20820,11 @@ public sealed partial class MainWindow : Window
 		{
 			inlineTextSpec.Text = inlineText;
 			inlineTextSpec.TextRuns = list;
+			if (list.Count == 1)
+			{
+				inlineTextSpec.FontFamily = list[0].FontFamily;
+				inlineTextSpec.FontSize = list[0].FontSize;
+			}
 			inlineTextSpec.TextAlignment = _inlineAlignment;
 			inlineTextSpec.TextFrame = _inlineFrame;
 			inlineTextSpec.TextVerticalAlignment = _inlineVerticalAlignment;
@@ -20858,12 +20931,14 @@ public sealed partial class MainWindow : Window
 		RebuildAnnotLayer();
 	}
 
-	private static RichEditBox CreateInlineTextEditor(AnnotSpec spec)
+	private static RichEditBox CreateInlineTextEditor(AnnotSpec spec, List<TextFormatRun> runs)
 	{
 		ControlTemplate template = (ControlTemplate)XamlReader.Load("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n                 xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\n                 TargetType=\"RichEditBox\">\n  <Grid Background=\"Transparent\">\n    <ScrollViewer x:Name=\"ContentElement\" Background=\"Transparent\"\n        Foreground=\"{TemplateBinding Foreground}\" Padding=\"{TemplateBinding Padding}\"\n        HorizontalScrollMode=\"Disabled\" VerticalScrollMode=\"Disabled\"\n        HorizontalScrollBarVisibility=\"Hidden\" VerticalScrollBarVisibility=\"Hidden\"\n        IsTabStop=\"False\" ZoomMode=\"Disabled\"\n        AutomationProperties.AccessibilityView=\"Raw\"/>\n  </Grid>\n</ControlTemplate>");
+		var primary = runs.FirstOrDefault() ?? AnnotationTypeface.Primary(spec);
 		return new RichEditBox
 		{
 			Template = template,
+			IsTextScaleFactorEnabled = false,
 			AcceptsReturn = true,
 			IsTabStop = true,
 			TextWrapping = spec.WrapText ? TextWrapping.Wrap : TextWrapping.NoWrap,
@@ -20875,8 +20950,8 @@ public sealed partial class MainWindow : Window
 			Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
 			BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
 			Foreground = new SolidColorBrush(ToColor(spec.Color)),
-			FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(spec.FontFamily),
-			FontSize = spec.FontSize * 1.3333333333333333,
+			FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(primary.FontFamily),
+			FontSize = ViewportZoomMath.PtToDip(primary.FontSize),
 			UseSystemFocusVisuals = false,
 			CornerRadius = new CornerRadius(0.0)
 		};
@@ -23818,7 +23893,7 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		PdfPoint valueOrDefault = snapIndicator.GetValueOrDefault();
-		if (_annotTool != null || _geomDrag is GeomDrag.Vertex or GeomDrag.Resize or GeomDrag.CalloutText)
+		if (_annotTool != null || _geomDrag is GeomDrag.Vertex or GeomDrag.Resize or GeomDrag.CalloutText or GeomDrag.Draft)
 		{
 			double draftScreenUnit = DraftScreenUnit;
 			double num = 1.3333333333333333;
@@ -26004,11 +26079,12 @@ public sealed partial class MainWindow : Window
 			if ((object)_thumbTimer == null)
 			{
 				_thumbTimer = DispatcherQueue.CreateTimer();
+				_thumbTimer.IsRepeating = false;
+				_thumbTimer.Interval = TimeSpan.FromMilliseconds(250);
+				_thumbTimer.Tick += (_, _) => RefreshThumbList();
 			}
-			_thumbTimer.Debounce(() =>
-			{
-				RefreshThumbList();
-			}, TimeSpan.FromMilliseconds(250L));
+			_thumbTimer.Stop();
+			_thumbTimer.Start();
 		}
 	}
 
@@ -27700,6 +27776,7 @@ public sealed partial class MainWindow : Window
 		AnnotSpec selSpec = _selSpec;
 		List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet();
 		RefreshMarkupTypeAndImage(selSpec, selectedAnnotationSet);
+		RefreshDraftProperties(selectedAnnotationSet);
 		AnnoPropsBlock.Visibility = ((selSpec == null) ? Visibility.Collapsed : Visibility.Visible);
 		StackPanel annoPropsBlock = AnnoPropsBlock;
 		PdfDocument? doc = _doc;
@@ -27719,8 +27796,12 @@ public sealed partial class MainWindow : Window
 			{
 				PropTextFont.ItemsSource = FormattedTextOutlineProvider.InstalledFonts();
 			}
-			PropTextFont.SelectedItem = FormattedTextOutlineProvider.InstalledName(selSpec.FontFamily);
-			PropTextSize.Value = selSpec.FontSize;
+			if (selSpec.Type == "text")
+			{
+				var primary = AnnotationTypeface.Primary(selSpec);
+				PropTextFont.SelectedItem = FormattedTextOutlineProvider.InstalledName(primary.FontFamily);
+				PropTextSize.Value = primary.FontSize;
+			}
 			bool simpleText = selSpec.Type == "text" && !selSpec.HasCallout && !HasMultipleAnnotationSelection;
 			PropTextRotation.Visibility = simpleText ? Visibility.Visible : Visibility.Collapsed;
 			PropTextRotation.IsEnabled = simpleText && CanRotateTextFrame(selSpec);
@@ -28821,7 +28902,7 @@ public sealed partial class MainWindow : Window
 		if (defaultPolygon)
 		{
 			a.FillColor = 0;
-			a.HatchColor = 0xFFFF0000;
+			a.HatchColor = AnnotSpec.DefaultStrokeColor;
 			a.FillStyle = FillStyles.Hatch;
 			a.FillLineWidth = HatchPatternOps.FineWidth;
 		}
@@ -28833,7 +28914,8 @@ public sealed partial class MainWindow : Window
 		}
 		if (annoStyleDefault.ColorArgb.HasValue)
 		{
-			a.Color = (uint)annoStyleDefault.ColorArgb.Value;
+			a.Color = legacyPen && annoStyleDefault.ColorArgb.Value == -65536 && type != "highlight"
+				? AnnotSpec.DefaultStrokeColor : (uint)annoStyleDefault.ColorArgb.Value;
 		}
 		if (annoStyleDefault.Thickness > 0.0)
 		{
@@ -32082,6 +32164,11 @@ public sealed partial class MainWindow : Window
 
 	private void AnnotMultiPointFinishIfActive()
 	{
+		if (DraftingSymbols.Find(_annotTool) != null)
+		{
+			SetAnnotTool(null);
+			return;
+		}
 		string annotTool = _annotTool;
 		if ((annotTool == "erase" || annotTool == "erasepolygon"))
 		{
@@ -32517,9 +32604,21 @@ public sealed partial class MainWindow : Window
 				if (font != null || size.HasValue)
 				{
 					var format = selection.CharacterFormat;
-					if (font != null) format.Name = font;
+					if (font != null) format.Name = AnnotationTypeface.Family(font);
 					if (size.HasValue) format.Size = (float)Math.Clamp(size.Value, 4.0, 288.0);
 					selection.CharacterFormat = format;
+					if (font != null && selection.EndPosition > selection.StartPosition)
+					{
+						string contents = GetInlineText();
+						var draft = new AnnotSpec { Text = contents, FontFamily = font, TextRuns = ReadInlineRuns(contents) };
+						foreach (var run in AnnotationTypeface.Resolve(draft))
+						{
+							int start = Math.Max(run.Start, selection.StartPosition);
+							int end = Math.Min(run.Start + run.Length, selection.EndPosition);
+							if (end > start && run.FontFamily != font)
+								SetInlineRunTypeface(inlineTextEditor.Document.GetRange(start, end), run.FontFamily, run.FontSize);
+						}
+					}
 				}
 				if (frame.HasValue)
 				{
@@ -34451,11 +34550,9 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private string ThumbnailAnnotationJson(TabSession session, int page)
-	{
-		List<AnnotSpec> value;
-		return JsonSerializer.Serialize(session.AnnotsByPage.TryGetValue(page, out value) ? value : new List<AnnotSpec>(), AnnotPdfReader.JsonOptions);
-	}
+	private static string ThumbnailAnnotationFingerprint(TabSession session, int page) =>
+		session.AnnotsByPage.TryGetValue(page, out var value) && value.Count > 0
+			? AnnotationSaveState.PageFingerprint(value) : string.Empty;
 
 	private Dictionary<int, (WriteableBitmap Image, string Annotations)> CaptureThumbnailImageCache(TabSession session, PdfDocument document)
 	{
@@ -34467,9 +34564,9 @@ public sealed partial class MainWindow : Window
 		foreach (ThumbItem thumb in _thumbs)
 		{
 			WriteableBitmap image = thumb.Image;
-			if ((object)image != null && thumb.RenderVersion == _thumbContentVersion && _thumbnailRenderAnnotationState.TryGetValue(thumb, out ThumbnailAnnotationState value) && value.DocumentVersion == document.ContentVersion && value.Json == ThumbnailAnnotationJson(session, thumb.Page))
+			if ((object)image != null && thumb.RenderVersion == _thumbContentVersion && _thumbnailRenderAnnotationState.TryGetValue(thumb, out ThumbnailAnnotationState value) && value.DocumentVersion == document.ContentVersion && value.Fingerprint == ThumbnailAnnotationFingerprint(session, thumb.Page))
 			{
-				dictionary[thumb.Page] = (image, value.Json);
+				dictionary[thumb.Page] = (image, value.Fingerprint);
 			}
 		}
 		return dictionary;
@@ -34483,7 +34580,7 @@ public sealed partial class MainWindow : Window
 		}
 		foreach (var (num2, tuple2) in images)
 		{
-			if (num2 >= 0 && num2 < _thumbs.Count && tuple2.Item2 == ThumbnailAnnotationJson(session, num2))
+			if (num2 >= 0 && num2 < _thumbs.Count && tuple2.Item2 == ThumbnailAnnotationFingerprint(session, num2))
 			{
 				ThumbItem thumbItem = _thumbs[num2];
 				thumbItem.Image = tuple2.Item1;
@@ -34716,9 +34813,15 @@ public sealed partial class MainWindow : Window
 		{
 			if ((object)_thumbViewportTimer == null)
 			{
+				// Subscribe once. Accumulating handlers here used to start several
+				// batches on the same tick, each cancelling the one before it.
 				_thumbViewportTimer = DispatcherQueue.CreateTimer();
+				_thumbViewportTimer.Interval = TimeSpan.FromMilliseconds(90);
+				_thumbViewportTimer.IsRepeating = false;
+				_thumbViewportTimer.Tick += (_, _) => RenderVisibleThumbnails();
 			}
-			_thumbViewportTimer.Debounce(RenderVisibleThumbnails, TimeSpan.FromMilliseconds(90L));
+			_thumbViewportTimer.Stop();
+			_thumbViewportTimer.Start();
 		}
 	}
 
@@ -34733,6 +34836,17 @@ public sealed partial class MainWindow : Window
 			_thumbnailRenderDeferredForWheel = true;
 			return;
 		}
+		// FinishInitialPdfView wakes this queue. Retry a first-frame preview
+		// if the initial layout had not yet reached the whole page.
+		if (_s.WaitingForFirstPage)
+			return;
+		if (_page == 0 && Environment.TickCount64 < _s.OpeningThumbnailUntil && _thumbs is { Count: > 0 } && _thumbs[0].DisplayImage == null)
+			_ = ObserveReaderWorkAsync(PreviewOpeningThumbnailAsync(_doc, 0), "OPEN-THUMBNAIL");
+		if (BackgroundRasterDeferred)
+		{
+			QueueVisibleThumbRender();
+			return;
+		}
 		ObservableCollection<ThumbItem> list = _thumbs;
 		if (list == null || list.Count <= 0)
 		{
@@ -34745,17 +34859,19 @@ public sealed partial class MainWindow : Window
 		int version = _thumbContentVersion;
 		int renderW = _thumbRenderW;
 		int documentVersion = doc.ContentVersion;
+		long revision = session.AnnotationPreviewRevision;
 		var visible = VisibleThumbnails();
 		int num = Math.Clamp(visible.First, 0, list.Count - 1);
 		int num2 = Math.Clamp(visible.Last, num, list.Count - 1);
 		int num3 = visible.Columns;
 		int[] pages = (from i in Enumerable.Range(Math.Max(0, num - num3), Math.Min(list.Count, num2 + num3 + 1) - Math.Max(0, num - num3))
 			where list[i].Image == null || list[i].RenderVersion != version || (double)list[i].Image.PixelWidth < (double)renderW * 0.9
+			orderby i < num || i > num2, list[i].DisplayImage != null
 			select i).ToArray();
 		if (pages.Length == 0)
 			return;
 		Dictionary<int, List<AnnotSpec>> annotations = (session.HasManagedAnnotationChanges ? session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => pages.Contains(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => p.Value.Select((AnnotSpec s) => JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(s, AnnotPdfReader.JsonOptions), AnnotPdfReader.JsonOptions)).ToList()) : new Dictionary<int, List<AnnotSpec>>());
-		Dictionary<int, string> annotationKeys = pages.ToDictionary((int i) => i, (int i) => ThumbnailAnnotationJson(session, i));
+		Dictionary<int, string> annotationKeys = pages.ToDictionary((int i) => i, (int i) => ThumbnailAnnotationFingerprint(session, i));
 		Task.Run(async () =>
 		{
 			int[] array = pages;
@@ -34792,10 +34908,10 @@ public sealed partial class MainWindow : Window
 					}
 
 					bool ShouldYield() => interrupted ||
-						(interrupted = !Current() || _continuousWheelInProgress || ForegroundRasterWorkPending);
+						(interrupted = !Current() || _continuousWheelInProgress || BackgroundRasterDeferred);
 					DispatcherQueue.TryEnqueue(() =>
 					{
-						if (gen == _thumbGen && session == _book.Active && session.Doc == doc && doc.ContentVersion == documentVersion && bitmap.Width > 0 && bitmap.Height > 0)
+						if (Current() && bitmap.Width > 0 && bitmap.Height > 0)
 						{
 							WriteableBitmap writeableBitmap = new WriteableBitmap(bitmap.Width, bitmap.Height);
 							PixelWriter.Copy(writeableBitmap, bitmap.Pixels);
@@ -34812,6 +34928,14 @@ public sealed partial class MainWindow : Window
 					Logger.Warn($"缩略图第 {i2 + 1} 页：{ex.Message}");
 				}
 			}
+			// An undo/save-point change can invalidate a worker even when the
+			// list and viewport stay still. Do not leave that batch unrequested.
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				if (!_shutdownRequested && gen == _thumbGen && session == _book.Active && session.Doc == doc &&
+					!doc.IsDisposed && (session.AnnotationPreviewRevision != revision || doc.ContentVersion != documentVersion))
+					QueueVisibleThumbRender();
+			});
 		});
 		RenderedBitmap RenderThumbnailPage(int index, Func<bool> shouldYield)
 		{
@@ -34839,6 +34963,7 @@ public sealed partial class MainWindow : Window
 					AnnotPdfWriter.WriteAnnotation(page, annotation, pageW, pageH, 0, snapshot.DocPtr);
 				}
 				AnnotPdfWriter.LinkReplies(page);
+				AnnotPdfWriter.LinkDraftGroups(page, pageAnnotations);
 			}
 			finally
 			{
@@ -34851,7 +34976,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (!_shutdownRequested && gen == _thumbGen && !doc.IsDisposed && session == _book.Active && session.Doc == doc)
 			{
-				return doc.ContentVersion == documentVersion;
+				return doc.ContentVersion == documentVersion && session.AnnotationPreviewRevision == revision;
 			}
 			return false;
 		}
@@ -34961,6 +35086,15 @@ public sealed partial class MainWindow : Window
 		SolidColorBrush background = new SolidColorBrush(Colors.Transparent);
 		_topToolbarViewport.Background = background;
 		_topToolbarViewport.MinHeight = 8.0;
+		// With every toolbar hidden, restore from the menu area without an empty dock.
+		MainMenu.RightTapped += (_, e) =>
+		{
+			if (_topToolbarViewport.Visibility == Visibility.Collapsed && CanShowToolbarAreaContext(e.OriginalSource as DependencyObject, MainMenu))
+			{
+				ShowToolbarContext(null, MainMenu, e.GetPosition(MainMenu));
+				e.Handled = true;
+			}
+		};
 		_rightToolbarViewport.Background = background;
 		Panel[] array = new Panel[4] { TopToolbarDock, _leftToolbarDock, _rightToolbarDock, _bottomToolbarDock };
 		for (int i = 0; i < array.Length; i++)
@@ -35133,6 +35267,7 @@ public sealed partial class MainWindow : Window
 		RegisterToolbar("AdvancedEdit", UiText.L("高级编辑"), AdvancedEditToolbarScroll);
 		RegisterToolbar("Measurement", UiText.L("测量"), MeasurementToolbarScroll);
 		RegisterToolbar("Annotations", UiText.L("批注工具箱"), AnnotBarScroll);
+		RegisterToolbar("Drafting", DraftText("标注工具箱", "Architectural symbols"), CreateDraftToolbar());
 		RegisterToolbar("Drawing", UiText.L("图纸"), DrawingToolbarScroll);
 		RegisterToolbar("Alignment", UiText.L("对齐"), CreateAnnotationAlignmentToolbar());
 		RefreshAnnotationAlignmentCommands();
@@ -35394,7 +35529,7 @@ public sealed partial class MainWindow : Window
 			{
 				obj.Visibility = ((obj.Children.Count == 0) ? Visibility.Collapsed : Visibility.Visible);
 			}
-			_topToolbarViewport.Visibility = Visibility.Visible;
+			_topToolbarViewport.Visibility = _toolbarLayout.Bars.Any(b => b.Visible) ? Visibility.Visible : Visibility.Collapsed;
 			_rightToolbarViewport.Visibility = _rightToolbarDock.Visibility;
 			SyncToolbarMenus();
 		}
@@ -38386,6 +38521,10 @@ public sealed partial class MainWindow : Window
 		if (!(Math.Abs(num - _zoom) < 1E-09))
 		{
 			ResetContinuousWheelTarget();
+			// A fill queued by the previous notch targets the old scroll origin.
+			if (_continuousReading)
+				_tileScrollTimer?.Stop();
+			DeferBackgroundRaster();
 			long wheelTime = fromWheel ? Environment.TickCount64 : 0;
 			_wheelSharpRequest = null;
 			CancelTabViewRestore();
@@ -39151,7 +39290,11 @@ public sealed partial class MainWindow : Window
 			{
 				e.Handled = true;
 			}
-			else if (_annotTool == "line" && !InContentBox(position))
+			else if (TryPickImageAt(position, e.KeyModifiers))
+			{
+				e.Handled = true;
+			}
+			else if ((_annotTool == "line" || DraftingSymbols.Find(_annotTool) != null) && !InContentBox(position))
 			{
 				e.Handled = true;
 			}
@@ -39212,7 +39355,7 @@ public sealed partial class MainWindow : Window
 						CancelGeomDrag();
 					e.Handled = true;
 				}
-				else if (_geomDrag is GeomDrag.Vertex or GeomDrag.Resize or GeomDrag.CalloutText)
+				else if (_geomDrag is GeomDrag.Vertex or GeomDrag.Resize or GeomDrag.CalloutText or GeomDrag.Draft)
 				{
 					_geometryControlPointer = e.Pointer.PointerId;
 					if (!ContentHost.CapturePointer(e.Pointer))
@@ -39680,7 +39823,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private async Task EnsureTextSnapshotAsync()
+	private async Task EnsureTextSnapshotAsync(bool background = false)
 	{
 		PdfDocument doc = _doc;
 		if (doc == null)
@@ -39701,7 +39844,10 @@ public sealed partial class MainWindow : Window
 			{
 				return;
 			}
-			snap = doc.AcquireTextLayer(page)?.Snapshot;
+			if (page != _page || doc.IsDisposed || doc.ContentVersion != key.ContentVersion)
+				return;
+			snap = background ? await Task.Run(() => doc.AcquireTextLayer(page)?.Snapshot)
+				: doc.AcquireTextLayer(page)?.Snapshot;
 		}
 		catch (Exception)
 		{
@@ -39710,7 +39856,8 @@ public sealed partial class MainWindow : Window
 		{
 			_gate.Release();
 		}
-		if (doc == _doc && page == _page)
+		if (doc == _doc && page == _page && !doc.IsDisposed && doc.ContentVersion == key.ContentVersion &&
+			(!background || CursorModeNow == CursorMode.Select))
 		{
 			_textSnap = snap;
 			_textSnapKey = key;
@@ -42973,7 +43120,7 @@ public sealed partial class MainWindow : Window
 	{
 		while (current())
 		{
-			if (ForegroundRasterWorkPending)
+			if (BackgroundRasterDeferred)
 			{
 				await Task.Delay(20);
 				continue;
@@ -42984,7 +43131,7 @@ public sealed partial class MainWindow : Window
 				_gate.Release();
 				return false;
 			}
-			if (!ForegroundRasterWorkPending)
+			if (!BackgroundRasterDeferred)
 			{
 				return true;
 			}
@@ -43206,6 +43353,12 @@ public sealed partial class MainWindow : Window
 			_layerTier = (item5 ? num : (-1.0));
 			_layerTierK = (item5 ? num2 : (-1.0));
 			SyncSharpPageGeometry();
+			// Submit the fitted first page before building annotation controls and
+			// queuing other PDFium work. RenderBaseAsync joins this same request.
+			if (_s.WaitingForFirstPage && _autoFit && _autoFitWholePage && !_anchorPending &&
+				!_overlayOn && !_facingPages && DenseRasterP1Enabled &&
+				item3 <= Scroller.ViewportWidth && item4 <= Scroller.ViewportHeight)
+				TrackPageRender(ObserveReaderWorkAsync(EnsureCachedSharpPageAsync(fittedOpening: true), "FIRST-PAGE"));
 			_lastTier = num;
 			_lastTierK = num2;
 			_warmGen++;

@@ -64,7 +64,7 @@ public sealed partial class PdfDocument
 		@"\A\s*/GS\s+gs\s+0\s+0\s+0\s+RG\s+(?:[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s+){4}re\s+n\s*\z",
 		RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-	private sealed record ReaderAnnotationPage(List<ExternalPdfAnnotation> External, List<int> Managed);
+	private sealed record ReaderAnnotationPage(List<ExternalPdfAnnotation> External, List<int> Managed, List<int> NonPainting);
 	private sealed record ExternalAnnotationInventory(int Version, IReadOnlyList<ExternalPdfAnnotation> Items);
 
 	private readonly Dictionary<int, ReaderAnnotationPage> _readerAnnotationPages = new();
@@ -124,6 +124,7 @@ public sealed partial class PdfDocument
 				permutation[external[i].Index] = order[i];
 			if (PdfiumNative.FPDFPage_SetAnnotationOrder(page, permutation, (nuint)permutation.Length) == 0)
 				throw new IOException("Could not write the new PDF annotation order.");
+			InvalidateReaderSource();
 			_readerAnnotationPages.Remove(index);
 			_externalAnnotationInventory = null;
 		}
@@ -172,6 +173,7 @@ public sealed partial class PdfDocument
 			{
 				PdfiumNative.FPDF_ClosePage(page);
 			}
+			InvalidateReaderSource();
 			_readerAnnotationPages.Remove(index);
 			_externalAnnotationInventory = null;
 		}
@@ -402,6 +404,7 @@ public sealed partial class PdfDocument
 			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
 		}
 		finally { PdfiumNative.FPDF_ClosePage(page); }
+		InvalidateReaderSource();
 		_readerAnnotationPages.Remove(item.Page);
 		_externalAnnotationInventory = null;
 	}
@@ -435,6 +438,7 @@ public sealed partial class PdfDocument
 			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
 		}
 		finally { PdfiumNative.FPDF_ClosePage(page); }
+		InvalidateReaderSource();
 		_readerAnnotationPages.Remove(item.Page);
 		_externalAnnotationInventory = null;
 	}
@@ -507,7 +511,7 @@ public sealed partial class PdfDocument
 		var appearance = GetAnnotationAppearanceUsage(index, page);
 		if (_readerAnnotationPages.TryGetValue(index, out var cached))
 			return cached;
-		var info = new ReaderAnnotationPage(new(), new());
+		var info = new ReaderAnnotationPage(new(), new(), new());
 		var linkedParents = new HashSet<int>();
 		var managedCloudParts = new List<(int Part, int Parent)>();
 		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
@@ -629,6 +633,9 @@ public sealed partial class PdfDocument
 						HasInvisibleCadShxAppearance = !hasParent && subtype == PdfiumNative.FPDF_ANNOT_SQUARE &&
 							author.Equals("AutoCAD SHX Text", StringComparison.OrdinalIgnoreCase) && IsInvisibleCadShx(annot)
 					});
+					if (count >= DenseMarkupThreshold && CanReuseOriginalForReading && !hasParent &&
+						IsNonPaintingReaderSquare(annot, info.External[^1]))
+						info.NonPainting.Add(i);
 				}
 				finally
 				{
@@ -654,6 +661,7 @@ public sealed partial class PdfDocument
 						HasInvisibleCadShxAppearance = false, CanTranslateAsWhole = false, CanAdopt = false,
 						CanEditLineEndpoints = false, CanEditPolylineVertices = false
 					};
+		info.NonPainting.RemoveAll(linkedParents.Contains);
 		_readerAnnotationPages[index] = info;
 		return info;
 
@@ -736,7 +744,7 @@ public sealed partial class PdfDocument
 		}
 	}
 
-	private IDisposable? BeginReaderAnnotationRender(int index, nint page, bool showExternalAnnotations, out int flags)
+	private IDisposable? BeginReaderAnnotationRender(int index, ref nint page, bool showExternalAnnotations, out int flags)
 	{
 		flags = PdfiumNative.RenderFlags;
 		if (!showExternalAnnotations)
@@ -745,6 +753,14 @@ public sealed partial class PdfDocument
 		if (info.External.Count == 0)
 			return null;
 		flags |= PdfiumNative.FPDF_RENDER_ANNOT;
+		if (page == _readerDisplay?._heldPage && ReferenceEquals(info, _readerDisplayInfo))
+			return null;
+		if (page == _heldPage && info.NonPainting.Count >= DenseMarkupThreshold &&
+			CanReuseOriginalForReading && !_disableLineWeights && TryGetReaderDisplay(index, page, info, out var display))
+		{
+			page = display;
+			return null;
+		}
 		return info.Managed.Count == 0 ? null : new ManagedAnnotationMask(page, info.Managed);
 	}
 

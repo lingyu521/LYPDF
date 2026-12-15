@@ -2,7 +2,7 @@
 
 | 项目 / Item | 当前本地候选 / Current local candidate |
 | --- | --- |
-| 版本 / Version | 1.0.0-beta.4 |
+| 版本 / Version | 1.0.0-beta.5 |
 | 发行版 / Edition | gpl-desktop |
 | SPDX | GPL-3.0-only |
 | 许可标识 / Release notice ID | LYPDF-GPL-3.0-only-2026-12-06 |

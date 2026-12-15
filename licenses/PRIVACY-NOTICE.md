@@ -1,6 +1,6 @@
 # LYPDF 本地处理与反馈隐私说明 / Local processing and feedback privacy notice
 
-适用版本 / Release　LYPDF GPLv3 Desktop 1.0.0-beta.4　日期 / Date　2026-12-15
+适用版本 / Release　LYPDF GPLv3 Desktop 1.0.0-beta.5　日期 / Date　2026-12-16
 维护者 / Contact: 王凌宇 (Lingyu Wang), 270350257@qq.com, China.
 
 ## 中文

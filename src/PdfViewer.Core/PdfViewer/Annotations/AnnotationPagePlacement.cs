@@ -147,6 +147,9 @@ public static class AnnotationPagePlacement
 				_ => point
 			})).ToList();
 		}
+		if (spec.ImportedPolylineStroke is { Start.HalfWidthPoints: not null } stroke && scale != 1)
+			spec.ImportedPolylineStroke = stroke with { Start = stroke.Start with
+				{ Scale = stroke.Start.Scale * scale, HalfWidthPoints = stroke.Start.HalfWidthPoints * scale } };
 		spec.Thickness *= scale;
 		spec.FillLineWidth *= scale;
 		spec.FillDotSize *= scale;

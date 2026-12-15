@@ -47,14 +47,16 @@ public class ReleaseUpdateTests
             result.Release!.Page.AbsoluteUri);
     }
 
-    [Fact]
-    public async Task BetaFourSupersedesBetaThreeWithoutOfferingDowngrade()
+    [Theory]
+    [InlineData("1.0.0-beta.3", 1797263918121L, "1.0.0-beta.4")]
+    [InlineData("1.0.0-beta.4", 1797266786108L, "1.0.0-beta.5")]
+    public async Task NewBetaSupersedesPreviousWithoutOfferingDowngrade(string from, long build, string to)
     {
-        var previous = new UpdateBuild("1.0.0-beta.3", 1797263918121);
-        var latest = new UpdateBuild("1.0.0-beta.4", previous.Number + 1);
+        var previous = new UpdateBuild(from, build);
+        var latest = new UpdateBuild(to, previous.Number + 1);
         // Each independent check starts on the first page.
         HttpClient NewClient() => new(new Stub(_ => Page(
-            Entry(previous.Number + 2), Entry(latest.Number, latest.Version))));
+            Entry(previous.Number + 2, previous.Version), Entry(latest.Number, latest.Version))));
         using var upgrade = NewClient();
         var update = await new GitHubReleaseUpdates(upgrade).CheckAsync(previous, default);
         Assert.Equal(UpdateCheckStatus.UpdateAvailable, update.Status);

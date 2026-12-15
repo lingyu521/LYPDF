@@ -426,12 +426,10 @@ public sealed partial class MainWindow
 		return false;
 	}
 
-	private static uint AnnotationAciRed => 0xFF000000u | AciPalette.GetRgb(1);
-
 	private static void ApplyNewImageOutline(AnnotSpec spec)
 	{
 		spec.ImageOutline = true;
-		spec.Color = AnnotationAciRed;
+		spec.Color = AnnotSpec.DefaultStrokeColor;
 		spec.Thickness = AnnotSpec.DefaultStrokePoints;
 	}
 

@@ -83,7 +83,7 @@ internal sealed record RevuImageInterop(byte[] Pixels, int Width, int Height, in
 			Pts = [new(box.X, box.Y), new(box.X + box.Width, box.Y + box.Height)], StampBox = box,
 			OriginalWidthPt = Width * .75, OriginalHeightPt = Height * .75,
 			KeepAspectRatio = true, ImageOutline = Border > 0,
-			Color = Stroke == 0 ? 0xffff0000 : Stroke, Thickness = Border > 0 ? Border : AnnotSpec.DefaultStrokePoints
+			Color = Stroke == 0 ? AnnotSpec.DefaultStrokeColor : Stroke, Thickness = Border > 0 ? Border : AnnotSpec.DefaultStrokePoints
 		};
 	}
 }

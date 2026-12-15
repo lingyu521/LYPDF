@@ -917,6 +917,9 @@ public static class PdfiumNative
 	internal static extern int FPDFPage_SetAnnotationOrder(nint page, [In] int[] order, nuint count);
 
 	[DllImport("pdfium")]
+	internal static extern int FPDFPage_SetLypdfDraftGroup(nint page, [In] int[] slots, nuint count);
+
+	[DllImport("pdfium")]
 	internal static extern int FPDFPage_GetAnnotIndex(nint page, nint annot);
 
 	[DllImport("pdfium")]

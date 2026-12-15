@@ -422,6 +422,7 @@ public sealed partial class MainWindow
 			_thumbGen++;
 			var thumb = thumbs[page];
 			thumb.RenderVersion = -1;
+			thumb.Preview = null;
 			_thumbnailRenderAnnotationState.Remove(thumb);
 			QueueVisibleThumbRender();
 		}

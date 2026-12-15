@@ -46,6 +46,12 @@ Windows Terminal 的历史修复涉及文本服务框架的无界面标志及客
 
 原控件与修复样机的对照结果、定位边界及回归步骤见微信输入法选字故障复盘（本地开发记录）。
 
+### beta.4 标注参数框（2026-12-16）
+
+标注工具箱原先单独创建 WinUI 文本框，未经过批注原位编辑的输入法选择逻辑。[标注输入适配](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Annotations/MainWindow.DraftingIme.cs) 在文本字段获得焦点或切换输入法时复用独立 STA 编辑框，按屏幕坐标同步位置、选区、长度限制和换行。数值框及其他输入法沿用 WinUI。结束编辑时只读取已确认文本，取消或文档、页码变化时丢弃会话。独立输入线程不持有批注模型。
+
+Windows 11 本机内测用 [受保护的输入测试](../../scripts/wetype-input/Test-WeTypeInput.ps1) 的 `-Surface Draft -DraftKind Level -Editor sta -InputMode Guarded` 路径验证建筑标高。观察到微信候选窗，输入 nihao 后用空格选中“你好”，应用并保存重开后读到相同文字。前台窗口或焦点校验失败时停止发送按键，不把这种运行算作通过。
+
 ## 放弃或延后的方案
 
 | 方案 | 取舍依据 |

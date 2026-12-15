@@ -349,9 +349,14 @@ public sealed partial class MainWindow
 			ToolbarFrame toolbarFrame = _toolbarFrames[text2];
 			Check((object)controls[text2] == toolbarFrame.Content && (object)toolbarFrame.Content.Parent == toolbarFrame.Body, text2 + " preserves controls");
 			Check(toolbarFrame.Shell.ActualWidth > 20.0 && toolbarFrame.Shell.ActualHeight > 20.0, text2 + " nonempty shell");
-			foreach (FrameworkElement item2 in from c in ((ToolbarFlowPanel)toolbarFrame.Content.Content).Children.OfType<FrameworkElement>()
-				where c.Visibility == Visibility.Visible && c is Control
-				select c)
+			var commands = ((ToolbarFlowPanel)toolbarFrame.Content.Content).Children.OfType<FrameworkElement>();
+			if (text2 == "Drafting")
+			{
+				var strips = commands.OfType<ToolbarFlowPanel>().ToList();
+				commands = strips.SelectMany(strip => strip.Children.OfType<FrameworkElement>());
+				Check(strips.Count == 7 && commands.OfType<ButtonBase>().Count() == _draftButtons.Count, "all symbol categories and buttons");
+			}
+			foreach (FrameworkElement item2 in commands.Where(c => c.Visibility == Visibility.Visible && (c is Control || text2 == "Drafting")))
 			{
 				Windows.Foundation.Point point = item2.TransformToVisual(toolbarFrame.Shell).TransformPoint(default);
 				Check(item2.ActualWidth > 0.0 && item2.ActualHeight > 0.0, text2 + " visible command has size " + item2.Name);

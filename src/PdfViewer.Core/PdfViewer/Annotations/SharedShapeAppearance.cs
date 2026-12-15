@@ -34,6 +34,10 @@ public sealed record CloudOutlineTemplate(PdfPoint[] Points, WaveBezier[] Curves
 
 public sealed record PolylineEnding(ArrowStyles Style, string Name, double Scale, uint Fill)
 {
+	// Optional paper-space radius or arrow half-width. A negative half-width mirrors a half arrow.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public double? HalfWidthPoints { get; init; }
+
 	[JsonIgnore]
 	public bool Open => Name == "OpenArrow";
 
@@ -41,7 +45,7 @@ public sealed record PolylineEnding(ArrowStyles Style, string Name, double Scale
 	{
 		// Revu's explicit triangle scale uses a 7.8-point reference.
 		double length = 7.8 * (Scale > 0 ? Scale : width);
-		return AnnotationStrokeGeometry.Arrow(points, Style, width, length, Open);
+		return AnnotationStrokeGeometry.Arrow(points, Style, width, length, Open, HalfWidthPoints);
 	}
 }
 
@@ -55,7 +59,8 @@ public sealed record PolylineStroke(LineStyles Style, float[] Dashes, PolylineEn
 	{
 		var ending = start ? Start : End;
 		return ending?.Style == current && ending.Name is "None" or "OpenArrow" or "ClosedArrow" or "Circle" &&
-			double.IsFinite(ending.Scale) && ending.Scale is >= 0 and <= 100 ? ending : null;
+			double.IsFinite(ending.Scale) && ending.Scale >= 0 &&
+			ending.Scale <= (ending.HalfWidthPoints.HasValue ? 150 : 100) ? ending : null;
 	}
 
 	public uint ResolveFill(PolylineEnding ending, uint stroke) => ending.Fill == 0 ? 0 :

@@ -7,10 +7,31 @@ public static class ToolbarFlowLayout
 {
 	public sealed record Result(IReadOnlyList<PdfRect> Slots, double Width, double Height);
 
-	public static Result Pack(IReadOnlyList<(double Width, double Height)> sizes, double extent, double spacing, bool vertical)
+	public static Result Pack(IReadOnlyList<(double Width, double Height)> sizes, double extent, double spacing, bool vertical, bool balancePair = false)
 	{
 		extent = (double.IsFinite(extent) ? Math.Max(1.0, extent) : double.PositiveInfinity);
 		spacing = (double.IsFinite(spacing) ? Math.Max(0.0, spacing) : 0.0);
+		if (balancePair && sizes.Count > 1 && double.IsFinite(extent))
+		{
+			// When a second row/column is needed, split at a natural group boundary
+			// that minimizes the longer side. Keep normal packing for 3+ columns.
+			double Span((double Width, double Height) item)
+			{
+				double value = vertical ? item.Height : item.Width;
+				return double.IsFinite(value) ? Math.Max(0, value) : 0;
+			}
+			double total = (sizes.Count - 1) * spacing;
+			foreach (var size in sizes) total += Span(size);
+			if (total > extent + .01)
+			{
+				double prefix = 0;
+				for (int i = 0; i < sizes.Count - 1; ++i)
+				{
+					prefix += Span(sizes[i]) + spacing;
+					extent = Math.Min(extent, Math.Max(prefix - spacing, total - prefix));
+				}
+			}
+		}
 		List<PdfRect> list = new List<PdfRect>(sizes.Count);
 		double num = 0.0;
 		double num2 = 0.0;

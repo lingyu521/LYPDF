@@ -64,10 +64,13 @@ public sealed partial class MainWindow
 		double wave = annotation.LineStyle == LineStyles.Wavy ? Math.Max(2.0, annotation.Thickness * 1.5) : 0.0;
 		if (DistToSeg(x, y, start, end) <= tolerance + annotation.Thickness / 2.0 + wave)
 			return true;
-		return HitEnding(start, end, annotation.Arrow) || HitEnding(end, start, annotation.ArrowTail);
+		return HitEnding(start, end, annotation.Arrow) || HitEnding(end, start, annotation.ArrowTail, atStart:true);
 
-		bool HitEnding(PdfPoint origin, PdfPoint tip, ArrowStyles style)
+		bool HitEnding(PdfPoint origin, PdfPoint tip, ArrowStyles style, bool atStart = false)
 		{
+			if (style != ArrowStyles.None && annotation.ImportedPolylineStroke?.ActiveEnding(style,atStart)
+				is { HalfWidthPoints: not null } ending)
+				return PointInPolygon(x, y, ending.Shape([origin,tip], annotation.Thickness));
 			if (style == ArrowStyles.None || Math.Abs(x - tip.X) > Math.Max(10.0, annotation.Thickness * 4.0) ||
 				Math.Abs(y - tip.Y) > Math.Max(10.0, annotation.Thickness * 4.0))
 				return false;

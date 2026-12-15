@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory,ParameterSetName='Attach')][uint32]$TargetPid,
     [Parameter(Mandatory)][ValidateSet('xaml','native','sta')][string]$Editor,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
-    [ValidateSet('Annotation','Search')][string]$Surface = 'Annotation',
+    [ValidateSet('Annotation','Search','Draft')][string]$Surface = 'Annotation',
+    [ValidateSet('Level','Slab','Outdoor','ArrowNote','Elevations')][string]$DraftKind = 'Level',
     [ValidateSet('Submit','Escape')][string]$SearchAction = 'Submit',
     [ValidateSet('None','CancelComposition','AfterSpace')][string]$BlurCase = 'None',
     [ValidateSet('Physical','Guarded')][string]$InputMode = 'Physical'
@@ -21,8 +22,10 @@ $driverFile = Join-Path $evidence 'wetype-ab-driver.json'
 if (Test-Path -LiteralPath $driverFile) { throw 'This run already has a result.' }
 if ($launch) { [void][IO.Directory]::CreateDirectory($evidence) }
 $search = $Surface -eq 'Search'
+$draft = $Surface -eq 'Draft'
+if ($draft -and $Editor -ne 'sta') { throw 'Draft requires the sta editor.' }
 $blur = $BlurCase -ne 'None'
-if ($blur -and ($search -or $Editor -ne 'sta' -or $InputMode -ne 'Guarded')) { throw 'Blur requires Annotation, sta and Guarded input.' }
+if ($blur -and ($search -or $Editor -ne 'sta' -or $InputMode -ne 'Guarded')) { throw 'Blur requires Annotation or Draft, sta and Guarded input.' }
 if ($search -and $Editor -ne 'sta') { throw 'The interactive search comparison uses the independent STA editor.' }
 $filePrefix = if ($search) { 'wetype-search-live' } else { 'wetype-live' }
 $readyPath = Join-Path $evidence "$filePrefix-ready.json"
@@ -169,7 +172,9 @@ try {
             LYPDF_DOCUMENT_COMMANDS_FIXTURES = $evidence
             LYPDF_WETYPE_LIVE_EDITOR = $Editor
             LYPDF_WETYPE_EXPECTED_TEXT = '你好'
-            LYPDF_WETYPE_INLINE_LIVE_PROBE = $(if ($search) { '0' } else { '1' })
+            LYPDF_WETYPE_INLINE_LIVE_PROBE = $(if ($search -or $draft) { '0' } else { '1' })
+            LYPDF_WETYPE_DRAFT_LIVE_PROBE = $(if ($draft) { '1' } else { '0' })
+            LYPDF_WETYPE_DRAFT_KIND = $DraftKind
             LYPDF_WETYPE_SEARCH_LIVE_PROBE = $(if ($search) { '1' } else { '0' })
             LYPDF_WETYPE_SEARCH_ACTION = $SearchAction
             LYPDF_WETYPE_BLUR_CASE = $BlurCase
@@ -181,6 +186,7 @@ try {
             ArgumentList = @('--new-window','--selftest-ui-document-commands',('"{0}"' -f $fixture))
             Environment = $testEnvironment
         }
+        if ($InputMode -eq 'Guarded') { $start.WindowStyle = 'Hidden' }
         $target = Start-Process @start
         $test.FixtureSha256 = $sampleHash
     } else {

@@ -6,7 +6,7 @@ namespace PdfViewer;
 
 public sealed class ToolbarLayout
 {
-	public static readonly string[] Ids = new string[7] { "Navigation", "View", "Measurement", "Annotations", "AdvancedEdit", "Drawing", "Alignment" };
+	public static readonly string[] Ids = ["Navigation", "View", "Measurement", "Annotations", "AdvancedEdit", "Drawing", "Alignment", "Drafting"];
 
 	public int Version { get; set; } = 1;
 
@@ -21,11 +21,12 @@ public sealed class ToolbarLayout
 			Version = 3,
 			Bars = Ids.Select((string id, int index) =>
 			{
+				bool right = id is "Annotations" or "Drafting";
 				ToolbarPlacement toolbarPlacement = new ToolbarPlacement
 				{
 					Id = id,
-					Dock = ((index == 3) ? ToolbarDock.Right : ToolbarDock.Top),
-					LastDock = ((index == 3) ? ToolbarDock.Right : ToolbarDock.Top)
+					Dock = right ? ToolbarDock.Right : ToolbarDock.Top,
+					LastDock = right ? ToolbarDock.Right : ToolbarDock.Top
 				};
 				ToolbarPlacement toolbarPlacement2 = toolbarPlacement;
 				bool row;
@@ -34,6 +35,7 @@ public sealed class ToolbarLayout
 				case "Measurement":
 				case "Drawing":
 				case "Alignment":
+				case "Drafting":
 					row = true;
 					break;
 				default:
@@ -48,7 +50,7 @@ public sealed class ToolbarLayout
 					"AdvancedEdit" => 2, 
 					_ => index, 
 				};
-				toolbarPlacement.FloatVertical = index == 3;
+				toolbarPlacement.FloatVertical = right;
 				toolbarPlacement.X = 60 + index * 30;
 				toolbarPlacement.Y = 60 + index * 45;
 				return toolbarPlacement;

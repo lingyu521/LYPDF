@@ -6,7 +6,7 @@ using Windows.Graphics;
 
 namespace PdfViewer.WinUI;
 
-internal enum NativeImeCloseReason { Blur, Submit, Escape, Discard }
+internal enum NativeImeCloseReason { Blur, Submit, Escape, Discard, NextField, PreviousField }
 
 internal readonly record struct NativeImeEditResult(string Text, int SelectionStart, int SelectionLength, NativeImeCloseReason Reason);
 

@@ -94,14 +94,16 @@ public sealed partial class MainWindow
 		return EnsureBaselineSharpPageAsync();
 	}
 
-	private Task EnsureCachedSharpPageAsync()
+	private Task EnsureCachedSharpPageAsync(bool fittedOpening = false)
 	{
 		SharpPageKey sharpPageKey = CurrentSharpPageKey();
 		if (sharpPageKey == null || !double.IsFinite(sharpPageKey.Scale) || sharpPageKey.Scale <= 0.0)
 		{
 			return Task.CompletedTask;
 		}
-		Rect rect = VisiblePageRectangle();
+		// Fit positions the workspace after layout. A transform sampled here may
+		// still show a strip of the previous page and cancel the first render.
+		Rect rect = fittedOpening ? new Rect(0, 0, ContentHost.Width, ContentHost.Height) : VisiblePageRectangle();
 		_fillVw = Scroller.ViewportWidth;
 		_fillVh = Scroller.ViewportHeight;
 		if (!double.IsFinite(rect.X + rect.Y + rect.Width + rect.Height) || rect.Width <= 0.0 || rect.Height <= 0.0)
@@ -461,6 +463,7 @@ public sealed partial class MainWindow
 			_sharpNativeKey = key;
 			_sharpNativeChunks = list;
 			_sharpCompletedBatches++;
+			DeferBackgroundRaster();
 			FinishInitialPdfView(key.Document);
 			if (batchNativeMs > 0 && pageObjects != ulong.MaxValue)
 			{
@@ -645,6 +648,7 @@ public sealed partial class MainWindow
 			_sharpNativeChunks = list;
 			_sharpFirstPieceCount++;
 			_sharpCompletedBatches++;
+			DeferBackgroundRaster();
 			FinishInitialPdfView(key.Document);
 			if (CurrentPageHasMultiplyFill())
 			{

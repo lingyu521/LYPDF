@@ -301,17 +301,28 @@ public sealed partial class MainWindow
 		{
 			return null;
 		}
-		if (_snapshotRasterCache.TryGetValue(spec.Id, out (byte[], WriteableBitmap) value) && value.Item1 == rasterBgra)
+		var key = (rasterBgra, spec.RasterW, spec.RasterH);
+		if (_snapshotRasterCache.TryGetValue(key, out var existing))
 		{
-			return value.Item2;
+			_snapshotRasterCache[key] = (existing.Image, ++_snapshotRasterUse);
+			return existing.Image;
 		}
 		WriteableBitmap writeableBitmap = new WriteableBitmap(spec.RasterW, spec.RasterH);
 		PixelWriter.CopyStraightAlpha(writeableBitmap, rasterBgra);
-		if (_snapshotRasterCache.Count >= 8)
+		// Repeated placements share immutable pixels. Bound retained previews by
+		// bytes as well as count, without evicting the ninth small image on a page.
+		const long budget = 64L * 1024 * 1024;
+		if (rasterBgra.LongLength <= budget)
 		{
-			_snapshotRasterCache.Remove(_snapshotRasterCache.Keys.First());
+			long used = _snapshotRasterCache.Keys.Sum(item => item.Source.LongLength);
+			while (_snapshotRasterCache.Count >= 256 || used + rasterBgra.LongLength > budget)
+			{
+				var oldest = _snapshotRasterCache.MinBy(entry => entry.Value.Used).Key;
+				used -= oldest.Source.LongLength;
+				_snapshotRasterCache.Remove(oldest);
+			}
+			_snapshotRasterCache[key] = (writeableBitmap, ++_snapshotRasterUse);
 		}
-		_snapshotRasterCache[spec.Id] = (rasterBgra, writeableBitmap);
 		return writeableBitmap;
 	}
 
@@ -438,7 +449,11 @@ public sealed partial class MainWindow
 		}
 		double num = Math.Abs(s.Pts[1].X - s.Pts[0].X);
 		double num2 = Math.Abs(s.Pts[1].Y - s.Pts[0].Y);
-		if (_stampGhost?.Id != s.Id)
+		// The scroller transform may still describe the previous zoom or page.
+		// Raster pictures move with the annotation canvas. Unlike vector tiles,
+		// they have no viewport refresh that could recreate a skipped visual.
+		bool rasterPicture = s.IsImageAnnotation && s.VectorPdf == null && s.RasterBgra is { Length: > 0 };
+		if (!rasterPicture && _stampGhost?.Id != s.Id)
 		{
 			GeneralTransform generalTransform = Scroller.TransformToVisual(SelectionLayer);
 			double num3 = 1.3333333333333333;

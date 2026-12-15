@@ -18,6 +18,21 @@ public sealed partial class MainWindow
 {
 	private async Task RunDocumentCommandsProbeAsync(string directory)
 	{
+		if (Environment.GetEnvironmentVariable("LYPDF_WETYPE_DRAFT_LIVE_PROBE") == "1")
+		{
+			await RunDraftWeTypeProbeAsync(directory);
+			return;
+		}
+		if (Environment.GetEnvironmentVariable("LYPDF_DRAFT_SYMBOLS_PROBE") == "1")
+		{
+			await RunDraftingSymbolProbeAsync(directory);
+			return;
+		}
+		if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_FONT_PROBE") == "1")
+		{
+			await RunAnnotationFontProbeAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_SAVE_AS_PROBE") == "1")
 		{
 			await RunSaveAsProbeAsync(directory);

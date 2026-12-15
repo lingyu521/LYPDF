@@ -70,17 +70,19 @@ public static class AnnotationStrokeGeometry
 	internal static double ArrowLength(double thickness) => Math.Max(8.0, thickness * 3.5);
 
 	public static List<PdfPoint> Arrow(IReadOnlyList<PdfPoint> points, ArrowStyles style, double thickness,
-		double? length = null, bool open = false)
+		double? length = null, bool open = false, double? halfWidth = null)
 	{
 		if (points.Count < 2 || style == ArrowStyles.None)
 		{
 			return new List<PdfPoint>();
 		}
+		if (halfWidth is double w && (!double.IsFinite(w) || Math.Abs(w) is < .001 or > 1000))
+			halfWidth = null;
 		PdfPoint end = points[points.Count - 1];
 		int num = points.Count - 2;
 		if ((uint)(style - 4) <= 1u)
 		{
-			double radius = Math.Max(3.0, thickness * 2.0);
+			double radius = halfWidth is double r ? Math.Abs(r) : Math.Max(3.0, thickness * 2.0);
 			return (from i in Enumerable.Range(0, 48)
 				select new PdfPoint(end.X + radius * Math.Cos((double)i * Math.PI / 24.0), end.Y + radius * Math.Sin((double)i * Math.PI / 24.0))).ToList();
 		}
@@ -105,9 +107,10 @@ public static class AnnotationStrokeGeometry
 			ArrowStyles.Filled30 => Math.Tan(Math.PI / 12.0), 
 			_ => 0.45, 
 		};
+		double wing = halfWidth ?? (num5 * num8);
 		PdfPoint item = new PdfPoint(end.X - num6 * num5, end.Y - num7 * num5);
-		PdfPoint item2 = new PdfPoint(item.X - num7 * num5 * num8, item.Y + num6 * num5 * num8);
-		PdfPoint item3 = new PdfPoint(item.X + num7 * num5 * num8, item.Y - num6 * num5 * num8);
+		PdfPoint item2 = new PdfPoint(item.X - num7 * wing, item.Y + num6 * wing);
+		PdfPoint item3 = new PdfPoint(item.X + num7 * wing, item.Y - num6 * wing);
 		if (open)
 			return new List<PdfPoint> { item2, end, item3 };
 		if (style != ArrowStyles.Half)

@@ -11,6 +11,8 @@ public sealed class ToolbarFlowPanel : Panel
 {
 	private ToolbarFlowLayout.Result? _measuredLayout;
 
+	internal bool BalancePair { get; init; }
+
 	public static readonly DependencyProperty OrientationProperty = DependencyProperty.Register("Orientation", typeof(Orientation), typeof(ToolbarFlowPanel), new PropertyMetadata(Orientation.Horizontal, Changed));
 
 	public static readonly DependencyProperty SpacingProperty = DependencyProperty.Register("Spacing", typeof(double), typeof(ToolbarFlowPanel), new PropertyMetadata(6.0, Changed));
@@ -82,7 +84,7 @@ public sealed class ToolbarFlowPanel : Panel
 		{
 			item.Measure(flag ? new Size(double.PositiveInfinity, height) : new Size(width, double.PositiveInfinity));
 		}
-		ToolbarFlowLayout.Result result = (_measuredLayout = ToolbarFlowLayout.Pack(list.Select((UIElement c) => (Width: c.DesiredSize.Width, Height: c.DesiredSize.Height)).ToList(), Extent(availableSize), Spacing, flag));
+		ToolbarFlowLayout.Result result = (_measuredLayout = ToolbarFlowLayout.Pack(list.Select((UIElement c) => (Width: c.DesiredSize.Width, Height: c.DesiredSize.Height)).ToList(), Extent(availableSize), Spacing, flag, BalancePair));
 		return new Size(result.Width + Padding.Left + Padding.Right, result.Height + Padding.Top + Padding.Bottom);
 	}
 
@@ -92,7 +94,7 @@ public sealed class ToolbarFlowPanel : Panel
 		ToolbarFlowLayout.Result result = _measuredLayout;
 		if (result == null || result.Slots.Count != list.Count)
 		{
-			result = ToolbarFlowLayout.Pack(list.Select((UIElement c) => (Width: c.DesiredSize.Width, Height: c.DesiredSize.Height)).ToList(), Extent(finalSize), Spacing, Orientation == Orientation.Vertical);
+			result = ToolbarFlowLayout.Pack(list.Select((UIElement c) => (Width: c.DesiredSize.Width, Height: c.DesiredSize.Height)).ToList(), Extent(finalSize), Spacing, Orientation == Orientation.Vertical, BalancePair);
 		}
 		bool vertical = Orientation == Orientation.Vertical;
 		Dictionary<double, double> dictionary = (from r in result.Slots

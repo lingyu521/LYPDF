@@ -18,6 +18,13 @@ public sealed partial class MainWindow
 			RegionCheck(PageSizePresets.RecognizePoints(594 * 72 / 25.4, 841 * 72 / 25.4) == "A1", "ISO paper presets initialize before status refresh");
 			string[] drawings = Directory.GetFiles(directory, "*.pdf").OrderBy(path => path, StringComparer.Ordinal).ToArray();
 			RegionCheck(drawings.Length == 4, "four engineering drawing fixtures");
+			// Startup must populate the visible sidebar without a panel toggle,
+			// selection change or explicit render call from this probe.
+			await RegionWaitAsync(() => _doc != null && !_s.WaitingForFirstPage && _thumbs is { Count: > 0 } &&
+				_thumbs[0].DisplayImage != null, "first thumbnail appears automatically");
+			await RegionWaitAsync(VisibleThumbnailsComplete, "visible thumbnails replace previews after opening");
+			var openingRange = VisibleThumbnails();
+			int openingThumbnailCount = openingRange.Last - openingRange.First + 1;
 			await VerifyPdfLoadingFeedbackAsync(drawings[1], Path.Combine(directory, "missing-from-recent.pdf"));
 			await VerifyComparisonLoadingFeedbackAsync(drawings[2], drawings[3]);
 			await OpenForwardedFilesAsync([.. drawings, Path.Combine(directory, "missing.pdf")]);
@@ -82,18 +89,25 @@ public sealed partial class MainWindow
 			RegionCheck(inactiveDocument.IsDisposed && _book.Active == second && _viewSession == second, "close inactive tab without moving focus");
 
 			await ActivateSessionAsync(first);
+			// Activation itself queues a draw. Drain it first so its completion
+			// cannot be mistaken for the start of the close-under-load request.
+			await RegionWaitAsync(() => _viewSession == first && !_anchorPending && !_pendingRender &&
+				_zoomDebounceFirstMs == 0 && _pageRenderTask.IsCompleted && _sharpRenderTask.IsCompleted,
+				"reactivated tab settles before measuring close during drawing");
 			SetZoom(1.2);
 			long sharpCalls = _sharpRegionCalls;
 			ScheduleRender(0);
 			Task busy = _pageRenderTask;
 			var busyToken = PageRenderToken;
 			DateTime deadline = DateTime.UtcNow.AddSeconds(15);
-			while (_sharpRegionCalls == sharpCalls && !busy.IsCompleted && DateTime.UtcNow < deadline)
-			{
-				await Task.Delay(5);
-			}
+			// A timer can fire after the whole draw has already completed. Give
+			// the UI queue a turn, then check the worker's actual start counter.
+			while (System.Threading.Interlocked.Read(ref _sharpRegionCalls) == sharpCalls &&
+				!busy.IsCompleted && DateTime.UtcNow < deadline)
+				await Task.Yield();
 			RegionCheck(_sharpRegionCalls > sharpCalls, "real native draw started");
-			RegionCheck(!busy.IsCompleted && !_sharpRenderTask.IsCompleted && _gate.CurrentCount == 0, "close overlaps an in-flight drawing request");
+			RegionCheck(!busy.IsCompleted && !_sharpRenderTask.IsCompleted && _gate.CurrentCount == 0,
+				$"close overlaps an in-flight drawing request (page={busy.Status}, sharp={_sharpRenderTask.Status}, gate={_gate.CurrentCount})");
 			PdfDocument firstDocument = first.Doc!;
 			await CloseCurrentFileAsync().WaitAsync(TimeSpan.FromSeconds(25));
 			await busy.WaitAsync(TimeSpan.FromSeconds(12));
@@ -117,6 +131,7 @@ public sealed partial class MainWindow
 			{
 				Passed = true,
 				Drawings = drawings.Select(Path.GetFileName).ToArray(),
+				OpeningThumbnails = openingThumbnailCount,
 				CancelledQueuedSwitches = switches,
 				ForwardedOpenCountsAndOrder = true,
 				OpenFeedbackVisibleWhileWaiting = true,
@@ -136,6 +151,24 @@ public sealed partial class MainWindow
 			File.WriteAllText(Path.Combine(directory, "render-lifecycle.json"), JsonSerializer.Serialize(new { Passed = false, Error = exception.ToString() }));
 			Environment.Exit(1);
 		}
+	}
+
+	private bool VisibleThumbnailsComplete()
+	{
+		var range = VisibleThumbnails();
+		if (_thumbs == null || range.First < 0 || range.Last < range.First || range.Last >= _thumbs.Count ||
+			_sidePanelCollapsed || PanelPageHost.Visibility != Visibility.Visible)
+			return false;
+		for (int i = range.First; i <= range.Last; i++)
+		{
+			var item = _thumbs[i];
+			if (item.RenderVersion != _thumbContentVersion || item.Image is not { PixelWidth: > 0, PixelHeight: > 0 } ||
+				ThumbList.ContainerFromIndex(i) is not Microsoft.UI.Xaml.Controls.GridViewItem container ||
+				FindDescendant<Microsoft.UI.Xaml.Controls.Image>(container) is not { ActualWidth: > 0, ActualHeight: > 0 } view ||
+				!ReferenceEquals(item.Image, view.Source))
+				return false;
+		}
+		return true;
 	}
 
 	private async Task VerifyPdfLoadingFeedbackAsync(string path, string missing)

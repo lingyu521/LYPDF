@@ -649,6 +649,15 @@ public sealed partial class MainWindow
 				(bool Retry, byte[]? Pixels) result;
 				try
 				{
+					if (OpeningThumbnailsPending())
+					{
+						double top = Scroller.TransformToVisual(WorkspaceHost).TransformPoint(new Windows.Foundation.Point()).Y;
+						if (!requests.Any(r => r.Page != _page && r.Rect.Bottom > top && r.Rect.Y < top + Scroller.ViewportHeight))
+						{
+							ScheduleContinuousPreview();
+							return;
+						}
+					}
 					result = await Task.Run(() => RenderPreview(request.Page, request.Width, request.Height));
 				}
 				finally
@@ -703,7 +712,12 @@ public sealed partial class MainWindow
 
 			if (!reuseSnapshot)
 			{
-				var replacement = ReadOnlySnapshot(doc, session);
+				// An unchanged file already has an immutable backing store. Do not
+				// serialize all pages just to render an adjacent-page preview.
+				var replacement = doc.CanReuseOriginalForReading && !disableLineWeights &&
+					session.SavedAnnotationsFor(doc) != null && !session.HasUnsavedAnnotations
+					? doc.CreateOriginalSnapshot(doc.FilePath)
+					: ReadOnlySnapshot(doc, session);
 				if (ShouldYield())
 				{
 					replacement.Dispose();
@@ -729,7 +743,7 @@ public sealed partial class MainWindow
 			return (pixels == null, pixels);
 		}
 
-		bool ShouldYield() => !Current() || ForegroundRasterWorkPending;
+		bool ShouldYield() => !Current() || BackgroundRasterDeferred;
 
 		bool Current()
 		{

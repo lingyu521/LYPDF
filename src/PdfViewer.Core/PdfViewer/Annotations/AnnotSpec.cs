@@ -85,7 +85,9 @@ public sealed class AnnotSpec
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public List<TextMarkupQuad?>? QuadShapes { get; set; }
 
-	public uint Color { get; set; } = 4294901760u;
+	public static readonly uint DefaultStrokeColor = 0xff000000u | AciPalette.GetRgb(15);
+
+	public uint Color { get; set; } = DefaultStrokeColor;
 
 	public uint FillColor { get; set; }
 
@@ -225,6 +227,9 @@ public sealed class AnnotSpec
 	public string? ParentId { get; set; }
 
 	public string? GroupId { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public DraftPart? Draft { get; set; }
 
 	public double Rotation { get; set; }
 

@@ -51,6 +51,7 @@ internal sealed class WeTypeStaEdit
     private readonly WeTypeInputProfile.Selection _inputProfile;
     private readonly string? _fontFamily;
     private readonly int _fontHeight;
+    private readonly int _dialogTextLimit;
     private readonly uint? _textColor, _background;
     private RectInt32 _bounds;
     private WeTypeAnnotationLayout? _annotationLayout;
@@ -78,7 +79,7 @@ internal sealed class WeTypeStaEdit
     private WeTypeStaEdit(nint owner, RectInt32 bounds, string text, int start, int length,
         Action<NativeImeEditResult> closed, Action<NativeImeEditResult>? changed, bool multiline,
         bool keepOnEscape, string? fontFamily, int fontHeight, uint? textColor, uint? background,
-        Action<bool>? ready, DispatcherQueue ui, WeTypeAnnotationLayout? annotationLayout, WeTypeInputProfile.Selection inputProfile)
+        Action<bool>? ready, DispatcherQueue ui, WeTypeAnnotationLayout? annotationLayout, WeTypeInputProfile.Selection inputProfile, int dialogTextLimit)
     {
         _owner = owner; _bounds = bounds; _closed = closed; _changed = changed; _ui = ui; _ready = ready;
         _multiline = multiline; _keepOnEscape = keepOnEscape;
@@ -86,6 +87,7 @@ internal sealed class WeTypeStaEdit
         _annotationLayout = annotationLayout;
         _pageBacked = annotationLayout.HasValue;
         _inputProfile = inputProfile;
+        _dialogTextLimit = dialogTextLimit;
         start = Math.Clamp(start, 0, text.Length);
         _initial = _snapshot = new(text, start, Math.Clamp(length, 0, text.Length - start), NativeImeCloseReason.Blur);
     }
@@ -94,13 +96,13 @@ internal sealed class WeTypeStaEdit
         Action<NativeImeEditResult> closed, Action<NativeImeEditResult>? changed = null,
         bool multiline = false, bool keepTextOnEscape = false, string? fontFamily = null, int fontPixelHeight = 0,
         uint? textColorRef = null, uint? backgroundColorRef = null, Action<bool>? ready = null,
-        WeTypeAnnotationLayout? annotationLayout = null)
+        WeTypeAnnotationLayout? annotationLayout = null, int dialogTextLimit = 0)
     {
         var ui = DispatcherQueue.GetForCurrentThread();
         if (ui == null || owner == 0 || bounds.Width < 8 || bounds.Height < 8 || GetForegroundWindow() != owner ||
             GetWindowThreadProcessId(owner, out _) != GetCurrentThreadId() || !WeTypeInputProfile.TryGetActive(out var profile)) return null;
         var session = new WeTypeStaEdit(owner, bounds, text, selectionStart, selectionLength, closed, changed,
-            multiline, keepTextOnEscape, fontFamily, fontPixelHeight, textColorRef, backgroundColorRef, ready, ui, annotationLayout, profile);
+            multiline, keepTextOnEscape, fontFamily, fontPixelHeight, textColorRef, backgroundColorRef, ready, ui, annotationLayout, profile, dialogTextLimit);
         var worker = new Thread(session.Run) { IsBackground = true, Name = "LYPDF desktop text input" };
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
@@ -211,6 +213,7 @@ internal sealed class WeTypeStaEdit
                 }
                 CaptureConfirmedValue();
             }
+            if (_dialogTextLimit > 0) SendMessageW(_edit, 0x00C5, _dialogTextLimit, 0); // EM_SETLIMITTEXT
             ApplyFontAndInsets(area, layout);
             if (layout.HasValue)
             {
@@ -259,6 +262,15 @@ internal sealed class WeTypeStaEdit
                     }
                     if (_activeWeType && !_announcedReady) PublishReady();
                     continue;
+                }
+                // Route Tab back to the dialog only when the input method has finished selecting a word.
+                if (_dialogTextLimit > 0 && m.Window == _edit && m.Id == 0x0100 && m.WParam == 9 &&
+                    !_composing && !_native.HasUncommittedComposition())
+                {
+                    _native.FlushAndClose();
+                    if (_final is { } last)
+                        _final = last with { Reason = GetKeyState(0x10) < 0 ? NativeImeCloseReason.PreviousField : NativeImeCloseReason.NextField };
+                    break;
                 }
                 TranslateMessage(in m);
                 DispatchMessageW(in m);
@@ -490,6 +502,7 @@ internal sealed class WeTypeStaEdit
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint window, StringBuilder cls, int capacity);
+    [DllImport("user32.dll")] private static extern short GetKeyState(int key);
     [DllImport("user32.dll")] private static extern nint GetFocus();
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);

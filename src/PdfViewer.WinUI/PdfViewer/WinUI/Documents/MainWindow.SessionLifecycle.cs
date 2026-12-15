@@ -135,7 +135,7 @@ public sealed partial class MainWindow
 		await OpenPdfAsync(path, forceReload);
 	}
 
-	private async Task<bool> OpenPdfAsync(string path, bool forceReload = false, bool assemblyOutput = false, bool fromRecent = false)
+	private async Task<bool> OpenPdfAsync(string path, bool forceReload = false, bool assemblyOutput = false, bool fromRecent = false, StartupPdfRead? startup = null)
 	{
 		using var operation = ReliabilityDiagnostics.Begin(DiagnosticKind.OpenPdf);
 		try { path = System.IO.Path.GetFullPath(path); }
@@ -145,12 +145,12 @@ public sealed partial class MainWindow
 			TxtStatus.Text = error.Message;
 			return false;
 		}
-		bool succeeded = await OpenPdfCoreAsync(path, () => new PdfDocument(path), forceReload, assemblyOutput, operation, fromRecent);
+		bool succeeded = await OpenPdfCoreAsync(path, () => PdfDocument.OpenReaderFile(path), forceReload, assemblyOutput, operation, fromRecent, startup);
 		if (succeeded) operation?.Complete();
 		return succeeded;
 	}
 
-	private async Task<bool> OpenPdfCoreAsync(string? path, Func<PdfDocument> load, bool forceReload, bool assemblyOutput, ReliabilityDiagnostics.Operation? operation, bool fromRecent = false)
+	private async Task<bool> OpenPdfCoreAsync(string? path, Func<PdfDocument> load, bool forceReload, bool assemblyOutput, ReliabilityDiagnostics.Operation? operation, bool fromRecent = false, StartupPdfRead? startup = null)
 	{
 		await WaitForColorApplyAsync();
 		if (!assemblyOutput)
@@ -195,6 +195,14 @@ public sealed partial class MainWindow
 		{
 			UpdatePdfLoadingNotice();
 			Stopwatch sw = Stopwatch.StartNew();
+			if (startup != null)
+			{
+				await startup.Ready;
+				// An already prepared file may arrive before the first window layout.
+				// Give Fit a real viewport before scheduling bookmarks and side panels.
+				if (!_shutdownRequested && (Scroller.ViewportWidth < 1 || Scroller.ViewportHeight < 1))
+					RootGrid.UpdateLayout();
+			}
 			await _gate.WaitAsync();
 			PdfDocument pdfDocument;
 			try
@@ -212,30 +220,8 @@ public sealed partial class MainWindow
 					TxtStatus.Text = UiText.LF($"最多同时打开 {20} 个文档，请先关闭部分页签");
 					return false;
 				}
-				AssemblyMergeDestination.Approval? diskVersion = null;
-				(pdfDocument, bool useHandCursor, var annotations) = await Task.Run(() =>
-				{
-					// Keep the source stable while binding its identity to the exact bytes PDFium reads.
-					using var lease = path == null ? null : File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-					var document = load();
-					try
-					{
-						if (path != null)
-							diskVersion = new(path, AssemblyMergeDestination.ExistingIdentity(path), document.GetOriginalSha256(), RandomAccess.GetLength(lease!));
-						try { document.PreparePhysicalGeometry(); }
-						catch (Exception error) when (error is IOException or NotSupportedException or OverflowException or ArgumentException)
-						{
-							Logger.Info("[PAGE] Paper metadata unavailable: " + error.Message);
-						}
-						bool handCursor = document.PageCount > 1 && !DrawingPdfClassifier.IsDrawing(document);
-						return (document, handCursor, AnnotPdfReader.Read(document));
-					}
-					catch
-					{
-						document.Dispose();
-						throw;
-					}
-				});
+				var opened = startup?.Take(path) ?? await Task.Run(() => ReaderOpen.Read(path, load));
+				pdfDocument = opened.Document;
 				if (_shutdownRequested || _closePromptActive || (path != null && DrawingRenameProtectsOpen(path)))
 				{
 					pdfDocument.Dispose();
@@ -247,18 +233,18 @@ public sealed partial class MainWindow
 				TabSession tabSession2 = openingSession = new TabSession
 				{
 					FilePath = path,
-					DiskVersion = diskVersion,
+					DiskVersion = opened.DiskVersion,
 					PageCount = pdfDocument.PageCount,
 					ContinuousReading = (pdfDocument.PageCount > 1),
-					UseHandCursor = useHandCursor,
+					UseHandCursor = opened.UseHandCursor,
 					WaitingForFirstPage = true
 				};
-				foreach (KeyValuePair<int, List<AnnotSpec>> item in annotations)
+				foreach (KeyValuePair<int, List<AnnotSpec>> item in opened.Annotations)
 				{
 					tabSession2.AnnotsByPage[item.Key] = item.Value;
 				}
 				tabSession2.Doc = pdfDocument;
-				tabSession2.MarkAnnotationsSaved();
+				tabSession2.MarkAnnotationsSaved(opened.Saved);
 				TabSession tabSession3 = forceReload && path != null ? _book.FindByPath(path) : null;
 				CapturePresentedTabView();
 				CancelTabViewRestore();
@@ -292,6 +278,8 @@ public sealed partial class MainWindow
 			}
 			_viewSession = _book.Active;
 			_page = 0;
+			_textSnap = null;
+			_textSnapKey = (null, -1, -1);
 			SetCursorMode(_s.UseHandCursor ? CursorMode.Hand : CursorMode.Select);
 			SetFacingPages(value: false, refresh: false);
 			SetContinuousReading(_s.ContinuousReading, refresh: false);

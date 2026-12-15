@@ -35,18 +35,20 @@ public static class FormattedTextOutlineProvider
 
 	// Lines refer to the original UTF-16 offsets. Soft breaks never enter /Contents,
 	// RichEdit ranges, clipboard text or undo history.
-	private static List<(int Start, string Text)> LayoutLines(AnnotSpec spec, Graphics graphics, StringFormat format)
+	private static List<(int Start, string Text)> LayoutLines(AnnotSpec spec, Graphics graphics, StringFormat format, List<TextFormatRun> runs)
 	{
 		var result = new List<(int, string)>();
 		string source = spec.Text!;
 		double available = spec.TextBoxMinWidth - 2 * TextInset;
+		int runIndex = 0;
 		var advances = new Dictionary<(string, double, string), double>();
 		var fonts = new Dictionary<(string, double), Font>();
 		double Advance(int position, string element)
 		{
-			var run = spec.TextRuns?.FirstOrDefault(r => r.Start <= position && position - r.Start < r.Length);
-			string face = run?.FontFamily ?? spec.FontFamily;
-			double size = Math.Clamp(run?.FontSize ?? spec.FontSize, 4, 288);
+			while (position >= runs[runIndex].Start + runs[runIndex].Length) runIndex++;
+			var run = runs[runIndex];
+			string face = run.FontFamily;
+			double size = run.FontSize;
 			var key = (face, size, element);
 			if (advances.TryGetValue(key, out double width)) return width;
 			if (!fonts.TryGetValue((face, size), out var font))
@@ -102,7 +104,16 @@ public static class FormattedTextOutlineProvider
 
 	public static TextOutline? Get(AnnotSpec spec) => Get(spec, null);
 
-	public static TextOutline? Get(AnnotSpec spec, List<LinePlacement>? linePlacements)
+	public static TextOutline? Get(AnnotSpec spec, List<LinePlacement>? linePlacements) =>
+		GetResolved(spec, AnnotationTypeface.Resolve(spec), linePlacements);
+
+	public static TextOutline? SubstitutedPreview(AnnotSpec spec)
+	{
+		var runs = AnnotationTypeface.Resolve(spec, out bool substituted);
+		return substituted ? GetResolved(spec, runs, null) : null;
+	}
+
+	private static TextOutline? GetResolved(AnnotSpec spec, List<TextFormatRun> runs, List<LinePlacement>? linePlacements)
 	{
 		if (string.IsNullOrWhiteSpace(spec.Text))
 		{
@@ -113,24 +124,21 @@ public static class FormattedTextOutlineProvider
 		using StringFormat stringFormat = (StringFormat)StringFormat.GenericTypographic.Clone();
 		stringFormat.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
 		List<List<(string, string, double, double, TextOutline)>> list = new List<List<(string, string, double, double, TextOutline)>>();
-		var lines = LayoutLines(spec, graphics, stringFormat);
+		var lines = LayoutLines(spec, graphics, stringFormat, runs);
+		int runIndex = 0;
 		foreach (var (index, text) in lines)
 		{
 			List<(string, string, double, double, TextOutline)> list2 = new List<(string, string, double, double, TextOutline)>();
 			int offset = 0;
 			while (offset < text.Length)
 			{
-				TextFormatRun textFormatRun = spec.TextRuns?.FirstOrDefault((TextFormatRun r) => index + offset >= r.Start && index + offset < r.Start + r.Length);
-				string text2 = textFormatRun?.FontFamily ?? spec.FontFamily;
-				double num = Math.Clamp(textFormatRun?.FontSize ?? spec.FontSize, 4.0, 288.0);
-				int num2 = ((textFormatRun == null) ? (text.Length - offset) : Math.Min(text.Length - offset, textFormatRun.Start + textFormatRun.Length - index - offset));
-				if (textFormatRun == null && spec.TextRuns != null)
-				{
-					num2 = Math.Min(num2, (from r in spec.TextRuns
-						where r.Start > index + offset
-						select r.Start - index - offset).DefaultIfEmpty(num2).Min());
-				}
-				string text3 = text.Substring(offset, Math.Max(1, num2));
+				int position = index + offset;
+				while (position >= runs[runIndex].Start + runs[runIndex].Length) runIndex++;
+				var run = runs[runIndex];
+				string text2 = run.FontFamily;
+				double num = run.FontSize;
+				int count = Math.Min(text.Length - offset, run.Start + run.Length - position);
+				string text3 = text.Substring(offset, count);
 				var outline = TextOutlineProvider.Get(text3, text2, (float)num);
 				if ((spec.HasCallout || spec.WrapText) && outline == null && !string.IsNullOrWhiteSpace(text3))
 				{

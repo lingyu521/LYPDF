@@ -256,6 +256,8 @@ public static class AnnotPdfReader
 		}
 		if (annotations.Any(item => item.Spec.Callout == AnnotationCallout.Cloud))
 			AnnotPdfWriter.SyncCloudParts(page);
+		if (annotations.Any(item => item.Spec.Draft != null))
+			AnnotPdfWriter.LinkDraftGroups(page, annotations.Select(item => item.Spec).ToArray());
 	}
 
 	internal static void TranslateAnnotationMetadata(nint handle, double dy)
