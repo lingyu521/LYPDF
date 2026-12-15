@@ -147,6 +147,7 @@ internal static partial class BluebeamCalloutInterop
 			Created = PdfDocument.ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annotation, "CreationDate", 64)) ?? DateTime.UnixEpoch,
 			GroupId = previous?.GroupId
 		};
+		spec.ImportedLayout = RevuTextLayout.Read(annotation, spec);
 		if (PdfiumNative.FPDFAnnot_HasKey(annotation, "CLEx") != 0)
 		{
 			// The bounded LYpdfium array reader rejects capacities above 16.

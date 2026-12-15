@@ -195,6 +195,9 @@ public sealed class AnnotSpec
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
 	public double TextWrapLineScale { get; set; }
 
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public RevuTextLayout? ImportedLayout { get; set; }
+
 	[JsonIgnore]
 	public bool WrapText => TextWrapLineScale is >= 0.5 and <= 4 && TextBoxMinWidth is > 4 and <= 100000;
 

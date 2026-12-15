@@ -20469,6 +20469,7 @@ public sealed partial class MainWindow : Window
 				TextBoxMinHeight = _inlineMinHeight,
 				TextBoxMinWidth = inlineTextSpec.TextBoxMinWidth,
 				TextWrapLineScale = inlineTextSpec.TextWrapLineScale,
+				ImportedLayout = inlineTextSpec.ImportedLayout,
 				Rotation = inlineTextSpec.Rotation,
 				Pts = [inlineTextSpec.Pts[0]]
 			};

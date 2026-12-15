@@ -56,7 +56,8 @@ public static class FormattedTextOutlineProvider
 
 		try
 		{
-			int start = 0, offset = 0;
+			int start = 0, offset = 0, next = 0;
+			var imported = spec.ImportedLayout?.Matches(spec) == true ? spec.ImportedLayout.Starts : null;
 			double used = 0;
 			while (offset < source.Length)
 			{
@@ -68,6 +69,17 @@ public static class FormattedTextOutlineProvider
 					continue;
 				}
 				if (!spec.WrapText) { offset++; continue; }
+				if (imported != null)
+				{
+					if (next < imported.Length && offset == imported[next])
+					{
+						result.Add((start, source[start..offset]));
+						start = offset;
+						next++;
+					}
+					offset++;
+					continue;
+				}
 				int length = StringInfo.GetNextTextElementLength(source.AsSpan(offset));
 				double advance = Advance(offset, source.Substring(offset, length));
 				if (offset > start && used + advance > available + .01)

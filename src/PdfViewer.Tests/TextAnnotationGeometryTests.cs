@@ -10,6 +10,55 @@ namespace PdfViewer.Tests;
 public class TextAnnotationGeometryTests
 {
     [Fact]
+    public void ImportedSoftBreaksPreserveParagraphsAndInvalidateOnReflow()
+    {
+        var box = new AnnotSpec { Type = "text", Text = "A(B)\n\nCDEF", TextBoxMinWidth = 78,
+            TextWrapLineScale = 1.15, FontSize = 18, FontFamily = "Arial" };
+        const string ap = @"BT 1 0 0 1 0 90 Tm (A\() Tj 1 0 0 1 24 90 Tm (B\)) Tj
+            1 0 0 1 0 40 Tm (C\104) Tj 1 0 0 1 0 20 Tm (EF) Tj ET";
+        box.ImportedLayout = RevuTextLayout.Parse(box, ap);
+        Assert.Equal(new[] { 8 }, box.ImportedLayout!.Starts);
+        var read = JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(box))!;
+        Assert.Equal(box.Text, read.Text);
+        var hint = read.ImportedLayout!;
+        Assert.True(hint.Matches(read));
+        read.TextRuns = [new TextFormatRun(0, 2, "Arial", 18)];
+        Assert.True(hint.Matches(read));
+        read.TextRuns = [new TextFormatRun(0, 2, "Arial", 21)];
+        Assert.False(hint.Matches(read));
+        read.TextRuns = null;
+        read.TextBoxMinWidth++;
+        Assert.False(hint.Matches(read));
+        read.TextBoxMinWidth--;
+        read.FontFamily = "KaiTi";
+        Assert.False(hint.Matches(read));
+        read.FontFamily = "Arial";
+        read.FontSize++;
+        Assert.False(hint.Matches(read));
+        read.FontSize--;
+        read.Text += "!";
+        Assert.False(hint.Matches(read));
+        Assert.Null(RevuTextLayout.Parse(read, ap));
+        Assert.Null(RevuTextLayout.Parse(box, ap.Replace("EF", "EFX")));
+        Assert.Null(RevuTextLayout.Parse(box, ap.Replace("20 Tm", "40 Tm")));
+    }
+
+    [Fact]
+    public void ImportedLayoutRequiresMatchingUnicodeAndWholeGraphemes()
+    {
+        var box = new AnnotSpec { Text = "中文e\u0301", TextBoxMinWidth = 64, TextWrapLineScale = 1.15 };
+        const string ap = @"1 0 0 1 1 18 Tm (\116\055\145\207) Tj 1 0 0 1 1 -2 Tm (\000e\003\001) Tj";
+        var layout = RevuTextLayout.Parse(box, ap)!;
+        Assert.Equal(new[] { 2 }, layout.Starts);
+        foreach (int[] invalid in new int[][] { [], [0], [-1], [1, 1], [2, 1], [3], [4], [int.MaxValue] })
+            Assert.False((layout with { Starts = invalid }).Matches(box));
+        Assert.Null(RevuTextLayout.Parse(box, ap.Replace(@"\207)", @"\207\000e)").Replace(@"(\000e", "(")));
+        Assert.Null(RevuTextLayout.Parse(box, ap.Replace(@"\207", @"\206")));
+        Assert.Null(RevuTextLayout.Parse(box, ap.Replace(@"\207", @"\777")));
+        Assert.Null(RevuTextLayout.Parse(box, new string(' ', 131072) + ap));
+    }
+
+    [Fact]
     public void RevuVisibleRunsOverrideAnOlderBodyColorWithoutAcceptingMixedColors()
     {
         const string uniform = """<body style="color:#0000ff"><p style="color:#8000ff"><span style="color:#8000ff; font-family:KaiTi; font-size:22pt">First</span><span> second</span></p><p /></body>""";

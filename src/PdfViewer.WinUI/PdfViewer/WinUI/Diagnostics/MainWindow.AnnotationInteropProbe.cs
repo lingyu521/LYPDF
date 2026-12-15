@@ -181,7 +181,8 @@ public sealed partial class MainWindow
 		}
 		File.WriteAllText(Path.Combine(directory, "layout.json"), JsonSerializer.Serialize(new { layouts, wrappedCallouts }));
 		RegionCheck(wrappedCallouts > 0, "find a multiline callout");
-		int attempted = 0, selected = 0, direct = 0;
+		int attempted = 0, selected = 0, direct = 0, properties = 0, hand = 0;
+		var overlaps = new List<object>();
 		foreach (var image in images)
 		{
 			if (_page != image.Page) GoToPage(image.Page);
@@ -189,12 +190,29 @@ public sealed partial class MainWindow
 			var box = image.Area;
 			var point = ToDip(new(box.X + box.Width / 2, box.Y + box.Height / 2));
 			attempted++;
-			if (TryBeginExternalLineMove(point, null))
+			bool DirectAt(Windows.Foundation.Point at)
 			{
-				if (ExternalPointerMarkup == image) direct++;
+				ClearExternalPointerSelection();
+				if (!TryBeginExternalLineMove(at, null)) return false;
+				bool match = ExternalPointerMarkup == image;
 				CancelGeomDrag();
+				return match;
+			}
+			if (DirectAt(point)) direct++;
+			else
+			{
+				ClearExternalPointerSelection();
+				var covering = HitTestAnnot(point)?.Type ?? "external";
+				var points = from x in new[] { .2, .5, .8 } from y in new[] { .2, .5, .8 }
+					select ToDip(new(box.X + box.Width * x, box.Y + box.Height * y));
+				overlaps.Add(new { Page = image.Page + 1, covering, Accessible = points.Any(DirectAt) });
 			}
 			SetExternalPointerMarkup(_doc, image);
+			if (PropNativeImageGroup.Visibility == Visibility.Visible && PropNativeImageApply.IsEnabled &&
+				!PropNativeImageW.IsReadOnly && !PropNativeImageH.IsReadOnly &&
+				PropNativeImageX.Text == ImageMillimetres(box.X) && PropNativeImageY.Text == ImageMillimetres(box.Y) &&
+				PropNativeImageW.Text == ImageMillimetres(box.Width) && PropNativeImageH.Text == ImageMillimetres(box.Height))
+				properties++;
 			var previous = ExternalPointerMarkup;
 			ClearExternalPointerSelection();
 			if (TryBeginExternalLineMove(point, previous))
@@ -203,7 +221,23 @@ public sealed partial class MainWindow
 				CancelGeomDrag();
 			}
 		}
-		File.WriteAllText(Path.Combine(directory, "picks.json"), JsonSerializer.Serialize(new { attempted, selected, direct }));
+		SetCursorMode(CursorMode.Hand);
+		foreach (var image in images)
+		{
+			if (_page != image.Page) GoToPage(image.Page);
+			SetExternalPointerMarkup(_doc, image);
+			ClearExternalPointerSelection();
+			var box = image.Area;
+			var point = ToDip(new(box.X + box.Width / 2, box.Y + box.Height / 2));
+			if (!TryBeginExternalLineMove(point, image)) continue;
+			if (ExternalPointerMarkup == image) hand++;
+			CancelGeomDrag();
+		}
+		SetCursorMode(CursorMode.Select);
+		File.WriteAllText(Path.Combine(directory, "picks.json"),
+			JsonSerializer.Serialize(new { attempted, selected, direct, properties, hand, overlaps }));
+		RegionCheck(hand == attempted, "drag selected images in hand mode");
+		RegionCheck(properties == attempted, "inspect every selected image");
 		var source = images.First();
 		GoToPage(source.Page);
 		SelectAnnot(null);
@@ -235,6 +269,20 @@ public sealed partial class MainWindow
 		await RegionWaitAsync(() => HasSize(rect.Width), "undo image size");
 		RedoAnnot();
 		await RegionWaitAsync(() => HasSize(scaled.Area.Width), "redo image size");
+		var current = _doc!.LoadedExternalAnnotations!.Single(a => a.Page == source.Page && a.Index == source.Index);
+		SetExternalPointerMarkup(_doc, current);
+		PropNativeImageRatio.IsChecked = false;
+		PropNativeImageH.Text = "0";
+		await ApplyNativeImageBoundsAsync();
+		RegionCheck(_doc.LoadedExternalAnnotations!.Single(a => a.Page == source.Page && a.Index == source.Index).Area
+			.Equals(current.Area), "reject zero height");
+		PropNativeImageH.Text = ImageMillimetres(rect.Height * .9);
+		PropNativeImageY.Text = ImageMillimetres(rect.Y + 12);
+		await ApplyNativeImageBoundsAsync();
+		var adjusted = _doc!.LoadedExternalAnnotations!.Single(a => a.Page == source.Page && a.Index == source.Index);
+		RegionCheck(Math.Abs(adjusted.Area.Y - rect.Y - 12) < .01 && Math.Abs(adjusted.Area.Height - rect.Height * .9) < .01 &&
+			Math.Abs(adjusted.Area.Width - current.Area.Width) < .01 && Math.Abs(adjusted.Area.X - current.Area.X) < .01,
+			"independent height and Y position");
 		SelectAnnot(null);
 		ClearExternalPointerSelection();
 		var paragraph = AnnotsHere.Where(a => a.WrapText && !a.HasCallout).MaxBy(a => a.Text?.Length ?? 0)!;
@@ -270,9 +318,9 @@ public sealed partial class MainWindow
 					Math.Abs(text.TextBoxWidth.GetValueOrDefault() - edit.Width) < .01, "recover wrapped text");
 			}
 			var actual = reopened.ReadExternalAnnotationsOnPage(source.Page).Single(a => a.Index == source.Index);
-			RegionCheck(actual.Area.Equals(scaled.Area), "recover image bounds");
+			RegionCheck(actual.Area.Equals(adjusted.Area), "recover image bounds");
 		}
-		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, attempted, selected, direct, wrappedCallouts, Edits = edits.Count }));
+		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, attempted, selected, direct, properties, hand, overlaps, wrappedCallouts, Edits = edits.Count }));
 	}
 
 	private async Task RunAnnotationInteropProbeAsync(string directory)
@@ -283,6 +331,12 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
+			if (Environment.GetEnvironmentVariable("LYPDF_DOCUMENT_MARKUP_PROBE") == "1")
+			{
+				await VerifyRevuDocumentAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("LYPDF_FRAME_MARKUP_PROBE") == "1")
 			{
 				await VerifyRevuFramesAsync(directory, log);

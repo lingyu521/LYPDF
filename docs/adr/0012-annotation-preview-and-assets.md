@@ -309,3 +309,9 @@ Win11 Debug 构建 20261213-014924-454-21bc9881 沿用上节自检入口。指�
 - 读取 Revu 富文本时核对实际有文字的段落和行内样式。默认颜色过期时，只有可见文字颜色一致且与 DA 相符，才按覆盖色编辑。不同颜色或字体混排未能完整还原时保留原生外观。打开时预览轮廓使用界面缓存，只有实际改动需要保存时才写入文件。
 - 属性面板在第一行显示批注类型。单个成员、批注组、多类型选择各自显示相应类型。外部 SquareImage 图片保留原图和外观，支持拖动、位置、宽高和等比例调整。面板单位为毫米。只修改 PDF 的 Rect 并沿用文档快照撤销机制。已选图片优先于与其重叠的其他对象，未选择时沿用原有命中顺序。锁定图片不允许移动或调整尺寸。
 - [外部批注验收](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.AnnotationInteropProbe.cs) 可组合使用调试选项 LYPDF_ANNOTATION_INTEROP_PROBE=1 和 LYPDF_FRAME_MARKUP_PROBE=1。隔离目录中的 markup-source.pdf 首页需包含长段落、绿色背景紫色字的样式覆盖文本框、多行引线和独立图片批注。检查文字边界、编辑、批注类型、图片移动和等比例缩放、撤销重做及保存回读。测试文件不进入仓库。
+
+## 2026-12-15 校对导入文字的换行
+
+- 同一框宽下，中英文与标点混排的测量结果可能和原稿相差数个字符。仅对固定宽度、样式一致的文字框读取有长度上限的普通外观。匹配简单的 Tm 与 Tj，合并同一基线的片段，仅当全部字节与 Contents 的 ASCII 或 UTF-16BE 表示逐一相符时采用分行。显式换行仍由原文决定。无法核实或解析超时就按框宽重新测量。
+- 可选的 ImportedLayout 随 PV_Spec 保存软换行的 UTF-16 偏移和文字、字体、字号及框宽的摘要，不复制原文或外观流。读回时再次验证摘要、偏移范围、顺序和字素边界。改字、换字体、改字号、局部变更字形样式或改变框宽后重新计算布局。旧文件没有该字段时仍按原流程排版。
+- 在隔离目录使用副本和调试选项 LYPDF_ANNOTATION_INTEROP_PROBE=1、LYPDF_DOCUMENT_MARKUP_PROBE=1，[逐页检查画布和编辑器](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.RevuDocumentProbe.cs)，记录命中、修改、边界和保存回读结果。LYPDF_FRAME_MARKUP_PROBE=1 另测逐图属性、无效输入、等比和独立尺寸修改。测试记录不含批注原文。
