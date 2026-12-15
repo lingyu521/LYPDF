@@ -19,6 +19,70 @@ public sealed partial class MainWindow
 	private sealed record InteropCase(int Page, string Id, string Key, string Title, string Marker, double[] Box);
 	private const string InteropAuthor = "工程复核 QA";
 
+	// Use a disposable copy of a PDF with a native, editable FreeText callout.
+	private async Task VerifyEditableMarkupAsync(string directory, string log)
+	{
+		string pdf = Path.Combine(directory, "adopted.pdf");
+		File.Copy(Path.Combine(directory, "markup-source.pdf"), pdf);
+		RegionCheck(await OpenPdfAsync(pdf), "open the external markup fixture");
+		SetContinuousReading(false);
+		GoToFitPage(0);
+		await RegionWaitAsync(() => Scroller.ActualWidth > 100 && _s.BookmarkReadOperations == 0, "prepare external markup selection");
+		ExternalPdfAnnotation item;
+		using (await PdfiumGate.EnterAsync())
+		{
+			var native = _doc.ReadExternalAnnotationsOnPage(0);
+			RegionCheck(!native.Any(a => a.CanAdopt && (a.IsLocked || a.IsReply || a.GroupParentIndex >= 0)),
+				"locked and linked objects stay native");
+			item = native.Last(a => a.CanAdopt && a.Subtype == PdfiumNative.FPDF_ANNOT_FREETEXT);
+		}
+		int before = AnnotsHere.Count;
+		SetExternalPointerMarkup(_doc, item);
+		await AdoptExternalMarkupAsync(item, false);
+		RegionCheck(AnnotsHere.Count == before + 1, "convert in place: " + TxtStatus.Text);
+		var adopted = AnnotsHere.Last();
+		RegionCheck(_selSpec == adopted && adopted.HasCallout, "select the converted callout");
+		string id = adopted.Id;
+		UndoAnnot();
+		await RegionWaitAsync(() => !_historyRunning && AnnotsHere.Count == before, "undo native conversion");
+		RedoAnnot();
+		await RegionWaitAsync(() => !_historyRunning && AnnotsHere.Any(a => a.Id == id), "redo native conversion");
+		adopted = AnnotsHere.Single(a => a.Id == id);
+		SelectAnnot(adopted);
+		int extras = adopted.ExtraLeaderCount;
+		ChangeLeader(NewAnnotationVertexContext(adopted, default)!, new(141, 233), -1);
+		RegionCheck(adopted.ExtraLeaderCount == extras + 1, "edit converted markup");
+		var polygon = BuildPointSpec("polygon", [new(5, 5), new(100, 5), new(90, 120)]);
+		RegionCheck(polygon.Thickness == AnnotSpec.DefaultStrokePoints && polygon.FillStyle == FillStyles.Hatch &&
+			polygon.HatchColor == 0xffff0000 && polygon.FillLineWidth == HatchPatternOps.FineWidth, "polygon tool defaults");
+		CommitSpec(polygon);
+		SelectAnnot(polygon);
+		double[] widths = [HatchPatternOps.FineWidth, .8, 1.6, 2.6];
+		int[] coverage = new int[widths.Length];
+		for (int i = 0; i < widths.Length; i++)
+		{
+			PropFillLineWidth.SelectedIndex = i;
+			RegionCheck(Math.Abs(polygon.FillLineWidth - widths[i]) < 1e-6, "apply hatch weight");
+			var pixels = new byte[120 * 120 * 4];
+			HatchRaster.DrawPattern(pixels, 120, 120, polygon.EffectiveHatchPattern!, .5,
+				HatchPatternOps.StrokeWidth(polygon.FillLineWidth, .5), 1, ToColor(polygon.HatchColor), 255, false);
+			coverage[i] = pixels.Where((_, j) => j % 4 == 3).Sum(alpha => (int)alpha);
+			RegionCheck(i == 0 ? coverage[i] > 0 : coverage[i] > coverage[i - 1], "distinguish raster hatch weights");
+		}
+		await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "prepare markup save");
+		RegionCheck(await SaveCurrentPdfAsync(), "save converted markup: " + TxtStatus.Text);
+		using (await PdfiumGate.EnterAsync())
+		{
+			using var reopened = new PdfDocument(pdf);
+			var marks = AnnotPdfReader.Read(reopened)[0];
+			var reread = marks.Single(s => s.Id == id);
+			RegionCheck(reread.Text == adopted.Text && reread.Pts.SequenceEqual(adopted.Pts) &&
+				reread.ExtraLeaderCount == extras + 1, "read back text and every leader tip");
+			RegionCheck(marks.Single(s => s.Id == polygon.Id).FillLineWidth == widths[^1], "read back selected hatch weight");
+		}
+		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, Before = before, ExtraLeaders = extras + 1, Coverage = coverage }));
+	}
+
 	private async Task RunAnnotationInteropProbeAsync(string directory)
 	{
 		string log = Path.Combine(directory, "annotation-interop.json");
@@ -27,6 +91,12 @@ public sealed partial class MainWindow
 		try
 		{
 			_recoveryStore = new DocumentRecoveryStore(Path.Combine(directory, "recovery"));
+			if (Environment.GetEnvironmentVariable("LYPDF_ADOPT_MARKUP_PROBE") == "1")
+			{
+				await VerifyEditableMarkupAsync(directory, log);
+				Environment.Exit(0);
+				return;
+			}
 			if (Environment.GetEnvironmentVariable("LYPDF_FREEHAND_PROBE") == "1")
 			{
 				await VerifyFreehandAsync(directory, log);

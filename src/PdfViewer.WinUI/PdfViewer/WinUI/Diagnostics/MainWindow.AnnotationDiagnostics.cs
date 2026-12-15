@@ -1894,11 +1894,11 @@ public sealed partial class MainWindow
 			}
 			_stLog.Add("图案比例可输入 137%，也可恢复为 100%");
 			PropFillLineWidth.SelectedIndex = 3;
-			if (Math.Abs(fs.FillLineWidth - 2.0) > 1E-06)
+			if (Math.Abs(fs.FillLineWidth - 2.6) > 1E-06)
 			{
 				return $"图案线宽：没写回（{fs.FillLineWidth}）";
 			}
-			_stLog.Add("FILLLW 线宽=2.0 写回 OK");
+			_stLog.Add("FILLLW 线宽=2.6 写回 OK");
 			UndoAnnot();
 			if (fs.FillScaleOverride.HasValue || Math.Abs(fs.FillLineWidth - 0.8) > 1E-06 || Math.Abs(fs.FillDotSize - 1.0) > 1E-06)
 			{

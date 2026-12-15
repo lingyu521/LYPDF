@@ -27,7 +27,7 @@ internal static class BluebeamShapeInterop
 				PdfiumNative.FPDFAnnot_HasKey(annotation, "BE") != 0);
 	}
 
-	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous = null)
+	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous = null, bool allowBasic = false)
 	{
 		const int hidden = AnnotPdfWriter.ANNOT_INVISIBLE | AnnotPdfWriter.ANNOT_HIDDEN | AnnotPdfWriter.ANNOT_NOVIEW;
 		const int locked = AnnotPdfWriter.ANNOT_READONLY | AnnotPdfWriter.ANNOT_LOCKED | AnnotPdfWriter.ANNOT_LOCKEDCONTENTS;
@@ -59,7 +59,10 @@ internal static class BluebeamShapeInterop
 		if (polyline && PdfiumNative.FPDFAnnot_HasKey(annotation, "LineStyle") != 0)
 			return null;
 		bool curvedPolygon = subtype == PdfiumNative.FPDF_ANNOT_POLYGON && PdfiumNative.FPDFAnnot_HasKey(annotation, "Curves") != 0;
-		if ((!polyline && !cloud && !curvedPolygon) ||
+		bool basic = allowBasic && !polyline && !cloud && !curvedPolygon &&
+			intent is "" or "Square" or "Circle" or "Polygon" &&
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "BE") == 0;
+		if ((!polyline && !cloud && !curvedPolygon && !basic) ||
 			(cloud && (polyline || style.Fill != 0 || intent is not ("" or "PolygonCloud" or "SquareCloud" or "CircleCloud"))) ||
 			(curvedPolygon && !cloud && intent is not ("" or "Polygon")) ||
 			(polyline && intent is not ("" or "Polyline" or "PolyLine")))
@@ -92,8 +95,8 @@ internal static class BluebeamShapeInterop
 			Locked = (flags & locked) != 0,
 			Color = PdfContentOps.WithAlpha(style.Stroke, style.StrokeOpacity < 0 ? 1 : style.StrokeOpacity),
 			Thickness = style.Width < 0 || style.LineStyle == 0 ? 1 : style.Width,
-			FillColor = curvedPolygon && !cloud ? style.Fill : 0,
-			FillStyle = curvedPolygon && !cloud && style.Fill != 0 ? FillStyles.Solid : FillStyles.None,
+			FillColor = (curvedPolygon || basic) && !cloud ? style.Fill : 0,
+			FillStyle = (curvedPolygon || basic) && !cloud && style.Fill != 0 ? FillStyles.Solid : FillStyles.None,
 			FillOpacity = style.FillOpacity >= 0 ? Math.Clamp(style.FillOpacity, 0, 1) : 1,
 			GroupId = previous?.GroupId
 		};
@@ -118,6 +121,11 @@ internal static class BluebeamShapeInterop
 		if (style.LineStyle == (int)PdfMarkupLineStyle.Dashed && (dashes.Length == 0 ||
 			dashes.Any(dash => !float.IsFinite(dash) || dash < 0 || dash > 10000) || dashes.All(dash => dash == 0)))
 			return null;
+		if (basic)
+		{
+			spec.LineStyle = ClosestDashStyle(dashes);
+			return spec;
+		}
 		var endings = SharedMarkupFields.ReadLineEndings(annotation);
 		if (endings.Length != 0 && endings.Length != 2 ||
 			endings.Length == 0 && PdfiumNative.FPDFAnnot_HasKey(annotation, "LE") != 0)

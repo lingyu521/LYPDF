@@ -160,22 +160,45 @@ public sealed partial class MainWindow
 			SelectAnnot(null);
 			AnnotsHere.Remove(outside);
 			RebuildAnnotLayer();
+			foreach (var mark in new[] { plain, cloud })
+			{
+				SelectAnnot(mark);
+				var tip = new PdfPoint(545, mark == plain ? 83 : 510);
+				CaptureAnnotationVertexContext(ToDip(mark.Pts[0]));
+				var context = _annotationVertexContext!;
+				RegionCheck(AnnotationVertexContextCurrent(context), "select a single callout for adding leaders");
+				BeginAddLeader(context);
+				RegionCheck(HandlePendingLeader(ToDip(tip), false) && StampGhostLayer.Children.Count > 0, "preview a branch");
+				RegionCheck(HandlePendingLeader(ToDip(tip), true) && mark.ExtraLeaderCount == 1, "place a branch");
+				RegionCheck(LeaderAtPoint(mark, tip) == 1 && HitCalloutDrawing(mark, tip), "hit an independent branch");
+				Drag(mark, AnnotationCalloutGeometry.AttachmentControlIndex(mark) + 1, tip.Offset(-10, 10));
+				RegionCheck(Close(mark.Pts[^1], tip.Offset(-10, 10)), "move an independent leader endpoint");
+				ChangeLeader(NewAnnotationVertexContext(mark, mark.Pts[^1])!, default, 1);
+				RegionCheck(mark.ExtraLeaderCount == 0, "delete one branch");
+				UndoAnnot();
+				await RegionWaitAsync(() => !_historyRunning && mark.ExtraLeaderCount == 1, "undo branch deletion");
+				RedoAnnot();
+				await RegionWaitAsync(() => !_historyRunning && mark.ExtraLeaderCount == 0, "redo branch deletion");
+				UndoAnnot();
+				await RegionWaitAsync(() => !_historyRunning && mark.ExtraLeaderCount == 1, "restore branch before saving");
+			}
+			SelectAnnot(null);
 			await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "prepare to save callouts");
 			RegionCheck(await SaveCurrentPdfAsync(), "save the callouts as PDF annotations");
 			using (await PdfiumGate.EnterAsync())
 			{
 				using var saved = new PdfDocument(pdf);
 				var marks = AnnotPdfReader.Read(saved).Values.SelectMany(items => items).ToDictionary(a => a.Id);
-				RegionCheck(marks[plain.Id].HasCallout && marks[plain.Id].Pts.SequenceEqual(plain.Pts) &&
+				RegionCheck(marks[plain.Id].HasCallout && marks[plain.Id].ExtraLeaderCount == 1 && marks[plain.Id].Pts.SequenceEqual(plain.Pts) &&
 					marks[plain.Id].CalloutAttachment == CalloutAttachment.Left &&
 					marks[plain.Id].LineStyle == LineStyles.Dash && marks[plain.Id].FillColor == plain.FillColor,
 					"read the arrow callout back with geometry, line and fill");
-				RegionCheck(marks[cloud.Id].HasCallout && marks[cloud.Id].Pts.SequenceEqual(cloud.Pts) &&
+				RegionCheck(marks[cloud.Id].HasCallout && marks[cloud.Id].ExtraLeaderCount == 1 && marks[cloud.Id].Pts.SequenceEqual(cloud.Pts) &&
 					marks[cloud.Id].CalloutAttachment == CalloutAttachment.Top &&
 					marks[cloud.Id].FillColor == 0xff00ffff && !AnnotationCalloutGeometry.CloudShape(marks[cloud.Id]).HasFillContent,
 					"read the cloud callout back with geometry and textbox background");
 			}
-			File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, ToolIcons = 3, ArrowControls = 2,
+			File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, MultipleLeaders = true, ToolIcons = 3, ArrowControls = 2,
 				CloudCorners = 4, FrameHandles = 8, UndoRedo = true, LineAndFill = true, ConcaveLasso = true,
 				AddSelection = true, Cancel = true, SaveReadback = true, InlineLeader = true,
 				FixedTargets = true, OrthogonalLanding = true, AttachmentSides = 4, Pdf = pdf }));

@@ -287,3 +287,11 @@ Win11 Debug 构建 20261213-014924-454-21bc9881 沿用上节自检入口。指�
 [旋转状态](../../src/PdfViewer.Core/PdfViewer/Annotations/TextFrameRotation.cs) 从手势开始时的字形轮廓与原始矩形计算每次预览，保留字形、字号和对齐方式，沿用既有 Rotation、文本框和外观写入方式。[回归用例](../../src/PdfViewer.Tests/TextFrameRotationTests.cs) 检查旧框尺寸、负角度、跨零吸附、固定中心与取消恢复。
 
 属性栏在宽度足够时合并显示位置和尺寸，窄栏自动换行。图标工具按钮使用 30 × 28 DIP，组内间隔 2 DIP。保留原有停靠、浮动和主题切换逻辑。
+
+## 2026-12-15 外部批注编辑与多引线
+
+- 对未锁定、几何与外观可解析、没有分组和回复关联的普通图形与文本，提供“转为可编辑批注”。转换只在文档副本中为原对象补充编辑元数据和外观摘要，保留原始绘制流及绘制顺序，沿用文档快照撤销。后续实际编辑通过既有差量保存流程更新对应对象。签名、锁定、复杂外观、关联关系和非零媒体框原点继续受原有约束。
+- 引线文本框与云线引注沿用原有点序。额外终点追加在几何顶点之后，用 ExtraLeaderCount 分隔，最多 256 个。PrimaryLeaderRemoved 记录主引线是否删除，允许无引线文本框和云线。两个新增字段使用默认值时不写入。轮廓、曲线、顶点编辑只访问原始形状区间。批注操作支持右键添加、右键删除、Shift 单击箭头端点删除和 Esc 取消。
+- 保存时把全部引线绘入外观流，标准 FreeText 的 CL 保存首条有效引线。LYPDF 通过 PV_Spec 还原其余可编辑端点。LYpdfium 数值数组接口每次最多读取 16 个数，外部 CLEx 只接收完整的平面坐标对。无法完整识别的复合结构保留原对象。第三方编辑器重建外观时不保证保留额外引线。
+- 新建普通批注的初始线宽为 0.3 mm。普通多边形默认透明底、红色 45° 细斜线。旧版 0.15 mm 初始线宽及配套默认红色斜线按新值读取，保留其他自定义样式。新保存的预设优先，升级时不改写用户配置文件。图案线宽与轮廓线宽分开，栅格路径按像素覆盖率混色，矢量绘制和 PDF 外观共享线宽缩放规则。
+- [几何测试](../../src/PdfViewer.Tests/TextAnnotationGeometryTests.cs) 覆盖引线、云线顶点、图案线宽与统一文字样式。[引注验收](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.AnnotationCalloutProbe.cs) 覆盖预览、拖动、撤销、重做及保存重开。[外部批注验收](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.AnnotationInteropProbe.cs) 在隔离目录用含可转换引注的测试副本验证转换、编辑与保存，不把工程样本加入仓库。

@@ -45,16 +45,28 @@ public sealed class AnnotSpec
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public double? CalloutCloudStrokeWidth { get; set; }
 
+	// Pts keeps its legacy layout, followed by independent leader tips.
+	// Moving, copying, snapping and page transforms therefore use the same coordinates.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public int ExtraLeaderCount { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool PrimaryLeaderRemoved { get; set; }
+
 	[JsonIgnore]
-	public bool HasCallout => Type == "text" && (Callout switch
+	public int ShapePointCount => Pts.Count - (Type == "text" && Callout != AnnotationCallout.None &&
+		ExtraLeaderCount is > 0 and <= AnnotationCalloutGeometry.MaximumExtraLeaders ? ExtraLeaderCount : 0);
+
+	[JsonIgnore]
+	public bool HasCallout => Type == "text" && ExtraLeaderCount is >= 0 and <= AnnotationCalloutGeometry.MaximumExtraLeaders && (Callout switch
 	{
-		AnnotationCallout.Arrow => Pts.Count == 4,
-		AnnotationCallout.Cloud => Pts.Count >= 5,
+		AnnotationCallout.Arrow => ShapePointCount == 4,
+		AnnotationCallout.Cloud => ShapePointCount >= 5,
 		_ => false
 	});
 
 	[JsonIgnore]
-	public bool HasPolygonCloud => Type == "text" && Callout == AnnotationCallout.Cloud && Pts.Count >= 6;
+	public bool HasPolygonCloud => Type == "text" && HasCallout && Callout == AnnotationCallout.Cloud && ShapePointCount >= 6;
 
 	public List<List<PdfPoint>>? TextOutline { get; set; }
 
@@ -79,7 +91,9 @@ public sealed class AnnotSpec
 
 	public uint HatchColor { get; set; } = 4294967040u;
 
-	public double Thickness { get; set; } = 0.4252;
+	public const double DefaultStrokePoints = 0.3 * 72 / 25.4;
+
+	public double Thickness { get; set; } = DefaultStrokePoints;
 
 	public double FillOpacity { get; set; } = 1.0;
 
@@ -222,7 +236,7 @@ public sealed class AnnotSpec
 
 	public uint StampFrameFill { get; set; }
 
-	public double StampFrameWidth { get; set; } = 1.0;
+	public double StampFrameWidth { get; set; } = DefaultStrokePoints;
 
 	public uint StampOutlineFill { get; set; } = 4278190080u;
 

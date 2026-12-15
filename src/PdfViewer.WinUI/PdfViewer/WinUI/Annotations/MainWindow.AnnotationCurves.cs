@@ -30,6 +30,7 @@ public sealed partial class MainWindow
 	private static AnnotSpec CreateCurveEditSpec(AnnotationVertexContext context) => new()
 	{
 		Type = context.Target.Type, Callout = context.Target.Callout, Pts = context.Before.ToList(),
+		ExtraLeaderCount = context.Target.ExtraLeaderCount, PrimaryLeaderRemoved = context.Target.PrimaryLeaderRemoved,
 		CurveSegments = context.CurvesBefore?.ToList(), Arc = context.ArcBefore,
 		ImportedCloudOutline = context.CloudOutlineBefore
 	};
@@ -107,7 +108,7 @@ public sealed partial class MainWindow
 		var edited = CreateCurveEditSpec(context);
 		if (edited.HasCallout && edited.Callout == AnnotationCallout.Cloud && !edited.HasPolygonCloud)
 			edited.Pts = [.. edited.Pts.Take(AnnotationCalloutGeometry.CloudVertexStart),
-				.. AnnotationCalloutGeometry.CloudCorners(edited)];
+				.. AnnotationCalloutGeometry.CloudCorners(edited), .. edited.Pts.Skip(edited.ShapePointCount)];
 		if (!AnnotationCurveGeometry.SetCurved(edited, edge, curved))
 			return;
 		CommitAnnotationVertexGeometry(context, edited.Pts, ArcSegmentCommand(curved),

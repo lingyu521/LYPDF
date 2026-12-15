@@ -274,7 +274,8 @@ public sealed partial class MainWindow
 		void VerifyFillPattern(AnnotSpec shape)
 		{
 			FillStyles expected = AnnoDefaultStore.Get(shape.Type) is { UseSavedFillPattern: true } preset &&
-				Enum.TryParse(preset.FillStyle, out FillStyles pattern) ? pattern : FillStyles.None;
+				Enum.TryParse(preset.FillStyle, out FillStyles pattern) ? pattern :
+				shape.Type == "polygon" ? FillStyles.Hatch : FillStyles.None;
 			SetAnnotTool(null);
 			SelectAnnot(shape);
 			RegionCheck(shape.FillStyle == expected && PropHatch.SelectedItem is ComboBoxItem { Tag: int value } &&

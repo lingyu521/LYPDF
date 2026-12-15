@@ -17,7 +17,7 @@ internal static class HatchVector
 		{
 			Opacity = opacity
 		};
-		double strokeThickness = Math.Max(0.5, lineWidth * k);
+		double strokeThickness = HatchPatternOps.StrokeWidth(lineWidth, k);
 		double num = (double)p.TileW * k;
 		double num2 = (double)p.TileH * k;
 		double num3 = Math.Max(num, num2) * 2.0 + lineWidth * k * 2.0;

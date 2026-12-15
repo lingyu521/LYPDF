@@ -15,9 +15,14 @@ internal static partial class BluebeamCalloutInterop
 		PdfiumNative.FPDFAnnot_HasKey(annotation, "CL") != 0 &&
 		AnnotPdfReader.StringValue(annotation, "IT", 64) == "FreeTextCallout";
 
-	internal static AnnotSpec? Read(nint annotation, nint companion, double pageHeight, AnnotSpec? previous = null)
+	internal static AnnotSpec? Read(nint annotation, nint companion, double pageHeight, AnnotSpec? previous = null, bool plain = false)
 	{
-		if (!IsCandidate(annotation) || !double.IsFinite(pageHeight) ||
+		if (plain && (PdfiumNative.FPDFAnnot_GetSubtype(annotation) != PdfiumNative.FPDF_ANNOT_FREETEXT ||
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "CL") != 0 ||
+			AnnotPdfReader.StringValue(annotation, "IT", 64) is not ("" or "FreeText")))
+			return null;
+		if ((!plain && !IsCandidate(annotation)) || !double.IsFinite(pageHeight) ||
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "BsiCLAux") != 0 ||
 			PdfiumNative.FPDFAnnot_HasKey(annotation, "IRT") != 0 ||
 			PdfiumNative.FPDFAnnot_GetRect(annotation, out var box) == 0)
 			return null;
@@ -31,12 +36,18 @@ internal static partial class BluebeamCalloutInterop
 		string id = AnnotPdfReader.StringValue(annotation, "NM", 512);
 		string text = AnnotPdfReader.StringValue(annotation, "Contents", 16386).Replace("\r\n", "\n").Replace('\r', '\n');
 		float[] border = SharedMarkupFields.ReadNumbers(annotation, "RD", 4);
-		float[] leader = SharedMarkupFields.ReadNumbers(annotation, "CL", 6);
+		if (plain && PdfiumNative.FPDFAnnot_HasKey(annotation, "RD") == 0)
+			border = [0, 0, 0, 0];
+		float[] leader = plain ? [] : SharedMarkupFields.ReadNumbers(annotation, "CL", 6);
 		if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(text) ||
-			border.Length != 4 || border.Any(value => value < 0) || leader.Length is not (4 or 6))
+			border.Length != 4 || border.Any(value => value < 0) || !plain && leader.Length is not (4 or 6))
 			return null;
 		if (PdfiumNative.FPDFAnnot_GetLypdfMarkupStyle(annotation, out var style) == 0 ||
-			style.LineStyle is not (0 or 1) || style.Width is < -1 or > 200 || !TryLeaderStroke(annotation, out var stroke, out var width))
+			style.LineStyle is not (0 or 1) || !float.IsFinite(style.Width) || style.Width is < -1 or > 200)
+			return null;
+		uint stroke = 0xff000000;
+		double width = Math.Max(0, style.Width);
+		if (!plain && !TryLeaderStroke(annotation, out stroke, out width))
 			return null;
 
 		double left = box.left + border[0], right = box.right - border[2];
@@ -45,13 +56,13 @@ internal static partial class BluebeamCalloutInterop
 		if (frameWidth is <= 0 or > 14400 || frameHeight is <= 0 or > 14400 ||
 			!double.IsFinite(frameWidth) || !double.IsFinite(frameHeight))
 			return null;
-		var tip = new PdfPoint(leader[0], pageHeight - leader[1]);
-		var port = new PdfPoint(leader[^2], pageHeight - leader[^1]);
+		var tip = plain ? default : new PdfPoint(leader[0], pageHeight - leader[1]);
+		var port = plain ? default : new PdfPoint(leader[^2], pageHeight - leader[^1]);
 		var elbow = leader.Length == 6 ? new PdfPoint(leader[2], pageHeight - leader[3]) :
 			new PdfPoint((tip.X + port.X) / 2, (tip.Y + port.Y) / 2);
-		if (port.X < left - 1 || port.X > right + 1 || port.Y < top - 1 || port.Y > bottom + 1 ||
+		if (!plain && (port.X < left - 1 || port.X > right + 1 || port.Y < top - 1 || port.Y > bottom + 1 ||
 			Math.Min(Math.Min(Math.Abs(port.X - left), Math.Abs(port.X - right)),
-				Math.Min(Math.Abs(port.Y - top), Math.Abs(port.Y - bottom))) > 1)
+				Math.Min(Math.Abs(port.Y - top), Math.Abs(port.Y - bottom))) > 1))
 			return null;
 
 		var endings = SharedMarkupFields.ReadLineEndings(annotation);
@@ -74,7 +85,7 @@ internal static partial class BluebeamCalloutInterop
 		if (family.Length == 0 || family.Length > 128)
 			return null;
 		double size = ParseSize(font.Success ? font.Groups[2].Value : PdfFontSize().Match(defaultAppearance).Groups[1].Value);
-		if (!TryReadUniformTypeface(richText, (family, size), out var typeface))
+		if (!TryReadUniformTypeface(richText, (family, size), out var typeface, CssColor(css) ?? PdfColor(defaultAppearance)))
 			return null;
 		uint textColor = CssColor(css) ?? PdfColor(defaultAppearance) ?? stroke;
 		var alignments = SharedMarkupFields.ReadNumbers(annotation, "Q", 1);
@@ -95,11 +106,11 @@ internal static partial class BluebeamCalloutInterop
 		var spec = new AnnotSpec
 		{
 			Id = id, Type = "text", Text = text,
-			Callout = cloud ? AnnotationCallout.Cloud : AnnotationCallout.Arrow,
-			CalloutPortPosition = new PdfPoint((port.X - left) / frameWidth, (port.Y - top) / frameHeight),
-			CalloutStrokeColor = stroke == textColor ? null : stroke,
-			CalloutArrowScale = arrowScale,
-			Pts = [first, last, elbow, tip],
+			Callout = plain ? AnnotationCallout.None : cloud ? AnnotationCallout.Cloud : AnnotationCallout.Arrow,
+			CalloutPortPosition = plain ? null : new PdfPoint((port.X - left) / frameWidth, (port.Y - top) / frameHeight),
+			CalloutStrokeColor = plain || stroke == textColor ? null : stroke,
+			CalloutArrowScale = plain ? null : arrowScale,
+			Pts = plain ? [first, last] : [first, last, elbow, tip],
 			Arrow = ending switch
 			{
 				PdfMarkupLineEnding.OpenArrow => ArrowStyles.Hollow,
@@ -116,6 +127,16 @@ internal static partial class BluebeamCalloutInterop
 			Created = PdfDocument.ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annotation, "CreationDate", 64)) ?? DateTime.UnixEpoch,
 			GroupId = previous?.GroupId
 		};
+		if (PdfiumNative.FPDFAnnot_HasKey(annotation, "CLEx") != 0)
+		{
+			// The bounded LYpdfium array reader rejects capacities above 16.
+			var tips = SharedMarkupFields.ReadNumbers(annotation, "CLEx", 16);
+			if (plain || cloud || tips.Length == 0 || tips.Length % 2 != 0 ||
+				tips.Any(v => !float.IsFinite(v) || Math.Abs(v) > 1e8)) return null;
+			for (int i = 0; i < tips.Length; i += 2)
+				spec.Pts.Add(new PdfPoint(tips[i], pageHeight - tips[i + 1]));
+			spec.ExtraLeaderCount = tips.Length / 2;
+		}
 		return !cloud || AttachCloud(spec, companion, tip, pageHeight, previous?.HasPolygonCloud == true) ? spec : null;
 	}
 
@@ -191,7 +212,7 @@ internal static partial class BluebeamCalloutInterop
 		double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double size) && size is >= 4 and <= 288 ? size : 12;
 
 	internal static bool TryReadUniformTypeface(string richText, (string Family, double Size) defaults,
-		out (string Family, double Size) typeface)
+		out (string Family, double Size) typeface, uint? defaultColor = null)
 	{
 		typeface = defaults;
 		if (UnsupportedRichStyle().IsMatch(richText))
@@ -215,7 +236,7 @@ internal static partial class BluebeamCalloutInterop
 			{
 				var current = element.Parent is { } parent ? inherited[parent] : defaults;
 				if (element.Name.LocalName.Equals("span", StringComparison.OrdinalIgnoreCase) &&
-					!ReadSpanTypeface(element, ref current))
+					!ReadSpanTypeface(element, ref current, defaultColor))
 					return false;
 				inherited.Add(element, current);
 				if (!element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)))
@@ -234,7 +255,7 @@ internal static partial class BluebeamCalloutInterop
 		}
 	}
 
-	private static bool ReadSpanTypeface(XElement span, ref (string Family, double Size) typeface)
+	private static bool ReadSpanTypeface(XElement span, ref (string Family, double Size) typeface, uint? defaultColor)
 	{
 		if (span.Attributes().Any(attribute => !attribute.IsNamespaceDeclaration && attribute.Name != "style"))
 			return false;
@@ -248,6 +269,11 @@ internal static partial class BluebeamCalloutInterop
 			string value = rule[(split + 1)..].Trim(' ', '\'', '"');
 			switch (property)
 			{
+				case "color" when defaultColor.HasValue && CssColor(rule) == defaultColor:
+				case "line-height" when value.EndsWith("pt", StringComparison.OrdinalIgnoreCase) &&
+					double.TryParse(value[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out double lineHeight) &&
+					lineHeight is > 0 and <= 576:
+					break;
 				case "font-family" when value.Length is > 0 and <= 128 && !value.Contains(','):
 					typeface.Family = value;
 					break;

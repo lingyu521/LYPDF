@@ -7,9 +7,12 @@ namespace PdfViewer.Annotations;
 
 public static class HatchPatternOps
 {
+	public const double FineWidth = 0.30;
+
+	// Scale stroke and tile together. Raster backends handle subpixel coverage.
 	public static double StrokeWidth(double width, double scale)
 	{
-		return Math.Max(0.375, width * scale);
+		return Math.Max(0.001, width * scale);
 	}
 
 	public static string RenderAlignedExpandedOps(HatchPattern p, uint foreground, double scale, double lineWidth, double dotSize, double width, double height)
@@ -64,7 +67,7 @@ public static class HatchPatternOps
 	{
 		string text = PdfContentOps.Rgb(fc);
 		StringBuilder stringBuilder = new StringBuilder();
-		double num = lineWidth * scale;
+		double num = StrokeWidth(lineWidth, scale);
 		double num2 = (double)p.TileW * scale;
 		double num3 = (double)p.TileH * scale;
 		if (rot90)
@@ -196,7 +199,7 @@ public static class HatchPatternOps
 		StringBuilder stringBuilder = new StringBuilder();
 		double num = (double)p.TileW * scale;
 		double num2 = (double)p.TileH * scale;
-		double v = lineWidth * scale;
+		double v = StrokeWidth(lineWidth, scale);
 		double num3 = Math.Max(1.0, lineWidth) * scale;
 		if (PdfContentOps.A(bg) > 0)
 		{

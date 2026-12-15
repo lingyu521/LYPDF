@@ -218,6 +218,7 @@ public sealed partial class MainWindow
 
 	private void SetAnnotTool(string? tool, bool rememberCommand = true, LineStyles? lineStyle = null)
 	{
+		CancelAddLeader();
 		ClearCopiedSnapshotOutline();
 		CancelFormatPainter();
 		CancelImageLeader();
@@ -946,7 +947,7 @@ public sealed partial class MainWindow
 				StampFrameEllipse = false,
 				StampFrameStroke = _annotStroke,
 				StampFrameFill = PdfContentOps.WithAlpha(4294967040u, 0.35),
-				StampFrameWidth = 2.0,
+				StampFrameWidth = AnnotSpec.DefaultStrokePoints,
 				Color = _annotStroke,
 				StampLabel = label
 			};
@@ -962,7 +963,7 @@ public sealed partial class MainWindow
 			StampFrameEllipse = false,
 			StampFrameStroke = _annotStroke,
 			StampFrameFill = PdfContentOps.WithAlpha(4294967040u, 0.35),
-			StampFrameWidth = 2.0,
+			StampFrameWidth = AnnotSpec.DefaultStrokePoints,
 			StampOutline = stampOutline,
 			StampOutlineFill = PdfContentOps.Pack(192, 0, 0),
 			Color = _annotStroke,

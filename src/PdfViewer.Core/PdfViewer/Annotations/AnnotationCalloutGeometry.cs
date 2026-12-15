@@ -22,6 +22,7 @@ public enum CalloutAttachment
 
 public static class AnnotationCalloutGeometry
 {
+	public const int MaximumExtraLeaders = 256;
 	public const int KneeIndex = 2;
 	public const int CloudVertexStart = 3;
 	public const int MaximumCloudVertices = 256;
@@ -33,21 +34,21 @@ public static class AnnotationCalloutGeometry
 		[CalloutAttachment.Left, CalloutAttachment.Right, CalloutAttachment.Top, CalloutAttachment.Bottom];
 
 	public static int AttachmentControlIndex(AnnotSpec spec) => spec.HasPolygonCloud
-		? spec.Pts.Count - CloudVertexStart + 1 : spec.Callout == AnnotationCallout.Cloud ? 5 : 2;
+		? spec.ShapePointCount - CloudVertexStart + 1 : spec.Callout == AnnotationCallout.Cloud ? 5 : 2;
 
 	public static IReadOnlyList<PdfPoint> Controls(AnnotSpec spec)
 	{
 		var landing = GetLanding(spec, TextAnnotationGeometry.Frame(spec));
 		var grip = Midpoint(landing.Port, landing.Elbow);
 		return spec.Callout == AnnotationCallout.Cloud
-			? [landing.Elbow, .. CloudCorners(spec), grip]
-			: [landing.Elbow, spec.Pts[3], grip];
+			? [landing.Elbow, .. CloudCorners(spec), grip, .. spec.Pts.Skip(spec.ShapePointCount)]
+			: [landing.Elbow, spec.Pts[3], grip, .. spec.Pts.Skip(spec.ShapePointCount)];
 	}
 
 	public static PdfPoint[] CloudCorners(AnnotSpec spec)
 	{
 		if (spec.HasPolygonCloud)
-			return spec.Pts.Skip(CloudVertexStart).ToArray();
+			return spec.Pts.Take(spec.ShapePointCount).Skip(CloudVertexStart).ToArray();
 		var a = spec.Pts[3];
 		var b = spec.Pts[4];
 		double left = Math.Min(a.X, b.X), right = Math.Max(a.X, b.X);
@@ -69,7 +70,15 @@ public static class AnnotationCalloutGeometry
 	public static void MoveControl(AnnotSpec spec, int index, PdfPoint target)
 	{
 		var frame = TextAnnotationGeometry.Frame(spec);
-		if (index == AttachmentControlIndex(spec))
+		int last = AttachmentControlIndex(spec);
+		if (index > last)
+		{
+			if (index - last <= spec.ExtraLeaderCount)
+				spec.Pts[spec.ShapePointCount + index - last - 1] = target;
+			return;
+		}
+		if (!VisibleControl(spec, index)) return;
+		if (index == last)
 		{
 			var landing = GetLanding(spec, frame);
 			CalloutAttachment side = CalloutAttachment.Left;
@@ -153,15 +162,85 @@ public static class AnnotationCalloutGeometry
 
 	public static AnnotSpec CloudShape(AnnotSpec spec) => new()
 	{
-		Type = spec.HasPolygonCloud ? "polygon" : "rect", Pts = spec.Pts.Skip(CloudVertexStart).ToList(),
+		Type = spec.HasPolygonCloud ? "polygon" : "rect", Pts = spec.Pts.Take(spec.ShapePointCount).Skip(CloudVertexStart).ToList(),
 		CurveSegments = spec.CurveSegments,
 		Color = spec.CalloutCloudStrokeColor ?? spec.EffectiveCalloutStrokeColor,
 		Thickness = spec.CalloutCloudStrokeWidth ?? spec.Thickness, LineStyle = LineStyles.RevisionCloud,
 		CloudIntensity = spec.CloudIntensity, ImportedCloudOutline = spec.ImportedCloudOutline
 	};
 
+	public static bool VisibleControl(AnnotSpec spec, int index) => !spec.PrimaryLeaderRemoved ||
+		index > AttachmentControlIndex(spec) || (spec.Callout == AnnotationCallout.Cloud && index > 0 && index < AttachmentControlIndex(spec));
+
+	public static int LeaderAtControl(AnnotSpec spec, int index)
+	{
+		int grip = AttachmentControlIndex(spec);
+		if (index > grip && index <= grip + spec.ExtraLeaderCount)
+			return index - grip - (spec.PrimaryLeaderRemoved ? 1 : 0);
+		return spec.Callout == AnnotationCallout.Arrow && index == 1 && !spec.PrimaryLeaderRemoved ? 0 : -1;
+	}
+
+	public static bool AddLeader(AnnotSpec spec, PdfPoint tip)
+	{
+		if (!spec.HasCallout || spec.Locked || spec.ExtraLeaderCount >= MaximumExtraLeaders ||
+			!(Math.Abs(tip.X) <= 1e8 && Math.Abs(tip.Y) <= 1e8)) return false;
+		if (spec.PrimaryLeaderRemoved && spec.Callout == AnnotationCallout.Arrow && spec.ExtraLeaderCount == 0)
+		{
+			spec.PrimaryLeaderRemoved = false;
+			spec.Pts[3] = tip;
+			SetAttachment(spec, NearestSide(TextAnnotationGeometry.Frame(spec), tip), DefaultLandingLength);
+			return true;
+		}
+		spec.Pts.Add(tip);
+		spec.ExtraLeaderCount++;
+		return true;
+	}
+
+	public static bool RemoveLeader(AnnotSpec spec, int index)
+	{
+		if (!spec.HasCallout || spec.Locked || index < 0) return false;
+		if (!spec.PrimaryLeaderRemoved && index == 0)
+		{
+			// Keep cloud geometry and all other tips intact, even for the last leader.
+			spec.PrimaryLeaderRemoved = true;
+			return true;
+		}
+		int extra = index - (spec.PrimaryLeaderRemoved ? 0 : 1);
+		if ((uint)extra >= (uint)spec.ExtraLeaderCount) return false;
+		spec.Pts.RemoveAt(spec.ShapePointCount + extra);
+		spec.ExtraLeaderCount--;
+		return true;
+	}
+
+	private static CalloutAttachment NearestSide(IReadOnlyList<PdfPoint> frame, PdfPoint target) =>
+		AttachmentSides.MinBy(side => MeasurementGeometry.Distance(target, Port(frame, side)));
+
+	public static PdfPoint[] Branch(AnnotSpec spec, PdfPoint tip, IReadOnlyList<PdfPoint>? frame = null)
+	{
+		frame ??= TextAnnotationGeometry.Frame(spec);
+		var side = NearestSide(frame, tip);
+		if (!spec.PrimaryLeaderRemoved && GetPort(spec, frame).Side == side)
+		{
+			var primary = GetLanding(spec, frame);
+			return [primary.Port, primary.Elbow, tip];
+		}
+		var port = Port(frame, side);
+		return [port, AlongLanding(port, LandingAxis(frame, side), DefaultLandingLength), tip];
+	}
+
+	public static IEnumerable<PdfPoint[]> Leaders(AnnotSpec spec, RevisionCloudGeometry.Outline? cloud = null, IReadOnlyList<PdfPoint>? frame = null)
+	{
+		if (!spec.HasCallout) yield break;
+		frame ??= TextAnnotationGeometry.Frame(spec);
+		if (!spec.PrimaryLeaderRemoved) yield return Leader(spec, cloud, frame);
+		for (int i = spec.ShapePointCount; i < spec.Pts.Count; i++)
+			yield return Branch(spec, spec.Pts[i], frame);
+	}
+
 	public static PdfPoint[] Leader(AnnotSpec spec, RevisionCloudGeometry.Outline? cloud = null, IReadOnlyList<PdfPoint>? frame = null)
 	{
+		if (spec.PrimaryLeaderRemoved)
+			return spec.ExtraLeaderCount > 0 ? Branch(spec, spec.Pts[spec.ShapePointCount], frame) : [];
 		var landing = GetLanding(spec, frame ?? TextAnnotationGeometry.Frame(spec));
 		var tip = spec.Callout == AnnotationCallout.Cloud
 			? CloudContact(spec, cloud, landing.Elbow)
@@ -285,7 +364,7 @@ public static class AnnotationCalloutGeometry
 
 	public static IReadOnlyList<PdfPoint> Arrow(AnnotSpec spec, IReadOnlyList<PdfPoint> leader)
 	{
-		if (spec.Callout != AnnotationCallout.Arrow)
+		if (spec.Callout != AnnotationCallout.Arrow || leader.Count < 2)
 			return [];
 		var ending = AnnotationStrokeGeometry.Arrow(leader, spec.Arrow, spec.Thickness);
 		if (ending.Count != 0 && spec.CalloutArrowScale is double scale && scale is > 0 and <= 128)

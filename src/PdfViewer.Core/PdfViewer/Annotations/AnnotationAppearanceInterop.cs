@@ -48,6 +48,8 @@ internal static class AnnotationAppearanceInterop
 			throw new IOException("Cannot record the saved PDF annotation appearance.");
 	}
 
+	internal static bool CanRecordAppearance(nint annotation) => Digest(annotation) != null;
+
 	private static string? Digest(nint annotation)
 	{
 		byte[] digest = new byte[DigestLength];

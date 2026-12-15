@@ -41,13 +41,23 @@ public sealed partial class MainWindow
 			press != _externalPointerPress || hit.Target.Session != _s || hit.Target.Document != _doc ||
 			hit.Target.Version != _doc.ContentVersion || hit.Annotation.Page != _page ||
 			CursorModeNow != mode || _annotTool != null || _contentEditOn || _dragging || _selSpec != null ||
-			(mode == CursorMode.Select && !hit.Annotation.IsStyledLine))
+			(mode == CursorMode.Select && !hit.Annotation.IsStyledLine && !hit.Annotation.CanAdopt))
 			return;
 		SetExternalPointerMarkup(_doc, hit.Annotation);
 		if (showProperties)
 			ShowExternalStyledLineProperties();
 		string title = string.IsNullOrWhiteSpace(hit.Annotation.Subject) ? ExternalAnnotationKind(hit.Annotation.Subtype) : hit.Annotation.Subject;
-		TxtStatus.Text = UiText.LF($"已选中批注：{title}");
+		TxtStatus.Text = hit.Annotation.CanAdopt
+			? UiText.L("已选中外部批注。右键选择“转为可编辑批注”可修改图形与样式。")
+			: UiText.LF($"已选中批注：{title}");
+	}
+
+	private async Task AdoptExternalMarkupAsync(ExternalPdfAnnotation item, bool fromList)
+	{
+		if (_doc == null || !item.CanAdopt) return;
+		AnnotSpec? adopted = null;
+		await ApplyExternalAnnotationChangeAsync(_doc, [item], fromList, UiText.L("转为可编辑批注"),
+			copy => adopted = copy.AdoptExternalMarkup(item), adoptedAnnotation: () => adopted);
 	}
 
 	private void SetExternalPointerMarkup(PdfDocument document, ExternalPdfAnnotation markup)

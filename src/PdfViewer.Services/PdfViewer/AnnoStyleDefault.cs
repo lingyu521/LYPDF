@@ -6,6 +6,9 @@ public sealed class AnnoStyleDefault
 
 	public double Thickness { get; set; }
 
+	// Distinguish a new, deliberate choice of the former defaults from legacy presets.
+	public bool ExplicitStrokePreset { get; set; }
+
 	public string? LineStyle { get; set; }
 	public double? CloudIntensity { get; set; }
 

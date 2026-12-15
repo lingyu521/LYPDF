@@ -16778,5 +16778,30 @@
     "key": "S_bf0e669bc629",
     "zhCN": "第 {0} 个标签页",
     "enUS": "Tab {0}"
+  },
+  {
+    "key": "S_d1da034407e5",
+    "zhCN": "添加引线",
+    "enUS": "Add Leader"
+  },
+  {
+    "key": "S_1c0de7957bfd",
+    "zhCN": "删除引线",
+    "enUS": "Delete Leader"
+  },
+  {
+    "key": "S_65825c1c9b6b",
+    "zhCN": "单击放置引线箭头，Esc 取消",
+    "enUS": "Click to place the leader tip. Press Esc to cancel."
+  },
+  {
+    "key": "S_2f6b32f13346",
+    "zhCN": "转为可编辑批注",
+    "enUS": "Convert to Editable Markup"
+  },
+  {
+    "key": "S_8774f56771bf",
+    "zhCN": "已选中外部批注。右键选择“转为可编辑批注”可修改图形与样式。",
+    "enUS": "External markup selected. Right-click and choose “Convert to Editable Markup” to edit its shape and style."
   }
 ]

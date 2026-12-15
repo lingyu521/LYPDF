@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Linq;
 using PdfViewer;
 using PdfViewer.Annotations;
 using PdfViewer.Ocr;
@@ -317,6 +318,92 @@ public class TextAnnotationGeometryTests
         Assert.Equal(2.4, arrow.CalloutArrowScale);
         for (int index = 0; index < before.Count; index++)
             AssertPoint(AnnotationPagePlacement.Map(before[index], source, target), after[index]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void MultipleLeadersSurviveEditsAndKeepTheShapeIndependent(int kind)
+    {
+        var spec = new AnnotSpec
+        {
+            Type = "text", Callout = kind == 0 ? AnnotationCallout.Arrow : AnnotationCallout.Cloud,
+            Pts = [new(300, 220), new(400, 260), new(260, 240), new(100, 160)],
+            TextBoxWidth = 100, TextBoxHeight = 40, CalloutAttachment = CalloutAttachment.Left
+        };
+        if (kind > 0) spec.Pts.Add(new(200, 260));
+        if (kind == 2) spec.Pts.Add(new(90, 260));
+        var shape = spec.Pts.ToArray();
+        Assert.True(AnnotationCalloutGeometry.AddLeader(spec, new(80, 300)));
+        Assert.True(AnnotationCalloutGeometry.AddLeader(spec, new(520, 220)));
+        var leaders = AnnotationCalloutGeometry.Leaders(spec).ToArray();
+        Assert.Equal(3, leaders.Length);
+        Assert.Equal(leaders[0][1], leaders[1][1]);
+        Assert.NotEqual(leaders[0][0], leaders[2][0]);
+        Assert.Equal(shape.Length, spec.ShapePointCount);
+        Assert.Equal(kind == 2, spec.HasPolygonCloud);
+        int handle = AnnotationCalloutGeometry.AttachmentControlIndex(spec) + 1;
+        Assert.Equal(1, AnnotationCalloutGeometry.LeaderAtControl(spec, handle));
+        AnnotationCalloutGeometry.MoveControl(spec, handle, new(105, 305));
+        Assert.Equal(new PdfPoint(105, 305), AnnotationCalloutGeometry.Leaders(spec).ElementAt(1)[2]);
+        Assert.True(AnnotationCalloutGeometry.RemoveLeader(spec, 0));
+        Assert.Equal(0, AnnotationCalloutGeometry.LeaderAtControl(spec, handle));
+        Assert.False(AnnotationCalloutGeometry.VisibleControl(spec, 0));
+        var copy = JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(spec))!;
+        Assert.Equal(2, AnnotationCalloutGeometry.Leaders(copy).Count());
+        Assert.True(AnnotationCalloutGeometry.RemoveLeader(copy, 1));
+        Assert.True(AnnotationCalloutGeometry.RemoveLeader(copy, 0));
+        Assert.Empty(AnnotationCalloutGeometry.Leaders(copy));
+        Assert.Equal(shape, copy.Pts.ToArray());
+        Assert.True(AnnotationCalloutGeometry.AddLeader(copy, new(600, 180)));
+        Assert.Single(AnnotationCalloutGeometry.Leaders(copy));
+        Assert.Equal(kind == 2, copy.HasPolygonCloud);
+        copy.Locked = true;
+        Assert.False(AnnotationCalloutGeometry.AddLeader(copy, new(70, 40)));
+        Assert.False(AnnotationCalloutGeometry.RemoveLeader(copy, 0));
+    }
+
+    [Fact]
+    public void CloudVertexEditingNeverTreatsArrowTipsAsVertices()
+    {
+        var spec = new AnnotSpec
+        {
+            Type = "text", Callout = AnnotationCallout.Cloud,
+            Pts = [new(300, 220), new(400, 260), new(260, 240), new(100, 160), new(200, 260), new(90, 260)],
+            TextBoxWidth = 100, TextBoxHeight = 40
+        };
+        var tip = new PdfPoint(600, 550);
+        Assert.True(AnnotationCalloutGeometry.AddLeader(spec, tip));
+        Assert.Equal(3, AnnotationCurveGeometry.Vertices(spec).Count);
+        Assert.False(AnnotationCurveGeometry.RemoveVertex(spec, 2));
+        Assert.True(AnnotationCurveGeometry.InsertVertex(spec, 0, new(150, 210)));
+        Assert.True(AnnotationCurveGeometry.RemoveVertex(spec, 1));
+        Assert.Equal(tip, spec.Pts[^1]);
+        Assert.Equal(3, AnnotationCalloutGeometry.CloudCorners(spec).Length);
+    }
+
+    [Fact]
+    public void RevuCanRepeatDefaultColorAndLineHeightOnTextRuns()
+    {
+        const string rich = "<body><p><span style='color:#FF0000; line-height:25.3pt; font-size:22pt'>Test</span></p></body>";
+        Assert.True(BluebeamCalloutInterop.TryReadUniformTypeface(rich, ("KaiTi", 22), out _, 0xffff0000));
+        Assert.False(BluebeamCalloutInterop.TryReadUniformTypeface(rich, ("KaiTi", 22), out _, 0xff00ff00));
+    }
+
+    [Theory]
+    [InlineData(.1)]
+    [InlineData(.5)]
+    [InlineData(1)]
+    public void HatchPresetsRemainDistinctAtSmallScales(double scale)
+    {
+        Assert.Equal(0.3, new AnnotSpec().Thickness * 25.4 / 72, 6);
+        double[] widths = [HatchPatternOps.FineWidth, .8, 1.6, 2.6];
+        var pattern = HatchLibrary.Find("Hatch")!;
+        var cells = widths.Select(w => HatchPatternOps.RenderCellOps(pattern, 0xffff0000, 0, scale, w, 1));
+        Assert.Equal(widths.Length, cells.Distinct().Count());
+        foreach (double width in widths)
+            Assert.Equal(width * scale, HatchPatternOps.StrokeWidth(width, scale), 6);
     }
 
     private static void AssertPoint(PdfPoint expected, PdfPoint actual)

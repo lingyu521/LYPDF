@@ -432,7 +432,7 @@ public sealed partial class MainWindow
 	{
 		spec.ImageOutline = true;
 		spec.Color = AnnotationAciRed;
-		spec.Thickness = 0.5 / 25.4 * 72;
+		spec.Thickness = AnnotSpec.DefaultStrokePoints;
 	}
 
 	private void PropImageOutline_Changed(object sender, RoutedEventArgs e)

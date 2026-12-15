@@ -19,7 +19,7 @@ public static class AnnotationCurveGeometry
 	public static int VertexOffset(AnnotSpec spec) => spec.HasPolygonCloud ? AnnotationCalloutGeometry.CloudVertexStart : 0;
 
 	public static IReadOnlyList<PdfPoint> Vertices(AnnotSpec spec) => spec.HasPolygonCloud
-		? spec.Pts.GetRange(AnnotationCalloutGeometry.CloudVertexStart, spec.Pts.Count - AnnotationCalloutGeometry.CloudVertexStart)
+		? spec.Pts.GetRange(AnnotationCalloutGeometry.CloudVertexStart, spec.ShapePointCount - AnnotationCalloutGeometry.CloudVertexStart)
 		: spec.Pts;
 
 	public static bool Closed(AnnotSpec spec) => spec.Type == "polygon" || spec.HasPolygonCloud;
@@ -30,7 +30,7 @@ public static class AnnotationCurveGeometry
 			return true;
 		if (!Supports(spec) || segments.Count > MaxSegments)
 			return false;
-		int edges = spec.Pts.Count - VertexOffset(spec) - (Closed(spec) ? 0 : 1);
+		int edges = spec.ShapePointCount - VertexOffset(spec) - (Closed(spec) ? 0 : 1);
 		var used = new HashSet<int>();
 		return segments.All(segment => segment.Edge >= 0 && segment.Edge < edges && used.Add(segment.Edge) &&
 			IsPoint(segment.Control1) && IsPoint(segment.Control2));
@@ -254,7 +254,7 @@ public static class AnnotationCurveGeometry
 	{
 		if (spec.CurveSegments is not { Count: > 0 } segments || previous.Equals(next))
 			return;
-		int n = spec.Pts.Count - VertexOffset(spec);
+		int n = spec.ShapePointCount - VertexOffset(spec);
 		if (pathVertex < 0 || pathVertex >= n)
 			return;
 		int before = pathVertex == 0 && Closed(spec) ? n - 1 : pathVertex - 1;
@@ -345,7 +345,7 @@ public static class AnnotationCurveGeometry
 		var updated = spec.Pts.ToList();
 		updated.Insert(offset + edge + 1, point);
 		if (spec.HasPolygonCloud &&
-			!AnnotationCalloutGeometry.IsValidCloudPolygon(updated.Skip(offset).ToArray()))
+			!AnnotationCalloutGeometry.IsValidCloudPolygon(updated.Take(updated.Count - spec.ExtraLeaderCount).Skip(offset).ToArray()))
 			return false;
 		spec.Pts = updated;
 		ApplySegments(spec, list);
@@ -363,7 +363,7 @@ public static class AnnotationCurveGeometry
 		var updated = spec.Pts.ToList();
 		updated.RemoveAt(offset + pathVertex);
 		if (spec.HasPolygonCloud &&
-			!AnnotationCalloutGeometry.IsValidCloudPolygon(updated.Skip(offset).ToArray()))
+			!AnnotationCalloutGeometry.IsValidCloudPolygon(updated.Take(updated.Count - spec.ExtraLeaderCount).Skip(offset).ToArray()))
 			return false;
 		int before = pathVertex == 0 && closed ? n - 1 : pathVertex - 1;
 		var list = (spec.CurveSegments ?? []).Where(segment => segment.Edge != before && segment.Edge != pathVertex)

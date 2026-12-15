@@ -19,8 +19,10 @@ public static partial class AnnotPdfWriter
 			? AnnotationCalloutGeometry.CloudShape(spec) : null;
 		var cloud = cloudShape == null ? null : RevisionCloudGeometry.Create(cloudShape);
 		bool separateCloud = cloudShape != null && !combineCloudAppearance;
-		var leader = spec.HasCallout ? AnnotationCalloutGeometry.Leader(spec, cloud) : [];
-		var arrow = spec.HasCallout ? AnnotationCalloutGeometry.Arrow(spec, leader) : [];
+		var leaders = AnnotationCalloutGeometry.Leaders(spec, cloud, frame).ToArray();
+		var arrows = leaders.Select(path => AnnotationCalloutGeometry.Arrow(spec, path)).ToArray();
+		// ISO FreeText has one /CL. Keep all branches in the appearance and editable PV_Spec.
+		var leader = leaders.FirstOrDefault() ?? [];
 		var glyphOrigin = TextAnnotationGeometry.GlyphOrigin(spec);
 		var glyphs = spec.TextOutline?.Select(contour => contour.Select(p =>
 			new PdfPoint(glyphOrigin.X + p.X * spec.FontSize, glyphOrigin.Y + p.Y * spec.FontSize)).ToArray()).ToArray() ?? [];
@@ -36,7 +38,7 @@ public static partial class AnnotPdfWriter
 		var cloudBoundary = cloud == null && cloudShape is { CurveSegments.Count: > 0 }
 			? AnnotationCurveGeometry.Sample(cloudShape) : cloudCorners;
 		var layout = FreeTextLayout.Create(spec, frame.Select(ToPdf).ToArray(), margin,
-			leader.Concat(arrow).Concat(glyphs.SelectMany(contour => contour))
+			leaders.SelectMany(path => path).Concat(arrows.SelectMany(path => path)).Concat(glyphs.SelectMany(contour => contour))
 				.Concat(separateCloud ? [] : cloudBoundary).Select(ToPdf));
 		var bounds = layout.Bounds;
 		if (PdfiumNative.FPDFAnnot_SetRect(annotation, ref bounds) == 0)
@@ -44,12 +46,13 @@ public static partial class AnnotPdfWriter
 		WriteFreeTextProperties(annotation, spec, strokeWidth);
 
 		var ops = new StringBuilder();
-		if (leader.Length != 0)
-			Stroke(DrawPath(leader, false), spec.EffectiveCalloutStrokeColor, styled: true);
+		foreach (var path in leaders)
+			Stroke(DrawPath(path, false), spec.EffectiveCalloutStrokeColor, styled: true);
 		if (cloudShape != null && !separateCloud)
 			Stroke(CloudPath(), cloudShape.Color, styled: false, widthOverride: cloudShape.Thickness);
-		if (arrow.Count != 0)
+		foreach (var arrow in arrows)
 		{
+			if (arrow.Count == 0) continue;
 			if (spec.Arrow is ArrowStyles.Hollow or ArrowStyles.HollowCircle)
 				Stroke(Path(arrow, spec.Arrow == ArrowStyles.HollowCircle), spec.EffectiveCalloutStrokeColor, styled: false);
 			else
@@ -77,11 +80,11 @@ public static partial class AnnotPdfWriter
 				var point = ToPdf(p);
 				return new PdfiumNative.FS_POINTF { x = (float)point.X, y = (float)point.Y };
 			}).ToArray();
-		string ending = spec.Arrow == ArrowStyles.Hollow ? "OpenArrow" : LineEndingName(spec.Arrow, IsFilledEnding(spec.Arrow));
+		string ending = leader.Length == 0 ? "None" : spec.Arrow == ArrowStyles.Hollow ? "OpenArrow" : LineEndingName(spec.Arrow, IsFilledEnding(spec.Arrow));
 		var insets = layout.Insets;
 		if (PdfiumNative.FPDFAnnot_SetLypdfFreeTextLayout(annotation, in insets, Math.Clamp(spec.TextAlignment, 0, 2),
 			standardLeader, (nuint)standardLeader.Length, ending,
-			spec.Arrow == ArrowStyles.None ? 0 : (float?)spec.CalloutArrowScale ?? RevuArrowScale(spec.Arrow, strokeWidth),
+			leader.Length == 0 || spec.Arrow == ArrowStyles.None ? 0 : (float?)spec.CalloutArrowScale ?? RevuArrowScale(spec.Arrow, strokeWidth),
 			layout.Rotation, layout.FormBox, layout.FormMatrix) == 0)
 			throw new IOException("Cannot write the PDF text annotation layout.");
 

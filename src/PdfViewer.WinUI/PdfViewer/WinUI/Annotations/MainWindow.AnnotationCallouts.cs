@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using PdfViewer.Annotations;
 using PdfViewer.Localization;
+using PdfViewer.UndoRedo;
 using Point = Windows.Foundation.Point;
 
 namespace PdfViewer.WinUI;
@@ -25,7 +26,8 @@ public sealed partial class MainWindow
 
 	private static AnnotSpec PrepareCalloutWrite(AnnotSpec spec)
 	{
-		if (!spec.HasCallout || spec.CalloutPortPosition == null || spec.TextOutline is { Count: > 0 } ||
+		if (spec.Type != "text" || (spec.HasCallout && spec.CalloutPortPosition == null) ||
+			spec.RasterBgra != null || spec.TextOutline is { Count: > 0 } ||
 			string.IsNullOrWhiteSpace(spec.Text))
 			return spec;
 		var options = AnnotPdfReader.JsonOptions;
@@ -162,7 +164,12 @@ public sealed partial class MainWindow
 			DrawCalloutCloudOutline(layer, shape, cloud, opacity);
 		}
 
-		var leader = AnnotationCalloutGeometry.Leader(spec, cloud, frame);
+		foreach (var leader in AnnotationCalloutGeometry.Leaders(spec, cloud, frame))
+			DrawLeader(layer, spec, leader, opacity);
+	}
+
+	private void DrawLeader(Canvas layer, AnnotSpec spec, IReadOnlyList<PdfPoint> leader, double opacity)
+	{
 		AddCalloutPath(layer, spec, leader, closed: false, styled: true, opacity, color: spec.EffectiveCalloutStrokeColor);
 		var arrow = AnnotationCalloutGeometry.Arrow(spec, leader);
 		if (arrow.Count != 0)
@@ -249,6 +256,7 @@ public sealed partial class MainWindow
 		}
 		for (int i = 0; i < controls.Count; i++)
 		{
+			if (!AnnotationCalloutGeometry.VisibleControl(spec, i)) continue;
 			Shape grip = i == attachment
 				? new Rectangle { RenderTransformOrigin = new Point(0.5, 0.5),
 					RenderTransform = new RotateTransform { Angle = 45 } } : new Ellipse();
@@ -271,6 +279,7 @@ public sealed partial class MainWindow
 		double tolerance = 7;
 		for (int i = 0; i < controls.Count; i++)
 		{
+			if (!AnnotationCalloutGeometry.VisibleControl(spec, i)) continue;
 			double distance = Dist(toDip(controls[i]), point);
 			if (distance <= tolerance)
 			{
@@ -294,9 +303,13 @@ public sealed partial class MainWindow
 			if (Near(cloud?.Sample().ToArray() ?? boundary, true, 4 + shape.Thickness / 2))
 				return true;
 		}
-		var leader = AnnotationCalloutGeometry.Leader(spec, cloud);
-		var arrow = AnnotationCalloutGeometry.Arrow(spec, leader);
-		return Near(leader, false, tolerance) || Near(arrow, spec.Arrow != ArrowStyles.Hollow, tolerance);
+		foreach (var leader in AnnotationCalloutGeometry.Leaders(spec, cloud))
+		{
+			var arrow = AnnotationCalloutGeometry.Arrow(spec, leader);
+			if (Near(leader, false, tolerance) || Near(arrow, spec.Arrow != ArrowStyles.Hollow, tolerance))
+				return true;
+		}
+		return false;
 
 		bool Near(IReadOnlyList<PdfPoint> path, bool closed, double radius)
 		{
@@ -304,6 +317,109 @@ public sealed partial class MainWindow
 				if (DistToSeg(point.X, point.Y, path[(i + path.Count - 1) % path.Count], path[i]) <= radius)
 					return true;
 			return false;
+		}
+	}
+
+	private AnnotationVertexContext? _pendingLeader;
+
+	private int LeaderAtPoint(AnnotSpec spec, PdfPoint point)
+	{
+		var cloud = spec.Callout == AnnotationCallout.Cloud
+			? RevisionCloudGeometry.Create(AnnotationCalloutGeometry.CloudShape(spec)) : null;
+		double distance = 7 / DrawingPixelsPerPoint + spec.Thickness / 2;
+		int nearest = -1, index = 0;
+		foreach (var line in AnnotationCalloutGeometry.Leaders(spec, cloud))
+		{
+			for (int i = line.Length - 1; i > 0; --i)
+			{
+				var d = DistToSeg(point.X, point.Y, line[i - 1], line[i]);
+				if (d < distance)
+				{
+					distance = d;
+					nearest = index;
+				}
+			}
+			index++;
+		}
+		return nearest;
+	}
+
+	private void BeginAddLeader(AnnotationVertexContext context)
+	{
+		if (!AnnotationVertexContextCurrent(context) || _annotTool != null) return;
+		_pendingLeader = context;
+		Scroller.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+		TxtStatus.Text = UiText.L("单击放置引线箭头，Esc 取消");
+	}
+
+	private void CancelAddLeader()
+	{
+		if (_pendingLeader == null) return;
+		_pendingLeader = null;
+		StampGhostLayer.Children.Clear();
+		UpdateStatus();
+	}
+
+	private bool HandlePendingLeader(Point position, bool place)
+	{
+		if (_pendingLeader is not { } context) return false;
+		if (!AnnotationVertexContextCurrent(context) || _annotTool != null)
+		{
+			CancelAddLeader();
+			return false;
+		}
+		StampGhostLayer.Children.Clear();
+		if (!InContentBox(position)) return true;
+		var (x, y) = ToPagePt(position);
+		var tip = new PdfPoint(x, y);
+		if (place)
+		{
+			CancelAddLeader();
+			ChangeLeader(context, tip, -1);
+		}
+		else
+		{
+			StampGhostLayer.RenderTransform = AnnotLayer.RenderTransform;
+			StampGhostLayer.Opacity = 1;
+			DrawLeader(StampGhostLayer, context.Target, AnnotationCalloutGeometry.Branch(context.Target, tip), .7);
+		}
+		return true;
+	}
+
+	private sealed record LeaderState(PdfPoint[] Points, CalloutAttachment Attachment, int Extra, bool Removed)
+	{
+		public static LeaderState Read(AnnotSpec spec) =>
+			new(spec.Pts.ToArray(), spec.CalloutAttachment, spec.ExtraLeaderCount, spec.PrimaryLeaderRemoved);
+	}
+
+	private void ChangeLeader(AnnotationVertexContext context, PdfPoint tip, int index)
+	{
+		if (!AnnotationVertexContextCurrent(context)) return;
+		var spec = context.Target;
+		var session = context.Session;
+		int page = context.Page;
+		string id = spec.Id;
+		var before = LeaderState.Read(spec);
+		if (!(index < 0 ? AnnotationCalloutGeometry.AddLeader(spec, tip)
+						: AnnotationCalloutGeometry.RemoveLeader(spec, index))) return;
+		var after = LeaderState.Read(spec);
+		string label = index < 0 ? UiText.L("添加引线") : UiText.L("删除引线");
+		session.Undo.Push(new LambdaCommand(label, _ => Apply(after), _ => Apply(before)));
+		Apply(after);
+		TxtStatus.Text = UiText.LF($"{label}（可撤销）");
+
+		void Apply(LeaderState state)
+		{
+			if (!session.AnnotsByPage.TryGetValue(page, out var list) ||
+				list.FirstOrDefault(s => s.Id == id) is not { } target) return;
+			target.Pts = state.Points.ToList();
+			target.CalloutAttachment = state.Attachment;
+			target.ExtraLeaderCount = state.Extra;
+			target.PrimaryLeaderRemoved = state.Removed;
+			if (session != _s) return;
+			RefreshCommittedGeometry(target);
+			RefreshPropPanel();
+			UpdateStatus();
 		}
 	}
 }

@@ -129,7 +129,7 @@ public sealed class AnnotationControlPointIndex
 			return pts.ToArray();
 		}
 		if (annotation.HasCallout)
-			return [.. TextAnnotationGeometry.Frame(annotation), .. AnnotationCalloutGeometry.Controls(annotation)];
+			return [.. TextAnnotationGeometry.Frame(annotation), .. AnnotationCalloutGeometry.Controls(annotation).Where((_, i) => AnnotationCalloutGeometry.VisibleControl(annotation, i))];
 		bool flag;
 		switch (annotation.Type)
 		{

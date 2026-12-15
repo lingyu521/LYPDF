@@ -2129,7 +2129,7 @@ public sealed partial class MainWindow : Window
 
 	private uint _annotHighlight = 4294967040u;
 
-	private double _annotThickness = 0.4252;
+	private double _annotThickness = AnnotSpec.DefaultStrokePoints;
 
 	private double _annotFillOpacity = 0.35;
 
@@ -7168,6 +7168,8 @@ public sealed partial class MainWindow : Window
 				hashCode.Add(item2.TextFrameColor);
 				hashCode.Add(item2.Callout);
 				hashCode.Add(item2.CalloutAttachment);
+				hashCode.Add(item2.PrimaryLeaderRemoved);
+				hashCode.Add(item2.ExtraLeaderCount);
 				hashCode.Add(item2.TextAlignment);
 				hashCode.Add(item2.TextVerticalAlignment);
 				hashCode.Add(item2.TextBoxMinHeight);
@@ -7248,7 +7250,7 @@ public sealed partial class MainWindow : Window
 	{
 		_annotationVertexContext = null;
 		if (_selSpec is { } selected && (selected.Type is "polyline" or "polygon" ||
-			selected.HasCallout && selected.Callout == AnnotationCallout.Cloud))
+			selected.HasCallout))
 		{
 			var (x, y) = ToPagePt(contentPoint);
 			_annotationVertexContext = NewAnnotationVertexContext(selected, new PdfPoint(x, y));
@@ -7281,9 +7283,8 @@ public sealed partial class MainWindow : Window
 		if (target.HasCallout)
 		{
 			if (target.HasPolygonCloud)
-				return points.Take(AnnotationCalloutGeometry.CloudVertexStart)
-					.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y)) &&
-					AnnotationCalloutGeometry.IsValidCloudPolygon(points.Skip(AnnotationCalloutGeometry.CloudVertexStart).ToArray());
+				return points.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y)) &&
+					AnnotationCalloutGeometry.IsValidCloudPolygon(points.Take(points.Count - target.ExtraLeaderCount).Skip(AnnotationCalloutGeometry.CloudVertexStart).ToArray());
 			return points.Count == target.Pts.Count && points.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y)) &&
 				(target.Callout != AnnotationCallout.Cloud ||
 				 (Math.Abs(points[4].X - points[3].X) >= AnnotationCalloutGeometry.MinimumCloudSide &&
@@ -7360,7 +7361,8 @@ public sealed partial class MainWindow : Window
 		PdfPoint item2 = default;
 		PdfPoint[] before = context.Before;
 		int start = context.Target.HasPolygonCloud ? AnnotationCalloutGeometry.CloudVertexStart : 0;
-		int num2 = context.Target.Type == "polygon" || context.Target.HasPolygonCloud ? before.Length : before.Length - 1;
+		int shapeCount = context.Target.ShapePointCount;
+		int num2 = context.Target.Type == "polygon" || context.Target.HasPolygonCloud ? shapeCount : shapeCount - 1;
 		double num3 = AnnotationVertexCoordinateTolerance(before);
 		Windows.Foundation.Point a = ToDip(context.Point);
 		for (int i = start; i < num2; i++)
@@ -7379,7 +7381,7 @@ public sealed partial class MainWindow : Window
 				continue;
 			}
 			PdfPoint b = before[i];
-			PdfPoint b2 = before[i + 1 < before.Length ? i + 1 : start];
+			PdfPoint b2 = before[i + 1 < shapeCount ? i + 1 : start];
 			double num4 = b2.X - b.X;
 			double num5 = b2.Y - b.Y;
 			double num6 = num4 * num4 + num5 * num5;
@@ -7409,7 +7411,7 @@ public sealed partial class MainWindow : Window
 		double num = 12.0;
 		Windows.Foundation.Point a = ToDip(context.Point);
 		int start = context.Target.HasPolygonCloud ? AnnotationCalloutGeometry.CloudVertexStart : 0;
-		for (int i = start; i < context.Before.Length; i++)
+		for (int i = start; i < context.Target.ShapePointCount; i++)
 		{
 			double num2 = Dist(a, ToDip(context.Before[i]));
 			if (num2 <= num)
@@ -7437,7 +7439,7 @@ public sealed partial class MainWindow : Window
 			_geomDrag == GeomDrag.None && !_annotDragging && _polyPts.Count == 0 &&
 			AnnotationVertexCountCanChange(context.Target);
 		bool enabled = canChange && (!selected.HasPolygonCloud ||
-			context!.Before.Length - AnnotationCalloutGeometry.CloudVertexStart < AnnotationCalloutGeometry.MaximumCloudVertices) &&
+			context!.Before.Length - context.Target.ExtraLeaderCount - AnnotationCalloutGeometry.CloudVertexStart < AnnotationCalloutGeometry.MaximumCloudVertices) &&
 			AnnotationVertexEdgeAt(context!).Index >= 0;
 		bool enabled2 = canChange && AnnotationVertexAt(context!) >= 0 &&
 			context!.Before.Length > MinimumAnnotationVertexPointCount(context.Target);
@@ -7454,7 +7456,7 @@ public sealed partial class MainWindow : Window
 	}
 
 	private static int MinimumAnnotationVertexPointCount(AnnotSpec spec) => spec.HasPolygonCloud
-		? AnnotationCalloutGeometry.CloudVertexStart + 3 : spec.Type == "polygon" ? 3 : 2;
+		? AnnotationCalloutGeometry.CloudVertexStart + 3 + spec.ExtraLeaderCount : spec.Type == "polygon" ? 3 : 2;
 
 	private bool ChangeAnnotationVertex(AnnotationVertexContext? context, bool remove)
 	{
@@ -13884,6 +13886,7 @@ public sealed partial class MainWindow : Window
 
 	private void DocumentKeyboard_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
 	{
+		if (e.Key == VirtualKey.Escape && _pendingLeader != null) { CancelAddLeader(); e.Handled = true; return; }
 		if (e.Handled || _doc == null || DocumentKeyboardEditingFocus())
 		{
 			return;
@@ -15071,6 +15074,14 @@ public sealed partial class MainWindow : Window
 		}
 		var priorSelection = _selSpec;
 		int num = HitTestVertex(contentPt);
+		int branchIndex = priorSelection is { HasCallout: true } && num >= 0 && DrawingShiftDown
+			? AnnotationCalloutGeometry.LeaderAtControl(priorSelection, num) : -1;
+		if (branchIndex >= 0 &&
+			NewAnnotationVertexContext(priorSelection!, default) is { } branch && AnnotationVertexContextCurrent(branch))
+		{
+			ChangeLeader(branch, default, branchIndex);
+			return true;
+		}
 		bool curveControlDown = curveControlOverride ?? AnnotationControlDown();
 		if (!curveControlDown && priorSelection is { Arc: not null } && num >= 0)
 		{
@@ -15636,8 +15647,9 @@ public sealed partial class MainWindow : Window
 		{
 			if (s.Callout == AnnotationCallout.Cloud)
 				cloud = RevisionCloudGeometry.Create(AnnotationCalloutGeometry.CloudShape(s));
-			var leader = AnnotationCalloutGeometry.Leader(s, cloud);
-			points = points.Concat(leader).Concat(s.Pts.Skip(AnnotationCalloutGeometry.CloudVertexStart));
+			points = points.Concat(AnnotationCalloutGeometry.Leaders(s, cloud).SelectMany(path => path));
+			if (s.Callout == AnnotationCallout.Cloud)
+				points = points.Concat(AnnotationCalloutGeometry.CloudCorners(s));
 		}
 		foreach (PdfPoint pt in points)
 			Include(pt);
@@ -18467,7 +18479,7 @@ public sealed partial class MainWindow : Window
 		{
 			double num3 = scale * item3;
 			double dot = ((a.FillDotSize <= 0.0) ? 1.0 : a.FillDotSize) * item3;
-			double lwPx = Math.Max(0.5, a.FillLineWidth * num3);
+			double lwPx = HatchPatternOps.StrokeWidth(a.FillLineWidth, num3);
 			HatchRaster.DrawPattern(array, item, item2, pat, num3, lwPx, dot, ToColor(a.HatchColor), byte.MaxValue, shapeType == 1);
 		}
 		switch (shapeType)
@@ -20246,7 +20258,7 @@ public sealed partial class MainWindow : Window
 		];
 		annotSpec.Pts = list;
 		annotSpec.Color = AnnotationAciRed;
-		annotSpec.Thickness = 1.0 / 25.4 * 72;
+		annotSpec.Thickness = AnnotSpec.DefaultStrokePoints;
 		annotSpec.Arrow = ArrowStyles.Filled30;
 		annotSpec.LineStyle = LineStyles.Solid;
 		annotSpec.Created = DateTime.Now;
@@ -22867,6 +22879,7 @@ public sealed partial class MainWindow : Window
 
 	private async void Scroller_RightTapped(object sender, RightTappedRoutedEventArgs e)
 	{
+		if (_pendingLeader != null) { CancelAddLeader(); e.Handled = true; return; }
 		_externalAnnotationOrder = null;
 		if (_doc == null)
 		{
@@ -23065,6 +23078,14 @@ public sealed partial class MainWindow : Window
 		bool flag3 = selected.All(((int Page, AnnotSpec Spec) a) => !a.Spec.Locked);
 		bool flag4 = selected.Select(((int Page, AnnotSpec Spec) a) => a.Page).Distinct().Count() == 1;
 		bool enabled = (flag2 & flag4) && (selected.Count == 1 || (selected.Select(((int Page, AnnotSpec Spec) a) => a.Spec.GroupId).Distinct().Count() == 1 && !string.IsNullOrWhiteSpace(selected[0].Spec.GroupId)));
+		if (!fromList && _annotationVertexContext is { Target.HasCallout: true } callout && AnnotationVertexContextCurrent(callout))
+		{
+			Add(UiText.L("添加引线"), () => BeginAddLeader(callout), callout.Target.ExtraLeaderCount < AnnotationCalloutGeometry.MaximumExtraLeaders);
+			int leaderIndex = LeaderAtPoint(callout.Target, callout.Point);
+			if (leaderIndex >= 0)
+				Add(UiText.L("删除引线"), () => ChangeLeader(callout, default, leaderIndex), true);
+			menu.Items.Add(new MenuFlyoutSeparator());
+		}
 		Add(UiText.L("剪切批注"), () => RunWindowCommand(() => CutAnnotationsAsync(fromList)), CanCutAnnotations(fromList), "Ctrl+X");
 		Add(UiText.L("复制批注"), () =>
 		{
@@ -26770,6 +26791,7 @@ public sealed partial class MainWindow : Window
 
 	private void GoToPage(int page)
 	{
+		CancelAddLeader();
 		if (_doc != null)
 		{
 			page = Math.Clamp(page, 0, _doc.PageCount - 1);
@@ -27168,15 +27190,25 @@ public sealed partial class MainWindow : Window
 		PropLineStyle.Items.Add(_importedLineStyleItem);
 		(string, double)[] array = new (string, double)[4]
 		{
-			(UiText.L("细"), 0.5),
+			(UiText.L("细"), HatchPatternOps.FineWidth),
 			(UiText.L("标准"), 0.8),
-			(UiText.L("粗"), 1.2),
-			(UiText.L("加粗"), 2.0)
+			(UiText.L("粗"), 1.6),
+			(UiText.L("加粗"), 2.6)
 		};
 		for (int num = 0; num < array.Length; num++)
 		{
 			var (text, value) = array[num];
-			PropFillLineWidth.Items.Add(MakeDoubleItem(text, value));
+			var item = MakeDoubleItem(text, value);
+			var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+			var label = new TextBlock { Text = text };
+			row.Children.Add(label);
+			row.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle
+			{
+				Width = 22, Height = Math.Max(1, value * 3), Fill = label.Foreground, VerticalAlignment = VerticalAlignment.Center
+			});
+			item.Content = row;
+			Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, text);
+			PropFillLineWidth.Items.Add(item);
 		}
 		_propUpdating = false;
 		SelectArrowItem(PropArrow, _annotArrow);
@@ -28666,6 +28698,7 @@ public sealed partial class MainWindow : Window
 			{
 				ColorArgb = ((PdfContentOps.A(a.Color) == 0) ? ((int?)null) : new int?((int)ToArgbInt(a.Color))),
 				Thickness = a.Thickness,
+				ExplicitStrokePreset = true,
 				LineStyle = a.LineStyle.ToString(),
 				CloudIntensity = a.CloudIntensity,
 				FillStyle = a.FillStyle.ToString(),
@@ -28703,6 +28736,20 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		AnnoStyleDefault? annoStyleDefault = AnnoDefaultStore.Get(a.Type);
+		// Interpret the former stock pen in memory. Leave the user's preset file and existing PDFs intact.
+		bool legacyPen = annoStyleDefault is { ExplicitStrokePreset: false } &&
+			Math.Abs(annoStyleDefault.Thickness - 0.4252) < 0.0001;
+		bool defaultPolygon = a.Type == "polygon" && a.Measurement == null &&
+			(annoStyleDefault is not { UseSavedFillPattern: true } ||
+			 legacyPen && annoStyleDefault is { FillStyle: nameof(FillStyles.Hatch), FillLineWidth: 0.8,
+				 HatchColorArgb: null or -65536, FillColorArgb: null or -256, FillScale: null, UseCalibratedHatch: false });
+		if (defaultPolygon)
+		{
+			a.FillColor = 0;
+			a.HatchColor = 0xFFFF0000;
+			a.FillStyle = FillStyles.Hatch;
+			a.FillLineWidth = HatchPatternOps.FineWidth;
+		}
 		if (type is "rect" or "ellipse" or "polygon")
 			a.IsFillHighlight = annoStyleDefault is not { UseSavedFillHighlight: true } || annoStyleDefault.IsFillHighlight;
 		if (annoStyleDefault == null)
@@ -28715,7 +28762,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (annoStyleDefault.Thickness > 0.0)
 		{
-			a.Thickness = annoStyleDefault.Thickness;
+			a.Thickness = legacyPen ? AnnotSpec.DefaultStrokePoints : annoStyleDefault.Thickness;
 		}
 		if (annoStyleDefault.LineStyle != null && Enum.TryParse<LineStyles>(annoStyleDefault.LineStyle, out var result) &&
 			(result != LineStyles.RevisionCloud || RevisionCloudGeometry.Supports(a)) &&
@@ -28745,7 +28792,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (a.Type is "rect" or "ellipse" or "polygon")
 		{
-			// Legacy shape presets fall back to no pattern until the user saves a new default.
+			if (defaultPolygon) return;
 			if (annoStyleDefault.UseSavedFillPattern && Enum.TryParse<FillStyles>(annoStyleDefault.FillStyle, out var result2))
 			{
 				a.FillStyle = result2;
@@ -38918,6 +38965,7 @@ public sealed partial class MainWindow : Window
 
 	private void Scroller_PointerPressed(object sender, PointerRoutedEventArgs e)
 	{
+		if (_pendingLeader != null && e.GetCurrentPoint(Scroller).Properties.IsLeftButtonPressed && HandlePendingLeader(e.GetCurrentPoint(ContentHost).Position, true)) { e.Handled = true; return; }
 		if (_annotationMovePointer.HasValue || _geometryControlPointer.HasValue)
 			return; // The captured pointer owns this move until release or cancellation.
 		_linkClick = null;
@@ -39282,6 +39330,7 @@ public sealed partial class MainWindow : Window
 
 	private void Scroller_PointerMoved(object sender, PointerRoutedEventArgs e)
 	{
+		if (_pendingLeader != null && HandlePendingLeader(e.GetCurrentPoint(ContentHost).Position, false)) { e.Handled = true; return; }
 		if ((_annotationMovePointer ?? _geometryControlPointer) is { } pointer && pointer != e.Pointer.PointerId)
 			return;
 		UpdateReadingLinkPress(e);

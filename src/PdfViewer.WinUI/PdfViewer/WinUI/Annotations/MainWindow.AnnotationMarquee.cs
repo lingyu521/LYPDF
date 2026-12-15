@@ -313,17 +313,19 @@ public sealed partial class MainWindow
 				{
 					var cloudShape = annotation.Callout == AnnotationCallout.Cloud ? AnnotationCalloutGeometry.CloudShape(annotation) : null;
 					var cloud = cloudShape == null ? null : RevisionCloudGeometry.Create(cloudShape);
-					var leader = AnnotationCalloutGeometry.Leader(annotation, cloud);
-					var route = annotation.LineStyle == LineStyles.Wavy
-						? AnnotationStrokeGeometry.Wave(leader, closed: false, annotation.Thickness) : (IReadOnlyList<PdfPoint>)leader;
-					if (Decide(Path(route, stroke: radius)))
-						return !containsOnly;
-					if (annotation.Callout == AnnotationCallout.Arrow)
+					foreach (var leader in AnnotationCalloutGeometry.Leaders(annotation, cloud))
 					{
-						var ending = AnnotationCalloutGeometry.Arrow(annotation, leader);
-						bool filledArrow = annotation.Arrow is not (ArrowStyles.Hollow or ArrowStyles.HollowCircle);
-						if (Decide(Path(ending, annotation.Arrow != ArrowStyles.Hollow, filledArrow, radius)))
+						var route = annotation.LineStyle == LineStyles.Wavy
+							? AnnotationStrokeGeometry.Wave(leader, closed: false, annotation.Thickness) : (IReadOnlyList<PdfPoint>)leader;
+						if (Decide(Path(route, stroke: radius)))
 							return !containsOnly;
+						if (annotation.Callout == AnnotationCallout.Arrow)
+						{
+							var ending = AnnotationCalloutGeometry.Arrow(annotation, leader);
+							bool filledArrow = annotation.Arrow is not (ArrowStyles.Hollow or ArrowStyles.HollowCircle);
+							if (Decide(Path(ending, annotation.Arrow != ArrowStyles.Hollow, filledArrow, radius)))
+								return !containsOnly;
+						}
 					}
 					if (cloudShape != null)
 					{

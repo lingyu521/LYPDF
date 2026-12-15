@@ -119,7 +119,7 @@ internal static class HatchRaster
 								}
 								if (hatchEllipse.Stroke)
 								{
-									StrokeEllipsePx(buf, pw, ph, cx2, cy2, rx2, ry2, Math.Max(0.4, lwPx), fg, fa);
+									StrokeEllipsePx(buf, pw, ph, cx2, cy2, rx2, ry2, lwPx, fg, fa);
 								}
 							}
 						}
@@ -263,7 +263,7 @@ internal static class HatchRaster
 
 	public static void DrawSegmentPx(byte[] buf, int pw, int ph, double x1, double y1, double x2, double y2, double width, Color c, byte a)
 	{
-		double num = Math.Max(0.5, width / 2.0);
+		double num = Math.Max(0.0, width / 2.0);
 		int val = (int)Math.Floor(Math.Min(x1, x2) - num - 1.0);
 		int val2 = (int)Math.Ceiling(Math.Max(x1, x2) + num + 1.0);
 		int val3 = (int)Math.Floor(Math.Min(y1, y2) - num - 1.0);
@@ -275,7 +275,7 @@ internal static class HatchRaster
 		double num2 = x2 - x1;
 		double num3 = y2 - y1;
 		double num4 = num2 * num2 + num3 * num3;
-		double num5 = num * num;
+		double num5 = (num + 0.5) * (num + 0.5);
 		for (int i = val3; i <= val4; i++)
 		{
 			for (int j = val; j <= val2; j++)
@@ -302,9 +302,11 @@ internal static class HatchRaster
 					double num11 = num7 - num9 * num3;
 					num8 = num10 * num10 + num11 * num11;
 				}
-				if (num8 <= num5)
+				if (num8 < num5)
 				{
-					BlendPixel(buf, pw, ph, j, i, c, a);
+					// Integrate coverage across the pixel even when the stroke is below one pixel.
+					double coverage = Math.Min(width, Math.Min(1, num + 0.5 - Math.Sqrt(num8)));
+					if (coverage > 0) BlendPixel(buf, pw, ph, j, i, c, (byte)Math.Round(a * coverage));
 				}
 			}
 		}
@@ -370,25 +372,22 @@ internal static class HatchRaster
 		{
 			return;
 		}
-		double num = Math.Max(0.5, width / 2.0);
+		double num = Math.Max(0.0, width / 2.0);
 		int num2 = Math.Max(0, (int)Math.Floor(cx - rx - num - 1.0));
 		int num3 = Math.Min(pw - 1, (int)Math.Ceiling(cx + rx + num + 1.0));
 		int num4 = Math.Max(0, (int)Math.Floor(cy - ry - num - 1.0));
 		int num5 = Math.Min(ph - 1, (int)Math.Ceiling(cy + ry + num + 1.0));
-		double num6 = rx + num;
-		double num7 = ry + num;
-		double num8 = Math.Max(0.0, rx - num);
-		double num9 = Math.Max(0.0, ry - num);
 		for (int i = num4; i <= num5; i++)
 		{
 			for (int j = num2; j <= num3; j++)
 			{
 				double num10 = (double)j + 0.5 - cx;
 				double num11 = (double)i + 0.5 - cy;
-				if (!(num10 * num10 / (num6 * num6) + num11 * num11 / (num7 * num7) > 1.0) && (!(num8 > 0.0) || !(num9 > 0.0) || !(num10 * num10 / (num8 * num8) + num11 * num11 / (num9 * num9) < 1.0)))
-				{
-					BlendPixel(buf, pw, ph, j, i, c, a);
-				}
+				double nx = num10 / rx, ny = num11 / ry;
+				double radius = Math.Sqrt(nx * nx + ny * ny);
+				double distance = radius > 1e-9 ? Math.Abs(radius - 1) * Math.Sqrt(num10 * num10 + num11 * num11) / radius : Math.Min(rx, ry);
+				double coverage = Math.Min(width, Math.Min(1, num + .5 - distance));
+				if (coverage > 0) BlendPixel(buf, pw, ph, j, i, c, (byte)Math.Round(a * coverage));
 			}
 		}
 	}
