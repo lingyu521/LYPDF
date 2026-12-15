@@ -1838,7 +1838,7 @@ public sealed partial class MainWindow
 		}
 	}
 
-	private WriteableBitmap? BuildMultiplyImage(AnnotSpec s, double x, double y, double w, double h, bool ellipse, double opacity)
+	private WriteableBitmap? BuildMultiplyImage(AnnotSpec s, bool ellipse, double opacity)
 	{
 		bool flag = PdfContentOps.A(s.FillColor) > 0;
 		bool flag2 = s.ExternalPattern != null;
@@ -1916,7 +1916,9 @@ public sealed partial class MainWindow
 			return null;
 		}
 		double num13 = Content?.XamlRoot?.RasterizationScale ?? 1.0;
-		double num14 = 1.3333333333333333 * _zoom * num13;
+		double num14 = Math.Min(1.3333333333333333 * _zoom * num13,
+			MultiplyFillPixels.MaxFragmentDimension / Math.Max(num3 - num, num4 - num2));
+		if (!double.IsFinite(num14) || num14 <= 0) return null;
 		int num15 = Math.Max(1, (int)Math.Round((num3 - num) * num14));
 		int num16 = Math.Max(1, (int)Math.Round((num4 - num2) * num14));
 		double num17 = Clamp01(s.FillOpacity) * Clamp01(opacity);
@@ -1988,10 +1990,8 @@ public sealed partial class MainWindow
 				switch (b3)
 				{
 				case 0:
-					array3[num26] = (byte)((double)(int)array[num34] * num19);
-					array3[num26 + 1] = (byte)((double)(int)array[num34 + 1] * num19);
-					array3[num26 + 2] = (byte)((double)(int)array[num34 + 2] * num19);
-					break;
+					// Empty hatch cells must not paint over lower markups.
+					continue;
 				case byte.MaxValue:
 					array3[num26] = (byte)((double)(b6 * array[num34] / 255) * num19);
 					array3[num26 + 1] = (byte)((double)(b5 * array[num34 + 1] / 255) * num19);

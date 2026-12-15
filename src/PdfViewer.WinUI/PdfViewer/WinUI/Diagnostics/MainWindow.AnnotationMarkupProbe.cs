@@ -100,7 +100,7 @@ public sealed partial class MainWindow
 				if (type == "polygon")
 					ApplyAnnoDefault(shape);
 				var preset = AnnoDefaultStore.Get(shape.Type);
-				RegionCheck(shape.IsFillHighlight == (preset is not { UseSavedFillHighlight: true } || preset.IsFillHighlight),
+				RegionCheck(shape.IsFillHighlight == (preset is { UseSavedFillHighlight: true, IsFillHighlight: true }),
 					$"{type} uses the new default and an explicit override");
 			}
 			var square = BuildSpec("rect", new PdfPoint(12, 15), new PdfPoint(85, 66))!;
@@ -164,14 +164,14 @@ public sealed partial class MainWindow
 			var pasted = AnnotsHere[^1];
 			foreach (var item in new[] { image, pasted })
 				RegionCheck(item.IsImageAnnotation && item.ImageOutline && item.Color == 0xFFFF0000 &&
-					Math.Abs(item.Thickness * 25.4 / 72 - 0.5) < 1e-6, "inserted and pasted images default to ACI red outline 0.5 mm");
+					Math.Abs(item.Thickness * 25.4 / 72 - 0.3) < 1e-6, "inserted and pasted images default to ACI red outline 0.3 mm");
 			BeginImageLeader(image);
 			var arrowPoint = new PdfPoint(117, 1090);
 			UpdateImageLeaderPreview(ToDip(arrowPoint));
 			RegionCheck(CommitImageLeader(ToDip(arrowPoint)), "create an image leader with the interactive entry point");
 			var leader = AnnotsHere.Single(item => item.Type == "polyline" && item.GroupId == image.GroupId);
 			RegionCheck(image.GroupId != null && leader.Color == 0xFFFF0000 &&
-				Math.Abs(leader.Thickness * 25.4 / 72 - 1) < 1e-6 && leader.Arrow == ArrowStyles.Filled30,
+				Math.Abs(leader.Thickness * 25.4 / 72 - 0.3) < 1e-6 && leader.Arrow == ArrowStyles.Filled30,
 				"image leader colour, width, arrow and grouping");
 
 			GoToFitPage(1);

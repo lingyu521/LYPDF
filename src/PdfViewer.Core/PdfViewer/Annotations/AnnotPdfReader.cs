@@ -310,7 +310,9 @@ public static class AnnotPdfReader
 					try
 					{
 						AnnotSpec? spec = ReadOwnedAnnotation(num2, assets);
-						if (appearance.DirectMarkups.TryGetValue(j, out string? group))
+						if (appearance.Images.TryGetValue(j, out var image))
+							spec = image.Create(num2, pageHeight);
+						else if (appearance.DirectMarkups.TryGetValue(j, out string? group))
 						{
 							spec = PdfDocument.ReadAdoptableMarkup(num2, pageHeight, inGroup: group != null)
 								?? throw new IOException("The external markup changed during loading.");

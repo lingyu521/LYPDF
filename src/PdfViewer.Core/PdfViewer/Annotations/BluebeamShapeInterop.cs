@@ -98,6 +98,8 @@ internal static class BluebeamShapeInterop
 			FillColor = (curvedPolygon || basic) && !cloud ? style.Fill : 0,
 			FillStyle = (curvedPolygon || basic) && !cloud && style.Fill != 0 ? FillStyles.Solid : FillStyles.None,
 			FillOpacity = style.FillOpacity >= 0 ? Math.Clamp(style.FillOpacity, 0, 1) : 1,
+			IsFillHighlight = (curvedPolygon || basic) && !cloud && style.Fill != 0 &&
+				AnnotPdfReader.StringValue(annotation, "BM", 64) == "Multiply",
 			GroupId = previous?.GroupId
 		};
 		if (!BluebeamCurveInterop.Read(annotation, spec, pageHeight))

@@ -181,6 +181,11 @@ public sealed partial class MainWindow
 		}
 		File.WriteAllText(Path.Combine(directory, "layout.json"), JsonSerializer.Serialize(new { layouts, wrappedCallouts }));
 		RegionCheck(wrappedCallouts > 0, "find a multiline callout");
+		if (_s.AnnotsByPage.Values.SelectMany(items => items).Any(s => s.IsImageAnnotation))
+		{
+			await VerifyManagedImagesAsync(pdf, directory, log);
+			return;
+		}
 		int attempted = 0, selected = 0, direct = 0, properties = 0, hand = 0;
 		var overlaps = new List<object>();
 		foreach (var image in images)

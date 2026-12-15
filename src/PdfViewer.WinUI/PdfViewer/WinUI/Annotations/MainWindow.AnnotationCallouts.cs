@@ -108,7 +108,7 @@ public sealed partial class MainWindow
 			Pts = [attach, attach, attach, .. _polyPts], Rotation = rotation,
 			TextFrame = true, TextWrapLineScale = 1.15, TextBoxMinWidth = width, TextBoxMinHeight = height, TextBoxWidth = width,
 			TextBoxHeight = height, TextVerticalAlignment = 1,
-			Color = _annotStroke, Thickness = _annotThickness, Arrow = cloud ? ArrowStyles.None : ArrowStyles.Hollow
+			Color = _annotStroke, Thickness = AnnotSpec.DefaultStrokePoints, Arrow = cloud ? ArrowStyles.None : ArrowStyles.Hollow
 		};
 		var target = AnnotationPlacement.Rotate(AnnotationCalloutGeometry.TargetCenter(spec), attach, -rotation);
 		double dx = target.X - attach.X;
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
 			var preview = new AnnotSpec
 			{
 				Type = "rect", Pts = [_annotFrom, hover], LineStyle = LineStyles.RevisionCloud,
-				Color = _annotStroke, Thickness = _annotThickness
+				Color = _annotStroke, Thickness = AnnotSpec.DefaultStrokePoints
 			};
 			DrawCalloutCloudOutline(StampGhostLayer, preview, RevisionCloudGeometry.Create(preview), 1);
 		}

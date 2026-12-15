@@ -1815,7 +1815,7 @@ public sealed partial class MainWindow
 						}
 						await Task.Delay(20);
 					}
-					WriteableBitmap image = BuildMultiplyImage(spec, 66.66666666666666, 106.66666666666666, 266.66666666666663, 213.33333333333331, ellipse: false, 1.0);
+					WriteableBitmap image = BuildMultiplyImage(spec, ellipse: false, 1.0);
 					Check(image != null, "全部文档/视图旋转必须有叠底图");
 					byte[] array2 = new byte[image.PixelWidth * image.PixelHeight * 4];
 					PixelWriter.ReadBack(image, array2);

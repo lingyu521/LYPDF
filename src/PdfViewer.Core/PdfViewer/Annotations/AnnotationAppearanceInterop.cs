@@ -10,6 +10,7 @@ internal sealed record AnnotationAppearanceUsage(HashSet<int> Native, HashSet<in
 {
 	// Only immutable membership data is cached. Each document snapshot gets independent specs.
 	internal Dictionary<int, string?> DirectMarkups { get; } = new();
+	internal Dictionary<int, RevuImageInterop> Images { get; } = new();
 }
 
 internal static class AnnotationAppearanceInterop

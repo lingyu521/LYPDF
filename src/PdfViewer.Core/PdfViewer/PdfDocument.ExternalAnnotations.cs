@@ -691,7 +691,8 @@ public sealed partial class PdfDocument
 			double? height = media.IsValid && media.Left == 0 && media.Bottom == 0 ? media.Top : null;
 			appearance = AnnotationAppearanceInterop.Classify(page, height);
 			if (height.HasValue && AllowsEditRecovery)
-				RevuMarkupInterop.Collect(page, height.Value, appearance);
+				RevuMarkupInterop.Collect(DocPtr, page, height.Value, appearance, RevuImageInterop.DocumentBudget -
+					_annotationAppearanceUsage.Values.Sum(v => v.Images.Values.Sum(image => image.Pixels.LongLength)));
 			_annotationAppearanceUsage.Add(index, appearance);
 		}
 		return appearance;

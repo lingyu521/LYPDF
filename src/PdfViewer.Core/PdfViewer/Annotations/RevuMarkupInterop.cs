@@ -16,7 +16,7 @@ internal static class RevuMarkupInterop
 		PdfiumNative.FPDFAnnot_HasKey(annotation, key) == 0 ||
 		SharedMarkupFields.ReadNumbers(annotation, key, 1) is [var degrees] && degrees % 360 == 0;
 
-	internal static void Collect(nint page, double height, AnnotationAppearanceUsage usage)
+	internal static void Collect(nint document, nint page, double height, AnnotationAppearanceUsage usage, long imageBudget)
 	{
 		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
 		if (count <= 0 || count > 100000) return;
@@ -61,7 +61,8 @@ internal static class RevuMarkupInterop
 				bool nested = PdfiumNative.FPDFAnnot_HasKey(a, "GroupNesting") != 0;
 				bool owned = AnnotPdfReader.HasOwnedMetadata(a);
 				bool standalone = !linked && !nested && !owned && id.Length == 16 &&
-					id.All(c => c is >= 'A' and <= 'Z') && HasRevuSubject(a);
+					id.All(c => c is >= 'A' and <= 'Z') && (HasRevuSubject(a) ||
+					AnnotPdfReader.StringValue(a, "IT", 64) == "SquareImage");
 				if (linked || nested || standalone)
 					items[i] = new(id, owned, nested, linked, standalone);
 			}
@@ -92,6 +93,14 @@ internal static class RevuMarkupInterop
 			try
 			{
 				if (item.Owned) return AnnotPdfReader.ReadOwnedAnnotation(a)?.GroupId == group;
+				if (group == null && PdfiumNative.FPDFAnnot_HasKey(a, "Image") != 0)
+				{
+					var image = RevuImageInterop.Read(document, page, a, imageBudget);
+					if (image == null) return false;
+					imageBudget -= image.Pixels.Length;
+					usage.Images.Add(slot, image);
+					return true;
+				}
 				return PdfiumNative.FPDFAnnot_HasKey(a, "AP") != 0 &&
 					PdfDocument.ReadAdoptableMarkup(a, height, inGroup: group != null) is { } spec && spec.Id == item.Id;
 			}

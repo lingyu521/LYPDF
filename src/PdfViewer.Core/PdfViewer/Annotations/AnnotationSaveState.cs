@@ -150,6 +150,29 @@ public sealed class AnnotationSaveState
 			edits.Sum(edit => edit.Deleted.Count), edits.Count);
 	}
 
+	// Updating only the rectangle preserves the original compressed /Image, its
+	// soft mask and /AP. Style or group edits use the normal LYPDF image writer.
+	private static bool TryMoveOriginalImage(nint page, int slot, double height, RevuImageInterop asset, AnnotSpec desired)
+	{
+		if (desired.Pts.Count != 2 || desired.Type != "stamp" || !desired.IsImageAnnotation) return false;
+		nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, slot);
+		if (annotation == 0) return false;
+		try
+		{
+			var original = asset.Create(annotation, height);
+			original.Pts = desired.Pts;
+			original.StampBox = desired.StampBox;
+			var hashes = new Dictionary<byte[], byte[]>();
+			if (!Entry.Capture(original, hashes).Matches(Entry.Capture(desired, hashes))) return false;
+			var rect = PdfContentOps.PtsToPdfRect(desired.Pts[0], desired.Pts[1], 0, height, 0);
+			if (!(rect.right > rect.left && rect.top > rect.bottom) ||
+				PdfiumNative.FPDFAnnot_SetRect(annotation, ref rect) == 0)
+				throw new IOException("Cannot update the original image bounds.");
+			return true;
+		}
+		finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
+	}
+
 	private static void ApplyPage(PdfDocument snapshot, PageEdit edit, AnnotationAssetStorage.WriteSession? assets,
 		bool combineCloudAppearance)
 	{
@@ -205,6 +228,8 @@ public sealed class AnnotationSaveState
 				if (!changed.Contains(spec.Id))
 					continue;
 				int slot = positions[spec.Id];
+				if (appearance != null && appearance.Images.TryGetValue(slot, out var image) &&
+					TryMoveOriginalImage(page, slot, pageH, image, spec)) continue;
 				bool sharedHatch = BluebeamHatchInterop.Supports(spec);
 				bool recoverHatch = sharedHatch &&
 					(appearance ??= snapshot.GetAnnotationAppearanceUsage(index, page)).SharedHatches.Contains(slot);

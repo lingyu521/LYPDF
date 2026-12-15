@@ -6508,13 +6508,14 @@ public sealed partial class MainWindow : Window
 					(annoRow.External is { IsReply: false } && _doc?.CanChangeExternalAnnotationLocks == true);
 				button.Content = new Viewbox
 				{
-					Width = 18.0,
-					Height = 18.0,
+					Width = 16.0,
+					Height = 16.0,
 					Child = canvas
 				};
 				button.MinWidth = 0.0;
-				button.MinHeight = 26.0;
-				button.Padding = new Thickness(3.0);
+				button.MinHeight = 22.0;
+				button.FontSize = 12;
+				button.Padding = new Thickness(2.0);
 				button.HorizontalAlignment = HorizontalAlignment.Center;
 				button.SetBinding(ToolTipService.ToolTipProperty, new Binding
 				{
@@ -6539,7 +6540,8 @@ public sealed partial class MainWindow : Window
 				Button button = new Button();
 				button.DataContext = annoRow;
 				button.MinWidth = 0.0;
-				button.MinHeight = 26.0;
+				button.MinHeight = 22.0;
+				button.FontSize = 12;
 				button.Padding = new Thickness(4.0, 0.0, 4.0, 0.0);
 				button.HorizontalAlignment = HorizontalAlignment.Center;
 				button.SetBinding(ContentControl.ContentProperty, new Binding
@@ -6577,7 +6579,8 @@ public sealed partial class MainWindow : Window
 						IsEnabled = !delete || ((AnnoRow)item).External == null,
 						Content = (delete ? UiText.L("删除") : UiText.L("定位")),
 						MinWidth = 0.0,
-						MinHeight = 26.0,
+						MinHeight = 22.0,
+						FontSize = 12,
 						Padding = new Thickness(5.0, 0.0, 5.0, 0.0)
 					};
 					if (delete)
@@ -14966,12 +14969,12 @@ public sealed partial class MainWindow : Window
 			return -1;
 		}
 		PdfPoint[] handlePoints = GetHandlePoints(selSpec);
-		if (selSpec.Type == "text")
+		if (selSpec.Type == "text" || (selSpec.IsImageAnnotation && handlePoints.Length == 8))
 		{
 			int nearest = -1;
 			if (CanRotateTextFrame(selSpec) && Dist(ToDip(TextRotationGrip(selSpec)), contentPt) <= 8.0)
 				return TextRotationHandle;
-			// Keep the center available for moving or double-clicking small text at low zoom.
+			// At fit-page zoom a fixed resize radius can consume the entire image or label.
 			var firstCorner = ToDip(handlePoints[0]);
 			double tolerance = Math.Min(6.0, 0.25 * Math.Min(
 				Dist(firstCorner, ToDip(handlePoints[2])), Dist(firstCorner, ToDip(handlePoints[6]))));
@@ -15057,6 +15060,19 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	// A list-selected image must stay draggable even when another annotation
+	// covers its center. Do not change normal hit testing or group selection.
+	private AnnotSpec? SelectedImageAt(Windows.Foundation.Point point)
+	{
+		if (_selSpec is not { IsImageAnnotation: true, Locked: false, Pts.Count: >= 2 } selected ||
+			!IsImageAnnotation(selected) || !AnnotsHere.Contains(selected)) return null;
+		var (x, y) = ToPagePt(point);
+		var a = selected.Pts[0];
+		var b = selected.Pts[1];
+		return x >= Math.Min(a.X, b.X) && x <= Math.Max(a.X, b.X) &&
+			y >= Math.Min(a.Y, b.Y) && y <= Math.Max(a.Y, b.Y) ? selected : null;
+	}
+
 	internal bool TryBeginGeomDrag(Windows.Foundation.Point contentPt, bool? curveControlOverride = null)
 	{
 		PdfDocument? doc = _doc;
@@ -15119,7 +15135,7 @@ public sealed partial class MainWindow : Window
 			BeginGeom(GeomDrag.Resize, contentPt, num2, -1);
 			return true;
 		}
-		AnnotSpec annotSpec2 = HitTestAnnot(contentPt);
+		AnnotSpec annotSpec2 = SelectedImageAt(contentPt) ?? HitTestAnnot(contentPt);
 		if (annotSpec2 != null && !annotSpec2.Locked)
 		{
 			SelectAnnotationForContext(annotSpec2, reuseUnchangedVisuals: true);
@@ -15703,7 +15719,7 @@ public sealed partial class MainWindow : Window
 		double item2 = tuple.Y0;
 		double item3 = tuple.X1;
 		double item4 = tuple.Y1;
-		if (s.Type != "polygon" && (s.Type != "line" || s.Locked) &&
+		if (!s.HasCallout && s.Type != "polygon" && (s.Type != "line" || s.Locked) &&
 			(s.Measurement is not { } measurement || !MeasurementGeometry.IsLinearDimension(measurement.Kind)))
 		{
 			Microsoft.UI.Xaml.Shapes.Rectangle rectangle = CreateAnnotationSelectionFrame(item, item2, item3, item4);
@@ -20704,7 +20720,8 @@ public sealed partial class MainWindow : Window
 		_inlineTextSession = null;
 		InlineTextLayer.Children.Remove(inlineTextEditor);
 		ClearInlineTextSurface();
-		if (string.IsNullOrWhiteSpace(inlineText) || inlineTextSession.Doc == null || inlineTextSession != _book.Active || _page != _inlineTextPage)
+		if (string.IsNullOrWhiteSpace(inlineText) && !AllowsEmptyCloud(inlineTextSpec) ||
+			inlineTextSession.Doc == null || inlineTextSession != _book.Active || _page != _inlineTextPage)
 		{
 			if (!_inlineTextExisting && _selSpec == inlineTextSpec)
 			{
@@ -23512,6 +23529,32 @@ public sealed partial class MainWindow : Window
 
 	private bool TryDrawSharpMultiplyFill(AnnotSpec shape, double opacity)
 	{
+		if (!shape.HasFillContent || shape.Pts.Count < 2 || opacity <= 0 || shape.FillOpacity <= 0) return false;
+		if (DrawSharpMultiplyTiles(shape, opacity)) return true;
+		// The first page bitmap and continuous-page previews can appear before
+		// sharp tiles are ready. Blend against those pixels instead of omitting
+		// the fill or placing opaque colour over the drawing.
+		if (shape.Type is not ("rect" or "ellipse" or "polygon") || shape.CurveSegments is { Count: > 0 })
+			return false;
+		double x = shape.Pts.Min(p => p.X), y = shape.Pts.Min(p => p.Y);
+		double width = shape.Pts.Max(p => p.X) - x, height = shape.Pts.Max(p => p.Y) - y;
+		if (!(width > 0 && height > 0) || !double.IsFinite(x + y + width + height)) return false;
+		var bitmap = BuildMultiplyImage(shape, shape.Type == "ellipse", opacity);
+		if (bitmap == null) return false;
+		var fill = new Microsoft.UI.Xaml.Controls.Image
+		{
+			Source = bitmap, Width = ViewportZoomMath.PtToDip(width), Height = ViewportZoomMath.PtToDip(height),
+			Stretch = Stretch.Fill, UseLayoutRounding = false, IsHitTestVisible = false,
+			Tag = "hl-band:" + shape.Id
+		};
+		Canvas.SetLeft(fill, ViewportZoomMath.PtToDip(x));
+		Canvas.SetTop(fill, ViewportZoomMath.PtToDip(y));
+		AnnotLayer.Children.Add(fill);
+		return true;
+	}
+
+	private bool DrawSharpMultiplyTiles(AnnotSpec shape, double opacity)
+	{
 		SharpPageKey sharpPageKey = CurrentSharpPageKey();
 		if (sharpPageKey == null || sharpPageKey != _sharpNativeKey || sharpPageKey != _sharpPresentedKey || _sharpNativeChunks.Count == 0 || shape.Pts.Count < 2 || !shape.HasFillContent)
 		{
@@ -23549,6 +23592,7 @@ public sealed partial class MainWindow : Window
 		double num13 = 1.3333333333333333;
 		double pixelsPerPoint = num13 * sharpPageKey.Zoom * sharpPageKey.Scale;
 		bool flag = Math.Abs(num9) < Math.Abs(num10);
+		int before = _multiplyFragmentCount;
 		foreach (SharpNativeChunk sharpNativeChunk in _sharpNativeChunks)
 		{
 			Rect bounds = sharpNativeChunk.Bounds;
@@ -23617,7 +23661,7 @@ public sealed partial class MainWindow : Window
 		}
 		_multiplyPresentedKey = sharpPageKey;
 		_multiplyPresentedBounds = _sharpPresentedBounds;
-		return true;
+		return _multiplyFragmentCount > before;
 	}
 
 	private MultiplyPatternPixels BuildMultiplyPatternFragment(AnnotSpec shape, int width, int height, double pageLeft, double pageTop, double pixelsPerPoint, double shapeLeft, double shapeTop, double shapeRight, double shapeBottom)
@@ -28713,7 +28757,7 @@ public sealed partial class MainWindow : Window
 		string type = a.Type;
 		if ((!(type == "erase") && !(type == "stamp")))
 		{
-			AnnoDefaultStore.Set(a.Type, new AnnoStyleDefault
+			AnnoDefaultStore.Set(AnnotationDefaultKey(a), new AnnoStyleDefault
 			{
 				ColorArgb = ((PdfContentOps.A(a.Color) == 0) ? ((int?)null) : new int?((int)ToArgbInt(a.Color))),
 				Thickness = a.Thickness,
@@ -28747,6 +28791,10 @@ public sealed partial class MainWindow : Window
 		return packedArgb & 0xFFFFFFFFu;
 	}
 
+	private static string AnnotationDefaultKey(AnnotSpec spec) => spec.HasCallout
+		? spec.Callout == AnnotationCallout.Cloud ? CloudCalloutTool : ArrowCalloutTool
+		: spec.Type;
+
 	private static void ApplyAnnoDefault(AnnotSpec a)
 	{
 		string type = a.Type;
@@ -28754,7 +28802,9 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		AnnoStyleDefault? annoStyleDefault = AnnoDefaultStore.Get(a.Type);
+		AnnoStyleDefault? annoStyleDefault = AnnoDefaultStore.Get(AnnotationDefaultKey(a));
+		if (a.HasCallout)
+			a.Thickness = AnnotSpec.DefaultStrokePoints;
 		// Interpret the former stock pen in memory. Leave the user's preset file and existing PDFs intact.
 		bool legacyPen = annoStyleDefault is { ExplicitStrokePreset: false } &&
 			Math.Abs(annoStyleDefault.Thickness - 0.4252) < 0.0001;
@@ -28770,7 +28820,7 @@ public sealed partial class MainWindow : Window
 			a.FillLineWidth = HatchPatternOps.FineWidth;
 		}
 		if (type is "rect" or "ellipse" or "polygon")
-			a.IsFillHighlight = annoStyleDefault is not { UseSavedFillHighlight: true } || annoStyleDefault.IsFillHighlight;
+			a.IsFillHighlight = annoStyleDefault is { UseSavedFillHighlight: true, IsFillHighlight: true };
 		if (annoStyleDefault == null)
 		{
 			return;
@@ -32374,8 +32424,20 @@ public sealed partial class MainWindow : Window
 		spec.TextBoxMinHeight == before.MinHeight && spec.TextBoxMinWidth == before.MinWidth &&
 		(spec.TextRuns ?? []).SequenceEqual(before.Runs ?? []);
 
+	private static bool AllowsEmptyCloud(AnnotSpec spec) =>
+		spec.HasCallout && spec.Callout == AnnotationCallout.Cloud && spec.RasterBgra == null;
+
 	private static bool RegenerateText(AnnotSpec spec, bool keepFrameSize = false)
 	{
+		if (AllowsEmptyCloud(spec) && string.IsNullOrWhiteSpace(spec.Text))
+		{
+			// The leader, frame and cloud form a complete annotation on their own.
+			spec.Text = "";
+			spec.TextRuns = null;
+			spec.TextOutline = null;
+			spec.TextContentWidth = spec.TextContentHeight = null;
+			return true;
+		}
 		TextOutline textOutline = FormattedTextOutlineProvider.Get(spec);
 		if (textOutline == null || spec.Pts.Count == 0)
 		{
@@ -32388,7 +32450,7 @@ public sealed partial class MainWindow : Window
 
 	private void ApplyTextEdit(AnnotSpec spec, string text, string font, double size, List<TextFormatRun>? runs = null, int? alignment = null, bool? frame = null, int? verticalAlignment = null, double? minHeight = null)
 	{
-		if (SignedDocumentEditingBlocked() || spec.Locked || spec.Type != "text" || string.IsNullOrWhiteSpace(text))
+		if (SignedDocumentEditingBlocked() || spec.Locked || spec.Type != "text" || (string.IsNullOrWhiteSpace(text) && !AllowsEmptyCloud(spec)))
 		{
 			return;
 		}
@@ -39114,14 +39176,15 @@ public sealed partial class MainWindow : Window
 				}
 				e.Handled = true;
 			}
-			else if (_clickCount >= 2 && !ExternalLineEndpointAt(externalSelection, position).HasValue &&
+			else if (_clickCount >= 2 && SelectedImageAt(position) == null &&
+			!ExternalLineEndpointAt(externalSelection, position).HasValue &&
 				OpenAnnotationPropertiesAt(position))
 			{
 				if (_inlineTextEditor != null)
 					_inlineFocusPointer = e.Pointer.PointerId;
 				e.Handled = true;
 			}
-			else if (TryBeginExternalLineMove(position, externalSelection))
+			else if (SelectedImageAt(position) == null && TryBeginExternalLineMove(position, externalSelection))
 			{
 				_linkClick = null;
 				_geometryControlPointer = e.Pointer.PointerId;
@@ -39247,7 +39310,9 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
-		if (AnnotationEditControlAt(contentPt) || (AnnotationMultiSelectionDown() && HitTestAnnot(contentPt) != null))
+		if (AnnotationEditControlAt(contentPt) || SelectedImageAt(contentPt) != null ||
+			_selSpec is { IsImageAnnotation: true } && HitTestHandle(contentPt) >= 0 ||
+			(AnnotationMultiSelectionDown() && HitTestAnnot(contentPt) != null))
 		{
 			return false;
 		}
