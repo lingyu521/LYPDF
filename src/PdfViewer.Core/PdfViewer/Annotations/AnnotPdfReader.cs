@@ -173,6 +173,9 @@ public static class AnnotPdfReader
 			spec.LineStyle == LineStyles.TextLine && (!TextLinePattern.Supports(spec) || spec.TextLine?.IsValid() != true) ||
 			!AnnotationCurveGeometry.IsValid(spec))
 			return null;
+		if (spec.Type is ("rect" or "ellipse" or "polygon" or "arc") && spec.HasFillContent &&
+			spec.Measurement == null && spec.PageMeasurementScale == null)
+			spec.IsFillHighlight = SharedMarkupFields.FillHighlight(StringValue(annot, "BM", 64), spec.IsFillHighlight);
 		spec.HasLegacyInkLine = spec.Type == "line" && spec.Measurement == null && spec.Pts.Count >= 2 &&
 			PdfiumNative.FPDFAnnot_GetSubtype(annot) == PdfiumNative.FPDF_ANNOT_INK;
 		spec.RequiresSharedMarkupSave =

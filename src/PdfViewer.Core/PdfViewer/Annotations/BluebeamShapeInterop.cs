@@ -27,6 +27,40 @@ internal static class BluebeamShapeInterop
 				PdfiumNative.FPDFAnnot_HasKey(annotation, "BE") != 0);
 	}
 
+	// After Revu regenerates an imported solid fill it leaves PV_Spec intact.
+	// Admit only known Revu paths. Complex appearances must stay in the native pass.
+	internal static bool IsRevisedFillCandidate(nint annotation) =>
+		PdfiumNative.FPDFAnnot_GetSubtype(annotation) is (PdfiumNative.FPDF_ANNOT_SQUARE or
+			PdfiumNative.FPDF_ANNOT_CIRCLE or PdfiumNative.FPDF_ANNOT_POLYGON) &&
+		PdfiumNative.FPDFAnnot_HasKey(annotation, "IC") != 0 &&
+		PdfiumNative.FPDFAnnot_HasKey(annotation, "PatternName") == 0;
+
+	internal static bool IsRevuFillAppearance(string mode, string appearance) => mode switch
+	{
+		"Multiply" => appearance.Trim() == "/R0 gs /MWFOForm Do",
+		"" or "Normal" => ExternalMarkupColors.ParsePath(appearance, hasFill: true)?.CanChangeFill == true,
+		_ => false
+	};
+
+	internal static AnnotSpec? ReadRevisedFill(nint annotation, double pageHeight, AnnotSpec? previous)
+	{
+		if (!IsRevisedFillCandidate(annotation) ||
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "GroupNesting") != 0 ||
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "OC") != 0 ||
+			PdfiumNative.FPDFAnnot_HasKey(annotation, "Image") != 0 ||
+			!RevuMarkupInterop.IsUnrotated(annotation, "Rotation") || !RevuMarkupInterop.IsUnrotated(annotation, "Rotate") ||
+			ExternalMarkupColors.ReadNormalAppearance(annotation) is not { } appearance ||
+			!IsRevuFillAppearance(AnnotPdfReader.StringValue(annotation, "BM", 64), appearance))
+			return null;
+		previous ??= AnnotPdfReader.ReadOwnedAnnotation(annotation);
+		if (previous is not { Type: "rect" or "ellipse" or "polygon", Measurement: null, PageMeasurementScale: null,
+			Draft: null, GroupId: null, ParentId: null, Rotation: 0, ExternalPattern: null, FillStyle: FillStyles.Solid or FillStyles.None } ||
+			previous.Id.Length != 16 || !previous.Id.All(c => c is >= 'A' and <= 'Z'))
+			return null;
+		var current = Read(annotation, pageHeight, previous, allowBasic: true);
+		return current is { Locked: false, FillStyle: FillStyles.Solid } && current.Type == previous.Type ? current : null;
+	}
+
 	internal static AnnotSpec? Read(nint annotation, double pageHeight, AnnotSpec? previous = null, bool allowBasic = false, bool inGroup = false)
 	{
 		const int hidden = AnnotPdfWriter.ANNOT_INVISIBLE | AnnotPdfWriter.ANNOT_HIDDEN | AnnotPdfWriter.ANNOT_NOVIEW;
@@ -99,7 +133,7 @@ internal static class BluebeamShapeInterop
 			FillStyle = (curvedPolygon || basic) && !cloud && style.Fill != 0 ? FillStyles.Solid : FillStyles.None,
 			FillOpacity = style.FillOpacity >= 0 ? Math.Clamp(style.FillOpacity, 0, 1) : 1,
 			IsFillHighlight = (curvedPolygon || basic) && !cloud && style.Fill != 0 &&
-				AnnotPdfReader.StringValue(annotation, "BM", 64) == "Multiply",
+				SharedMarkupFields.FillHighlight(AnnotPdfReader.StringValue(annotation, "BM", 64)),
 			GroupId = previous?.GroupId
 		};
 		if (!BluebeamCurveInterop.Read(annotation, spec, pageHeight))

@@ -69,7 +69,8 @@ public static partial class AnnotPdfWriter
 		AppendAnnotation(page, spec, width, height, rotation, doc, combineCloudAppearance: true, appearanceOnly: true);
 
 	internal static void AppendAnnotation(nint page, AnnotSpec a, double pageW, double pageH, int pageRotate, nint doc,
-		AnnotationAssetStorage.WriteSession? assets = null, bool combineCloudAppearance = false, bool appearanceOnly = false)
+		AnnotationAssetStorage.WriteSession? assets = null, bool combineCloudAppearance = false, bool appearanceOnly = false,
+		bool replaceBlendMode = false)
 	{
 		using (InvariantCultureScope.Enter())
 		{
@@ -199,6 +200,11 @@ public static partial class AnnotPdfWriter
 				}
 				WriteSharedShapeStyle(num3, a);
 				BluebeamHatchInterop.Write(num3, a);
+				// CommitReplacement retains the original /BM on solid fills. Override it
+				// before hashing the new AP or Revu will restore Multiply on its next edit.
+				if (replaceBlendMode && a.Type is ("rect" or "ellipse" or "polygon" or "arc") &&
+					(!a.IsFillHighlight || !a.HasFillContent) && PdfiumNative.FPDFAnnot_SetBlendMode(num3, "Normal") == 0)
+					throw new IOException("Cannot reset the PDF fill blend mode.");
 				if (!appearanceOnly) AnnotationAppearanceInterop.RecordAppearance(num3, a);
 				if (packed != null)
 					assets!.Complete(num3, packed);

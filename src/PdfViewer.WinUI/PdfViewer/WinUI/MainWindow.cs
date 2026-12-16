@@ -27051,6 +27051,8 @@ public sealed partial class MainWindow : Window
 				PropHatch.Items.Add(EnumItem(HatchName(fillStyles), (int)fillStyles));
 			}
 		}
+		_importedHatchItem = new ComboBoxItem { Visibility = Visibility.Collapsed, IsEnabled = false };
+		PropHatch.Items.Add(_importedHatchItem);
 		LineStyles[] values2 = Enum.GetValues<LineStyles>();
 		foreach (LineStyles lineStyles in values2)
 		{
@@ -27566,16 +27568,7 @@ public sealed partial class MainWindow : Window
 			PropFillOpacityLabel.Text = selectedFill != null
 				? UiText.LF($"填充不透明度 {PropFillOpacity.Value:F0}%")
 				: UiText.LF($"不透明度 {PropFillOpacity.Value:F0}%");
-			if (PropHatch.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag is HatchPattern) is { } oldEmbedded)
-				PropHatch.Items.Remove(oldEmbedded);
-			if (fillSpec.ExternalPattern is { } embedded)
-			{
-				var item = new ComboBoxItem { Content = embedded.Name, Tag = embedded };
-				PropHatch.Items.Add(item);
-				PropHatch.SelectedItem = item;
-			}
-			else
-				PropHatch.SelectedItem = PropHatch.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, (int)fillSpec.FillStyle));
+			SelectAnnotationHatch(fillSpec);
 			bool flag7 = PdfContentOps.A(fillSpec.FillColor) == 0;
 			bool flag8 = fillSpec.FillStyle == FillStyles.None;
 			TextBlock propHatchHint = PropHatchHint;
@@ -28273,6 +28266,36 @@ public sealed partial class MainWindow : Window
 						s.ExternalPattern != null || HatchLibrary.IsStandardDotPattern(s.FillStyle.ToString()) ? 1 : s.FillDotSize
 				};
 			}, UiText.L("填充图案"));
+		}
+	}
+
+	private ComboBoxItem? _importedHatchItem;
+
+	private void SelectAnnotationHatch(AnnotSpec selection)
+	{
+		// A style edit refreshes the panel while the external pattern is selected.
+		// Removing that live WinUI item during refresh can invalidate its presenter.
+		if (_importedHatchItem is { } item && selection.ExternalPattern is { } pattern)
+		{
+			if (!Equals(item.Content, pattern.Name))
+			{
+				if (ReferenceEquals(PropHatch.SelectedItem, item))
+					PropHatch.SelectedIndex = -1;
+				item.Content = pattern.Name;
+			}
+			item.Tag = pattern;
+			item.IsEnabled = true;
+			item.Visibility = Visibility.Visible;
+			PropHatch.SelectedItem = item;
+			return;
+		}
+		PropHatch.SelectedItem = PropHatch.Items.OfType<ComboBoxItem>()
+			.FirstOrDefault(option => Equals(option.Tag, (int)selection.FillStyle));
+		if (_importedHatchItem is { } unused)
+		{
+			unused.Tag = null;
+			unused.Visibility = Visibility.Collapsed;
+			unused.IsEnabled = false;
 		}
 	}
 

@@ -6,6 +6,30 @@ namespace PdfViewer.Tests;
 public sealed class RevuFillTests
 {
     [Theory]
+    [InlineData("Multiply", false, true)]
+    [InlineData("Normal", true, false)]
+    [InlineData("", true, true)]
+    [InlineData("", false, false)]
+    [InlineData("Screen", false, false)]
+    public void ExplicitRevuBlendOverridesStaleLocalFillState(string blend, bool saved, bool expected)
+    {
+        Assert.Equal(expected, SharedMarkupFields.FillHighlight(blend, saved));
+    }
+
+    [Theory]
+    [InlineData("Multiply", "/R0 gs /MWFOForm Do ", true)]
+    [InlineData("Normal", "0 0 0 RG 2 w 1 .8 0 rg 4 5 21 10 re B", true)]
+    [InlineData("", "/BBGS gs 0 0 1 RG 1 w 1 1 0 rg 0 0 m 1 2 l 2 1 l b ", true)]
+    [InlineData("Multiply", "/R0 gs /MWFOForm Do /Other Do", false)]
+    [InlineData("", "/R0 gs /MWFOForm Do", false)]
+    [InlineData("Screen", "/R0 gs /MWFOForm Do", false)]
+    [InlineData("Normal", "0 0 0 RG 1 w 0 0 10 20 re S", false)]
+    public void RevuRedrawOnlyAcceptsTheKnownHighlightOrOneFilledPath(string mode, string appearance, bool expected)
+    {
+        Assert.Equal(expected, BluebeamShapeInterop.IsRevuFillAppearance(mode, appearance));
+    }
+
+    [Theory]
     [InlineData("rect")]
     [InlineData("ellipse")]
     [InlineData("polygon")]

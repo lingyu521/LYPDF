@@ -33,6 +33,11 @@ public sealed partial class MainWindow
 			await RunDraftWeTypeProbeAsync(directory);
 			return;
 		}
+		if (Environment.GetEnvironmentVariable("LYPDF_REVU_FILL_PROBE") == "1")
+		{
+			await RunRevuFillProbeAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_DRAFT_SYMBOLS_PROBE") == "1")
 		{
 			await RunDraftingSymbolProbeAsync(directory);

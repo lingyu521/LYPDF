@@ -31,6 +31,11 @@ internal sealed class ExternalMarkupColors(string appearance, Group stroke, Grou
 			PdfiumNative.FPDFAnnot_GetAP(annotation, 1, 0, 0) > 2 ||
 			PdfiumNative.FPDFAnnot_GetAP(annotation, 2, 0, 0) > 2)
 			return null;
+		return ReadNormalAppearance(annotation) is { } appearance ? ParsePath(appearance, item.FillColor.HasValue) : null;
+	}
+
+	internal static string? ReadNormalAppearance(nint annotation)
+	{
 		uint length = PdfiumNative.FPDFAnnot_GetAP(annotation, 0, 0, 0);
 		if (length is <= 2 or > 32768 || length % 2 != 0)
 			return null;
@@ -43,12 +48,17 @@ internal sealed class ExternalMarkupColors(string appearance, Group stroke, Grou
 			appearance = Marshal.PtrToStringUni(buffer, (int)length / 2 - 1)!;
 		}
 		finally { Marshal.FreeHGlobal(buffer); }
+		return appearance;
+	}
+
+	internal static ExternalMarkupColors? ParsePath(string appearance, bool hasFill)
+	{
 		var match = SimplePath.Match(appearance);
 		if (!match.Success || match.Groups["saved"].Success != match.Groups["restored"].Success)
 			return null;
 		bool paintedFill = match.Groups["paint"].Value[0] is 'B' or 'b';
 		var fill = match.Groups["fill"];
-		if (paintedFill != fill.Success || (paintedFill && item.FillColor == null))
+		if (paintedFill != fill.Success || (paintedFill && !hasFill))
 			return null;
 		return new(appearance, match.Groups["stroke"], fill);
 	}

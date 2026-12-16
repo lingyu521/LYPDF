@@ -76,6 +76,7 @@ internal static class BluebeamArcInterop
 			Color = PdfContentOps.WithAlpha(style.Stroke, style.StrokeOpacity < 0 ? 1 : style.StrokeOpacity),
 			Thickness = width, FillColor = style.Fill, FillOpacity = style.FillOpacity < 0 ? 1 : style.FillOpacity,
 			FillStyle = style.Fill == 0 ? FillStyles.None : FillStyles.Solid,
+			IsFillHighlight = style.Fill != 0 && SharedMarkupFields.FillHighlight(AnnotPdfReader.StringValue(annotation, "BM", 64)),
 			LineStyle = dashes.Length > 0 ? LineStyles.Dash : LineStyles.Solid,
 			GroupId = previous?.GroupId
 		};

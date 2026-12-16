@@ -112,7 +112,7 @@ internal static class AnnotationAppearanceInterop
 				}
 				bool overlapsNative = visible && hasRect && upperAppearances.Any(upper => Intersect(rect, upper));
 				if (pageHeight != null && (!owned || revised) && visible && hasRect && !overlapsNative &&
-					IsSharedShapeCandidate(annotation))
+					(IsSharedShapeCandidate(annotation) || revised && BluebeamShapeInterop.IsRevisedFillCandidate(annotation)))
 				{
 					var constraints = sharedConstraints ??= CollectSharedConstraints(page, count);
 					int partIndex = constraints.GroupParts.GetValueOrDefault(index, -1);
@@ -195,7 +195,12 @@ internal static class AnnotationAppearanceInterop
 		if (BluebeamArcInterop.IsCandidate(annotation))
 			return partIndex < 0 ? BluebeamArcInterop.Read(annotation, pageHeight, previous) : null;
 		if (!BluebeamCalloutInterop.IsCandidate(annotation))
-			return partIndex < 0 ? BluebeamShapeInterop.Read(annotation, pageHeight, previous) : null;
+		{
+			if (partIndex >= 0) return null;
+			return BluebeamShapeInterop.IsCandidate(annotation)
+				? BluebeamShapeInterop.Read(annotation, pageHeight, previous)
+				: BluebeamShapeInterop.ReadRevisedFill(annotation, pageHeight, previous);
+		}
 		nint part = partIndex >= 0 ? PdfiumNative.FPDFPage_GetAnnot(page, partIndex) : 0;
 		if (partIndex >= 0 && part == 0)
 			return null;

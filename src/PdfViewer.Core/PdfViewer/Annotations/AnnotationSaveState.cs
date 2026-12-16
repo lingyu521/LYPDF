@@ -207,6 +207,7 @@ public sealed partial class AnnotationSaveState
 			int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
 			AnnotationAppearanceUsage? appearance = null;
 			var replacedParts = new HashSet<int>();
+			var previousBlendModes = new HashSet<int>();
 			var positions = new Dictionary<string, int>(StringComparer.Ordinal);
 			var pageOrder = new string?[count];
 			bool syncClouds = !combineCloudAppearance && edit.Writes.Any(spec => spec.Callout == AnnotationCallout.Cloud);
@@ -232,6 +233,8 @@ public sealed partial class AnnotationSaveState
 						continue;
 					if (!positions.TryAdd(id, i))
 						throw new IOException("An editable annotation ID is ambiguous on this PDF page.");
+					if (changed.Contains(id) && PdfiumNative.FPDFAnnot_HasKey(handle, "BM") != 0)
+						previousBlendModes.Add(i);
 					pageOrder[i] = id;
 					if (deleted.Contains(id) && PdfiumNative.FPDFAnnot_HasKey(handle, "Popup") != 0)
 						CollectOwnedPopup(page, i, handle, replacedParts);
@@ -255,7 +258,8 @@ public sealed partial class AnnotationSaveState
 				bool sharedHatch = BluebeamHatchInterop.Supports(spec);
 				bool recoverHatch = sharedHatch &&
 					(appearance ??= snapshot.GetAnnotationAppearanceUsage(index, page)).SharedHatches.Contains(slot);
-				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance);
+				AnnotPdfWriter.AppendAnnotation(page, spec, pageW, pageH, 0, snapshot.DocPtr, assets, combineCloudAppearance,
+					replaceBlendMode: previousBlendModes.Contains(slot));
 				if (sharedHatch)
 					BluebeamHatchInterop.PreserveUnchangedTile(page, slot, PdfiumNative.FPDFPage_GetAnnotCount(page) - 1,
 						pageH, recoverHatch, spec, AnnotationAssetStorage.For(snapshot));
