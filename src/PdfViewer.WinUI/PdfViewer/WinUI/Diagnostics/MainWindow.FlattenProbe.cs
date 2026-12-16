@@ -77,10 +77,11 @@ public sealed partial class MainWindow
 			await Find("flattenBatch");
 			await batch.CollectAsync(() => Task.FromResult<IEnumerable<string>>([path, second, path]));
 			Check(batch._rows.Count == 2, "deduplicate selected files");
-			var ranges = TypographyVisuals(batch._dialog).OfType<TextBox>().Where(t => t.PlaceholderText == "1,3-5").ToArray();
+			var ranges = batch._rows.Select(row => row.RangeInput!).ToArray();
 			ranges[0].Text = "3-1";
-			await Task.Delay(70);
-			Check(!batch._dialog.IsPrimaryButtonEnabled, "bad range blocks output");
+			Check(!batch._dialog.IsPrimaryButtonEnabled && batch._rows[0].Invalid, "bad range immediately blocks output");
+			await batch.ProcessAsync();
+			Check(!Directory.Exists(Path.Combine(directory, "扁平化")), "invalid range writes no file");
 			ranges[0].Text = "2";
 			ranges[1].Text = "1";
 			await Task.Delay(200);

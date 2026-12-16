@@ -72,6 +72,7 @@ public sealed partial class MainWindow
 			internal readonly FlattenFile? File = file;
 			internal readonly string? Error = error;
 			internal string Range = range;
+			internal TextBox? RangeInput;
 			internal bool Enabled = file != null;
 			internal bool Invalid;
 			internal HashSet<int> Pages = [];
@@ -326,7 +327,13 @@ public sealed partial class MainWindow
 				var range = new TextBox { Text = row.Range, MinHeight = 28, FontSize = 13, Padding = new Thickness(5,2,4,2),
 					PlaceholderText = "1,3-5", IsEnabled = file != null };
 				ToolTipService.SetToolTip(range, FlatText("全部、单页或范围，如 1,3-5", "All, a page or a range such as 1,3-5"));
-				range.TextChanged += (_, _) => { row.Range = range.Text; Refresh(); };
+				row.RangeInput = range;
+				range.TextChanging += (input, _) =>
+				{
+					if (row.Range == input.Text) return;
+					row.Range = input.Text;
+					Refresh();
+				};
 				var remove = FlatAction("×", () => { _rows.Remove(row); DrawRows(); Refresh(); });
 				ToolTipService.SetToolTip(remove, FlatText("移除", "Remove"));
 				var source = file == null ? "—" : file.Pages + " · " + (file.Session == null ? FlatText("磁盘", "Disk") :
@@ -470,7 +477,18 @@ public sealed partial class MainWindow
 
 		internal async Task ProcessAsync()
 		{
-			if (!_dialog.IsPrimaryButtonEnabled || Busy || _finished) return;
+			if (Busy || _finished) return;
+			// A queued text notification must never let the previous page range reach the writer.
+			// If the control differs from the preview, recompute and require a fresh confirmation.
+			if (Batch && _rows.Any(row => row.RangeInput != null && row.RangeInput.Text != row.Range))
+			{
+				foreach (var row in _rows)
+					if (row.RangeInput != null) row.Range = row.RangeInput.Text;
+				Refresh();
+				_status.Text = FlatText("页码已改变，请核对后重新确认。", "Page ranges changed. Review and confirm again.");
+				return;
+			}
+			if (!_dialog.IsPrimaryButtonEnabled || _rows.Any(row => row.Invalid)) return;
 			var jobs = _rows.Where(r => r.Selected.Length > 0).ToArray();
 			if (jobs.Length == 0) return;
 			Begin();
