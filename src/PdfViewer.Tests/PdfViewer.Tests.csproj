@@ -30,6 +30,7 @@
   <ItemGroup>
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\UiCommand.cs" Link="WinUI\UiCommand.cs" />
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\ThumbnailColumns.cs" Link="WinUI\ThumbnailColumns.cs" />
+    <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\ThumbnailRendering.cs" Link="WinUI\ThumbnailRendering.cs" />
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\ShortcutKey.cs" Link="WinUI\ShortcutKey.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\Logger.cs" Link="WinUI\Logger.cs" />
   </ItemGroup>

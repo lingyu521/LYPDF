@@ -3394,6 +3394,8 @@ public sealed partial class MainWindow : Window
 
 	private int _thumbFollowGeneration;
 
+	private ThumbnailRequest? _activeThumbnailRequest;
+
 	private readonly ConditionalWeakTable<ThumbItem, ThumbnailAnnotationState> _thumbnailRenderAnnotationState = new ConditionalWeakTable<ThumbItem, ThumbnailAnnotationState>();
 
 	private int _toolbarCommandIconGeneration;
@@ -34602,6 +34604,12 @@ public sealed partial class MainWindow : Window
 			QueueVisibleThumbRender();
 			QueueCurrentThumbnailFollow();
 		};
+		// Virtualized rows can become available after the first viewport event.
+		ThumbList.ContainerContentChanging += (_, args) =>
+		{
+			if (!args.InRecycleQueue && args.Phase == 0 && args.Item is ThumbItem { Image: null })
+				QueueVisibleThumbRender();
+		};
 		ThumbList.SizeChanged += (object _, SizeChangedEventArgs e) =>
 		{
 			InvalidateThumbnailDropGeometry();
@@ -34718,15 +34726,22 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private (int First, int Last, int Columns) VisibleThumbnails() => ThumbList.ItemsPanelRoot switch
+	private (int First, int Last, int Columns) VisibleThumbnails()
 	{
-		ItemsStackPanel column => (column.FirstVisibleIndex, column.LastVisibleIndex, 1),
-		ItemsWrapGrid grid => (grid.FirstVisibleIndex, grid.LastVisibleIndex,
-			ThumbnailColumns.Count(grid.ActualWidth, _thumbnailCellWidth)),
-		ThumbnailRowsPanel rows => rows.Visible(_thumbScrollViewer?.VerticalOffset ?? 0,
-			_thumbScrollViewer?.ViewportHeight ?? ThumbList.ActualHeight),
-		_ => (0, 0, 1)
-	};
+		double offset = _thumbScrollViewer?.VerticalOffset ?? 0;
+		double height = _thumbScrollViewer is { ViewportHeight: > 0 } viewer ? viewer.ViewportHeight : ThumbList.ActualHeight;
+		return ThumbList.ItemsPanelRoot switch
+		{
+			ItemsStackPanel column => Native(column.FirstVisibleIndex, column.LastVisibleIndex, 1),
+			ItemsWrapGrid grid => Native(grid.FirstVisibleIndex, grid.LastVisibleIndex,
+				ThumbnailColumns.Count(grid.ActualWidth, _thumbnailCellWidth)),
+			ThumbnailRowsPanel rows => rows.Visible(offset, height),
+			_ => Native(-1, -1, 1)
+		};
+
+		(int, int, int) Native(int first, int last, int columns) => ThumbnailColumns.Resolve(
+			first, last, columns, _thumbs?.Count ?? 0, offset, height, (_thumbs?.FirstOrDefault()?.DisplayHeight ?? 0) + 26);
+	}
 
 	private void UpdateThumbnailDimensions()
 	{
@@ -34820,8 +34835,9 @@ public sealed partial class MainWindow : Window
 				_thumbViewportTimer.IsRepeating = false;
 				_thumbViewportTimer.Tick += (_, _) => RenderVisibleThumbnails();
 			}
-			_thumbViewportTimer.Stop();
-			_thumbViewportTimer.Start();
+			// Keep the first deadline even if layout keeps raising notifications.
+			if (!_thumbViewportTimer.IsRunning)
+				_thumbViewportTimer.Start();
 		}
 	}
 
@@ -34855,7 +34871,6 @@ public sealed partial class MainWindow : Window
 		AttachThumbnailScroll();
 		TabSession session = _s;
 		PdfDocument doc = _doc;
-		int gen = ++_thumbGen;
 		int version = _thumbContentVersion;
 		int renderW = _thumbRenderW;
 		int documentVersion = doc.ContentVersion;
@@ -34863,7 +34878,11 @@ public sealed partial class MainWindow : Window
 		var visible = VisibleThumbnails();
 		int num = Math.Clamp(visible.First, 0, list.Count - 1);
 		int num2 = Math.Clamp(visible.Last, num, list.Count - 1);
-		int num3 = visible.Columns;
+		int num3 = Math.Max(1, visible.Columns);
+		var request = new ThumbnailRequest(_thumbGen, num, num2, num3, renderW, documentVersion, revision);
+		if (_activeThumbnailRequest == request)
+			return;
+		int gen = ++_thumbGen;
 		int[] pages = (from i in Enumerable.Range(Math.Max(0, num - num3), Math.Min(list.Count, num2 + num3 + 1) - Math.Max(0, num - num3))
 			where list[i].Image == null || list[i].RenderVersion != version || (double)list[i].Image.PixelWidth < (double)renderW * 0.9
 			orderby i < num || i > num2, list[i].DisplayImage != null
@@ -34872,6 +34891,8 @@ public sealed partial class MainWindow : Window
 			return;
 		Dictionary<int, List<AnnotSpec>> annotations = (session.HasManagedAnnotationChanges ? session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => pages.Contains(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => p.Value.Select((AnnotSpec s) => JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(s, AnnotPdfReader.JsonOptions), AnnotPdfReader.JsonOptions)).ToList()) : new Dictionary<int, List<AnnotSpec>>());
 		Dictionary<int, string> annotationKeys = pages.ToDictionary((int i) => i, (int i) => ThumbnailAnnotationFingerprint(session, i));
+		_activeThumbnailRequest = request with { Generation = gen };
+		var dispatcher = DispatcherQueue;
 		Task.Run(async () =>
 		{
 			int[] array = pages;
@@ -34899,7 +34920,7 @@ public sealed partial class MainWindow : Window
 					}
 					if (interrupted)
 					{
-						DispatcherQueue.TryEnqueue(() =>
+						dispatcher.TryEnqueue(() =>
 						{
 							if (Current())
 								QueueVisibleThumbRender();
@@ -34909,12 +34930,13 @@ public sealed partial class MainWindow : Window
 
 					bool ShouldYield() => interrupted ||
 						(interrupted = !Current() || _continuousWheelInProgress || BackgroundRasterDeferred);
-					DispatcherQueue.TryEnqueue(() =>
+					dispatcher.TryEnqueue(() =>
 					{
 						if (Current() && bitmap.Width > 0 && bitmap.Height > 0)
 						{
 							WriteableBitmap writeableBitmap = new WriteableBitmap(bitmap.Width, bitmap.Height);
 							PixelWriter.Copy(writeableBitmap, bitmap.Pixels);
+							writeableBitmap.Invalidate();
 							list[i2].Image = writeableBitmap;
 							list[i2].RenderVersion = version;
 							_thumbnailRenderAnnotationState.Remove(list[i2]);
@@ -34930,8 +34952,10 @@ public sealed partial class MainWindow : Window
 			}
 			// An undo/save-point change can invalidate a worker even when the
 			// list and viewport stay still. Do not leave that batch unrequested.
-			DispatcherQueue.TryEnqueue(() =>
+			dispatcher.TryEnqueue(() =>
 			{
+				if (_activeThumbnailRequest?.Generation == gen)
+					_activeThumbnailRequest = null;
 				if (!_shutdownRequested && gen == _thumbGen && session == _book.Active && session.Doc == doc &&
 					!doc.IsDisposed && (session.AnnotationPreviewRevision != revision || doc.ContentVersion != documentVersion))
 					QueueVisibleThumbRender();
@@ -34942,7 +34966,7 @@ public sealed partial class MainWindow : Window
 			if (shouldYield())
 				return default;
 			if (!annotations.TryGetValue(index, out List<AnnotSpec>? pageAnnotations))
-				return doc.RenderThumbnailInteractive(index, renderW, shouldYield);
+				return Read(doc);
 
 			using PdfDocument snapshot = SnapshotDocument(doc);
 			if (shouldYield())
@@ -34969,7 +34993,11 @@ public sealed partial class MainWindow : Window
 			{
 				PdfiumNative.FPDF_ClosePage(page);
 			}
-			return snapshot.RenderThumbnailInteractive(index, renderW, shouldYield);
+			return Read(snapshot);
+
+			RenderedBitmap Read(PdfDocument source) => ThumbnailRendering.Read(
+				() => source.RenderThumbnailInteractive(index, renderW, shouldYield),
+				() => source.RenderThumbnail(index, renderW), shouldYield);
 		}
 
 		bool Current()

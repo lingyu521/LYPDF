@@ -355,6 +355,12 @@ public sealed partial class MainWindow
 				var strips = commands.OfType<ToolbarFlowPanel>().ToList();
 				commands = strips.SelectMany(strip => strip.Children.OfType<FrameworkElement>());
 				Check(strips.Count == 7 && commands.OfType<ButtonBase>().Count() == _draftButtons.Count, "all symbol categories and buttons");
+				var dividers = commands.OfType<Border>().ToArray();
+				Check(!commands.OfType<TextBlock>().Any() && dividers.Length == 6 &&
+					dividers.All(d => !d.IsHitTestVisible && (strips[0].Orientation == Orientation.Vertical
+						? d.Height == 1 && d.Width > 1 : d.Width == 1 && d.Height > 1)), "icon-only groups with oriented dividers");
+				Check(_draftButtons.All(b => !string.IsNullOrEmpty(AutomationProperties.GetName(b)) &&
+					ToolTipService.GetToolTip(b) is string { Length: > 0 }), "symbol names and hints preserved");
 			}
 			foreach (FrameworkElement item2 in commands.Where(c => c.Visibility == Visibility.Visible && (c is Control || text2 == "Drafting")))
 			{

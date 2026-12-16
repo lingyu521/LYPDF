@@ -25,6 +25,7 @@ public sealed partial class MainWindow
 			await RegionWaitAsync(VisibleThumbnailsComplete, "visible thumbnails replace previews after opening");
 			var openingRange = VisibleThumbnails();
 			int openingThumbnailCount = openingRange.Last - openingRange.First + 1;
+			int checkedThumbnails = await VerifyThumbnailRefreshAsync(directory);
 			await VerifyPdfLoadingFeedbackAsync(drawings[1], Path.Combine(directory, "missing-from-recent.pdf"));
 			await VerifyComparisonLoadingFeedbackAsync(drawings[2], drawings[3]);
 			await OpenForwardedFilesAsync([.. drawings, Path.Combine(directory, "missing.pdf")]);
@@ -132,6 +133,8 @@ public sealed partial class MainWindow
 				Passed = true,
 				Drawings = drawings.Select(Path.GetFileName).ToArray(),
 				OpeningThumbnails = openingThumbnailCount,
+				CheckedThumbnails = checkedThumbnails,
+				DuplicateThumbnailRefreshCoalesced = true,
 				CancelledQueuedSwitches = switches,
 				ForwardedOpenCountsAndOrder = true,
 				OpenFeedbackVisibleWhileWaiting = true,
@@ -150,6 +153,55 @@ public sealed partial class MainWindow
 		{
 			File.WriteAllText(Path.Combine(directory, "render-lifecycle.json"), JsonSerializer.Serialize(new { Passed = false, Error = exception.ToString() }));
 			Environment.Exit(1);
+		}
+	}
+
+	private async Task<int> VerifyThumbnailRefreshAsync(string directory)
+	{
+		// Exercise both the first viewport and recycled rows, without reading
+		// an unbounded number of pages on arbitrary engineering fixtures.
+		int count = Math.Min(6, _thumbs.Count);
+		await CaptureDialogAsync(ThumbList, Path.Combine(directory, "sidebar.png"));
+		for (int page = 0; page < count; page++)
+		{
+			ThumbList.ScrollIntoView(_thumbs[page], Microsoft.UI.Xaml.Controls.ScrollIntoViewAlignment.Leading);
+			ThumbList.UpdateLayout();
+			await WaitForZoomProbeAsync(() => InView(page) && VisibleThumbnailsComplete(),
+				"scrolled thumbnails populate and bind", 25);
+		}
+		await CaptureDialogAsync(ThumbList, Path.Combine(directory, "sidebar-last.png"));
+		ThumbList.ScrollIntoView(_thumbs[0], Microsoft.UI.Xaml.Controls.ScrollIntoViewAlignment.Leading);
+		ThumbList.UpdateLayout();
+		await WaitForZoomProbeAsync(() => InView(0) && VisibleThumbnailsComplete() && !BackgroundRasterDeferred,
+			"first thumbnail is ready after scrolling back", 25);
+
+		// Stall the native worker. Duplicate notifications for the same
+		// viewport must not keep invalidating it before it can publish.
+		RegionCheck(await _gate.WaitAsync(TimeSpan.FromSeconds(20)), "hold gate for thumbnail scheduling");
+		try
+		{
+			_thumbContentVersion++;
+			_thumbGen++;
+			_thumbs[0].Image = null;
+			RenderVisibleThumbnails();
+			int generation = _thumbGen;
+			for (int i = 0; i < 4; ++i)
+			{
+				RenderVisibleThumbnails();
+				QueueVisibleThumbRender();
+			}
+			RegionCheck(_activeThumbnailRequest?.Generation == generation && generation == _thumbGen,
+				"duplicate notifications preserve the active thumbnail request");
+		}
+		finally { _gate.Release(); }
+		await WaitForZoomProbeAsync(VisibleThumbnailsComplete, "blank rows repaint without user input", 25);
+		await CaptureDialogAsync(ThumbList, Path.Combine(directory, "sidebar-retry.png"));
+		return count;
+
+		bool InView(int index)
+		{
+			var view = VisibleThumbnails();
+			return index >= view.First && index <= view.Last;
 		}
 	}
 

@@ -45,6 +45,14 @@ public sealed partial class MainWindow
 
 	private ScrollViewer CreateDraftToolbar()
 	{
+		static void OrientDivider(Border divider, Orientation orientation)
+		{
+			bool vertical = orientation == Orientation.Vertical;
+			divider.Width = vertical ? 24 : 1;
+			divider.Height = vertical ? 1 : 22;
+			divider.Margin = vertical ? new Thickness(0,0,0,3) : new Thickness(0,0,3,0);
+		}
+
 		// Wrap complete categories first. A strip can itself wrap on very small docks.
 		var panel = new ToolbarFlowPanel { Orientation = Orientation.Vertical, Spacing = 4, Padding = new Thickness(2), BalancePair = true };
 		foreach (var group in DraftingSymbols.ToolbarTools.GroupBy(DraftCategory))
@@ -52,11 +60,13 @@ public sealed partial class MainWindow
 			var caption = DraftText(group.Key.Zh,group.Key.En);
 			var strip = new ToolbarFlowPanel { Orientation = panel.Orientation, Spacing = 1 };
 			AutomationProperties.SetName(strip, caption);
-			var heading = ToolbarElement<TextBlock>("<TextBlock xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
-				"Foreground='{ThemeResource PanelFg}' FontWeight='SemiBold' FontSize='11' MinWidth='30' MinHeight='18' " +
-				"Padding='2,1' TextAlignment='Center' VerticalAlignment='Center'/>");
-			heading.Text = caption;
-			strip.Children.Add(heading);
+			if (panel.Children.Count > 0)
+			{
+				var divider = ToolbarElement<Border>("<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+					"Background='{ThemeResource DividerColor}' HorizontalAlignment='Center' VerticalAlignment='Center' IsHitTestVisible='False'/>");
+				OrientDivider(divider, panel.Orientation);
+				strip.Children.Add(divider);
+			}
 			foreach (var tool in group)
 			{
 				var button = new ToggleButton { Tag = tool.Key, Content = DraftIcon(tool.Kind) };
@@ -83,7 +93,12 @@ public sealed partial class MainWindow
 		}
 		panel.RegisterPropertyChangedCallback(ToolbarFlowPanel.OrientationProperty,(_,_) =>
 		{
-			foreach (var strip in panel.Children.OfType<ToolbarFlowPanel>()) strip.Orientation = panel.Orientation;
+			foreach (var strip in panel.Children.OfType<ToolbarFlowPanel>())
+			{
+				strip.Orientation = panel.Orientation;
+				if (strip.Children.FirstOrDefault() is Border divider)
+					OrientDivider(divider, panel.Orientation);
+			}
 		});
 		var bar = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
 			VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, ZoomMode = ZoomMode.Disabled };
