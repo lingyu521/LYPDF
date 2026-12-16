@@ -510,6 +510,13 @@
                             <loc:TextExtension Key="S_1464b6e58bc6" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="MenuCleanShx" Click="MenuCleanShx_Click" Loaded="FlattenCommand_Loaded">
+                        <MenuFlyoutItem.Text><loc:TextExtension Key="S_e0a907c2478e" /></MenuFlyoutItem.Text>
+                        <MenuFlyoutItem.Icon>
+                            <PathIcon Data="F0 M6.6 2H2.8Q.6 2 .6 4.4V5.6Q.6 7.6 2.8 7.6H4.3V10H.8V12H4.3Q6.6 12 6.6 9.7V8Q6.6 5.7 4.4 5.7H2.8V4H6.6Z M8.5 2H10.7V5.8H13.1V2H15.3V12H13.1V8H10.7V12H8.5Z M16.7 2H19L20.4 5L21.8 2H24L21.6 7L24 12H21.6L20.3 9L18.9 12H16.6L19 7Z M.8 20H10V22H.8Z M10.5 18.5L16.8 12.8L22.2 18L18 22H14Z M13.4 18.5L15.2 20H17.2L18.4 18.8L15.6 16.4Z" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
                 </MenuBarItem.Items>
             </MenuBarItem>
             <MenuBarItem x:Name="AnnotationMenu">
@@ -529,11 +536,19 @@
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem x:Name="CmdMenuFlattenAll" Click="MenuFlattenAll_Click">
-                        <MenuFlyoutItem.Text>
-                            <loc:TextExtension Key="S_79502915fad3" />
-                        </MenuFlyoutItem.Text>
-                    </MenuFlyoutItem>
+                    <MenuFlyoutSubItem x:Name="MenuFlattenScopes">
+                        <MenuFlyoutSubItem.Text><loc:TextExtension Key="S_79502915fad3" /></MenuFlyoutSubItem.Text>
+                        <MenuFlyoutItem x:Name="CmdMenuFlattenPage" Click="MenuFlattenPage_Click" Loaded="FlattenCommand_Loaded">
+                            <MenuFlyoutItem.Text><loc:TextExtension Key="S_afdb9ed5f531" /></MenuFlyoutItem.Text>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="CmdMenuFlattenAll" Click="MenuFlattenAll_Click" Loaded="FlattenCommand_Loaded">
+                            <MenuFlyoutItem.Text><loc:TextExtension Key="S_1232a6b7c554" /></MenuFlyoutItem.Text>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem x:Name="CmdMenuFlattenBatch" Click="MenuFlattenBatch_Click">
+                            <MenuFlyoutItem.Text><loc:TextExtension Key="S_97b0627524f0" /></MenuFlyoutItem.Text>
+                        </MenuFlyoutItem>
+                    </MenuFlyoutSubItem>
                     <MenuFlyoutItem x:Name="CmdBtnClearAnnots" Click="BtnClearAnnots_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_726746cf2de9" />
@@ -3529,7 +3544,7 @@
                                 <loc:TextExtension Key="S_807638b25d9a" />
                             </AutomationProperties.Name>
                             <ToolTipService.ToolTip>
-                                <loc:TextExtension Key="S_81bfac40d171" />
+                                <loc:TextExtension Key="S_da8ce6549abf" />
                             </ToolTipService.ToolTip>
                             <Viewbox Width="24" Height="24">
                                 <Grid Width="24" Height="24">

@@ -107,6 +107,9 @@ public sealed partial class MainWindow
         Bind("MenuDrawingDirectory", DrawingMenu, MenuDrawingDirectory, MenuDrawingDirectory_Click, "");
         Bind("MenuInsertImage", AnnotationMenu, MenuInsertImageAnnotation, MenuInsertImage_Click, "");
         Bind("FormatPainter", AnnotationMenu, MenuAnnotationFormatPainter, FormatPainter_Click, "Ctrl+Shift+C");
+        Bind("MenuCleanShx", DrawingMenu, MenuCleanShx, MenuCleanShx_Click, "");
+        Bind("MenuFlattenPage", AnnotationMenu, CmdMenuFlattenPage, MenuFlattenPage_Click, "");
+        Bind("MenuFlattenBatch", AnnotationMenu, CmdMenuFlattenBatch, MenuFlattenBatch_Click, "");
         Bind("MenuFlattenAll", AnnotationMenu, CmdMenuFlattenAll, MenuFlattenAll_Click, "");
         Bind("BtnClearAnnots", AnnotationMenu, CmdBtnClearAnnots, BtnClearAnnots_Click, "");
         Bind("MenuSnapContent", AnnotationMenu, MenuSnapContent, MenuSnapContent_Click, "");
@@ -216,7 +219,7 @@ public sealed partial class MainWindow
                      command.Id is "SelectPageText" or "MenuUndo" or "MenuRedo" or "FormatPainter" or "Group" or "Ungroup" ||
                      command.Id.StartsWith("Tool.", StringComparison.Ordinal))) return false;
                 if (_doc == null && command.Id is not ("MenuNewBlankPdf" or "MenuOpen" or "MenuSettings" or
-                    "MenuExit" or "MenuNewWindow" or "MenuCombine" or "MenuCheckUpdates" or "MenuAbout" or
+                    "MenuExit" or "MenuNewWindow" or "MenuCombine" or "MenuFlattenBatch" or "MenuCheckUpdates" or "MenuAbout" or
                     "MenuRecoverDocuments" or "MenuOpenLogFolder" or "MenuNextTab" or "MenuPrevTab" or "MenuDocList")
                     && !command.Id.StartsWith("Tab", StringComparison.Ordinal)) return false;
                 ClearCopiedSnapshotOutline();

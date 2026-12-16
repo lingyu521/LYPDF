@@ -1914,7 +1914,7 @@ public sealed partial class MainWindow : Window
 		public readonly long Luma = l;
 	}
 
-	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null);
+	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null, Dictionary<int, HashSet<string>>? RemovedByPage = null);
 
 	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool UseCalibratedHatch, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double? FillScaleAt100Percent, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity, HatchPattern? ExternalPattern, PolylineStroke? ImportedLineStroke, TextLinePattern? TextLine = null);
 
@@ -17529,105 +17529,13 @@ public sealed partial class MainWindow : Window
 		SetFindHits(null);
 	}
 
-	private async void BtnFlatten_Click(object sender, RoutedEventArgs e)
-	{
-		await FlattenAllAsync();
-	}
+	private void BtnFlatten_Click(object sender, RoutedEventArgs e) => ShowFlattenMenu();
 
-	private async void MenuFlattenAll_Click(object sender, RoutedEventArgs e)
-	{
-		await FlattenAllAsync();
-	}
-
-	private async Task FlattenAllAsync()
-	{
-		if (SignedDocumentEditingBlocked() || _eraseInFlight || _historyRunning || _layerEditBusy)
-		{
-			return;
-		}
-		if (_flattenInFlight)
-		{
-			TxtStatus.Text = UiText.L("正在扁平化并重载，请稍候。");
-			return;
-		}
-		_flattenInFlight = true;
-		try
-		{
-			await FlattenAllCoreAsync();
-		}
-		finally
-		{
-			_flattenInFlight = false;
-		}
-	}
-
-	private async Task FlattenAllCoreAsync()
-	{
-		PdfDocument doc = _doc;
-		if (doc == null)
-		{
-			TxtStatus.Text = UiText.L("请先打开 PDF");
-			return;
-		}
-		int num = _annotsByPage.Values.Sum(l => l.Count(a => a.PageMeasurementScale == null && a.Type != "reply"));
-		int version = doc.ContentVersion;
-		var external = await ReadExternalAnnotationsForFlattenAsync(doc);
-		if (external == null || _doc != doc || doc.IsDisposed || doc.ContentVersion != version || _shutdownRequested)
-			return;
-		int cadShxCount = doc.AllowsEditRecovery ? external.Count(item => item.HasInvisibleCadShxAppearance) : 0;
-		if (num == 0 && cadShxCount == 0)
-		{
-			await ExplainFlattenWithoutManagedAnnotationsAsync(external);
-			return;
-		}
-		var steps = new List<string>();
-		if (num > 0)
-			steps.Add(UiText.LF($"将把 {num} 个批注转换为 LY-Marks 图层内的页面内容。已有同名图层将复用，隐藏状态保持不变。"));
-		if (cadShxCount > 0)
-			steps.Add(UiText.LF($"将扁平化 {cadShxCount} 条 AutoCAD SHX 辅助批注。图纸字形会保留，批注清单中的辅助记录和备注文字会移除。"));
-		steps.Add(UiText.L("操作会保存当前文件。当前会话支持撤销、重做。撤销后保存即可恢复批注。"));
-		ContentDialog contentDialog = new ContentDialog();
-		contentDialog.XamlRoot = RootGrid.XamlRoot;
-		contentDialog.Title = UiText.L("扁平化注释");
-		contentDialog.Content = new TextBlock { Text = string.Join("\n\n", steps), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
-		contentDialog.Tag = "flattenAllAnnotations";
-		contentDialog.PrimaryButtonText = UiText.L("扁平化");
-		contentDialog.CloseButtonText = UiText.L("取消");
-		contentDialog.DefaultButton = ContentDialogButton.Close;
-		if (await DialogHost.ShowAsync(contentDialog, RootGrid) != ContentDialogResult.Primary)
-		{
-			TxtStatus.Text = UiText.L("已取消扁平化");
-			return;
-		}
-		if (doc != _doc || doc.IsDisposed || doc.ContentVersion != version)
-		{
-			TxtStatus.Text = UiText.L("文档已切换，请重新执行扁平化。");
-			return;
-		}
-		(int, int) tuple = await ExecuteFlattenAsync(includeCadShx: cadShxCount > 0);
-		int item = tuple.Item1;
-		int item2 = tuple.Item2;
-		int flatSkipped = _flatSkipped;
-		if (item2 == 0)
-		{
-			if (_flatError != null)
-			{
-				TxtStatus.Text = _flatError;
-				return;
-			}
-			TxtStatus.Text = ((flatSkipped > 0) ? UiText.LF($"扁平化未生效：{flatSkipped} 个批注当前类型不支持烧录（已原样保留，未改动）") : UiText.L("扁平化未生效（没有匹配到可烧录的批注）"));
-			return;
-		}
-		TxtStatus.Text = ((flatSkipped > 0) ? UiText.LF($"已扁平化 {item2} 个批注（{item} 页）；{flatSkipped} 个类型不支持已保留，正在写回文件…") : UiText.LF($"已扁平化 {item2} 个批注（{item} 页），正在写回文件…"));
-		if (await PersistAndReloadAsync(UiText.L("扁平化注释"), doc))
-		{
-			TxtStatus.Text = item2 <= cadShxCount
-				? UiText.LF($"已扁平化 {item2} 条 AutoCAD SHX 辅助批注，图纸字形已保留。")
-				: UiText.LF($"已扁平化 {item2} 个批注（{item} 页）。可绘制内容已归入 LY-Marks 图层。");
-			if (flatSkipped > 0)
-				TxtStatus.Text += " " + UiText.LF($"已保留 {flatSkipped} 个当前不支持扁平化的批注。");
-		}
-	}
+	private async void MenuFlattenAll_Click(object sender, RoutedEventArgs e) => await FlattenAllAsync();
+	private async void MenuFlattenPage_Click(object sender, RoutedEventArgs e) => await ShowFlattenAsync(FlattenScope.Page);
+	private async void MenuFlattenBatch_Click(object sender, RoutedEventArgs e) => await ShowFlattenAsync(FlattenScope.Batch);
+	private async void MenuCleanShx_Click(object sender, RoutedEventArgs e) => await CleanShxAsync();
+	private Task FlattenAllAsync() => ShowFlattenAsync(FlattenScope.Document);
 
 	private async Task FlattenSelectedAsync()
 	{
@@ -17661,7 +17569,7 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		HashSet<string> targetIds = new HashSet<string> { s.Id };
-		(int, int) tuple = await ExecuteFlattenAsync(null, targetIds);
+		(int, int) tuple = await ExecuteFlattenAsync(null, targetIds, _page);
 		var (num, _) = tuple;
 		if (tuple.Item2 == 0)
 		{
@@ -17689,238 +17597,31 @@ public sealed partial class MainWindow : Window
 		return true;
 	}
 
-	internal async Task<(int Pages, int Count)> ExecuteFlattenAsync(HashSet<string>? selectedTypes = null, HashSet<string>? targetIds = null,
-		bool includeCadShx = false)
+	// Retain the selection command and diagnostics. All writes use the same page-scoped transaction.
+	internal async Task<(int Pages, int Count)> ExecuteFlattenAsync(HashSet<string>? selectedTypes = null, HashSet<string>? targetIds = null, int? targetPage = null)
 	{
 		_flatError = null;
 		_flatSkipped = 0;
-		PdfDocument doc = _doc;
-		if (doc == null)
-		{
-			TxtStatus.Text = UiText.L("没有打开的文档");
-			return (Pages: 0, Count: 0);
-		}
-		PdfDocument sourceDoc = doc;
-		PdfDocument staging = null;
-		DocumentHistoryFrame flattenBefore = null;
-		FinishInlineText();
-		int pagesTouched = 0;
-		int burned = 0;
-		int skipped = 0;
-		bool ok = false;
-		await _gate.WaitAsync();
+		if (_doc == null) return (0, 0);
 		try
 		{
-			if (doc.IsDisposed || doc != _doc)
-			{
-				return (Pages: 0, Count: 0);
-			}
-			foreach (AnnotSpec spec in _annotsByPage.Values.SelectMany(page => page).Where(spec => spec.Measurement != null))
-				PrepareMeasurementLabel(spec);
-			using (PdfDocument pdfDocument = EditableSnapshot(sourceDoc, _s))
-			{
-				using MemoryStream memoryStream = new MemoryStream();
-				if (!PdfiumSave.SaveTo(pdfDocument.DocPtr, memoryStream).ok)
-				{
-					throw new IOException(UiText.L("无法创建扁平化撤销快照。"));
-				}
-				flattenBefore = CaptureDocumentHistoryFrame(_s, memoryStream.ToArray());
-			}
-			if (_stagedEdits.Remove(sourceDoc, out StagedEdit value))
-			{
-				value.Document.Dispose();
-			}
-			PdfDocument pdfDocument2;
-			staging = (pdfDocument2 = SnapshotDocument(sourceDoc));
-			doc = pdfDocument2;
-			HashSet<string> hashSet = new HashSet<string>();
-			HashSet<string> hashSet2 = new HashSet<string>();
-			for (int i = 0; i < doc.PageCount; i++)
-			{
-				var cadShxSlots = includeCadShx && doc.AllowsEditRecovery
-					? doc.ReadExternalAnnotationsOnPage(i).Where(mark => mark.HasInvisibleCadShxAppearance).Select(mark => mark.Index).ToArray()
-					: [];
-				_annotsByPage.TryGetValue(i, out List<AnnotSpec>? value2);
-				if ((value2 == null || value2.Count == 0) && cadShxSlots.Length == 0)
-				{
-					continue;
-				}
-				value2 ??= [];
-				nint num = PdfiumNative.FPDF_LoadPage(doc.DocPtr, i);
-				if (num == IntPtr.Zero)
-				{
-					if (cadShxSlots.Length != 0)
-						throw new InvalidOperationException(UiText.LF($"无法载入第 {i + 1} 页以扁平化批注。"));
-					continue;
-				}
-				bool flag = false;
-				try
-				{
-					(double Width, double Height) mediaBox = doc.GetMediaBox(i);
-					double item = mediaBox.Width;
-					double item2 = mediaBox.Height;
-					HashSet<string> hashSet3 = new HashSet<string>();
-					HashSet<string> hashSet4 = new HashSet<string>();
-					List<int> list = cadShxSlots.ToList();
-					int num2 = PdfiumNative.FPDFPage_GetAnnotCount(num);
-					for (int num3 = num2 - 1; num3 >= 0 && value2.Count != 0; num3--)
-					{
-						nint num4 = PdfiumNative.FPDFPage_GetAnnot(num, num3);
-						if (num4 != IntPtr.Zero)
-						{
-							string nm;
-							try
-							{
-								nm = GetAnnotString(num4, "NM");
-							}
-							finally
-							{
-								PdfiumNative.FPDFPage_CloseAnnot(num4);
-							}
-							if (!string.IsNullOrEmpty(nm))
-							{
-								hashSet4.Add(nm);
-							}
-							AnnotSpec annotSpec = value2.FirstOrDefault((AnnotSpec a) => a.Id == nm);
-							if (annotSpec != null && Match(annotSpec))
-							{
-								bool flag2 = FlattenAnnotation(num, doc.DocPtr, annotSpec, item, item2, 0);
-								hashSet3.Add(annotSpec.Id);
-								if (flag2)
-								{
-									list.Add(num3);
-									hashSet.Add(annotSpec.Id);
-									flag = true;
-									burned++;
-								}
-								else
-								{
-									hashSet2.Add(annotSpec.Id);
-									skipped++;
-								}
-							}
-						}
-					}
-					foreach (AnnotSpec item3 in value2)
-					{
-						if (Match(item3) && !hashSet3.Contains(item3.Id))
-						{
-							if (FlattenAnnotation(num, doc.DocPtr, item3, item, item2, 0))
-							{
-								flag = true;
-								hashSet.Add(item3.Id);
-								burned++;
-							}
-							else
-							{
-								hashSet2.Add(item3.Id);
-								skipped++;
-							}
-						}
-					}
-					List<AnnotSpec> list2 = (from a in DiscussionReplies(value2, hashSet)
-						where a.Type == "reply"
-						select a).ToList();
-					foreach (AnnotSpec item4 in list2)
-					{
-						hashSet.Add(item4.Id);
-					}
-					if (list2.Count > 0)
-					{
-						for (int num5 = 0; num5 < num2; num5++)
-						{
-							nint annot = PdfiumNative.FPDFPage_GetAnnot(num, num5);
-							if (annot == IntPtr.Zero)
-							{
-								continue;
-							}
-							try
-							{
-								if (list2.Any((AnnotSpec r) => r.Id == GetAnnotString(annot, "NM")) && !list.Contains(num5))
-								{
-									list.Add(num5);
-								}
-							}
-							finally
-							{
-								PdfiumNative.FPDFPage_CloseAnnot(annot);
-							}
-						}
-					}
-					if (flag && PdfiumNative.FPDFPage_GenerateContent(num) == 0)
-					{
-						throw new InvalidOperationException(UiText.LF($"第 {i + 1} 页内容生成失败，未删除源注释。"));
-					}
-					foreach (int item5 in list.OrderByDescending((int result) => result))
-					{
-						if (PdfiumNative.FPDFPage_RemoveAnnot(num, item5) == 0)
-						{
-							throw new InvalidOperationException(UiText.LF($"第 {i + 1} 页删除源注释失败。"));
-						}
-					}
-					foreach (AnnotSpec item6 in value2)
-					{
-						if (!hashSet.Contains(item6.Id))
-						{
-							AnnotPdfWriter.WriteAnnotation(num, item6, item, item2, 0, doc.DocPtr);
-						}
-					}
-					if (value2.Any(mark => mark.Callout == AnnotationCallout.Cloud))
-						AnnotPdfWriter.SyncCloudParts(num);
-					if (value2.Count != 0)
-						AnnotPdfWriter.LinkReplies(num);
-					AnnotPdfWriter.LinkDraftGroups(num, value2);
-				}
-				finally
-				{
-					PdfiumNative.FPDF_ClosePage(num);
-				}
-				burned += cadShxSlots.Length;
-				if (flag || cadShxSlots.Length != 0)
-				{
-					doc.InvalidatePageHandle();
-					pagesTouched++;
-				}
-			}
-			if (burned > 0)
-			{
-				_stagedEdits[sourceDoc] = new StagedEdit(doc, hashSet, null, ProtectDocumentHistory: false, flattenBefore);
-				staging = null;
-			}
-			ok = true;
-			if (skipped > 0)
-			{
-				Logger.Warn($"[Flatten] {skipped} 个批注被静默放弃（未烧入页面，已保留）：{string.Join(",", hashSet2.Take(8))}{((hashSet2.Count > 8) ? "…" : "")}");
-			}
-			_flatSkipped = skipped;
+			FinishInlineText();
+			var file = await InspectFlattenAsync(_s.FilePath ?? "", _s);
+			var roots = _annotsByPage.ToDictionary(p => p.Key, p => p.Value
+				.Where(a => MatchesFilter(a, selectedTypes, targetIds)).Select(a => a.Id).ToHashSet());
+			var requested = file.Items.Where(i => roots.TryGetValue(i.Page, out var ids) &&
+				i.Members.Any(ids.Contains) && (!targetPage.HasValue || i.Page == targetPage)).ToArray();
+			var selected = requested.Where(i => i.Protection == FlattenProtection.None).ToArray();
+			_flatSkipped = requested.Length - selected.Length;
+			if (selected.Length == 0) return (0, 0);
+			await PrepareFlattenAsync(file, selected, null, null, default);
+			return (selected.Select(i => i.Page).Distinct().Count(), selected.Length);
 		}
 		catch (Exception ex)
 		{
-			Logger.Warn($"[Flatten] {ex}");
-			MainWindow mainWindow = this;
-			string flatError = (TxtStatus.Text = UiText.L("扁平化失败：") + UiText.L(ex.Message));
-			mainWindow._flatError = flatError;
-		}
-		finally
-		{
-			staging?.Dispose();
-			_gate.Release();
-		}
-		if (!ok)
-		{
-			return (Pages: 0, Count: 0);
-		}
-		RebuildAnnotLayer();
-		InvalidateDerivedCaches();
-		RequestRender("ExecuteFlattenAsync");
-		return (Pages: pagesTouched, Count: burned);
-		bool Match(AnnotSpec a)
-		{
-			if (a.PageMeasurementScale == null && a.Type != "reply")
-			{
-				return MatchesFilter(a, selectedTypes, targetIds);
-			}
-			return false;
+			Logger.Warn("[Flatten] " + ex);
+			_flatError = UiText.L("扁平化失败：") + ex.Message;
+			return (0, 0);
 		}
 	}
 
@@ -18013,7 +17714,7 @@ public sealed partial class MainWindow : Window
 			{
 				PdfiumNative.FPDFPage_SetRotation(num2, PdfiumNative.FPDFPage_GetRotation(page));
 			}
-			AnnotPdfWriter.WriteAnnotation(num2, spec, pw, ph, rotation, doc, combineCloudAppearance: true);
+			AnnotPdfWriter.WriteFlattenAppearance(num2, spec, pw, ph, rotation, doc);
 			if (spec.Measurement != null)
 			{
 				PdfiumNative.FPDFPage_SetRotation(num2, 0);

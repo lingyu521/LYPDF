@@ -220,7 +220,7 @@ public sealed partial class MainWindow
 		RegionCheck(original.All(item => item.IsCadShxText && item.HasInvisibleCadShxAppearance && item.Flags == 64 && item.IsLocked) &&
 			original.Select(item => item.Page).Distinct().Count() == 30 && _doc.CanChangeExternalAnnotationLocks,
 			"only annotation flags impose a lock on this PDF");
-		await FlattenWithConsentAsync("CloseButton");
+		await CleanShxWithConsentAsync("CloseButton");
 		RegionCheck(!_s.HasUnsavedChanges && SHA256.HashData(File.ReadAllBytes(working)).SequenceEqual(sourceHash),
 			"cancelling preserves the original drawing and all helper annotations");
 
@@ -249,7 +249,7 @@ public sealed partial class MainWindow
 		RegionCheck(await OpenPdfAsync(flattened), "open a separate drawing copy for the flatten operation");
 		await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations?.Count == 4218 && _s.BookmarkReadOperations == 0,
 			"prepare the flatten copy with its original locks");
-		await FlattenWithConsentAsync("PrimaryButton");
+		await CleanShxWithConsentAsync("PrimaryButton");
 		await RegionWaitAsync(() => _doc?.LoadedExternalAnnotations?.Count == 0 && !_s.HasUnsavedChanges,
 			"flatten saves and reloads all 4218 helpers out of the drawing");
 		await _s.Undo.UndoAsync();
@@ -280,14 +280,14 @@ public sealed partial class MainWindow
 			UndoRedo = true, AllUnlockedAfterReopening = true, OriginalUnchanged = true
 		}));
 
-		async Task FlattenWithConsentAsync(string button)
+		async Task CleanShxWithConsentAsync(string button)
 		{
-			Task flatten = FlattenAllAsync();
+			Task flatten = CleanShxAsync();
 			ContentDialog? info = null;
 			await RegionWaitAsync(() => (info = VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot)
 				.Select(popup => popup.Child).OfType<UIElement>().SelectMany(TypographyVisuals).OfType<ContentDialog>()
-				.FirstOrDefault(dialog => Equals(dialog.Tag, "flattenAllAnnotations"))) != null,
-				"flattening opens the confirmation for the invisible AutoCAD SHX helpers");
+				.FirstOrDefault(dialog => Equals(dialog.Tag, "cleanInvisibleShx"))) != null,
+				"SHX cleanup opens the confirmation for the invisible AutoCAD SHX helpers");
 			RegionCheck(((TextBlock)info!.Content).Text.Contains("4218"), "the confirmation identifies the exact helper count");
 			await ClickDocumentProbeDialogAsync(() => info, button);
 			await flatten;

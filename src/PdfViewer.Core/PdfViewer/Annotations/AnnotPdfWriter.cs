@@ -63,8 +63,13 @@ public static partial class AnnotPdfWriter
 			SyncCloudParts(page);
 	}
 
+	// A temporary page is immediately flattened into a Form XObject. Storing PV_Spec here
+	// would duplicate each raster and glyph outline as JSON in unreachable PDF objects.
+	public static void WriteFlattenAppearance(nint page, AnnotSpec spec, double width, double height, int rotation, nint doc) =>
+		AppendAnnotation(page, spec, width, height, rotation, doc, combineCloudAppearance: true, appearanceOnly: true);
+
 	internal static void AppendAnnotation(nint page, AnnotSpec a, double pageW, double pageH, int pageRotate, nint doc,
-		AnnotationAssetStorage.WriteSession? assets = null, bool combineCloudAppearance = false)
+		AnnotationAssetStorage.WriteSession? assets = null, bool combineCloudAppearance = false, bool appearanceOnly = false)
 	{
 		using (InvariantCultureScope.Enter())
 		{
@@ -88,7 +93,7 @@ public static partial class AnnotPdfWriter
 			try
 			{
 				var packed = assets?.Write(num3, a);
-				if (packed == null)
+				if (!appearanceOnly && packed == null)
 					WriteExtDict(num3, a);
 				else
 					WriteIdentity(num3, a);
@@ -194,7 +199,7 @@ public static partial class AnnotPdfWriter
 				}
 				WriteSharedShapeStyle(num3, a);
 				BluebeamHatchInterop.Write(num3, a);
-				AnnotationAppearanceInterop.RecordAppearance(num3, a);
+				if (!appearanceOnly) AnnotationAppearanceInterop.RecordAppearance(num3, a);
 				if (packed != null)
 					assets!.Complete(num3, packed);
 			}

@@ -16843,5 +16843,30 @@
     "key": "S_0a6fa4e0ef1c",
     "zhCN": "已更新图片位置和尺寸，可撤销。",
     "enUS": "Image position and size updated. You can undo this change."
+  },
+  {
+    "key": "S_e0a907c2478e",
+    "zhCN": "清理 SHX 辅助批注…",
+    "enUS": "Clean up SHX comments…"
+  },
+  {
+    "key": "S_afdb9ed5f531",
+    "zhCN": "扁平化当前页…",
+    "enUS": "Flatten current page…"
+  },
+  {
+    "key": "S_1232a6b7c554",
+    "zhCN": "扁平化当前文档…",
+    "enUS": "Flatten current document…"
+  },
+  {
+    "key": "S_97b0627524f0",
+    "zhCN": "自定义添加文档…",
+    "enUS": "Add documents…"
+  },
+  {
+    "key": "S_da8ce6549abf",
+    "zhCN": "扁平化注释 · 选择当前页、当前文档或添加文档",
+    "enUS": "Flatten annotations on a page, in a document or across files"
   }
 ]

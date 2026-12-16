@@ -22,6 +22,7 @@ public sealed record ExternalPdfAnnotation(int Page, int Index, int Subtype, Pdf
 	public DateTime? Modified { get; init; }
 	public int GroupParentIndex { get; init; } = -1;
 	public bool IsReply { get; init; }
+	internal string? ParentMarkupId { get; init; }
 	public bool HasInvisibleCadShxAppearance { get; init; }
 	public uint? StrokeColor { get; init; }
 	public uint? FillColor { get; init; }
@@ -602,6 +603,7 @@ public sealed partial class PdfDocument
 						Modified = ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annot, "M", 64)),
 						GroupParentIndex = groupParent,
 						IsReply = hasParent && groupParent < 0,
+						ParentMarkupId = parent >= 0 ? ParentMarkupIdOf(annot) : null,
 						StrokeColor = style.Stroke == 0 ? null : style.Stroke,
 						FillColor = style.Fill == 0 ? null : style.Fill,
 						LineWidth = style.Width >= 0 ? style.Width : null,
@@ -727,6 +729,14 @@ public sealed partial class PdfDocument
 		{
 			Marshal.FreeHGlobal(buffer);
 		}
+	}
+
+	private static string? ParentMarkupIdOf(nint annot)
+	{
+		nint parent = PdfiumNative.FPDFAnnot_GetLinkedAnnot(annot, "IRT");
+		if (parent == 0) return null;
+		try { return AnnotPdfReader.StringValue(parent, "NM", 8192); }
+		finally { PdfiumNative.FPDFPage_CloseAnnot(parent); }
 	}
 
 	private static int GetGroupParentIndex(nint page, nint annot)

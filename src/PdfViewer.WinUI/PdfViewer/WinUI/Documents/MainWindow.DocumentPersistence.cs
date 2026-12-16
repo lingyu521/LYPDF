@@ -92,9 +92,10 @@ public sealed partial class MainWindow
 						}
 						session.Undo.Clear();
 					}
-					foreach (List<AnnotSpec> value2 in session.AnnotsByPage.Values)
+					foreach (var (page, annotations) in session.AnnotsByPage)
 					{
-						value2.RemoveAll((AnnotSpec a) => staged.RemovedIds.Contains(a.Id));
+						var removed = staged.RemovedByPage?.GetValueOrDefault(page) ?? staged.RemovedIds;
+						if (removed.Count > 0) annotations.RemoveAll(a => removed.Contains(a.Id));
 					}
 					DocumentHistoryFrame before = staged.FlattenBefore;
 					if ((object)before != null)

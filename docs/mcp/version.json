@@ -1,7 +1,7 @@
 {
   "product": "LYPDF",
-  "productVersion": "1.0.0-beta.5",
-  "windowsFileVersion": "1.0.0.5",
+  "productVersion": "1.0.0-beta.6",
+  "windowsFileVersion": "1.0.0.6",
   "releaseChannel": "internal-beta",
   "automationContractVersion": 1,
   "documentationVersion": "1.15.80",
@@ -19,7 +19,7 @@
   },
   "distributionLicense": {
     "model": "GPL-3.0-only",
-    "appliesTo": "1.0.0-beta.5 gpl-desktop",
+    "appliesTo": "1.0.0-beta.6 gpl-desktop",
     "personalUse": "free",
     "organizationalAndCommercialUse": "free",
     "mcpUseSubjectToSameLicense": true,
