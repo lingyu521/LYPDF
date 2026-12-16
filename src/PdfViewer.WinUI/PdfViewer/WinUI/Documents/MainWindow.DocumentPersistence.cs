@@ -143,6 +143,7 @@ public sealed partial class MainWindow
 					: document.CreateSavedSnapshot(target, UiText.L("PDFium 无法写入，编辑状态已保留。"));
 				try
 				{
+					staged?.ShxConversion?.Verify(pdfDocument2);
 					pdfDocument2.DisableLineWeights = source.DisableLineWeights;
 					// Only flatten undo needs a separate mutable array. Prepare it before the disk commit.
 					byte[]? history = staged?.FlattenBefore == null ? null : pdfDocument2.GetOriginalBytes();

@@ -107,6 +107,7 @@ public sealed partial class MainWindow
         Bind("MenuDrawingDirectory", DrawingMenu, MenuDrawingDirectory, MenuDrawingDirectory_Click, "");
         Bind("MenuInsertImage", AnnotationMenu, MenuInsertImageAnnotation, MenuInsertImage_Click, "");
         Bind("FormatPainter", AnnotationMenu, MenuAnnotationFormatPainter, FormatPainter_Click, "Ctrl+Shift+C");
+        Bind("MenuConvertShx", DrawingMenu, MenuConvertShx, MenuConvertShx_Click, "");
         Bind("MenuCleanShx", DrawingMenu, MenuCleanShx, MenuCleanShx_Click, "");
         Bind("MenuFlattenPage", AnnotationMenu, CmdMenuFlattenPage, MenuFlattenPage_Click, "");
         Bind("MenuFlattenBatch", AnnotationMenu, CmdMenuFlattenBatch, MenuFlattenBatch_Click, "");

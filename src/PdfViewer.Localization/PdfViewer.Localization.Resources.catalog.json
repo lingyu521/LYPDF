@@ -16845,6 +16845,11 @@
     "enUS": "Image position and size updated. You can undo this change."
   },
   {
+    "key": "S_0a15c57d57b2",
+    "zhCN": "将 SHX 辅助批注转换为隐藏文字…",
+    "enUS": "Convert SHX comments to hidden text…"
+  },
+  {
     "key": "S_e0a907c2478e",
     "zhCN": "清理 SHX 辅助批注…",
     "enUS": "Clean up SHX comments…"

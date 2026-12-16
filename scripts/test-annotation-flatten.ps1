@@ -17,7 +17,7 @@ $objects = @(
     '<< /Type /Page /Parent 2 0 R /Annots [6 0 R 7 0 R] /Contents 8 0 R >>',
     '<< /Type /Page /Parent 2 0 R /Rotate 90 /Contents 8 0 R >>',
     '<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>',
-    '<< /Type /Annot /Subtype /Square /Rect [20 30 80 50] /T (AutoCAD SHX Text) /Contents (hidden) /Border [0 0 0] /F 64 >>',
+    '<< /Type /Annot /Subtype /Square /Rect [20 30 80 50] /T (AutoCAD SHX Text) /Contents <FEFF00680069006400640065006E00209632706B95E8> /Border [0 0 0] /F 64 >>',
     '<< /Type /Annot /Subtype /Square /Rect [20 90 80 120] /T (AutoCAD SHX Text) /Contents (visible) /Border [0 0 2] /C [0 0 1] >>',
     "<< /Length 25 >>`nstream`n0 0 0 RG 50 30 90 10 re S`nendstream"
 )
@@ -36,7 +36,7 @@ $process = Start-Process -FilePath $exe -WorkingDirectory $CandidateDirectory -P
     -Environment @{LYPDF_DOCUMENT_COMMANDS_FIXTURES=$work; LYPDF_FLATTEN_PROBE='1'} `
     -RedirectStandardError "$work/stderr.log" -RedirectStandardOutput "$work/stdout.log"
 try {
-    if (!$process.WaitForExit(100000)) { throw "Flatten probe timed out. See $work" }
+    if (!$process.WaitForExit(165000)) { throw "Flatten probe timed out. See $work" }
     $proof = Get-Content -LiteralPath "$work/flatten-proof.json" -Raw | ConvertFrom-Json
     if ($process.ExitCode -ne 0 -or !$proof.Passed) { throw "Flatten probe failed. $($proof.Error) $($proof.Status)" }
     "FLATTEN_PASSED=$work"

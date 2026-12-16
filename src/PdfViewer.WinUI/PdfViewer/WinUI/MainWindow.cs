@@ -1914,7 +1914,7 @@ public sealed partial class MainWindow : Window
 		public readonly long Luma = l;
 	}
 
-	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null, Dictionary<int, HashSet<string>>? RemovedByPage = null);
+	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null, Dictionary<int, HashSet<string>>? RemovedByPage = null, PdfShxTextLayer? ShxConversion = null);
 
 	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool UseCalibratedHatch, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double? FillScaleAt100Percent, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity, HatchPattern? ExternalPattern, PolylineStroke? ImportedLineStroke, TextLinePattern? TextLine = null);
 
@@ -6669,6 +6669,7 @@ public sealed partial class MainWindow : Window
 							SelectAnnot(content.Spec);
 						}
 						SelectPanelTab(3);
+						FitAnnotationRow(content);
 						e.Handled = true;
 					}
 					break;
@@ -17534,6 +17535,8 @@ public sealed partial class MainWindow : Window
 	private async void MenuFlattenAll_Click(object sender, RoutedEventArgs e) => await FlattenAllAsync();
 	private async void MenuFlattenPage_Click(object sender, RoutedEventArgs e) => await ShowFlattenAsync(FlattenScope.Page);
 	private async void MenuFlattenBatch_Click(object sender, RoutedEventArgs e) => await ShowFlattenAsync(FlattenScope.Batch);
+	private async void MenuConvertShx_Click(object sender, RoutedEventArgs e) => await ProcessShxAsync(ShxAction.Convert);
+
 	private async void MenuCleanShx_Click(object sender, RoutedEventArgs e) => await CleanShxAsync();
 	private Task FlattenAllAsync() => ShowFlattenAsync(FlattenScope.Document);
 
@@ -26482,7 +26485,7 @@ public sealed partial class MainWindow : Window
 			if (annoRow.Page == _page)
 			{
 				SelectAnnot(annoRow.Spec);
-				CenterOnAnnot(annoRow.Spec);
+				FitAnnotationRow(annoRow);
 			}
 		}
 	}
@@ -26593,16 +26596,49 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private void CenterOnAnnot(AnnotSpec s)
+	private void FitAnnotationRow(AnnoRow row)
 	{
-		if (s.Pts.Count != 0)
+		// A group header targets all members. An expanded child targets its own geometry.
+		IEnumerable<AnnotSpec> members = row.IsGroup ? row.Members : [row.Spec];
+		var boxes = members.Select(AnnotBoundsPt).Where(b => b.X1 >= b.X0 && b.Y1 >= b.Y0).ToArray();
+		if (boxes.Length == 0) return;
+		double left = boxes.Min(b => b.X0), top = boxes.Min(b => b.Y0);
+		FitAnnotationArea(new PdfRect(left, top, boxes.Max(b => b.X1) - left, boxes.Max(b => b.Y1) - top));
+	}
+
+	private void FitAnnotationArea(PdfRect area)
+	{
+		if (_doc == null || area.Width < 0 || area.Height < 0 ||
+			!double.IsFinite(area.X + area.Width) || !double.IsFinite(area.Y + area.Height)) return;
+		bool moving = _continuousMoving;
+		_continuousMoving = true;
+		try
 		{
-			double num = s.Pts.Min((PdfPoint p) => p.X);
-			double num2 = s.Pts.Min((PdfPoint p) => p.Y);
-			double num3 = s.Pts.Max((PdfPoint p) => p.X);
-			double num4 = s.Pts.Max((PdfPoint p) => p.Y);
-			CenterContentPoint(ToDip(new PdfPoint((num + num3) / 2.0, (num2 + num4) / 2.0)));
+			CancelTabViewRestore();
+			ResetContinuousWheelTarget();
+			RootGrid.UpdateLayout();
+			Rect viewport = ReadingViewportRectangle();
+			if (viewport.Width <= 0 || viewport.Height <= 0) return;
+			// Map through the live page transform, including intrinsic and user rotation.
+			var start = ToDip(new PdfPoint(area.X, area.Y));
+			var end = ToDip(new PdfPoint(area.X + area.Width, area.Y + area.Height));
+			double width = Math.Abs(end.X - start.X), height = Math.Abs(end.Y - start.Y);
+			if (!double.IsFinite(width + height)) return;
+			// Fit the limiting axis and leave space for handles, arrows and nearby drawing context.
+			double fit = Math.Min(viewport.Width / Math.Max(width, 0.001), viewport.Height / Math.Max(height, 0.001));
+			_autoFit = false;
+			SetZoom(Math.Min(MaxZoom, _zoom * 0.82 * fit));
+			_anchorPending = false;
+			_continuousAnchorPage = -1;
+			RootGrid.UpdateLayout();
+			var center = ToDip(new PdfPoint(area.X + area.Width / 2, area.Y + area.Height / 2));
+			if (double.IsFinite(center.X) && double.IsFinite(center.Y))
+			{
+				CenterContentPoint(center);
+				ScheduleTileFill();
+			}
 		}
+		finally { _continuousMoving = moving; }
 	}
 
 	private void GoToFitPage(int page)
@@ -30359,7 +30395,7 @@ public sealed partial class MainWindow : Window
 
 	private (ButtonBase Button, string Key, double Size)[] ReviewedButtonIconTargets()
 	{
-		return new (ButtonBase, string, double)[13]
+		return new (ButtonBase, string, double)[15]
 		{
 			(TglFormatPainter, "FormatPainter", 20.0),
 			(BtnClearAnnots, "Clear", 20.0),
@@ -30373,7 +30409,9 @@ public sealed partial class MainWindow : Window
 			(BtnPanelFind, "Search", 20.0),
 			(BtnDrawingTemplate, "DrawingTemplate", 20.0),
 			(BtnDrawingDirectory, "DrawingDirectory", 20.0),
-			(BtnDrawingRename, "DrawingRename", 20.0)
+			(BtnDrawingRename, "DrawingRename", 20.0),
+			(BtnConvertShx, "ShxToText", 22.0),
+			(BtnCleanShx, "ShxClean", 22.0)
 		};
 	}
 

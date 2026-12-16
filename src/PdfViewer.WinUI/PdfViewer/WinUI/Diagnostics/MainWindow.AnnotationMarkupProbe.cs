@@ -237,7 +237,7 @@ public sealed partial class MainWindow
 	private async Task<IReadOnlyList<object>> VerifyTechnicalToolbarIconsAsync()
 	{
 		var buttons = MeasurementIconTargets().Select(target => target.Button).Where(button => button != BtnMeasureScale)
-			.Concat(new ButtonBase[] { BtnDrawingTemplate, BtnDrawingDirectory, BtnDrawingRename }).ToArray();
+			.Concat(new ButtonBase[] { BtnDrawingTemplate, BtnDrawingDirectory, BtnDrawingRename, BtnConvertShx, BtnCleanShx }).ToArray();
 		var proof = new List<object>();
 		foreach ((int selection, ElementTheme theme) in new[] { (2, ElementTheme.Dark), (1, ElementTheme.Light), (3, ElementTheme.Dark) })
 		{

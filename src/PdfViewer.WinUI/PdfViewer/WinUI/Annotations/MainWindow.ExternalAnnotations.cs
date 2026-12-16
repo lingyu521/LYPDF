@@ -225,16 +225,17 @@ public sealed partial class MainWindow
 
 	private void LocateExternalAnnotation(ExternalPdfAnnotation annotation)
 	{
-		if (_doc?.LoadedExternalAnnotations?.Contains(annotation) != true)
+		if (_doc is not { } doc || doc.LoadedExternalAnnotations?.Contains(annotation) != true &&
+			!ReferenceEquals(ExternalPointerMarkup, annotation))
 			return;
 		if (annotation.Page != _page)
 			GoToPage(annotation.Page);
-		if (annotation.Page != _page || annotation.Area.Width <= 0 || annotation.Area.Height <= 0)
+		if (annotation.Page != _page || doc != _doc || annotation.Area.Width <= 0 && annotation.Area.Height <= 0)
 			return;
-		var area = annotation.Area;
-		var point = ToDip(new PdfPoint(area.X + area.Width / 2, area.Y + area.Height / 2));
-		if (double.IsFinite(point.X) && double.IsFinite(point.Y))
-			CenterContentPoint(point);
+		SelectAnnot(null);
+		SetExternalPointerMarkup(doc, annotation);
+		FitAnnotationArea(annotation.Area);
+		DrawExternalPointerSelection();
 	}
 
 	private ExternalPdfAnnotation[] ExternalLockSelection(ExternalPdfAnnotation item, bool fromList)

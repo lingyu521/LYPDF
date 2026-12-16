@@ -25,16 +25,16 @@ public static class PdfOcrTextLayer
     [DllImport("pdfium")] private static extern nint FPDFText_LoadCidType2Font(nint doc, byte[] data, uint size,
         [MarshalAs(UnmanagedType.LPStr)] string cmap, byte[] map, uint mapSize);
 
-    private static bool IsOurs(nint obj)
+    internal static bool IsMarkedInvisible(nint obj, string mark)
     {
         if (FPDFPageObj_GetType(obj) != FPDF_PAGEOBJ_TEXT || FPDFTextObj_GetTextRenderMode(obj) != Invisible)
             return false;
         int count = FPDFPageObj_CountMarks(obj);
         for (uint i = 0; i < count; i++)
         {
-            var name = new byte[(Mark.Length + 1) * 2];
+            var name = new byte[(mark.Length + 1) * 2];
             if (FPDFPageObjMark_GetName(FPDFPageObj_GetMark(obj, i), name, (uint)name.Length, out uint size) != 0 &&
-                size == name.Length && Encoding.Unicode.GetString(name, 0, name.Length - 2) == Mark)
+                size == name.Length && Encoding.Unicode.GetString(name, 0, name.Length - 2) == mark)
                 return true;
         }
         return false;
@@ -49,7 +49,6 @@ public static class PdfOcrTextLayer
         var frame = OcrPdfRenderer.Frame(document, pageIndex);
         nint page = FPDF_LoadPage(document.DocPtr, pageIndex);
         if (page == 0) throw new IOException("无法读取 OCR 页面。");
-        nint font = 0;
         try
         {
             var owned = new List<nint>();
@@ -58,7 +57,7 @@ public static class PdfOcrTextLayer
             {
                 token.ThrowIfCancellationRequested();
                 var obj = FPDFPage_GetObject(page, i);
-                if (IsOurs(obj)) owned.Add(obj);
+                if (IsMarkedInvisible(obj, Mark)) owned.Add(obj);
             }
             if (result == null && owned.Count == 0) return 0;
             foreach (var obj in owned)
@@ -73,22 +72,8 @@ public static class PdfOcrTextLayer
                 var lines = NewLines(page, frame, result, token);
                 if (lines.Count == 0) return 0;
                 changed = lines.Count;
-                var ids = new Dictionary<Rune, uint>();
-                foreach (var line in lines)
-                    foreach (var rune in line.Text.EnumerateRunes())
-                        ids.TryAdd(rune, (uint)ids.Count + 1);
-                if (ids.Count > 65534) throw new IOException("单页 OCR 字符种类过多。");
-                byte[] map = new byte[(ids.Count + 1) * 2];
-                for (int i = 3; i < map.Length; i += 2) map[i] = 1;
-                byte[] data = OcrSearchFont.Data;
-                font = FPDFText_LoadCidType2Font(document.DocPtr, data, (uint)data.Length, UnicodeMap(ids), map, (uint)map.Length);
-                if (font == 0) throw new IOException("无法建立 OCR 字体。");
-                foreach (var line in lines)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var codes = line.Text.EnumerateRunes().Select(r => ids[r]).ToArray();
-                    Insert(document.DocPtr, page, font, frame, line, codes);
-                }
+                AppendInvisibleLines(document.DocPtr, page, frame, lines, Mark, token);
+                return changed;
             }
             token.ThrowIfCancellationRequested();
             if (FPDFPage_GenerateContent(page) == 0) throw new IOException("无法生成 OCR 文字层。");
@@ -97,8 +82,36 @@ public static class PdfOcrTextLayer
         finally
         {
             FPDF_ClosePage(page);
-            if (font != 0) FPDFFont_Close(font);
         }
+    }
+
+    // The caller owns the editing snapshot. Keep the CID font alive through content generation.
+    internal static void AppendInvisibleLines(nint doc, nint page, OcrPageFrame frame,
+        IReadOnlyList<OcrLine> lines, string mark, CancellationToken token)
+    {
+        nint font = 0;
+        try
+        {
+            var ids = new Dictionary<Rune, uint>();
+            foreach (var line in lines)
+                foreach (var rune in line.Text.EnumerateRunes())
+                    ids.TryAdd(rune, (uint)ids.Count + 1);
+            if (ids.Count > 65534) throw new IOException("单页隐藏文字的字符种类过多。");
+            byte[] map = new byte[(ids.Count + 1) * 2];
+            for (int i = 3; i < map.Length; i += 2) map[i] = 1;
+            byte[] data = OcrSearchFont.Data;
+            font = FPDFText_LoadCidType2Font(doc, data, (uint)data.Length, UnicodeMap(ids), map, (uint)map.Length);
+            if (font == 0) throw new IOException("无法建立隐藏文字字体。");
+            foreach (var line in lines)
+            {
+                token.ThrowIfCancellationRequested();
+                var codes = line.Text.EnumerateRunes().Select(r => ids[r]).ToArray();
+                Insert(doc, page, font, frame, line, codes, mark);
+            }
+            token.ThrowIfCancellationRequested();
+            if (FPDFPage_GenerateContent(page) == 0) throw new IOException("无法生成隐藏文字层。");
+        }
+        finally { if (font != 0) FPDFFont_Close(font); }
     }
 
     private static List<OcrLine> NewLines(nint page, OcrPageFrame frame, OcrResult result, CancellationToken token)
@@ -168,7 +181,7 @@ public static class PdfOcrTextLayer
         return text.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n").ToString();
     }
 
-    private static void Insert(nint doc, nint page, nint font, OcrPageFrame frame, OcrLine line, uint[] codes)
+    private static void Insert(nint doc, nint page, nint font, OcrPageFrame frame, OcrLine line, uint[] codes, string mark)
     {
         var p = line.Quad;
         // The cell spans [-0.2,0.8] vertically. Map that box to the original
@@ -182,14 +195,14 @@ public static class PdfOcrTextLayer
             f = (float)(frame.MediaBottom + frame.MediaHeight - p[0].Y - 0.8 * hy)
         };
         nint obj = FPDFPageObj_CreateTextObj(doc, font, 1);
-        if (obj == 0) throw new IOException("无法建立 OCR 文字。");
+        if (obj == 0) throw new IOException("无法建立隐藏文字。");
         if (FPDFText_SetCharcodes(obj, codes, (nuint)codes.Length) == 0 ||
             FPDFTextObj_SetTextRenderMode(obj, Invisible) == 0 || FPDFPageObj_SetMatrix(obj, ref matrix) == 0 ||
-            FPDFPageObj_AddMark(obj, Mark) == 0)
+            FPDFPageObj_AddMark(obj, mark) == 0)
         {
             FPDFPageObj_Destroy(obj);
-            throw new IOException("无法定位 OCR 文字。");
+            throw new IOException("无法定位隐藏文字。");
         }
-        if (FPDFPage_InsertObject(page, obj) == 0) throw new IOException("无法写入 OCR 文字。");
+        if (FPDFPage_InsertObject(page, obj) == 0) throw new IOException("无法写入隐藏文字。");
     }
 }

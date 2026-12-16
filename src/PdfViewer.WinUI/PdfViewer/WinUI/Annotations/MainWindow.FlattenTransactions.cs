@@ -17,11 +17,12 @@ namespace PdfViewer.WinUI;
 
 public sealed partial class MainWindow
 {
+	private enum ShxAction { None, Clean, Convert }
 	private enum FlattenScope { Page, Document, Batch }
 
 	private sealed record FlattenFile(string Path, string Identity, string Hash, int Pages,
 		List<FlattenItem> Items, bool Hidden, TabSession? Session, PdfDocument? Source, int Version,
-		AnnotationSaveState? State, string? Bookmarks, string Label, int Helpers = 0, int OtherShx = 0);
+		AnnotationSaveState? State, string? Bookmarks, string Label, int Helpers = 0, int OtherShx = 0, ShxAction Shx = ShxAction.None);
 
 	private void FlattenCommand_Loaded(object sender, RoutedEventArgs e)
 	{
@@ -49,7 +50,7 @@ public sealed partial class MainWindow
 	private static InvalidOperationException FlattenSourceChanged() =>
 		new(FlatText("文档或批注已变化，请重新预检。", "The document or annotations changed. Review the selection again."));
 
-	private async Task<FlattenFile> InspectFlattenAsync(string path, TabSession? session, bool shx = false, CancellationToken token = default)
+	private async Task<FlattenFile> InspectFlattenAsync(string path, TabSession? session, ShxAction action = ShxAction.None, CancellationToken token = default)
 	{
 		await _gate.WaitAsync(token);
 		try
@@ -66,7 +67,13 @@ public sealed partial class MainWindow
 					throw new InvalidOperationException(FlatText("已签名或受限，跳过", "Signed or restricted document"));
 				var external = doc.ReadExternalAnnotations(token);
 				var annotations = session?.AnnotsByPage ?? AnnotPdfReader.Read(doc);
-				var helpers = shx ? external.Count(IsCleanableShx) : 0;
+				bool shx = action != ShxAction.None;
+				int helpers = action switch
+				{
+					ShxAction.Convert => external.Count(PdfShxTextLayer.CanConvert),
+					ShxAction.Clean => external.Count(PdfShxTextLayer.IsHelper),
+					_ => 0
+				};
 				var items = shx ? [] : AnnotationFlattenPlan.Inspect(annotations, external);
 				var layers = shx ? [] : PdfLayers.Read(doc).Where(l => l.Name == "LY-Marks").ToList();
 				if (layers.Count > 1 || layers.Any(l => l.Locked))
@@ -76,39 +83,50 @@ public sealed partial class MainWindow
 					session == null ? null : AnnotationSaveState.Capture(annotations),
 					session == null ? null : JsonSerializer.Serialize(session.PendingBookmarks),
 					session == null || current < 0 || current >= doc.PageCount ? "" : doc.GetPageLabel(current),
-					helpers, shx ? external.Count(a => a.IsCadShxText) - helpers : 0);
+					helpers, shx ? external.Count(a => a.IsCadShxText) - helpers : 0, action);
 			}, token);
 		}
 		finally { _gate.Release(); }
 	}
 
-	private static bool IsCleanableShx(ExternalPdfAnnotation item) =>
-		item.IsCadShxText && item.HasInvisibleCadShxAppearance && !item.IsReply && item.GroupParentIndex < 0;
+	private Task CleanShxAsync() => ProcessShxAsync(ShxAction.Clean);
 
-	private async Task CleanShxAsync()
+	private async Task ProcessShxAsync(ShxAction action)
 	{
+		bool convert = action == ShxAction.Convert;
 		if (CannotStartFlatten || _doc == null || SignedDocumentEditingBlocked()) return;
 		_flattenInFlight = true;
 		try
 		{
 			FinishInlineText();
-			var file = await InspectFlattenAsync(_s.FilePath ?? "", _s, shx: true);
+			var file = await InspectFlattenAsync(_s.FilePath ?? "", _s, action);
 			if (file.Source != _doc || _shutdownRequested) return;
-			string title = FlatText("清理 SHX 辅助批注", "Clean up SHX comments");
-			string message = FlatText(
-				$"{_s.DisplayName} · 共 {file.Pages} 页\n\n可清理 {file.Helpers} 条不可见的 AutoCAD SHX 辅助批注，另有 {file.OtherShx} 条保留。",
-				$"{_s.DisplayName} · {file.Pages} pages\n\n{file.Helpers} invisible AutoCAD SHX comments can be removed. {file.OtherShx} will be kept.");
+			string title = convert ? FlatText("将 SHX 辅助批注转换为隐藏文字", "Convert SHX comments to hidden text")
+				: FlatText("清理 SHX 辅助批注", "Clean up SHX comments");
+			string message = convert ? FlatText(
+				$"{_s.DisplayName} · 共 {file.Pages} 页\n\n可转换 {file.Helpers} 条 SHX 辅助批注，另有 {file.OtherShx} 条保留。",
+				$"{_s.DisplayName} · {file.Pages} pages\n\n{file.Helpers} SHX comments can be converted. {file.OtherShx} will be kept.")
+				: FlatText(
+					$"{_s.DisplayName} · 共 {file.Pages} 页\n\n可清理 {file.Helpers} 条不可见的 AutoCAD SHX 辅助批注，另有 {file.OtherShx} 条保留。",
+					$"{_s.DisplayName} · {file.Pages} pages\n\n{file.Helpers} invisible AutoCAD SHX comments can be removed. {file.OtherShx} will be kept.");
 			if (file.Helpers > 0)
-				message += FlatText("\n\n图纸字形和普通批注保留。删除辅助文字可能影响搜索。将同时保存当前修改，本次会话可撤销。",
+				message += convert ? FlatText(
+					"\n\n在原位置写入可搜索的隐藏文字，移除对应批注。同位置重复文字只写一次。将同时保存当前修改，本次会话可撤销。",
+					"\n\nWrite searchable hidden text in place and remove the corresponding comments. Exact duplicates at the same location are written once. All edits will be saved. You can undo in this session.")
+					: FlatText("\n\n图纸字形和普通批注保留。删除辅助文字可能影响搜索。将同时保存当前修改，本次会话可撤销。",
 					"\n\nDrawing geometry and regular annotations stay intact. Removing text hints may affect search. All edits will be saved. You can undo in this session.");
-			var dialog = new ContentDialog { Title = title, Tag = "cleanInvisibleShx",
+			var dialog = new ContentDialog { Title = title, Tag = convert ? "convertInvisibleShx" : "cleanInvisibleShx",
 				Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 },
-				PrimaryButtonText = file.Helpers == 0 ? "" : FlatText("清理并保存", "Remove and save"),
+				PrimaryButtonText = file.Helpers == 0 ? "" : convert ? FlatText("转换并保存", "Convert and save") : FlatText("清理并保存", "Remove and save"),
 				CloseButtonText = file.Helpers == 0 ? UiText.L("关闭") : UiText.L("取消"), DefaultButton = ContentDialogButton.Close };
 			if (await DialogHost.ShowAsync(dialog, RootGrid) != ContentDialogResult.Primary || file.Helpers == 0) return;
+			TxtStatus.Text = convert ? FlatText("正在写入 SHX 隐藏文字…", "Writing hidden SHX text…")
+				: FlatText("正在清理 SHX 辅助批注…", "Removing SHX comments…");
 			await PrepareFlattenAsync(file, [], null, null, default);
 			if (await PersistAndReloadAsync(title, file.Source))
-				TxtStatus.Text = FlatText($"已清理 {file.Helpers} 条 SHX 辅助批注。", $"Removed {file.Helpers} SHX comments.");
+				TxtStatus.Text = convert
+					? FlatText($"已将 {file.Helpers} 条 SHX 辅助批注转换为隐藏文字。", $"Converted {file.Helpers} SHX comments to hidden text.")
+					: FlatText($"已清理 {file.Helpers} 条 SHX 辅助批注。", $"Removed {file.Helpers} SHX comments.");
 		}
 		catch (Exception ex) { TxtStatus.Text = ex.Message; Logger.Warn("[SHX] " + ex); }
 		finally { _flattenInFlight = false; }
@@ -142,10 +160,13 @@ public sealed partial class MainWindow
 				throw FlattenSourceChanged();
 			var removed = selection.GroupBy(a => a.Page).ToDictionary(g => g.Key,
 				g => g.SelectMany(a => a.Members.Concat(a.Replies)).ToHashSet(StringComparer.Ordinal));
+			PdfShxTextLayer? conversion = null;
 			var before = inPlace ? CaptureDocumentHistoryFrame(file.Session!, SaveFlattenBytes(work)) : null;
 			await Task.Run(() =>
 			{
-				if (file.Helpers > 0)
+				if (file.Shx == ShxAction.Convert)
+					conversion = PdfShxTextLayer.Convert(work, file.Helpers, token);
+				else if (file.Shx == ShxAction.Clean)
 					RemoveShxHelpers(work, file.Helpers, token);
 				else
 					BurnFlattenSelection(work, selection, removed, progress, token);
@@ -155,7 +176,7 @@ public sealed partial class MainWindow
 			if (inPlace)
 			{
 				_stagedEdits.Add(file.Source!, new StagedEdit(work, [], FlattenBefore: before,
-					PersistedBookmarks: file.Session!.PendingBookmarks, RemovedByPage: removed));
+					PersistedBookmarks: file.Session!.PendingBookmarks, RemovedByPage: removed, ShxConversion: conversion));
 				work = null;
 				return;
 			}
@@ -183,7 +204,7 @@ public sealed partial class MainWindow
 
 	private static void RemoveShxHelpers(PdfDocument doc, int expected, CancellationToken token)
 	{
-		var helpers = doc.ReadExternalAnnotations(token).Where(IsCleanableShx).ToArray();
+		var helpers = doc.ReadExternalAnnotations(token).Where(PdfShxTextLayer.IsHelper).ToArray();
 		if (helpers.Length != expected) throw FlattenSourceChanged();
 		foreach (var group in helpers.GroupBy(a => a.Page))
 		{

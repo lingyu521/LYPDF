@@ -6316,6 +6316,7 @@ public sealed partial class MainWindow
 		{
 			PdfDocument doc = _doc;
 			bool flag = doc != null && !doc.IsDisposed;
+			BtnCleanShx.IsEnabled = BtnConvertShx.IsEnabled = flag;
 			MenuFlyoutItem menuDrawingDirectory = MenuDrawingDirectory;
 			bool isEnabled = (BtnDrawingDirectory.IsEnabled = flag);
 			menuDrawingDirectory.IsEnabled = isEnabled;

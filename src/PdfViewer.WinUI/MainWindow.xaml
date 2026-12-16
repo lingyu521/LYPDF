@@ -511,6 +511,12 @@
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="MenuConvertShx" Click="MenuConvertShx_Click" Loaded="FlattenCommand_Loaded">
+                        <MenuFlyoutItem.Text><loc:TextExtension Key="S_0a15c57d57b2" /></MenuFlyoutItem.Text>
+                        <MenuFlyoutItem.Icon>
+                            <PathIcon Data="F0 M6.6 2H2.8Q.6 2 .6 4.4V5.6Q.6 7.6 2.8 7.6H4.3V10H.8V12H4.3Q6.6 12 6.6 9.7V8Q6.6 5.7 4.4 5.7H2.8V4H6.6Z M8.5 2H10.7V5.8H13.1V2H15.3V12H13.1V8H10.7V12H8.5Z M16.7 2H19L20.4 5L21.8 2H24L21.6 7L24 12H21.6L20.3 9L18.9 12H16.6L19 7Z M1 17H6V14L11 18L6 22V19H1Z M13 14H23V17H21V16H19V21H20V23H16V21H17V16H15V17H13Z" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
                     <MenuFlyoutItem x:Name="MenuCleanShx" Click="MenuCleanShx_Click" Loaded="FlattenCommand_Loaded">
                         <MenuFlyoutItem.Text><loc:TextExtension Key="S_e0a907c2478e" /></MenuFlyoutItem.Text>
                         <MenuFlyoutItem.Icon>
@@ -1383,6 +1389,18 @@
                             <loc:TextExtension Key="S_8c957c7346fb" />
                         </AutomationProperties.Name>
                         <loc:TextExtension Key="S_8c957c7346fb" />
+                    </Button>
+                    <Button x:Name="BtnConvertShx" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" IsEnabled="False" Click="MenuConvertShx_Click">
+                        <ToolTipService.ToolTip><loc:TextExtension Key="S_0a15c57d57b2" /></ToolTipService.ToolTip>
+                        <AutomationProperties.Name><loc:TextExtension Key="S_0a15c57d57b2" /></AutomationProperties.Name>
+                        <TextBlock Text="SHX" FontSize="10" />
+                    </Button>
+                    <Button x:Name="BtnCleanShx" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" IsEnabled="False" Click="MenuCleanShx_Click">
+                        <ToolTipService.ToolTip><loc:TextExtension Key="S_e0a907c2478e" /></ToolTipService.ToolTip>
+                        <AutomationProperties.Name><loc:TextExtension Key="S_e0a907c2478e" /></AutomationProperties.Name>
+                        <TextBlock Text="SHX" FontSize="10" />
                     </Button>
                 </local:ToolbarFlowPanel>
             </ScrollViewer>

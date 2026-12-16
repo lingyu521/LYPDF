@@ -36,7 +36,36 @@ public sealed partial class MainWindow
 		{
 			var path = Path.Combine(directory, "flatten-input.pdf");
 			Check(_doc?.PageCount == 3 && _doc.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase), "isolated three-page fixture");
-			Check(MenuCleanShx.Icon is PathIcon && MenuFlattenScopes.Items.Count == 4, "independent SHX menu and three flatten commands");
+			Check(MenuCleanShx.Icon is PathIcon && MenuConvertShx.Icon is PathIcon && MenuFlattenScopes.Items.Count == 4,
+				"two independent SHX menu commands and three flatten commands");
+			await RegionWaitAsync(() => BtnConvertShx.Content is Image { Tag: "ShxToText" } && BtnCleanShx.Content is Image { Tag: "ShxClean" },
+				"SHX toolbar images");
+			Check(BtnConvertShx.IsEnabled && BtnCleanShx.IsEnabled && BtnConvertShx.ActualWidth > 0 && BtnCleanShx.ActualWidth > 0 &&
+				DrawingToolbar.Children.Contains(BtnConvertShx) && DrawingToolbar.Children.Contains(BtnCleanShx), "two distinct SHX toolbar buttons");
+			await CaptureDialogAsync(DrawingToolbar, Path.Combine(directory, "shx-toolbar.png"));
+			async Task ConfirmConversion(bool apply)
+			{
+				InvokeRegionButton(BtnConvertShx);
+				var dialog = await Find("convertInvisibleShx");
+				Check(!string.IsNullOrEmpty(dialog.PrimaryButtonText), "conversion preflight");
+				if (!apply) await CaptureDialogAsync(dialog, Path.Combine(directory, "convert.png"));
+				await ClickDocumentProbeDialogAsync(() => dialog, apply ? "PrimaryButton" : "CloseButton");
+				for (int i = 0; _flattenInFlight && i < 600; i++) await Task.Delay(50);
+				Check(!_flattenInFlight, "SHX dialog command completed");
+			}
+			async Task VerifyLocation(PdfRect area, string kind)
+			{
+				await Task.Delay(250);
+				RootGrid.UpdateLayout();
+				var view = ReadingViewportRectangle();
+				var transform = ContentHost.TransformToVisual(Scroller);
+				var a = transform.TransformPoint(ToDip(new PdfPoint(area.X, area.Y)));
+				var z = transform.TransformPoint(ToDip(new PdfPoint(area.X + area.Width, area.Y + area.Height)));
+				double fill = Math.Max(Math.Abs(z.X - a.X) / view.Width, Math.Abs(z.Y - a.Y) / view.Height);
+				double dx = (a.X + z.X - view.Width) / 2 - view.X, dy = (a.Y + z.Y - view.Height) / 2 - view.Y;
+				Check(Math.Abs(dx) < 4 && Math.Abs(dy) < 4 && fill <= 0.85 && (fill >= 0.79 || _zoom >= MaxZoom - 0.01),
+					$"{kind} zoom={_zoom:F2} fill={fill:P1} offset=({dx:F1},{dy:F1})");
+			}
 			GoToFitPage(0);
 			await Task.Delay(250);
 			var before = Hash(path);
@@ -44,6 +73,29 @@ public sealed partial class MainWindow
 				Pts = [new(x, 50), new(x + 50, 110)] };
 			_annotsByPage[0] = [Mark("first-A", "A", "rect", 50), Mark("first-B", "B", "rect", 150), Mark("line-A", "A", "line", 250)];
 			_annotsByPage[1] = [Mark("second-A", "A", "rect", 50)];
+			SetContinuousReading(false);
+			var first = _annotsByPage[0][0];
+			AnnoLocate_Click(new Button { Tag = new AnnoRow { Spec = first, Page = 0 } }, null!);
+			await VerifyLocation(new(50, 50, 50, 60), "managed at page edge");
+			FitAnnotationRow(new AnnoRow { Spec = first, Page = 0, Members = _annotsByPage[0], IsGroup = true });
+			await VerifyLocation(new(50, 50, 250, 60), "group bounds");
+			FitAnnotationArea(new(80, 70, 210, 0));
+			await VerifyLocation(new(80, 70, 210, 0), "horizontal stroke");
+			FitAnnotationArea(new(120, 75, 2, 1));
+			await VerifyLocation(new(120, 75, 2, 1), "small mark at zoom limit");
+			SetContinuousReading(true);
+			await Task.Delay(160);
+			AnnoLocate_Click(new Button { Tag = new AnnoRow { Spec = _annotsByPage[1][0], Page = 1 } }, null!);
+			await VerifyLocation(new(50, 50, 50, 60), "continuous rotated cross-page");
+			ExternalPdfAnnotation nativeItem;
+			using (await PdfiumGate.EnterAsync())
+				nativeItem = _doc!.ReadExternalAnnotations().Single(a => a.IsCadShxText && !a.HasInvisibleCadShxAppearance);
+			LocateExternalAnnotation(nativeItem);
+			await VerifyLocation(nativeItem.Area, "external cross-page");
+			ClearExternalPointerSelection();
+			SetContinuousReading(false);
+			GoToFitPage(0);
+			await Task.Delay(150);
 			var pageTask = ShowFlattenAsync(FlattenScope.Page);
 			var pageDialog = await Find("flattenPage");
 			foreach (string tag in new[] { "flatKind:line", "flatAuthor:B" })
@@ -105,11 +157,11 @@ public sealed partial class MainWindow
 			await ClickDocumentProbeDialogAsync(() => wholeDialog, "CloseButton");
 			await whole;
 			Check(Hash(path) == current, "cancel preserves source");
-			var clean = CleanShxAsync();
+			InvokeRegionButton(BtnCleanShx);
 			var confirm = await Find("cleanInvisibleShx");
 			await CaptureDialogAsync(confirm, Path.Combine(directory, "shx.png"));
 			await ClickDocumentProbeDialogAsync(() => confirm, "PrimaryButton");
-			await clean;
+			await RegionWaitAsync(() => !_flattenInFlight, "clean button completed");
 			using (await PdfiumGate.EnterAsync())
 			using (var saved = new PdfDocument(path))
 			{
@@ -120,6 +172,30 @@ public sealed partial class MainWindow
 			await _s.Undo.UndoAsync();
 			using (await PdfiumGate.EnterAsync())
 				Check(_doc!.ReadExternalAnnotations().Count(a => a.IsCadShxText) == 2, "undo independent SHX cleanup");
+			var cleanHash = Hash(path);
+			await ConfirmConversion(false);
+			Check(Hash(path) == cleanHash, "cancel conversion leaves file intact");
+			await ConfirmConversion(true);
+			using (await PdfiumGate.EnterAsync())
+			using (var saved = new PdfDocument(path))
+			{
+				Check(saved.Find("hidden").Count == 1 && saved.ReadExternalAnnotations().Single(a => a.IsCadShxText).Contents == "visible"
+					&& AnnotPdfReader.Read(saved).Values.Sum(p => p.Count) == 3, "searchable hidden text and preserved ordinary and visible annotations");
+				Check(PdfViewer.Ocr.PdfOcrTextLayer.Edit(saved, 0, null, default) == 0 && saved.Find("hidden").Count == 1,
+					"OCR cleanup leaves converted text intact");
+			}
+			TxtFind.Text = "防火门";
+			await FindDocumentAsync(1);
+			Check(_documentFindHits.Count == 1 && _documentFindHits[0].Page == 0 && _documentFindHits[0].Rects.Length > 0,
+				"Chinese text found by the reader with a highlight rectangle");
+			TxtFind.Text = "";
+			ClearDocumentFind();
+			await _s.Undo.UndoAsync();
+			using (await PdfiumGate.EnterAsync())
+				Check(_doc!.ReadExternalAnnotations().Count(a => a.IsCadShxText) == 2 && _doc.Find("hidden").Count == 0, "undo SHX conversion");
+			await _s.Undo.RedoAsync();
+			using (await PdfiumGate.EnterAsync())
+				Check(_doc!.Find("hidden").Count == 1 && !_doc.ReadExternalAnnotations().Any(PdfShxTextLayer.CanConvert), "redo leaves no duplicate candidate");
 			var drawing = Path.Combine(directory, "drawing.pdf");
 			int managed = 0, native = 0, touched = 0;
 			if (File.Exists(drawing))
@@ -166,6 +242,34 @@ public sealed partial class MainWindow
 				try { await PrepareFlattenAsync(snapshot, [target], conflict, null, default); }
 				catch (IOException) { }
 				Check(File.ReadAllText(conflict) == "existing", "copy never overwrites a conflicting destination");
+				var input = await InspectFlattenAsync(drawing, _s, ShxAction.Convert);
+				if (input.Helpers > 0)
+				{
+					string conversionPath = Path.Combine(directory, "drawing-shx.pdf");
+					File.Copy(drawing, conversionPath);
+					Check(await OpenPdfAsync(conversionPath), "open independent SHX drawing copy");
+					await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "SHX drawing ready");
+					string? sample;
+					using (await PdfiumGate.EnterAsync())
+						sample = _doc!.ReadExternalAnnotations().Where(PdfShxTextLayer.CanConvert)
+							.Select(a => a.Contents).FirstOrDefault(t => t.Length is >= 3 and <= 12 && t.All(c => c is >= '\u4e00' and <= '\u9fff'));
+					await ConfirmConversion(true);
+					using (await PdfiumGate.EnterAsync())
+					using (var saved = new PdfDocument(conversionPath))
+					{
+						Check(saved.ReadExternalAnnotations().Count(a => a.IsCadShxText) == input.OtherShx &&
+							!saved.ReadExternalAnnotations().Any(PdfShxTextLayer.CanConvert), $"drawing converted {input.Helpers} helpers");
+						Check(Enumerable.Range(0, saved.PageCount).Any(i => !string.IsNullOrWhiteSpace(saved.GetText(i))),
+							"drawing text extraction");
+					}
+					if (sample != null)
+					{
+						TxtFind.Text = sample;
+						await FindDocumentAsync(1);
+						Check(_documentFindHits.Count > 0, "reader locates a converted Chinese drawing label");
+					}
+					Check(Hash(drawing) == digest, "unconverted drawing hash unchanged");
+				}
 			}
 			File.WriteAllText(report, JsonSerializer.Serialize(new { Passed = true, checks, managed, native, touched }));
 			Environment.Exit(0);
