@@ -2,9 +2,9 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.5 for Windows x64](https://github.com/lingyu521/LYPDF/releases)**
+**[Download LYPDF 1.0.0-beta.5 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797391358155/LYPDF-1.0.0-beta.5-setup.exe)**
 
-[Corresponding source and SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases) · [Previous release · beta.4](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
+[Build 1797391358155 and corresponding source](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797391358155/SHA256SUMS.txt) · [Previous release · beta.4](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
 
 No sign-in is needed. This beta installer is unsigned. Verify the SHA-256 checksum before running it.
 
@@ -639,7 +639,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155)
 
 <a name="check-for-updates"></a>
 

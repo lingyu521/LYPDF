@@ -1,12 +1,12 @@
 <h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
-**[下载 LYPDF 1.0.0-beta.5 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases)**
+**[直接下载 LYPDF 1.0.0-beta.5 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797391358155/LYPDF-1.0.0-beta.5-setup.exe)**
 
 **[百度网盘 LYPDF 1.0.0-beta.5 安装包（Windows x64）](https://pan.baidu.com/s/1Fm0P_mD_oFcuZo6rZ3fReQ?pwd=6yy6)　提取码 6yy6**
 
 网盘链接沿用原版，尚未核对是否已同步本次修订。下载修订版请使用上方 GitHub 链接。
 
-[对应源码和 SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases) · [上一版 beta.4](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
+[构建 1797391358155 与对应源码](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797391358155/SHA256SUMS.txt) · [上一版 beta.4](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
 
 无需登录即可下载。此测试版安装包尚未签名，运行前请核对 SHA-256。
 
@@ -637,7 +637,7 @@
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155)
 
 <a name="检查更新"></a>
 
