@@ -667,7 +667,24 @@ public sealed partial class MainWindow
 					RegionCheck(add.Background is SolidColorBrush fill && fill.Color.G > fill.Color.R &&
 						!Equals(fill.Color, (selected.Background as SolidColorBrush)?.Color) &&
 						!Equals(fill.Color, (preview.Background as SolidColorBrush)?.Color), "add buttons differ from selected fields and the name example");
+					bool Added(Button field) => field.Background is SolidColorBrush color &&
+						color.Color == UiThemePalette.For(RootGrid).Color("DrawingFieldAddBg");
+					var discipline = Find<Button>(popup, "drawingAddToken:discipline");
+					RegionCheck(Added(add) && !Added(discipline), "only included fields start highlighted");
 					await CaptureDialogAsync(popup, Path.Combine(directory, $"bookmark-default-{theme}.png"));
+					var firstPosition = discipline.TransformToVisual(popup).TransformPoint(default);
+					Invoke(discipline);
+					await RegionWaitAsync(() => Added(discipline), "added field is highlighted");
+					Invoke(discipline);
+					await RegionWaitAsync(() => composer.SelectedFields.Count(k => k == "discipline") == 2, "field added twice");
+					var removePart = Find<Button>(popup, "drawingPartRemove");
+					Invoke(removePart);
+					await RegionWaitAsync(() => composer.SelectedFields.Count(k => k == "discipline") == 1, "one repeated field removed");
+					popup.UpdateLayout();
+					RegionCheck(Added(discipline) && discipline.TransformToVisual(popup).TransformPoint(default).Equals(firstPosition),
+						"one remaining occurrence keeps the same button highlighted in place");
+					Invoke(removePart);
+					await RegionWaitAsync(() => !Added(discipline), "last removal clears the highlight");
 					separator.SelectedIndex = 3;
 					RegionCheck(composer.SelectedSeparator == "-" && example.Text.EndsWith("D-A0-B-Long Plan", StringComparison.Ordinal),
 						"explicit hyphen remains available in the preview");
@@ -697,13 +714,16 @@ public sealed partial class MainWindow
 					var labels = FindDrawingDirectoryNameOutput()!;
 					var labelComposer = Find<DrawingBookmarkComposer>(labels, "drawingDirectoryNameComposer");
 					var labelAdd = Find<Button>(labels, "drawingAddToken:page");
-					RegionCheck(labelComposer.SelectedSeparator == "_" && labelAdd.Background is SolidColorBrush labelFill &&
-						labelFill.Color == ((SolidColorBrush)add.Background).Color, "page labels use the same actions and separator");
+					var labelTitle = Find<Button>(labels, "drawingAddToken:drawingTitle");
+					RegionCheck(labelComposer.SelectedSeparator == "_" && !Added(labelAdd) && Added(labelTitle),
+						"page labels start with only the default fields highlighted");
 					Invoke(Find<Button>(labels, "drawingPartsClear"));
 					await RegionWaitAsync(() => !Find<Button>(labels, "drawingDirectoryNameApply").IsEnabled, "empty composition disables output");
+					RegionCheck(!Added(labelTitle), "clear resets field highlights");
 					Invoke(labelAdd);
 					await RegionWaitAsync(() => !labelAdd.IsEnabled, "page number can be inserted only once");
-					Invoke(Find<Button>(labels, "drawingAddToken:drawingTitle"));
+					RegionCheck(Added(labelAdd), "the single-use page field stays highlighted");
+					Invoke(labelTitle);
 					await RegionWaitAsync(() => Find<TextBlock>(labels, "drawingNamePreview").Text.EndsWith("1_Long Plan", StringComparison.Ordinal),
 						"page label preview uses the chosen order");
 					await CaptureDialogAsync(labels, Path.Combine(directory, $"label-composer-{theme}.png"));

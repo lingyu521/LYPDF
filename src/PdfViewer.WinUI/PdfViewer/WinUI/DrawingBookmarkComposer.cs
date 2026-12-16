@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using PdfViewer.Drawings;
 using PdfViewer.Localization;
@@ -57,6 +59,8 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 	private string _filenameSeparator = DrawingBookmarkFormat.DefaultSeparator;
 
 	private readonly UiThemePalette _palette;
+	private readonly SolidColorBrush _unfilled = new(Microsoft.UI.Colors.Transparent);
+	private readonly List<(string Key, string Name, Button Button, TextBlock Icon)> _fieldButtons = [];
 
 	private readonly ToolbarFlowPanel _tools;
 
@@ -327,21 +331,34 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 	{
 		_fields = fields.ToList();
 		_available.Children.Clear();
+		_fieldButtons.Clear();
 		IEnumerable<(string Key, string Name)> choices = _fields;
 		if (!_filenameMode) choices = choices.Append(("page", UiText.L("页码")));
 		foreach (var field in choices)
 		{
-			var button = Command("＋ " + field.Name, "drawingAddToken:" + field.Key);
-			button.Background = _palette.Brush("DrawingFieldAddBg");
-			button.Foreground = _palette.Brush("DrawingFieldAddFg");
-			button.BorderBrush = _palette.Brush("DrawingFieldAddBorder");
+			var button = Command("", "drawingAddToken:" + field.Key);
+			// Reserve the same width for both glyphs so changing membership never reflows the rows.
+			var icon = new TextBlock { Width = 15, TextAlignment = TextAlignment.Center,
+				FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = UiTypography.Body, VerticalAlignment = VerticalAlignment.Center };
+			button.Content = new StackPanel
+			{
+				Orientation = Orientation.Horizontal, Spacing = 4,
+				Children = { icon, new TextBlock { Text = field.Name, FontSize = UiTypography.Compact, VerticalAlignment = VerticalAlignment.Center } }
+			};
+			AutomationProperties.SetName(button, field.Name);
 			button.CornerRadius = new CornerRadius(4);
 			button.Resources["ButtonBackgroundPointerOver"] = _palette.Brush("DrawingFieldAddHover");
 			button.Resources["ButtonBackgroundPressed"] = _palette.Brush("DrawingFieldAddPressed");
-			button.Resources["ButtonForegroundPointerOver"] = button.Foreground;
-			button.Resources["ButtonForegroundPressed"] = button.Foreground;
-			button.Resources["ButtonBorderBrushPointerOver"] = button.BorderBrush;
-			button.Resources["ButtonBorderBrushPressed"] = button.BorderBrush;
+			button.Resources["ButtonForegroundPointerOver"] = button.Resources["ButtonForegroundPressed"] = _palette.Brush("DrawingFieldAddFg");
+			button.Resources["ButtonBorderBrushPointerOver"] = button.Resources["ButtonBorderBrushPressed"] = _palette.Brush("DrawingFieldAddBorder");
+			if (!_filenameMode && field.Key == "page")
+			{
+				// Page can occur only once. A disabled add command must still show membership.
+				button.Resources["ButtonBackgroundDisabled"] = _palette.Brush("DrawingFieldAddBg");
+				button.Resources["ButtonForegroundDisabled"] = _palette.Brush("DrawingFieldAddFg");
+				button.Resources["ButtonBorderBrushDisabled"] = _palette.Brush("DrawingFieldAddBorder");
+			}
+			_fieldButtons.Add((field.Key, field.Name, button, icon));
 			button.Click += (object _, RoutedEventArgs _) =>
 			{
 				if (!_simple)
@@ -520,10 +537,26 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 		// Reuse slots so clicking a field keeps its focus and keyboard navigation stays stable.
 		while (_selected.Children.Count > _parts.Count)
 			_selected.Children.RemoveAt(_selected.Children.Count - 1);
-		foreach (Button item in _available.Children.OfType<Button>())
+		int fieldCount = _parts.Count(key => key != "page");
+		foreach (var (key, name, button, icon) in _fieldButtons)
 		{
-			string text = ((string)item.Tag).Substring("drawingAddToken:".Length);
-			item.IsEnabled = _enabled && (_filenameMode ? (_parts.Count < 32) : ((_simple && !(text == "page")) ? (Enumerable.Count(_parts, (string p) => p != "page") < 32 && _parts.Count < 33) : (!_simple || (!_parts.Contains("page") && _parts.Count < 33))));
+			int count = _parts.Count(part => part == key);
+			bool added = count != 0;
+			bool page = !_filenameMode && key == "page";
+			bool canAdd = _filenameMode ? _parts.Count < 32 :
+				!_simple || (_parts.Count < 33 && (page ? !added : fieldCount < 32));
+			button.Background = added ? _palette.Brush("DrawingFieldAddBg") : _unfilled;
+			button.Foreground = _palette.Brush(added ? "DrawingFieldAddFg" : "PanelFg");
+			if (added) button.BorderBrush = _palette.Brush("DrawingFieldAddBorder");
+			else button.ClearValue(Control.BorderBrushProperty);
+			icon.Text = added ? "✓" : "＋";
+			button.IsEnabled = _enabled && canAdd;
+			bool english = UiText.CurrentLanguage == "en-US";
+			string status = !added ? (english ? "Add field" : "添加字段") :
+				canAdd ? (english ? $"Added {count} · Click to add again" : $"已添加 {count} 次，点击可继续添加") :
+				(english ? "Already added" : "已添加");
+			AutomationProperties.SetItemStatus(button, status);
+			ToolTipService.SetToolTip(button, name + " · " + status);
 		}
 		for (int num = 0; num < _parts.Count; num++)
 		{

@@ -85,6 +85,8 @@ public sealed partial class MainWindow
 			RegionCheck(fieldColor.G > fieldColor.R && fieldColor == UiThemePalette.For(RootGrid).Color("DrawingFieldAddBg") &&
 				!Equals(fieldColor, (Find<ToggleButton>("drawingPart:0").Background as SolidColorBrush)?.Color),
 				"rename add buttons use the shared field action color and differ from the sequence");
+			RegionCheck(Find<Button>("drawingAddToken:$sequence").Background is SolidColorBrush unselected &&
+				unselected.Color.A == 0, "unused filename fields are unfilled");
 			await CaptureDialogAsync(composer, Path.Combine(directory, "rename-field-composer.png"));
 			var warning = ((SolidColorBrush)table.ValidationForeground(false)!).Color;
 			var selectedWarning = ((SolidColorBrush)table.ValidationForeground(true)!).Color;
