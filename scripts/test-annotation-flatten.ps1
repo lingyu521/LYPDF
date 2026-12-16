@@ -4,9 +4,12 @@
 param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
-    [string]$Drawing
+    [string]$Drawing,
+    [switch]$UiMatrix,
+    [switch]$Pointer
 )
 $ErrorActionPreference = 'Stop'
+if ($Pointer) { $UiMatrix = $true }
 $work = [IO.Path]::GetFullPath($EvidenceDirectory)
 if (Test-Path -LiteralPath $work) { throw 'Choose a new, isolated evidence directory.' }
 [void][IO.Directory]::CreateDirectory($work)
@@ -33,10 +36,10 @@ if ($Drawing) { Copy-Item -LiteralPath $Drawing -Destination (Join-Path $work 'd
 $exe = Join-Path $CandidateDirectory 'LYPDF.WinUI.exe'
 $process = Start-Process -FilePath $exe -WorkingDirectory $CandidateDirectory -PassThru -WindowStyle Hidden `
     -ArgumentList @('--new-window','--selftest-ui-document-commands',('"{0}"' -f $inputFile)) `
-    -Environment @{LYPDF_DOCUMENT_COMMANDS_FIXTURES=$work; LYPDF_FLATTEN_PROBE='1'} `
+    -Environment @{LYPDF_DOCUMENT_COMMANDS_FIXTURES=$work; LYPDF_FLATTEN_PROBE='1'; LYPDF_FLATTEN_UI_MATRIX=[int]$UiMatrix.IsPresent; LYPDF_FLATTEN_POINTER=[int]$Pointer.IsPresent} `
     -RedirectStandardError "$work/stderr.log" -RedirectStandardOutput "$work/stdout.log"
 try {
-    if (!$process.WaitForExit(165000)) { throw "Flatten probe timed out. See $work" }
+    if (!$process.WaitForExit($(if ($UiMatrix) { 270000 } else { 165000 }))) { throw "Flatten probe timed out. See $work" }
     $proof = Get-Content -LiteralPath "$work/flatten-proof.json" -Raw | ConvertFrom-Json
     if ($process.ExitCode -ne 0 -or !$proof.Passed) { throw "Flatten probe failed. $($proof.Error) $($proof.Status)" }
     "FLATTEN_PASSED=$work"

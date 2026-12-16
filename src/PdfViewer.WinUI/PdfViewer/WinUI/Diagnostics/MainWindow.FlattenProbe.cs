@@ -96,6 +96,11 @@ public sealed partial class MainWindow
 			SetContinuousReading(false);
 			GoToFitPage(0);
 			await Task.Delay(150);
+			if (Environment.GetEnvironmentVariable("LYPDF_FLATTEN_UI_MATRIX") == "1")
+			{
+				await CheckFlattenUiAsync(directory, path, Check, Find);
+				Check(Hash(path) == before, "UI checks never write the active document");
+			}
 			var pageTask = ShowFlattenAsync(FlattenScope.Page);
 			var pageDialog = await Find("flattenPage");
 			foreach (string tag in new[] { "flatKind:line", "flatAuthor:B" })
@@ -104,7 +109,7 @@ public sealed partial class MainWindow
 				((IToggleProvider)new CheckBoxAutomationPeer(box).GetPattern(PatternInterface.Toggle)).Toggle();
 				await Task.Delay(120);
 			}
-			await CaptureDialogAsync(pageDialog, Path.Combine(directory, "page.png"));
+			await CaptureDialogAsync(Dialogs.MovableDialog.Ensure(pageDialog).Surface!, Path.Combine(directory, "page.png"));
 			Check(pageDialog.PrimaryButtonText.Contains('1'), "one intersection in the actual page dialog");
 			await ClickDocumentProbeDialogAsync(() => pageDialog, "PrimaryButton");
 			await pageTask.WaitAsync(TimeSpan.FromSeconds(20));
@@ -137,7 +142,7 @@ public sealed partial class MainWindow
 			ranges[0].Text = "2";
 			ranges[1].Text = "1";
 			await Task.Delay(200);
-			await CaptureDialogAsync(batch._dialog, Path.Combine(directory, "batch.png"));
+			await CaptureDialogAsync(Dialogs.MovableDialog.Ensure(batch._dialog).Surface!, Path.Combine(directory, "batch.png"));
 			Check(batch._rows[0].Selected.Length == 1 && batch._rows[1].Selected.Length == 2, "per-file preview");
 			await batch.ProcessAsync();
 			Check(Hash(path) == current && Hash(second) == current, "source hashes unchanged");
@@ -153,6 +158,7 @@ public sealed partial class MainWindow
 			await batchTask;
 			var whole = FlattenAllAsync();
 			var wholeDialog = await Find("flattenDocument");
+			await CaptureDialogAsync(Dialogs.MovableDialog.Ensure(wholeDialog).Surface!, Path.Combine(directory, "document.png"));
 			Check(wholeDialog.PrimaryButtonText.Contains('3'), "whole document ignores SHX");
 			await ClickDocumentProbeDialogAsync(() => wholeDialog, "CloseButton");
 			await whole;
@@ -205,6 +211,17 @@ public sealed partial class MainWindow
 				await RegionWaitAsync(() => _doc?.PageCount > 2 && _s.BookmarkReadOperations == 0, "ready drawing");
 				var doc = _doc!;
 				int pageCount = doc.PageCount;
+				if (Environment.GetEnvironmentVariable("LYPDF_FLATTEN_UI_MATRIX") == "1")
+				{
+					var inspect = new FlattenPanel(this, FlattenScope.Document);
+					var opened = inspect.ShowAsync();
+					await Find("flattenDocument");
+					await RegionWaitAsync(() => inspect._rows.Count == 1, "real drawing preflight");
+					await Task.Delay(280);
+					await CaptureDialogAsync(Dialogs.MovableDialog.Ensure(inspect._dialog).Surface!, Path.Combine(directory, "drawing-dialog.png"));
+					inspect._dialog.Hide();
+					await opened;
+				}
 				var original = await InspectFlattenAsync(drawing, _s);
 				var editable = original.Items.Where(i => i.Protection == FlattenProtection.None).ToArray();
 				managed = editable.Length;

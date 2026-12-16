@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
 using PdfViewer.Annotations;
 using PdfViewer.Localization;
 using PdfViewer.WinUI.Dialogs;
@@ -37,26 +38,49 @@ public sealed partial class MainWindow
 		finally { _flattenInFlight = false; }
 	}
 
+	// Public properties support WinUI's virtualized runtime data template.
+	public sealed record FlattenPreviewLine(string File, string Page, string Type, string Author, string Outcome, string Help);
+
 	private sealed class FlattenPanel
 	{
 		private readonly MainWindow _owner;
 		private readonly FlattenScope _scope;
 		private readonly int _page;
 		private readonly string _mine;
-		private readonly bool _narrow;
+		private bool _narrow;
 		internal readonly ContentDialog _dialog;
 		private readonly FlatFilter _kinds, _authors;
-		private readonly StackPanel _form = new() { Spacing = 8 };
-		private readonly StackPanel _files = new() { Spacing = 2 };
-		private readonly ContentControl _host = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-		private readonly StackPanel _result = new() { Spacing = 4 };
-		private readonly TextBlock _summary = Caption("");
+		private readonly Grid _form = FlatGrid(-1);
+		private readonly Grid _workspace = FlatGrid(-1, -1);
+		private readonly Grid _documents = FlatGrid(-1);
+		private readonly Grid _tabs = FlatGrid(-1, -1, -1);
+		private readonly List<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton> _switches = [];
+		private readonly StackPanel _files = new() { Spacing = 2, Padding = new Thickness(8,2,24,2) };
+		private readonly ScrollViewer _fileScroll = new() { Tag = "flatFiles", HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+			HorizontalContentAlignment = HorizontalAlignment.Stretch };
+		private readonly ScrollViewer _host = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+			VerticalContentAlignment = VerticalAlignment.Stretch };
+		private readonly StackPanel _result = new() { Spacing = 6, Padding = new Thickness(0,0,24,0) };
+		private readonly ScrollViewer _report = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
+		private readonly TextBlock _summary = FlatLabel("", true);
 		private readonly TextBlock _notice = Caption("");
 		private readonly TextBlock _status = Caption("");
-		private readonly TextBlock _output = Caption("");
-		private readonly CheckBox _copy = FlatCheck(FlatText("另存完整副本", "Save a full copy"), false);
+		private readonly TextBlock _output = FlatLabel("");
+		private readonly TextBlock _fileCount = FlatLabel("", true);
+		private readonly StackPanel _drop = new();
+		private readonly TextBlock _filename = FlatLabel("");
+		private readonly TextBlock _scopeLabel = FlatLabel("", true);
+		private readonly RadioButton _copy = SaveOption(FlatText("另存完整副本", "Save a full copy"));
+		private readonly RadioButton _original = SaveOption(FlatText("保存到原文件", "Save to original"));
 		private readonly CheckBox _recursive = FlatCheck(FlatText("含子文件夹", "Subfolders"), false);
-		private readonly StackPanel _preview = new() { Spacing = 2 };
+		private readonly Grid _preview = new() { Visibility = Visibility.Collapsed };
+		private readonly Button _details;
+		private Button? _clearFiles, _reset;
+		private Grid? _head;
+		private int _section;
+		private bool _compact;
+		private bool Reviewing => _preview.Visibility == Visibility.Visible;
 		internal readonly List<Row> _rows = [];
 		private readonly ProgressBar _progress = new() { IsIndeterminate = true, Visibility = Visibility.Collapsed };
 		private CancellationTokenSource? _operation;
@@ -73,6 +97,10 @@ public sealed partial class MainWindow
 			internal readonly string? Error = error;
 			internal string Range = range;
 			internal TextBox? RangeInput;
+			internal Grid? View;
+			internal CheckBox? Active;
+			internal TextBlock? Source;
+			internal Button? Remove;
 			internal bool Enabled = file != null;
 			internal bool Invalid;
 			internal HashSet<int> Pages = [];
@@ -82,7 +110,7 @@ public sealed partial class MainWindow
 			internal readonly TextBlock Status = Caption("");
 		}
 
-		private static TextBlock Caption(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap };
+		private static TextBlock Caption(string text) => new() { Text = text, FontSize = UiTypography.Compact, TextWrapping = TextWrapping.Wrap };
 		private static StackPanel Line(params UIElement[] children)
 		{
 			var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
@@ -90,66 +118,28 @@ public sealed partial class MainWindow
 			return line;
 		}
 
+		private static RadioButton SaveOption(string label) => new() { Content = label,
+			FontSize = UiTypography.Compact, MinWidth = 0, MinHeight = 28, GroupName = "FlattenSave" };
+
 		public FlattenPanel(MainWindow owner, FlattenScope scope)
 		{
 			_owner = owner;
 			_scope = scope;
 			_page = owner._page;
 			_mine = AnnotationFlattenPlan.Author(owner._viewerPreferences.EffectiveAnnotationAuthor);
-			double width = Math.Clamp((owner.RootGrid.XamlRoot?.Size.Width ?? 1000) - 70, 320, 780);
-			_narrow = width < 695;
 			_dialog = new ContentDialog
 			{
-				Title = (scope switch { FlattenScope.Page => owner.CmdMenuFlattenPage.Text, FlattenScope.Document => owner.CmdMenuFlattenAll.Text,
-					_ => FlatText("扁平化注释 · 添加文档", "Flatten annotations · Add documents") }).TrimEnd('…'),
-				Tag = "flatten" + scope, DefaultButton = ContentDialogButton.Close,
+				Title = (scope switch { FlattenScope.Page => FlatText("扁平化当前页", "Flatten current page"), FlattenScope.Document => FlatText("扁平化当前文档", "Flatten current document"),
+					_ => FlatText("扁平化自定义文档", "Flatten selected documents") }).TrimEnd('…'),
+				Tag = "flatten" + scope, DefaultButton = ContentDialogButton.None,
+				PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"],
 				CloseButtonText = UiText.L("取消"), IsPrimaryButtonEnabled = false
 			};
-			_dialog.Resources["ContentDialogMaxWidth"] = width;
-			_dialog.Resources["ContentDialogMinWidth"] = width;
-			_kinds = new(false, _mine, Recount);
-			_authors = new(true, _mine, Recount);
-			if (Batch) AddBatchControls();
-			var filters = new Grid { ColumnSpacing = 14, RowSpacing = 6 };
-			filters.ColumnDefinitions.Add(new ColumnDefinition());
-			filters.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-			if (_narrow)
-			{
-				filters.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-				Grid.SetRow(_authors.View, 1);
-			}
-			else
-			{
-				filters.ColumnDefinitions.Add(new ColumnDefinition());
-				Grid.SetColumn(_authors.View, 1);
-			}
-			filters.Children.Add(_kinds.View);
-			filters.Children.Add(_authors.View);
-			_form.Children.Add(filters);
-			if (Batch)
-			{
-				_form.Children.Add(Line(FlatAction(FlatText("统一输出目录…", "Output folder…"), PickDestination),
-					FlatAction(FlatText("恢复默认", "Reset"), () => { _folder = null; Recount(); })));
-				_form.Children.Add(_output);
-			}
-			else
-			{
-				_copy.Click += (_, _) => Recount();
-				_form.Children.Add(_copy);
-			}
-			_summary.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-			_form.Children.Add(_summary);
-			_form.Children.Add(_notice);
-			var details = FlatAction(FlatText("查看处理明细", "Review details"), TogglePreview);
-			_form.Children.Add(details);
-			details.Click += (_, _) => details.Content = _preview.Children.Count == 0 ? FlatText("查看处理明细", "Review details") : FlatText("收起明细", "Hide details");
-			_form.Children.Add(_preview);
-			_host.Content = _form;
-			_status.Visibility = Visibility.Collapsed;
-			_status.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
-				_status.Visibility = _status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible);
-			_dialog.Content = new ScrollViewer { Content = new StackPanel { Spacing = 5, Children = { _host, _progress, _status, _result } },
-				MaxHeight = Math.Max(170, DialogHost.ComputeMaxHeight(owner.RootGrid.XamlRoot) - 145) };
+			_kinds = new(owner, false, _mine, Recount);
+			_authors = new(owner, true, _mine, Recount);
+			_details = FlatAction(FlatText("查看明细", "Review details"), TogglePreview);
+			_details.Tag = "flatDetails";
+			BuildLayout();
 			_dialog.PrimaryButtonClick += (sender, args) =>
 			{
 				args.Cancel = true;
@@ -164,22 +154,203 @@ public sealed partial class MainWindow
 			};
 		}
 
-		public async Task ShowAsync()
+		private void BuildLayout()
 		{
+			var root = _owner.RootGrid.XamlRoot;
+			double width = Math.Clamp((root?.Size.Width ?? 1000) - 52, 320, Batch ? 872 : 780);
+			double height = Math.Clamp(DialogHost.ComputeMaxHeight(root, 48) - 132, 230, Batch ? 550 : 384);
+			_dialog.Resources["ContentDialogMaxWidth"] = width;
+			_dialog.Resources["ContentDialogMinWidth"] = width;
+			var layout = FlatGrid(-1);
+			layout.Height = height;
+			layout.MinHeight = Math.Min(height, 290);
+			layout.MinWidth = Math.Min(width - 54, 350);
+			FlatRows(layout, 1, 0, 0);
+			_form.RowSpacing = 8;
+			FlatRows(_form, 0, 1, 0);
+			var header = new StackPanel { Spacing = 6 };
 			if (!Batch)
 			{
-				var session = _owner._s;
-				var file = await _owner.InspectFlattenAsync(session.FilePath ?? "", session);
-				if (file.Source != _owner._doc || _owner._shutdownRequested || _page != _owner._page) return;
-				string scope = _scope == FlattenScope.Page
-					? FlatText($"第 {_page + 1} / {file.Pages} 页  {file.Label}", $"Page {_page + 1} of {file.Pages}  {file.Label}")
-					: FlatText($"全部 {file.Pages} 页", $"All {file.Pages} pages");
-				_form.Children.Insert(0, Caption($"{session.DisplayName}    ·    {scope}"));
-				_rows.Add(new(file.Path, file, _scope == FlattenScope.Page ? (_page + 1).ToString() : "*"));
-				if (session.RequiresSaveAs) { _copy.IsChecked = true; _copy.IsEnabled = false; }
+				var file = FlatGrid(-1, 0);
+				file.ColumnSpacing = 12;
+				_filename.Foreground = _owner.ContractBrush("MutedFg");
+				FlatPut(file, _filename);
+				FlatPut(file, _scopeLabel, 1);
+				header.Children.Add(file);
 			}
+			_tabs.ColumnSpacing = 4;
+			if (!Batch) _tabs.ColumnDefinitions.RemoveAt(2);
+			if (Batch) AddTab(FlatText("文档", "Files"));
+			AddTab(FlatText("批注类型", "Types"));
+			AddTab(FlatText("批注作者", "Authors"));
+			header.Children.Add(_tabs);
+			FlatPut(_form, header);
+
+			FlatRows(_workspace, 0, 1);
+			_workspace.ColumnSpacing = 16;
+			if (Batch)
+			{
+				FlatRows(_documents, 0, 1);
+				_documents.RowSpacing = 5;
+				AddBatchControls();
+				FlatPut(_workspace, _documents);
+				Grid.SetColumnSpan(_documents, 2);
+			}
+			FlatPut(_workspace, _kinds.View, 0, 1);
+			FlatPut(_workspace, _authors.View, 1, 1);
+			FlatPut(_form, _workspace, 0, 1);
+			FlatPut(_form, _preview, 0, 1);
+
+			var footer = new StackPanel { Spacing = 5 };
+			var summary = FlatGrid(-1, 0);
+			summary.ColumnSpacing = 8;
+			_summary.Tag = "flatSummary";
+			_summary.TextWrapping = TextWrapping.Wrap;
+			AutomationProperties.SetLiveSetting(_summary, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+			FlatPut(summary, _summary);
+			FlatPut(summary, _details, 1);
+			footer.Children.Add(summary);
+			if (Batch)
+			{
+				var folder = FlatGrid(0, -1, 0);
+				folder.ColumnSpacing = 8;
+				_reset = FlatAction(FlatText("恢复默认", "Reset"), () => { _folder = null; Recount(); }, true);
+				FlatPut(folder, FlatAction(FlatText("输出目录…", "Output folder…"), PickDestination));
+				FlatPut(folder, _output, 1);
+				FlatPut(folder, _reset, 2);
+				footer.Children.Add(folder);
+			}
+			else
+			{
+				_original.IsChecked = true;
+				_original.Click += (_, _) => Recount();
+				_copy.Click += (_, _) => Recount();
+				_copy.Tag = "flatCopy";
+				_original.Tag = "flatOriginal";
+				footer.Children.Add(new ToolbarFlowPanel { Spacing = 18, Children = { _original, _copy } });
+			}
+			_notice.Foreground = _owner.ContractBrush("MutedFg");
+			_notice.Tag = "flatNotice";
+			footer.Children.Add(_notice);
+			FlatPut(_form, footer, 0, 2);
+			_host.Content = _form;
+			FlatPut(layout, _host);
+			_report.Content = _result;
+			FlatPut(layout, _report);
+			_progress.Height = 3;
+			FlatPut(layout, _progress, 0, 1);
+			_status.Tag = "flatStatus";
+			_status.MaxLines = 3;
+			_status.TextTrimming = TextTrimming.CharacterEllipsis;
+			_status.IsTextSelectionEnabled = true;
+			_status.Visibility = Visibility.Collapsed;
+			_status.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
+			{
+				_status.Visibility = _status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+				ToolTipService.SetToolTip(_status, _status.Text);
+			});
+			FlatPut(layout, _status, 0, 2);
+			_dialog.Content = layout;
+			LocalScrollDialog.Enable(_dialog);
+			_form.SizeChanged += (_, e) => Reflow(e.NewSize.Width, e.NewSize.Height);
+			Reflow(width - 50, height);
+
+			void AddTab(string caption)
+			{
+				int index = _switches.Count;
+				var tab = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
+				{
+					Content = caption, HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "flatSection" + index,
+					MinWidth = 0, Padding = new Thickness(4,3,4,4), FontSize = UiTypography.Compact
+				};
+				tab.Click += (_, _) => { _section = index; ArrangeSections(); };
+				_switches.Add(tab);
+				FlatPut(_tabs, tab, index);
+			}
+		}
+
+		private void Reflow(double width, double height)
+		{
+			if (width <= 0 || height <= 0) return;
+			double scale = new Windows.UI.ViewManagement.UISettings().TextScaleFactor;
+			bool narrow = width < 644 * scale;
+			bool compact = narrow || Batch && height < 444 * scale;
+			if (_narrow != narrow)
+			{
+				_narrow = narrow;
+				if (Batch) DrawRows();
+			}
+			_compact = compact;
+			ArrangeSections();
+		}
+
+		private void ArrangeSections()
+		{
+			for (int i = 0; i < _switches.Count; i++) _switches[i].IsChecked = i == _section;
+			_tabs.Visibility = _compact && !Reviewing ? Visibility.Visible : Visibility.Collapsed;
+			_workspace.Visibility = Reviewing ? Visibility.Collapsed : Visibility.Visible;
+			bool emptyBatch = Batch && _rows.Count == 0;
+			if (emptyBatch) { _section = 0; _tabs.Visibility = Visibility.Collapsed; }
+			bool showFiles = Batch && (!_compact || _section == 0);
+			_documents.Visibility = showFiles ? Visibility.Visible : Visibility.Collapsed;
+			_workspace.RowSpacing = !_compact && Batch && !emptyBatch ? 9 : 0;
+			_workspace.RowDefinitions[0].Height = showFiles ? new GridLength(0.85, GridUnitType.Star) : new GridLength(0);
+			_workspace.RowDefinitions[1].Height = emptyBatch || _compact && showFiles ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+			_kinds.View.Visibility = !emptyBatch && (!_compact || _section == (Batch ? 1 : 0)) ? Visibility.Visible : Visibility.Collapsed;
+			_authors.View.Visibility = !emptyBatch && (!_compact || _section == (Batch ? 2 : 1)) ? Visibility.Visible : Visibility.Collapsed;
+			Grid.SetColumn(_authors.View, _compact ? 0 : 1);
+			Grid.SetColumnSpan(_kinds.View, _compact ? 2 : 1);
+			Grid.SetColumnSpan(_authors.View, _compact ? 2 : 1);
+		}
+
+		public async Task ShowAsync()
+		{
+			if (Batch)
+			{
+				Refresh();
+				await DialogHost.ShowAsync(_dialog, _owner.RootGrid, margin: 48);
+				return;
+			}
+
+			var session = _owner._s;
+			_filename.Text = session.DisplayName;
+			ToolTipService.SetToolTip(_filename, session.FilePath ?? session.DisplayName);
+			if (session.RequiresSaveAs) { _original.IsChecked = false; _original.IsEnabled = false; _copy.IsChecked = true; }
+			// Show the scope immediately, even when enumeration is waiting for the PDF gate.
 			Refresh();
-			await DialogHost.ShowAsync(_dialog, _owner.RootGrid);
+			Begin();
+			_summary.Text = FlatText("正在检查批注…", "Checking annotations…");
+			_scopeLabel.Text = _scope == FlattenScope.Page
+				? FlatText($"第 {_page + 1} 页", $"Page {_page + 1}") : FlatText("全部页面", "All pages");
+			var shown = DialogHost.ShowAsync(_dialog, _owner.RootGrid, margin: 48);
+			var token = _operation!.Token;
+			bool close = false;
+			try
+			{
+				var file = await _owner.InspectFlattenAsync(session.FilePath ?? "", session, token: token);
+				close = token.IsCancellationRequested || file.Source != _owner._doc || _owner._shutdownRequested || _page != _owner._page;
+				if (!close)
+				{
+					string scope = _scope == FlattenScope.Page
+						? FlatText($"第 {_page + 1} / {file.Pages} 页  {file.Label}", $"Page {_page + 1} of {file.Pages}  {file.Label}")
+						: FlatText($"全部 {file.Pages} 页", $"All {file.Pages} pages");
+					_scopeLabel.Text = scope;
+					ToolTipService.SetToolTip(_scopeLabel, scope);
+					_rows.Add(new(file.Path, file, _scope == FlattenScope.Page ? (_page + 1).ToString() : "*"));
+				}
+			}
+			catch (OperationCanceledException) when (token.IsCancellationRequested) { close = true; }
+			catch (Exception error)
+			{
+				Logger.Warn("[Flatten] " + error);
+				_summary.Text = FlatText("无法检查批注", "Could not check annotations");
+				_summary.Foreground = _owner.ContractBrush("DangerFg");
+				_status.Text = error.Message;
+			}
+			finally { End(); }
+			if (close) _dialog.Hide();
+			else if (_rows.Count != 0) Refresh();
+			await shown;
 		}
 
 		private string? Folder(string title) => Win32FileDialog.OpenFile(WindowNative.GetWindowHandle(_owner),
@@ -214,12 +385,47 @@ public sealed partial class MainWindow
 				}).Where(p => !Path.GetRelativePath(path, p).Split(Path.DirectorySeparatorChar).Contains("扁平化")
 					&& (_folder == null || !p.StartsWith(_folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray());
 			}));
-			var clear = FlatAction(FlatText("清空", "Clear"), () => { _rows.Clear(); DrawRows(); Refresh(); });
-			var actions = Line(add, tabs);
-			_form.Children.Add(actions);
-			if (_narrow) _form.Children.Add(Line(folder, _recursive, clear));
-			else { actions.Children.Add(folder); actions.Children.Add(_recursive); actions.Children.Add(clear); }
-			_form.Children.Add(new ScrollViewer { Content = _files, MaxHeight = 136 });
+			_clearFiles = FlatAction(FlatText("清空文件", "Clear files"), () => { _rows.Clear(); _status.Text = ""; DrawRows(); Refresh(); }, true);
+			var actions = new ToolbarFlowPanel { Spacing = 6, Children = { _fileCount, add, tabs, folder, _recursive, _clearFiles } };
+			_fileCount.Margin = new Thickness(0,0,6,0);
+			FlatPut(_documents, actions);
+			var table = FlatGrid(-1);
+			FlatRows(table, 0, 1);
+			_head = FileGrid(false);
+			_head.Padding = new Thickness(8,5,24,5);
+			_head.Background = _owner.ContractBrush("HeaderBg");
+			string[] names = [FlatText("文件名", "File"), FlatText("页数 · 来源", "Pages · Source"),
+				FlatText("处理页码", "Page range"), FlatText("预检结果", "Preview")];
+			for (int i = 0; i < names.Length; i++)
+			{
+				var name = FlatLabel(names[i]);
+				name.Foreground = _owner.ContractBrush("HeaderFg");
+				FlatPut(_head, name, i);
+			}
+			FlatPut(table, _head);
+			_fileScroll.Content = _files;
+			AutomationProperties.SetName(_fileScroll, FlatText("待处理文档", "Documents to process"));
+			FlatPut(table, _fileScroll, 0, 1);
+			var hint = Caption("");
+			hint.Text = FlatText("可一次添加多份文档，再分别设置处理页码。", "Add multiple files and choose a page range for each.");
+			hint.TextAlignment = TextAlignment.Center;
+			hint.HorizontalAlignment = HorizontalAlignment.Center;
+			hint.VerticalAlignment = VerticalAlignment.Center;
+			hint.Foreground = _owner.ContractBrush("MutedFg");
+			hint.IsHitTestVisible = false;
+			var dropTitle = FlatLabel(FlatText("将 PDF 拖到这里", "Drop PDFs here"), true);
+			dropTitle.HorizontalAlignment = HorizontalAlignment.Center;
+			var dropIcon = DialogTheme.Load<PathIcon>("<PathIcon xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='32' Height='36' Foreground='{ThemeResource MutedFg}' Data='M2 1 H17 L25 9 V16 H23 V10 H16 V3 H4 V31 H17 V33 H2 Z M18 4 V8 H22 Z M22 17 H24 V22 H29 V24 H24 V29 H22 V24 H17 V22 H22 Z M8 13 H18 V15 H8 Z M8 18 H14 V20 H8 Z'/>", _owner.RootGrid);
+			_drop.Spacing = 7;
+			_drop.HorizontalAlignment = HorizontalAlignment.Center;
+			_drop.VerticalAlignment = VerticalAlignment.Center;
+			_drop.Margin = new Thickness(12,0,12,0);
+			_drop.IsHitTestVisible = false;
+			_drop.Children.Add(dropIcon);
+			_drop.Children.Add(dropTitle);
+			_drop.Children.Add(hint);
+			FlatPut(table, _drop, 0, 1);
+			FlatPut(_documents, FlatFrame(_owner, table), 0, 1);
 			_dialog.AllowDrop = true;
 			_dialog.AddHandler(UIElement.DragOverEvent, (DragEventHandler)((_, e) =>
 			{
@@ -242,6 +448,7 @@ public sealed partial class MainWindow
 			_operation = new CancellationTokenSource();
 			_progress.Visibility = Visibility.Visible;
 			_host.IsEnabled = false;
+			_dialog.CloseButtonText = FlatText("停止", "Stop");
 			_dialog.IsPrimaryButtonEnabled = false;
 			_status.Text = "";
 			_result.Children.Clear();
@@ -250,6 +457,7 @@ public sealed partial class MainWindow
 		{
 			_progress.Visibility = Visibility.Collapsed;
 			_host.IsEnabled = true;
+			if (!_finished) _dialog.CloseButtonText = UiText.L("取消");
 			_operation?.Dispose();
 			_operation = null;
 		}
@@ -263,6 +471,7 @@ public sealed partial class MainWindow
 				var token = _operation!.Token;
 				var ids = _rows.Select(r => r.File?.Identity ?? r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 				bool unsaved = false;
+				int duplicates = 0;
 				foreach (string input in await pick())
 				{
 					token.ThrowIfCancellationRequested();
@@ -273,7 +482,7 @@ public sealed partial class MainWindow
 					try
 					{
 						var identity = AssemblyMergeDestination.ExistingIdentity(path) ?? path;
-						if (!ids.Add(identity)) continue;
+						if (!ids.Add(identity)) { duplicates++; continue; }
 						var session = _owner._book.Sessions.FirstOrDefault(s => s.Doc != null && s.FilePath != null &&
 							(s.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase) || AssemblyMergeDestination.ExistingIdentity(s.FilePath) == identity));
 						var file = await _owner.InspectFlattenAsync(path, session, token: token);
@@ -282,78 +491,108 @@ public sealed partial class MainWindow
 					catch (Exception e) when (e is not OperationCanceledException)
 					{ _rows.Add(new(path, null, "", e.Message)); }
 				}
-				_status.Text = unsaved ? FlatText("未命名文档请先保存。", "Save untitled documents first.") : "";
+				_status.Text = unsaved ? FlatText("未命名文档请先保存。", "Save untitled documents first.") :
+					duplicates == 0 ? "" : FlatText($"已跳过 {duplicates} 个重复文件。", $"Skipped {duplicates} duplicate files.");
 			}
 			catch (OperationCanceledException) { _status.Text = FlatText("预检已停止", "Check stopped"); }
 			catch (Exception e) { _status.Text = e.Message; }
 			finally { End(); DrawRows(); Refresh(); }
 		}
 
-		private Grid FileGrid()
+		private static Grid FileGrid(bool narrow)
 		{
-			var grid = new Grid { ColumnSpacing = 5 };
-			foreach (var width in (_narrow ? new[] { -1, 83, -1, 30 } : new[] { -2, 90, 104, -2, 30 }))
-				grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Abs(width), width < 0 ? GridUnitType.Star : GridUnitType.Pixel) });
+			var grid = narrow ? FlatGrid(-1, 90, -1, 30) : FlatGrid(-1, 110, 118, 165, 30);
+			grid.ColumnSpacing = 6;
 			return grid;
 		}
 
 		private void DrawRows()
 		{
-			_files.Children.Clear();
-			if (_rows.Count != 0 && !_narrow)
+			bool any = _rows.Count > 0;
+			ArrangeSections();
+			_drop.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+			_head!.Visibility = any && !_narrow ? Visibility.Visible : Visibility.Collapsed;
+			_clearFiles!.IsEnabled = any;
+			var keep = _rows.Select(r => r.View).ToHashSet();
+			foreach (var old in _files.Children.OfType<Grid>().Where(g => !keep.Contains(g)).ToArray())
+				_files.Children.Remove(old);
+			for (int i = 0; i < _rows.Count; i++)
 			{
-				var head = FileGrid();
-				string[] names = [FlatText("文件名", "File"), FlatText("页数 · 来源", "Pages · Source"),
-					FlatText("处理页码", "Range"), FlatText("预检结果", "Preview")];
-				for (int i = 0; i < names.Length; i++)
+				var row = _rows[i];
+				if (row.View != null && row.View.ColumnDefinitions.Count == (_narrow ? 4 : 5)) continue;
+				if (row.View != null)
 				{
-					var text = Caption(names[i]);
-					text.Opacity = .75;
-					Grid.SetColumn(text, i);
-					head.Children.Add(text);
+					row.View.Children.Clear();
+					_files.Children.Remove(row.View);
 				}
-				_files.Children.Add(head);
+				if (row.Active == null) CreateFileControls(row);
+				var grid = row.View = FileGrid(_narrow);
+				grid.MinHeight = 34;
+				if (_narrow)
+				{
+					FlatRows(grid, 0, 0);
+					grid.RowSpacing = 2;
+					grid.Padding = new Thickness(0,2,0,5);
+				}
+				Grid.SetColumnSpan(row.Active!, _narrow ? 3 : 1);
+				FlatPut(grid, row.Active!);
+				FlatPut(grid, row.Source!, _narrow ? 0 : 1, _narrow ? 1 : 0);
+				FlatPut(grid, row.RangeInput!, _narrow ? 1 : 2, _narrow ? 1 : 0);
+				FlatPut(grid, row.Status, _narrow ? 2 : 3, _narrow ? 1 : 0);
+				Grid.SetColumnSpan(row.Status, _narrow ? 2 : 1);
+				FlatPut(grid, row.Remove!, _narrow ? 3 : 4);
+				_files.Children.Insert(i, grid);
 			}
-			if (_rows.Count == 0)
-				_files.Children.Add(Caption(FlatText("拖入 PDF，或添加文件。页码可填 1,3-5。", "Drop PDFs here or add files. Use page ranges such as 1,3-5.")));
-			foreach (var row in _rows)
+		}
+
+		private void CreateFileControls(Row row)
+		{
+			var file = row.File;
+			string name = Path.GetFileName(row.Path);
+			var active = row.Active = FlatCheck(name, row.Enabled);
+			active.Content = FlatLabel(name);
+			active.IsEnabled = file != null;
+			AutomationProperties.SetName(active, name);
+			ToolTipService.SetToolTip(active, row.Path);
+			var range = row.RangeInput = new TextBox { Text = row.Range, MinHeight = 30, FontSize = UiTypography.Compact,
+				Padding = new Thickness(6,5,4,3), VerticalContentAlignment = VerticalAlignment.Center, PlaceholderText = "1,3-5", IsEnabled = row.Enabled, Tag = "flatRange",
+				VerticalAlignment = VerticalAlignment.Center };
+			AutomationProperties.SetName(range, FlatText("处理页码 · ", "Page range · ") + name);
+			ToolTipService.SetToolTip(range, FlatText("输入全部、单页或范围，例如 1,3-5", "Enter All, a page or a range such as 1,3-5"));
+			active.Click += (_, _) =>
 			{
-				var file = row.File;
-				var active = FlatCheck("", row.Enabled);
-				active.Content = new TextBlock { Text = Path.GetFileName(row.Path), TextTrimming = TextTrimming.CharacterEllipsis };
-				active.IsEnabled = file != null;
-				active.Click += (_, _) => { row.Enabled = active.IsChecked == true; Refresh(); };
-				ToolTipService.SetToolTip(active, row.Path);
-				var range = new TextBox { Text = row.Range, MinHeight = 28, FontSize = 13, Padding = new Thickness(5,2,4,2),
-					PlaceholderText = "1,3-5", IsEnabled = file != null };
-				ToolTipService.SetToolTip(range, FlatText("全部、单页或范围，如 1,3-5", "All, a page or a range such as 1,3-5"));
-				row.RangeInput = range;
-				range.TextChanging += (input, _) =>
-				{
-					if (row.Range == input.Text) return;
-					row.Range = input.Text;
-					Refresh();
-				};
-				var remove = FlatAction("×", () => { _rows.Remove(row); DrawRows(); Refresh(); });
-				ToolTipService.SetToolTip(remove, FlatText("移除", "Remove"));
-				var source = file == null ? "—" : file.Pages + " · " + (file.Session == null ? FlatText("磁盘", "Disk") :
-					file.Session.HasUnsavedChanges ? FlatText("含修改", "Edited") : FlatText("标签页", "Open"));
-				var info = Caption(source);
-				var grid = FileGrid();
-				grid.MinHeight = 32;
-				grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-				if (_narrow) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-				void Put(FrameworkElement element, int col, int small, int line = 1)
-				{
-					Grid.SetColumn(element, _narrow ? small : col);
-					Grid.SetRow(element, _narrow ? line : 0);
-					element.VerticalAlignment = VerticalAlignment.Center;
-					grid.Children.Add(element);
-				}
-				Put(active, 0, 0, 0); Put(info, 1, 0); Put(range, 2, 1); Put(row.Status, 3, 2); Put(remove, 4, 3, 0);
-				if (_narrow) Grid.SetColumnSpan(active, 3);
-				_files.Children.Add(grid);
-			}
+				row.Enabled = active.IsChecked == true;
+				range.IsEnabled = row.Enabled;
+				Refresh();
+			};
+			range.TextChanging += (input, _) =>
+			{
+				if (row.Range == input.Text) return;
+				row.Range = input.Text;
+				_status.Text = "";
+				Refresh();
+			};
+			var remove = row.Remove = FlatAction("", () =>
+			{
+				int index = _rows.IndexOf(row);
+				if (index < 0) return;
+				_status.Text = "";
+				_rows.RemoveAt(index);
+				DrawRows();
+				Refresh();
+				if (_rows.Count > 0) _rows[Math.Min(index, _rows.Count - 1)].Remove?.Focus(FocusState.Programmatic);
+			}, true);
+			remove.Content = DialogTheme.Load<PathIcon>("<PathIcon xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='11' Height='11' Data='M0 1 L1 0 L5 4 L9 0 L10 1 L6 5 L10 9 L9 10 L5 6 L1 10 L0 9 L4 5 Z'/>", _owner.RootGrid);
+			remove.Tag = "flatRemove";
+			AutomationProperties.SetName(remove, FlatText("移除 ", "Remove ") + name);
+			ToolTipService.SetToolTip(remove, FlatText("移除 ", "Remove ") + name);
+			var source = file == null ? "—" : file.Pages + " · " + (file.Session == null ? FlatText("磁盘", "Disk") :
+				file.Session.HasUnsavedChanges ? FlatText("含修改", "Edited") : FlatText("已打开", "Open"));
+			row.Source = FlatLabel(source);
+			row.Source.Foreground = _owner.ContractBrush("MutedFg");
+			row.Status.TextWrapping = TextWrapping.NoWrap;
+			row.Status.TextTrimming = TextTrimming.CharacterEllipsis;
+			row.Status.VerticalAlignment = VerticalAlignment.Center;
 		}
 
 		private void Refresh()
@@ -407,7 +646,19 @@ public sealed partial class MainWindow
 				row.Status.Text = row.Error ?? (!row.Enabled ? FlatText("未选", "Skipped") :
 					row.Invalid ? FlatText("页码无效", "Invalid range") : n == 0 ? FlatText("无匹配项", "No matches") :
 					FlatText($"处理 {n} · 保留 {row.Items.Count-n}", $"Flatten {n} · Keep {row.Items.Count-n}"));
-				if (Batch) ToolTipService.SetToolTip(row.Status, row.Error);
+				if (Batch)
+				{
+					row.Status.Foreground = _owner.ContractBrush(row.Error != null || row.Invalid ? "DangerFg" : "PanelFg");
+					var range = row.RangeInput!;
+					if (row.Invalid)
+					{
+						range.BorderBrush = _owner.ContractBrush("DangerFg");
+						row.Status.Text = FlatText($"请输入 1–{row.File!.Pages} 的页码", $"Use pages 1–{row.File!.Pages}");
+					}
+					else range.ClearValue(Control.BorderBrushProperty);
+					AutomationProperties.SetHelpText(range, row.Invalid ? row.Status.Text : "");
+					ToolTipService.SetToolTip(row.Status, row.Status.Text);
+				}
 				if (!Batch || n == 0) continue;
 				string dir = _folder ?? Path.Combine(Path.GetDirectoryName(row.Path)!, "扁平化");
 				string stem = Path.GetFileNameWithoutExtension(row.Path) + "_扁平化";
@@ -417,35 +668,62 @@ public sealed partial class MainWindow
 				row.Output = path;
 				ToolTipService.SetToolTip(row.Status, path);
 			}
-			_output.Text = _folder ?? FlatText("各原文件目录下的「扁平化」文件夹 · 同名自动编号", "A separate subfolder per source · Auto-number duplicates");
-			_summary.Text = FlatText($"共 {total} 项    拟扁平化 {count} 项（{touched} 页）    保留 {total-count} 项",
-				$"{total} total    Flatten {count} on {touched} pages    Keep {total-count}");
+			_fileCount.Text = FlatText($"文档 {_rows.Count(r => r.Enabled)} / {_rows.Count}", $"Files {_rows.Count(r => r.Enabled)} / {_rows.Count}");
+			_output.Text = _folder ?? FlatText("各原文件所在目录的「扁平化」子文件夹", "A subfolder beside each source PDF");
+			ToolTipService.SetToolTip(_output, _output.Text);
+			if (_reset != null) _reset.IsEnabled = _folder != null;
+			bool invalid = _rows.Any(r => r.Invalid);
+			_summary.Text = invalid ? FlatText("请先更正标红的页码", "Correct the highlighted page ranges") :
+				Batch && _rows.Count == 0 ? FlatText("尚未添加文档", "No documents added") :
+				Batch && !_rows.Any(r => r.Enabled) ? FlatText("请选择要处理的文档", "Select documents to process") :
+				total == 0 ? FlatText("当前范围内没有批注", "No annotations in this range") :
+				FlatText($"扁平化 {count} 项   ·   保留 {total-count} 项   ·   涉及 {touched} 页", $"Flatten {count}   ·   Keep {total-count}   ·   {touched} pages");
+			_summary.Foreground = _owner.ContractBrush(invalid ? "DangerFg" : "PanelFg");
+			_details.IsEnabled = Reviewing || total > 0 && !invalid;
 			var notes = new List<string>();
 			if (replies != 0) notes.Add(FlatText($"将随父批注移除 {replies} 条回复。", $"Removes {replies} linked replies."));
 			if (_rows.Any(r => r.Selected.Length > 0 && r.File!.Hidden))
 				notes.Add(FlatText("LY-Marks 图层已隐藏，输出后仍保持隐藏。", "LY-Marks will remain hidden."));
-			if (!Copy) notes.Add(FlatText("将保存当前文件及其他未保存的修改。本次会话可撤销。", "Saves all pending changes to the file. Undo is available in this session."));
+			if (!Copy) notes.Add(FlatText("同时保存其他未保存的修改。本次会话可撤销。", "Also saves pending changes. Undo is available in this session."));
+			else if (Batch) notes.Add(FlatText("保留原件和所有页面。副本重名时自动编号。", "All pages are copied. Originals are kept. Duplicate names are numbered."));
 			else notes.Add(FlatText("保留原件和所有页面，仅固定所选批注。", "Keeps originals and all pages. Only selected annotations are flattened."));
 			_notice.Text = string.Join("  ", notes);
-			_dialog.PrimaryButtonText = Copy ? FlatText($"生成副本（{count}）", $"Save copies ({count})") :
+			_dialog.PrimaryButtonText = Batch ? FlatText($"生成副本（{_rows.Count(r => r.Selected.Length > 0)} 份）", $"Save copies ({_rows.Count(r => r.Selected.Length > 0)})") :
+				Copy ? FlatText($"另存副本（{count} 项）", $"Save copy ({count})") :
 				FlatText($"扁平化并保存（{count}）", $"Flatten and save ({count})");
 			_dialog.IsPrimaryButtonEnabled = !Busy && !_finished && count > 0 && !_rows.Any(r => r.Invalid);
-			if (_preview.Children.Count > 0) ShowPreview();
+			if (Reviewing) ShowPreview();
 		}
 
 		private void TogglePreview()
 		{
-			if (_preview.Children.Count > 0) _preview.Children.Clear();
-			else ShowPreview();
+			if (Reviewing)
+			{
+				_preview.Children.Clear();
+				_preview.Visibility = Visibility.Collapsed;
+				_details.Content = FlatText("查看明细", "Review details");
+				_status.Text = "";
+			}
+			else
+			{
+				_preview.Visibility = Visibility.Visible;
+				_details.Content = FlatText("返回筛选", "Back to filters");
+				ShowPreview();
+			}
+			ArrangeSections();
 		}
 
 		private void ShowPreview()
 		{
 			_preview.Children.Clear();
-			var descriptions = new List<(string Text, Row Row, int Page)>();
+			var descriptions = new List<(FlattenPreviewLine Line, Row Row, int Page)>();
 			foreach (var row in _rows.Where(r => r.Enabled))
 			{
-				descriptions.Add((row.Path + (row.Output == null ? "" : "\n→ " + row.Output), row, -1));
+				if (Batch)
+				{
+					string path = row.Path + (row.Output == null ? "" : "\n→ " + row.Output);
+					descriptions.Add((new(Path.GetFileName(row.Path), "", "", "", "", path), row, -1));
+				}
 				foreach (var group in row.Items.GroupBy(a => (a.Page, a.Kind, Author: string.Join("、", a.Authors.Select(FlattenAuthor)), Result: Reason(a))))
 				{
 					var (page, type, author, reason) = group.Key;
@@ -459,20 +737,61 @@ public sealed partial class MainWindow
 						FlattenProtection.Author or FlattenProtection.Type => FlatText("不符合筛选", "Filtered out"),
 						_ => FlatText("不支持，保留", "Unsupported, kept")
 					};
-					descriptions.Add(($"{page+1}    {FlattenLabel(type).Label} × {group.Count()}    {author}    ·    {outcome}", row, page));
+					string kind = $"{FlattenLabel(type).Label} × {group.Count()}";
+					string help = $"{page+1}   {kind}   {author}   ·   {outcome}";
+					descriptions.Add((new("", (page + 1).ToString(), kind, author, outcome, help), row, page));
 				}
 			}
-			var list = new ListView { MaxHeight = 185, IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None,
-				ItemsSource = descriptions.Select((item, index) => $"{index + 1}   {item.Text}").ToArray() };
+			var table = FlatGrid(-1);
+			FlatRows(table, 0, 1);
+			var header = FlatGrid(52, -1, -1, -1.25);
+			header.Background = _owner.ContractBrush("HeaderBg");
+			header.ColumnSpacing = 8;
+			header.Padding = new Thickness(10,5,24,5);
+			string[] titles = [FlatText("页码", "Page"), FlatText("类型 × 数量", "Type × count"),
+				FlatText("作者", "Author"), FlatText("处理结果", "Result")];
+			for (int i = 0; i < titles.Length; i++)
+			{
+				var label = FlatLabel(titles[i]);
+				label.Foreground = _owner.ContractBrush("HeaderFg");
+				FlatPut(header, label, i);
+			}
+			FlatPut(table, header);
+			var itemStyle = new Style(typeof(ListViewItem));
+			itemStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 28.0));
+			itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+			itemStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+			var list = new ListView
+			{
+				Tag = "flatPreview", IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None,
+				ItemContainerStyle = itemStyle,
+				ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load("""
+					<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+					  <Grid Padding="10,4,24,4" ColumnSpacing="8" ToolTipService.ToolTip="{Binding Help}">
+					    <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="1.25*"/></Grid.ColumnDefinitions>
+					    <TextBlock Grid.ColumnSpan="4" Text="{Binding File}" FontWeight="SemiBold" FontSize="{ThemeResource UiCompactFontSize}" TextTrimming="CharacterEllipsis"/>
+					    <TextBlock Text="{Binding Page}" FontSize="{ThemeResource UiCompactFontSize}" TextTrimming="CharacterEllipsis" Tag="flatDetailPage"/>
+					    <TextBlock Grid.Column="1" Text="{Binding Type}" FontSize="{ThemeResource UiCompactFontSize}" TextTrimming="CharacterEllipsis"/>
+					    <TextBlock Grid.Column="2" Text="{Binding Author}" FontSize="{ThemeResource UiCompactFontSize}" TextTrimming="CharacterEllipsis"/>
+					    <TextBlock Grid.Column="3" Text="{Binding Outcome}" FontSize="{ThemeResource UiCompactFontSize}" TextTrimming="CharacterEllipsis"/>
+					  </Grid>
+					</DataTemplate>
+					"""),
+				ItemsSource = descriptions.Select(item => item.Line).ToArray()
+			};
+			ScrollViewer.SetHorizontalScrollMode(list, ScrollMode.Disabled);
+			ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+			FlatPut(table, list, 0, 1);
 			list.ItemClick += (_, e) =>
 			{
-				int at = list.Items.IndexOf(e.ClickedItem);
+				int at = descriptions.FindIndex(entry => ReferenceEquals(entry.Line, e.ClickedItem));
 				if (at < 0) return;
 				var target = descriptions[at];
 				if (target.Page >= 0 && target.Row.File?.Source == _owner._doc && _owner._doc != null) _owner.GoToPage(target.Page);
-				_status.Text = target.Text;
+				_status.Text = target.Line.Help;
 			};
-			_preview.Children.Add(list);
+			AutomationProperties.SetName(list, FlatText("处理明细", "Processing details"));
+			_preview.Children.Add(FlatFrame(_owner, table));
 		}
 
 		internal async Task ProcessAsync()
@@ -556,9 +875,12 @@ public sealed partial class MainWindow
 				int pending = jobs.Length - completed - failed.Count;
 				_status.Text = Batch ? FlatText($"成功 {completed} 份（部分保留 {partial}） · 跳过 {skipped} · 失败 {failed.Count} · 未执行 {pending} · 已扁平化 {actual} 项",
 					$"{completed} saved ({partial} partial) · {skipped} skipped · {failed.Count} failed · {pending} pending · {actual} flattened") :
+					failed.Count > 0 ? FlatText("未能完成扁平化，请检查下方提示。", "Flattening failed. Review the error.") :
+					pending > 0 ? FlatText("已停止，未保存。", "Stopped without saving.") :
 					FlatText($"已扁平化 {actual} 项。", $"Flattened {actual} items.");
 				_owner.TxtStatus.Text = _status.Text;
 				_host.Visibility = Visibility.Collapsed;
+				_report.Visibility = Visibility.Visible;
 				_dialog.PrimaryButtonText = "";
 				_dialog.CloseButtonText = UiText.L("关闭");
 				if (Batch && failed.Count > 0)
@@ -566,6 +888,8 @@ public sealed partial class MainWindow
 					{
 						_finished = false;
 						_host.Visibility = Visibility.Visible;
+						_report.Visibility = Visibility.Collapsed;
+						if (Reviewing) TogglePreview();
 						_dialog.CloseButtonText = UiText.L("取消");
 						_rows.Clear();
 						_ = CollectAsync(() => Task.FromResult(failed.Select(r => r.Path)), failed);
