@@ -44,7 +44,9 @@ public sealed partial class MainWindow
 			var picker = box.Items[box.Items.Count - 1];
 			box.Items.RemoveAt(box.Items.Count - 1);
 			box.Items.Insert(0, picker);
-			box.Items.Insert(1, ColorItem(null, standard & 0xffffffu));
+			var preset = box.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Tag is uint color && color == standard);
+			if (preset != null) box.Items.Remove(preset);
+			box.Items.Insert(1, preset ?? ColorItem(null, standard & 0xffffffu));
 		}
 	}
 

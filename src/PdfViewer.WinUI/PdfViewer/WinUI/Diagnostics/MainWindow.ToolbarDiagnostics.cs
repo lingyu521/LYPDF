@@ -1258,12 +1258,12 @@ public sealed partial class MainWindow
 					int count = AnnotsHere.Count;
 					AnnotPointerPressed((X: 100.0, Y: 200.0));
 					var end = (100.0 + num2, text == "line" ? 200.0 : 200.0 + num2);
-					if (text == "line")
+					if (TwoPointAnnotationActive)
 						AnnotPointerReleased((100, 200));
 					AnnotPointerMoved(end);
-					if (text == "line")
+					if (TwoPointAnnotationActive)
 					{
-						Check(AnnotsHere.Count == count && _polyPts.Count == 1, "直线在单击第二点之前仅预览");
+						Check(AnnotsHere.Count == count && _polyPts.Count == 1, "直线和矩形在单击第二点之前仅预览");
 						AnnotPointerPressed(end);
 					}
 					else
@@ -1283,6 +1283,8 @@ public sealed partial class MainWindow
 		AnnotPointerPressed((X: 90.0, Y: 201.0));
 		AnnotPointerMoved((X: 120.0, Y: 206.0));
 		AnnotPointerReleased((X: 120.0, Y: 206.0));
+		Check(AnnotsHere.Count == count2 && _polyPts.Count == 1, "矩形拖动松手只保留首角");
+		AnnotPointerPressed((120, 206));
 		int ok;
 		if (AnnotsHere.Count == count2 + 1)
 		{

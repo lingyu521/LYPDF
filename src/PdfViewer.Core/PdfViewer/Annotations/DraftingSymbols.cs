@@ -86,7 +86,7 @@ public static class DraftingSymbols
 	public const double Mm = 72 / 25.4;
 	public const double MinScale = .01, MaxScale = 100;
 
-	public const uint Ink = 0xffa94d45u;
+	public static uint Ink => AnnotSpec.DefaultStrokeColor;
 	public const uint TextInk = 0xff172433u;
 	private static readonly DraftField Level = new("标高", "Elevation", "30.374");
 	private static readonly DraftField Number = new("编号", "Number", "1");

@@ -85,7 +85,7 @@ public sealed class AnnotSpec
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public List<TextMarkupQuad?>? QuadShapes { get; set; }
 
-	public static readonly uint DefaultStrokeColor = 0xff000000u | AciPalette.GetRgb(15);
+	public static readonly uint DefaultStrokeColor = 0xff000000u | AciPalette.GetRgb(230);
 
 	public uint Color { get; set; } = DefaultStrokeColor;
 

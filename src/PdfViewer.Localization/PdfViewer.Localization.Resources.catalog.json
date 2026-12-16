@@ -35,6 +35,16 @@
     "enUS": "Drop a PDF here to open it"
   },
   {
+    "key": "S_314c16eeb824",
+    "zhCN": "矩形 · 单击第一个角，再单击对角 · Esc 取消",
+    "enUS": "Rectangle · Click the first corner, then the opposite corner · Esc to cancel"
+  },
+  {
+    "key": "S_9d2d38c7653a",
+    "zhCN": "矩形 · 单击对角完成 · Backspace 撤回 · Esc 取消",
+    "enUS": "Rectangle · Click the opposite corner to finish · Backspace to undo · Esc to cancel"
+  },
+  {
     "key": "S_a0d134e80977",
     "zhCN": "直线 · 单击起点，再单击终点 · Esc 取消",
     "enUS": "Line · Click the start point, then the end point · Esc to cancel"

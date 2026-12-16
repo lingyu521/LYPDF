@@ -4223,7 +4223,9 @@ public sealed partial class MainWindow : Window
 
 	private bool CloudRectangleActive => _annotTool == "cloud" && _annotDragging;
 
-	private bool MultiPointAnnotationActive => _annotTool is "line" or "polyline" or "polygon" || IsArcTool(_annotTool) ||
+	private bool TwoPointAnnotationActive => _annotTool is "line" or "rect";
+
+	private bool MultiPointAnnotationActive => TwoPointAnnotationActive || _annotTool is "polyline" or "polygon" || IsArcTool(_annotTool) ||
 		(_annotTool == "cloud" && !CloudRectangleActive) || CloudCalloutPickingVertices;
 
 	private bool PointPickingAnnotationActive => MultiPointAnnotationActive || _annotTool == "erasepolygon";
@@ -4430,7 +4432,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (_s.CurrentPage != value)
 			{
-				if (_annotTool == "line" && _polyPts.Count > 0)
+				if (TwoPointAnnotationActive && _polyPts.Count > 0)
 					SetAnnotTool(null);
 				ClearCopiedSnapshotOutline();
 				CancelPendingEmbeddedGesture();
@@ -22700,7 +22702,7 @@ public sealed partial class MainWindow : Window
 			{
 				CancelMultiPointAnnotation();
 			};
-			if (_annotTool != "line")
+			if (!TwoPointAnnotationActive)
 				menuFlyout.Items.Add(menuFlyoutItem);
 			menuFlyout.Items.Add(menuFlyoutItem2);
 			menuFlyout.Items.Add(menuFlyoutItem3);
@@ -23467,11 +23469,15 @@ public sealed partial class MainWindow : Window
 		? UiText.L("直线 · 单击起点，再单击终点 · Esc 取消")
 		: UiText.L("直线 · 单击终点完成 · Shift 约束 · Backspace 撤回 · Esc 取消");
 
+	private string TwoPointDrawingPrompt() => _annotTool != "rect" ? LineDrawingPrompt() : _polyPts.Count == 0
+		? UiText.L("矩形 · 单击第一个角，再单击对角 · Esc 取消")
+		: UiText.L("矩形 · 单击对角完成 · Backspace 撤回 · Esc 取消");
+
 	private void MultiPointStatus()
 	{
-		if (_annotTool == "line")
+		if (TwoPointAnnotationActive)
 		{
-			TxtStatus.Text = LineDrawingPrompt();
+			TxtStatus.Text = TwoPointDrawingPrompt();
 			return;
 		}
 		if (IsArcTool(_annotTool))
@@ -23548,6 +23554,8 @@ public sealed partial class MainWindow : Window
 			if (MultiPointAnnotationActive)
 			{
 				_polyHover = AssistDrawingPoint(valueOrDefault, DrawingShiftDown);
+				if (_annotTool == "rect" && _polyPts.Count == 1)
+					ResolveRectangleCorner(valueOrDefault, _polyHover);
 				_polyHasHover = true;
 				_multiPointRawHover = null;
 			}
@@ -23656,7 +23664,8 @@ public sealed partial class MainWindow : Window
 		{
 			polyline.Points.Add(new Windows.Foundation.Point(polyPt2.X * k, polyPt2.Y * k));
 		}
-		bool styledDraft = TryDrawLineDraft(layer, pdfPoint);
+		bool styledDraft = _annotTool == "rect" || TryDrawLineDraft(layer, pdfPoint);
+		if (_annotTool == "rect" && _polyHasHover) DrawRectangleDraft(layer);
 		if (!linearDimensionDraft && !styledDraft)
 		{
 			layer.Children.Add(polyline);
@@ -28623,11 +28632,11 @@ public sealed partial class MainWindow : Window
 		// Interpret the former stock pen in memory. Leave the user's preset file and existing PDFs intact.
 		bool legacyPen = annoStyleDefault is { ExplicitStrokePreset: false } &&
 			Math.Abs(annoStyleDefault.Thickness - 0.4252) < 0.0001;
-		bool defaultPolygon = a.Type == "polygon" && a.Measurement == null &&
+		bool defaultHatch = type is ("rect" or "polygon") && a.Measurement == null &&
 			(annoStyleDefault is not { UseSavedFillPattern: true } ||
 			 legacyPen && annoStyleDefault is { FillStyle: nameof(FillStyles.Hatch), FillLineWidth: 0.8,
 				 HatchColorArgb: null or -65536, FillColorArgb: null or -256, FillScale: null, UseCalibratedHatch: false });
-		if (defaultPolygon)
+		if (defaultHatch)
 		{
 			a.FillColor = 0;
 			a.HatchColor = AnnotSpec.DefaultStrokeColor;
@@ -28642,8 +28651,10 @@ public sealed partial class MainWindow : Window
 		}
 		if (annoStyleDefault.ColorArgb.HasValue)
 		{
-			a.Color = legacyPen && annoStyleDefault.ColorArgb.Value == -65536 && type != "highlight"
-				? AnnotSpec.DefaultStrokeColor : (uint)annoStyleDefault.ColorArgb.Value;
+			uint saved = (uint)annoStyleDefault.ColorArgb.Value;
+			bool oldStock = !annoStyleDefault.ExplicitStrokePreset && saved is 0xff994c4cu or 0xffa94d45u;
+			a.Color = type != "highlight" && (oldStock || legacyPen && saved == 0xffff0000u)
+				? AnnotSpec.DefaultStrokeColor : saved;
 		}
 		if (annoStyleDefault.Thickness > 0.0)
 		{
@@ -28677,7 +28688,7 @@ public sealed partial class MainWindow : Window
 		}
 		if (a.Type is "rect" or "ellipse" or "polygon")
 		{
-			if (defaultPolygon) return;
+			if (defaultHatch) return;
 			if (annoStyleDefault.UseSavedFillPattern && Enum.TryParse<FillStyles>(annoStyleDefault.FillStyle, out var result2))
 			{
 				a.FillStyle = result2;
@@ -39050,11 +39061,11 @@ public sealed partial class MainWindow : Window
 			{
 				e.Handled = true;
 			}
-			else if ((_annotTool == "line" || DraftingSymbols.Find(_annotTool) != null) && !InContentBox(position))
+			else if ((TwoPointAnnotationActive || DraftingSymbols.Find(_annotTool) != null) && !InContentBox(position))
 			{
 				e.Handled = true;
 			}
-			else if (PointPickingAnnotationActive && _annotTool != "line" && !IsArcTool(_annotTool) && _clickCount >= 2 && _polyPts.Count > 0 &&
+			else if (PointPickingAnnotationActive && !TwoPointAnnotationActive && !IsArcTool(_annotTool) && _clickCount >= 2 && _polyPts.Count > 0 &&
 				!((_annotTool == "cloud" || CloudCalloutPickingVertices) && (e.KeyModifiers & VirtualKeyModifiers.Control) != 0))
 			{
 				AnnotMultiPointFinish();

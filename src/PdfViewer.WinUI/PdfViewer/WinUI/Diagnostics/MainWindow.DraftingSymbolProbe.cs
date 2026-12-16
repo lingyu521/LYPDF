@@ -141,7 +141,7 @@ public sealed partial class MainWindow
 		static void Choose(ComboBox box, uint color) => box.SelectedItem =
 			box.Items.OfType<ComboBoxItem>().First(item => item.Tag is uint tag && tag == color);
 		static bool Shows(ComboBox box, uint color) => box.SelectedItem is ComboBoxItem { Tag: uint tag } && tag == color;
-		const uint blue = 0xff1269a5, brown = 0xffa94d45;
+		const uint blue = 0xff1269a5, standardInk = 0xffff007f;
 		uint accent = 0xff000000u | AciPalette.GetRgb(160);
 		uint label = 0xff000000u | AciPalette.GetRgb(14);
 		bool Matches(AnnotSpec item, uint ink, uint text)
@@ -158,7 +158,7 @@ public sealed partial class MainWindow
 			ShowPointerAnnotationProperties();
 			bool hasText = parts.Any(a => a.Type == "text");
 			RegionCheck(PropGroupAppearance.Visibility == Visibility.Visible && PropMemberAppearance.Visibility == Visibility.Collapsed &&
-				PropGroupInk.IsEnabled && Shows(PropGroupInk, brown) && PropGroupText.IsEnabled == hasText &&
+				PropGroupInk.IsEnabled && Shows(PropGroupInk, standardInk) && PropGroupText.IsEnabled == hasText &&
 				(!hasText || Shows(PropGroupText, DraftingSymbols.TextInk)) && !PropGeoW.IsEnabled && !PropSetDefault.IsEnabled,
 				"group property availability " + kind);
 			int undo = _undo.UndoCount;
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
 				await _undo.UndoAsync();
 			}
 			await _undo.UndoAsync();
-			RegionCheck(parts.All(a => Matches(a, brown, DraftingSymbols.TextInk)), "undo group colors " + kind);
+			RegionCheck(parts.All(a => Matches(a, standardInk, DraftingSymbols.TextInk)), "undo group colors " + kind);
 		}
 		var entrance = groups[DraftKind.BuildingEntrance];
 		var access = groups[DraftKind.Accessibility];
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
 		await RegionWaitAsync(() => !DialogHost.IsOpen && Shows(PropGroupInk, blue), "apply custom symbol RGB");
 		RegionCheck(AnnotsHere.All(a => Matches(a, blue, DraftingSymbols.TextInk)), "all shapes, holes and line weights");
 		await _undo.UndoAsync();
-		RegionCheck(entrance[0].Color == accent && access[0].Color == brown, "restore different colors in one undo");
+		RegionCheck(entrance[0].Color == accent && access[0].Color == standardInk, "restore different colors in one undo");
 		await _undo.RedoAsync();
 		SelectAnnotationSet(access);
 		await capture(SidePanel, "color-access");
@@ -241,6 +241,105 @@ public sealed partial class MainWindow
 		RegionCheck(AnnotsHere.Count == count, "undo group deletion");
 	}
 
+	private async Task VerifyTwoCornerRectanglesAsync(string directory, Func<UIElement, string, Task> capture)
+	{
+		string file = Path.Combine(directory, "rectangles.pdf");
+		await Task.Run(() => PdfBlankDocument.WriteNew(file, 520, 300, 2));
+		RegionCheck(await OpenPdfAsync(file), "open two-corner test sheet");
+		SetContinuousReading(false);
+		GoToFitPage(0);
+		await WaitForTextProbeLayoutAsync();
+		MenuSnapContent.IsChecked = _gridSnapEnabled = _orthoEnabled = false;
+		const uint ink = 0xffff007f;
+		static bool StockShape(AnnotSpec a) => a.Color == ink && a.HatchColor == ink && a.FillColor == 0 &&
+			a.FillStyle == FillStyles.Hatch && a.FillLineWidth == HatchPatternOps.FineWidth && a.Thickness == AnnotSpec.DefaultStrokePoints;
+		RegionCheck(AciPalette.FindIndex(ink) == 230 && _annotStroke == ink, "ACI 230 pen");
+		AnnotTool_Click(TglAnnotRect, new RoutedEventArgs());
+		AnnotPointerPressed((40, 50));
+		AnnotPointerMoved((185, 210));
+		AnnotPointerReleased((185, 210));
+		RefreshMultiPointPreview();
+		RegionCheck(AnnotsHere.Count == 0 && !_annotDragging && _polyPts.Count == 1 &&
+			_multiPointPreview!.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Any() &&
+			!_multiPointPreview.Children.OfType<Microsoft.UI.Xaml.Shapes.Polyline>().Any(), "release previews a box, never a diagonal");
+		AnnotPointerPressed((40, 50));
+		AnnotPointerPressed((40, 220));
+		AnnotPointerPressed((185, 50));
+		AnnotMultiPointFinish();
+		RegionCheck(_polyPts.Count == 1 && AnnotsHere.Count == 0 && TryUndoAnnotationDraft() && _polyPts.Count == 0,
+			"invalid second corners preserve the start for undo");
+		AnnotPointerPressed((60, 100));
+		AnnotPointerMoved((145, 180));
+		FinishDrawingAndSelect();
+		RegionCheck(_annotTool == null && !_multiPointPreviewPending && _multiPointPreview == null && AnnotsHere.Count == 0, "cancel rectangle");
+		SetAnnotTool("rect");
+		AnnotPointerPressed((60, 90));
+		SetAnnotTool("ellipse");
+		RegionCheck(_polyPts.Count == 0, "switch tools clears rectangle draft");
+		AnnotPointerPressed((50, 80));
+		AnnotPointerReleased((140, 110));
+		RegionCheck(AnnotsHere is [{ Type: "ellipse" }], "ellipse still uses a drag");
+		await _undo.UndoAsync();
+		SetAnnotTool("rect");
+		AnnotPointerPressed((60, 90));
+		GoToFitPage(1);
+		RegionCheck(_annotTool == null && _polyPts.Count == 0, "page change discards first corner");
+		GoToFitPage(0);
+		foreach (double zoom in new[] { .15, 1, 4.5, 16 })
+		{
+			_zoom = zoom;
+			ApplyGeometry();
+			SetAnnotTool("rect");
+			AnnotPointerPressed((250, 150));
+			AnnotPointerReleased((250, 150));
+			AnnotPointerPressed((100, 150 - 1 / DrawingPixelsPerPoint));
+			RegionCheck(AnnotsHere.Count == 0 && _polyPts.Count == 1, "ignore jitter at " + zoom);
+			AnnotPointerMoved((210, 131));
+			AnnotPointerPressed((100, 55));
+			RegionCheck(AnnotsHere is [{ Type: "rect" } rect] && _selSpec == rect && StockShape(rect) &&
+				rect.Pts.SequenceEqual(new PdfPoint[] { new(250, 150), new(100, 55) }) && !_multiPointPreviewPending,
+				"reverse corners use the last click at " + zoom);
+			await _undo.UndoAsync();
+		}
+		GoToFitPage(0);
+		_contentSnap = new ContentSnapIndex([new ContentSnapIndex.Segment(new(45, 65), new(220, 65))]);
+		_contentSnapKey = (_doc, _page, _doc!.ContentVersion);
+		MenuSnapContent.IsChecked = true;
+		SetAnnotTool("rect");
+		AnnotPointerPressed((45.1, 65.1));
+		AnnotPointerReleased((45.1, 65.1));
+		AnnotPointerPressed((220, 65 + 5 / DrawingPixelsPerPoint));
+		RegionCheck(AnnotsHere is [{ Type: "rect" } narrow] && narrow.Pts[1].Y > narrow.Pts[0].Y,
+			"snapping must not collapse the rectangle");
+		await _undo.UndoAsync();
+		MenuSnapContent.IsChecked = false;
+		SetAnnotTool("rect");
+		AnnotPointerPressed((40, 60));
+		AnnotPointerReleased((40, 60));
+		AnnotPointerMoved((160, 190));
+		RefreshMultiPointPreview();
+		AnnotPointerPressed((215, 230));
+		RegionCheck(_annotTool == null && AnnotsHere is [{ Type: "rect" }] && StockShape(AnnotsHere[0]), "rectangle stock hatch");
+		Scroller.Focus(FocusState.Programmatic);
+		RegionCheck(TryHandleAnnotationDrawingEnter() && _annotTool == "rect", "repeat rectangle with Enter");
+		FinishDrawingAndSelect();
+		SetAnnotTool("polygon");
+		foreach (var p in new[] { (280d,60d), (465d,60d), (465d,230d), (280d,230d) }) AnnotPointerPressed(p);
+		AnnotMultiPointFinish();
+		RegionCheck(AnnotsHere.Count == 2 && AnnotsHere[1].Type == "polygon" && AnnotsHere.All(StockShape), "matching polygon and rectangle");
+		await _undo.UndoAsync();
+		await _undo.RedoAsync();
+		SelectAnnot(null);
+		foreach (var shape in AnnotsHere) shape.Author = "LYPDF";
+		await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "finish rectangle sheet reads");
+		RegionCheck(await SaveCurrentPdfAsync() && await OpenPdfAsync(file, forceReload: true), "reopen rectangle and polygon");
+		GoToFitPage(0);
+		await WaitForTextProbeLayoutAsync();
+		RegionCheck(AnnotsHere is [{ Type: "rect", Pts.Count: 2 }, { Type: "polygon", Pts.Count: 4 }] &&
+			AnnotsHere.All(StockShape), "both stock hatches and editable corners persist");
+		await capture(ContentHost, "rectangle-and-polygon");
+	}
+
 	private async Task RunDraftingSymbolProbeAsync(string directory)
 	{
 		var file = Path.Combine(directory,"symbols.pdf");
@@ -250,6 +349,7 @@ public sealed partial class MainWindow
 		try
 		{
 			const double mm = DraftingSymbols.Mm;
+			await VerifyTwoCornerRectanglesAsync(directory, Capture);
 			await Task.Run(() => PdfBlankDocument.WriteNew(file, 270*mm, 146*mm, 1));
 			RegionCheck(await OpenPdfAsync(file), "open isolated drawing sheet");
 			SetContinuousReading(false);
@@ -258,8 +358,8 @@ public sealed partial class MainWindow
 			RegionCheck(_draftButtons.Count == 28 && _draftButtons.All(b => !Equals(b.Tag,"draft.MultilineLevel") && b.Content is Microsoft.UI.Xaml.Controls.Canvas),
 				"28 symbol buttons including doors, grid bubble and accessibility");
 			RegionCheck(_draftButtons.All(b => ((Canvas)b.Content).Children.OfType<Microsoft.UI.Xaml.Shapes.Path>()
-				.Any(p => p.Stroke is SolidColorBrush brush && brush.Color == ToColor(DraftingSymbols.Ink))),
-				"each drafting icon uses the drafting pen");
+				.Any(p => p.Stroke is SolidColorBrush brush && brush.Color == ToColor(0xffa94d45u))),
+				"drafting icons retain the original accent independently of new symbol color");
 			await Capture(_toolbarFrames["Drafting"].Content,"icons");
 			var breakButton = _draftButtons.Single(b => Equals(b.Tag, "draft.Break"));
 			RegionCheck(CurrentPageMeasurementScale == null, "blank page has no scale");

@@ -191,8 +191,8 @@ public sealed partial class MainWindow
 		RegionCheck(CommitImageLeader(ToDip(source.Pts[0])) && !source.ImageOutline &&
 			source.GroupId == originalGroup, "invalid leader position leaves image untouched");
 		RegionCheck(CommitImageLeader(ToDip(tip)) && DefaultOutline(source) && AnnotsHere.Any(s =>
-			s.GroupId == source.GroupId && s.Type == "polyline" && s.Color == 0xff994c4c && IsDefault(s)),
-			"add an ACI 15 0.3 mm outline and leader together");
+			s.GroupId == source.GroupId && s.Type == "polyline" && s.Color == 0xffff007f && IsDefault(s)),
+			"add an ACI 230 0.3 mm outline and leader together");
 		var newGroup = source.GroupId;
 		UndoAnnot();
 		await RegionWaitAsync(() => !_historyRunning && source.GroupId == originalGroup &&
@@ -256,11 +256,11 @@ public sealed partial class MainWindow
 			var reopened = items.Single(a => a.Id == source.Id);
 			RegionCheck(reopened.GroupId == source.GroupId && source.GroupId != null && DefaultOutline(reopened) &&
 				items.Any(a => a.GroupId == reopened.GroupId && a.Type == "polyline" &&
-				a.Color == 0xff994c4c && IsDefault(a)), "reopen ACI 15 image outline and leader");
+				a.Color == 0xffff007f && IsDefault(a)), "reopen ACI 230 image outline and leader");
 		}
 		File.WriteAllText(log, JsonSerializer.Serialize(new { Passed = true, hand, direct, reachable, altPicked, panels, resized,
 			Moved = edits.Count, pageReports, zoomFrames, ImageLeaderOutline = true, CloudBlank = true, RowHeight = AnnoListPanel.RowHeight }));
-		static bool DefaultOutline(AnnotSpec s) => s.ImageOutline && s.Color == 0xff994c4c && IsDefault(s);
+		static bool DefaultOutline(AnnotSpec s) => s.ImageOutline && s.Color == 0xffff007f && IsDefault(s);
 		static bool IsDefault(AnnotSpec s) => Math.Abs(s.Thickness * 25.4 / 72 - .3) < 1e-6;
 		static bool Near(PdfPoint p, PdfPoint q) => Math.Abs(p.X - q.X) < .02 && Math.Abs(p.Y - q.Y) < .02;
 	}

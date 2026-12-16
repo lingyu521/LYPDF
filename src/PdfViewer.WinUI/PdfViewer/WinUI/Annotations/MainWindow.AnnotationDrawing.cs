@@ -251,7 +251,7 @@ public sealed partial class MainWindow
 		}
 		_markupPicking = false;
 		CancelPointerMarquee();
-		bool resetClicks = tool != null || _annotTool == "line";
+		bool resetClicks = tool != null || TwoPointAnnotationActive;
 		_annotTool = tool;
 		_drawingLineStyle = tool is "line" or "polyline" ? lineStyle : null;
 		if (rememberCommand)
@@ -321,9 +321,9 @@ public sealed partial class MainWindow
 		{
 			text = UiText.L("已退出批注模式");
 		}
-		else if (tool == "line")
+		else if (TwoPointAnnotationActive)
 		{
-			text = LineDrawingPrompt();
+			text = TwoPointDrawingPrompt();
 		}
 		else if (MultiPointTools.Contains(tool))
 		{
@@ -355,6 +355,7 @@ public sealed partial class MainWindow
 		{
 		case "erase":
 		case "erasepolygon":
+		case "rect":
 		case "line":
 		case "polyline":
 		case "polygon":
@@ -506,12 +507,30 @@ public sealed partial class MainWindow
 				TxtStatus.Text = UiText.L("已达云线引注节点上限，按 Enter 闭合或撤回上一点。");
 				return true;
 			}
-			if (_polyPts.Count == 0 || Distance(_polyPts[^1], pdfPoint) * DrawingPixelsPerPoint >= 2.0)
+			if (_annotTool == "rect")
+			{
+				if (_polyPts.Count == 0)
+				{
+					_annotRawFrom = rawPoint;
+					_annotFrom = _annotTo = pdfPoint;
+					_polyPts.Add(pdfPoint);
+				}
+				else
+				{
+					ResolveRectangleCorner(rawPoint, pdfPoint);
+					if (DrawingConstraints.VisibleDrag(_annotFrom, _annotTo, DrawingPixelsPerPoint, area: true))
+					{
+						_polyPts[0] = _annotFrom;
+						_polyPts.Add(_annotTo);
+					}
+				}
+			}
+			else if (_polyPts.Count == 0 || Distance(_polyPts[^1], pdfPoint) * DrawingPixelsPerPoint >= 2.0)
 				_polyPts.Add(pdfPoint);
 			_multiPointRawHover = null;
 			_polyHover = pdfPoint;
 			_polyHasHover = true;
-			if (_annotTool == "line")
+			if (TwoPointAnnotationActive)
 			{
 				if (_polyPts.Count == 2)
 					AnnotMultiPointFinish();
@@ -618,6 +637,7 @@ public sealed partial class MainWindow
 
 	internal void AnnotPointerReleased((double X, double Y) pagePt)
 	{
+		if (_annotTool == "rect") return;
 		if (IsCalloutTool(_annotTool))
 		{
 			if (_annotDragging)
@@ -788,9 +808,9 @@ public sealed partial class MainWindow
 			TxtStatus.Text = ArcDrawingPrompt();
 			return;
 		}
-		if (_annotTool == "line" && _polyPts.Count != 2)
+		if (TwoPointAnnotationActive && _polyPts.Count != 2)
 		{
-			TxtStatus.Text = LineDrawingPrompt();
+			TxtStatus.Text = TwoPointDrawingPrompt();
 			return;
 		}
 		if (CloudCalloutPickingVertices)
@@ -825,6 +845,38 @@ public sealed partial class MainWindow
 		SelectAnnot(annotSpec);
 		TxtStatus.Text = UiText.LF($"{ToolName(revisionCloud ? "cloud" : annotSpec.Type)}已完成，可直接修改属性。");
 		ShowNewTextLineProperties(annotSpec);
+	}
+
+	private void ResolveRectangleCorner(PdfPoint raw, PdfPoint snapped)
+	{
+		// Re-evaluate both snaps from the original pick. A fallback while hovering
+		// must not displace the first corner on a subsequent click.
+		_annotFrom = _polyPts[0];
+		ResolveDrawingDrag(raw, snapped);
+	}
+
+	private void DrawRectangleDraft(Canvas layer)
+	{
+		if (!DrawingConstraints.VisibleDrag(_annotFrom, _annotTo, DrawingPixelsPerPoint, area: true)) return;
+		var spec = BuildPointSpec("rect", [_annotFrom, _annotTo]);
+		const double dip = 96.0 / 72;
+		double left = Math.Min(_annotFrom.X, _annotTo.X) * dip, top = Math.Min(_annotFrom.Y, _annotTo.Y) * dip;
+		double width = Math.Abs(_annotFrom.X - _annotTo.X) * dip, height = Math.Abs(_annotFrom.Y - _annotTo.Y) * dip;
+		var box = new Microsoft.UI.Xaml.Shapes.Rectangle
+		{
+			Width = width, Height = height, Opacity = .7,
+			Stroke = new SolidColorBrush(ToColor(spec.Color)), StrokeThickness = Math.Max(.5, spec.Thickness * dip),
+			Fill = new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(spec.FillColor, spec.FillOpacity * PdfContentOps.A(spec.FillColor) / 255.0)))
+		};
+		ApplyDash(box, spec.LineStyle);
+		Canvas.SetLeft(box, left);
+		Canvas.SetTop(box, top);
+		layer.Children.Add(box);
+		// Avoid allocating a large raster on every frame while picking the opposite corner.
+		if (IsPatternedShape(spec) && (spec.EffectiveHatchPattern is not { } pattern ||
+			HatchVector.EstimateGeomCount(pattern, width, height, spec.EffectiveFillScale * dip) > 512 ||
+			!AddHatch(spec, left, top, width, height, .7 * spec.FillOpacity, ellipse: false, target: layer)))
+			box.Fill = PatternedGeometryPreviewBrush(spec);
 	}
 
 	private AnnotSpec BuildPointSpec(string type, List<PdfPoint> points)
@@ -1561,7 +1613,7 @@ public sealed partial class MainWindow
 			DrawArrow(spec, opacity);
 	}
 
-	private bool AddHatch(AnnotSpec s, double x, double y, double w, double h, double opacity, bool ellipse)
+	private bool AddHatch(AnnotSpec s, double x, double y, double w, double h, double opacity, bool ellipse, Canvas? target = null)
 	{
 		double num = Content?.XamlRoot?.RasterizationScale ?? 1.0;
 		try
@@ -1573,7 +1625,7 @@ public sealed partial class MainWindow
 			}
 			Canvas.SetLeft(uIElement, x);
 			Canvas.SetTop(uIElement, y);
-			AnnotLayer.Children.Add(uIElement);
+			(target ?? AnnotLayer).Children.Add(uIElement);
 			return true;
 		}
 		catch (Exception ex)

@@ -163,14 +163,14 @@ public sealed partial class MainWindow
 				"paste image through the clipboard format reader");
 			var pasted = AnnotsHere[^1];
 			foreach (var item in new[] { image, pasted })
-				RegionCheck(item.IsImageAnnotation && item.ImageOutline && item.Color == 0xFF994C4C &&
-					Math.Abs(item.Thickness * 25.4 / 72 - 0.3) < 1e-6, "inserted and pasted images default to ACI 15 outline 0.3 mm");
+				RegionCheck(item.IsImageAnnotation && item.ImageOutline && item.Color == 0xFFFF007F &&
+					Math.Abs(item.Thickness * 25.4 / 72 - 0.3) < 1e-6, "inserted and pasted images default to ACI 230 outline 0.3 mm");
 			BeginImageLeader(image);
 			var arrowPoint = new PdfPoint(117, 1090);
 			UpdateImageLeaderPreview(ToDip(arrowPoint));
 			RegionCheck(CommitImageLeader(ToDip(arrowPoint)), "create an image leader with the interactive entry point");
 			var leader = AnnotsHere.Single(item => item.Type == "polyline" && item.GroupId == image.GroupId);
-			RegionCheck(image.GroupId != null && leader.Color == 0xFF994C4C &&
+			RegionCheck(image.GroupId != null && leader.Color == 0xFFFF007F &&
 				Math.Abs(leader.Thickness * 25.4 / 72 - 0.3) < 1e-6 && leader.Arrow == ArrowStyles.Filled30,
 				"image leader colour, width, arrow and grouping");
 

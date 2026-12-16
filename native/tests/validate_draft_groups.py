@@ -36,8 +36,8 @@ def inspect(path: Path, detached: bool) -> set[str]:
                 assert 'margin:0pt' in doc.xref_get_key(x, 'DS')[1], (path, x)
                 assert 'margin:0pt' in doc.xref_get_key(x, 'RC')[1], (path, x)
             else:
-                assert spec['Color'] == 0xffa94d45
-                assert [round(v * 255) for v in item.colors['stroke']] == [169, 77, 69], (path, x)
+                assert spec['Color'] == 0xffff007f
+                assert [round(v * 255) for v in item.colors['stroke']] == [255, 0, 127], (path, x)
             part = spec['Draft']
             kind = part['Kind']
             seen.add(kind)
@@ -95,7 +95,7 @@ def inspect(path: Path, detached: bool) -> set[str]:
                 assert item.type[1] == ('Circle', 'Circle', 'Polygon', 'Polygon')[index]
                 assert bool(item.colors['fill']) == (index != 0)
                 if index:
-                    assert [round(v * 255) for v in item.colors['fill']] == [169, 77, 69]
+                    assert [round(v * 255) for v in item.colors['fill']] == [255, 0, 127]
                 if index == 0:
                     diameter = spec['Pts'][1]['X'] - spec['Pts'][0]['X'] + spec['Thickness']
                     assert part['Count'] == 4 and abs(diameter - 16*72/25.4) < .001
@@ -144,7 +144,7 @@ def inspect(path: Path, detached: bool) -> set[str]:
                     ending = '/Circle' if kind == 19 else '/ClosedArrow'
                     assert doc.xref_get_key(x, 'LE') == ('array', f'[{ending}/None]')
                     assert spec['ArrowTail'] == {18: 1, 19: 4, 20: 2, 21: 1}[kind]
-                    assert [round(v * 255) for v in item.colors['fill']] == [169, 77, 69]
+                    assert [round(v * 255) for v in item.colors['fill']] == [255, 0, 127]
             groups[spec['GroupId']].append((part['Index'], x, name))
         assert seen == set(range(1, 30)) - ({12} if detached else set())
         assert len(ids) == 111 and len(groups) == (28 if detached else 29)
@@ -194,8 +194,38 @@ def inspect_colors(path: Path, expected: set[str]) -> None:
     print(f'{path.name}: checked {len(ids)} independent text, stroke, fill and marker appearances')
 
 
+def inspect_shape_defaults(path: Path) -> None:
+    with fitz.open(path) as doc:
+        assert len(doc) == 2 and not list(doc[1].annots())
+        page = doc[0]
+        items = list(page.annots())
+        assert [a.type[1] for a in items] == ['Square', 'Polygon']
+        widths = set()
+        for item in items:
+            x = item.xref
+            spec = json.loads(doc.xref_get_key(x, 'PV_Spec')[1])
+            assert spec['Color'] == spec['HatchColor'] == 0xffff007f
+            assert (spec['FillStyle'], spec['FillColor'], spec['FillOpacity'], spec['FillLineWidth']) == (2, 0, 1, .3)
+            assert tuple(round(v * 255) for v in item.colors['stroke']) == (255, 0, 127)
+            # Follow the actual Do operator. Resources can include unused hatch forms.
+            ap = int(doc.xref_get_key(x, 'AP/N')[1].split()[0])
+            form, = re.findall(rb'/(\w+) Do\b', doc.xref_stream(ap))
+            hatch = int(doc.xref_get_key(ap, 'Resources/XObject/' + form.decode())[1].split()[0])
+            lines = re.findall(rb'([\d.]+) ([\d.]+) ([\d.]+) RG ([\d.]+) w ([-\d.]+) ([-\d.]+) m ([-\d.]+) ([-\d.]+) l S', doc.xref_stream(hatch))
+            assert len(lines) > 1, (path, x)
+            for line in lines:
+                r, g, b, width, x1, y1, x2, y2 = map(float, line)
+                assert tuple(round(255 * c) for c in (r, g, b)) == (255, 0, 127)
+                assert abs((x2 - x1) - (y2 - y1)) < .02 and x2 != x1
+                widths.add(width)
+        assert len(widths) == 1 and min(widths) > 0
+    print(f'{path.name}: matching ACI 230 outlines and 45-degree vector hatches')
+
+
 if __name__ == '__main__':
     root = Path(sys.argv[1])
+    if (root / 'rectangles.pdf').exists():
+        inspect_shape_defaults(root / 'rectangles.pdf')
     original = inspect(root / 'symbols.pdf', False)
     assert original == inspect(root / 'rotated.pdf', False)
     proof = root / 'symbols.json'

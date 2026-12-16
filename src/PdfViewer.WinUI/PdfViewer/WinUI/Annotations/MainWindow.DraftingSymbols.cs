@@ -109,7 +109,7 @@ public sealed partial class MainWindow
 	// Original 24-unit construction drawings. The second stroke follows the shell theme.
 	private static Canvas DraftIcon(DraftKind kind)
 	{
-		string inkColor = $"#{DraftingSymbols.Ink & 0xffffff:X6}";
+		const string inkColor = "#A94D45";
 		if (kind == DraftKind.Accessibility)
 			return ToolbarElement<Canvas>($"<Canvas xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='24' Height='24' IsHitTestVisible='False'>" +
 				$"<Path Fill='Transparent' Stroke='{inkColor}' StrokeThickness='1.6' Data='M1.4,12 A10.6,10.6 0 1 0 22.6,12 A10.6,10.6 0 1 0 1.4,12 Z'/>" +

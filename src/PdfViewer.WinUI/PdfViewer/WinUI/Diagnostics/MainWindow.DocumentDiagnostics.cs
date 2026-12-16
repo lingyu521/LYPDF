@@ -2601,14 +2601,14 @@ public sealed partial class MainWindow
 			SetAnnotTool(tool);
 			RegionCheck((object)DrawingPointerHost == ContentHost, "wheel remains on content event route");
 			AnnotPointerPressed((X: 80.0, Y: 100.0));
-			PdfPoint annotFrom = tool == "line" ? _polyPts.Single() : _annotFrom;
-			if (tool == "line")
+			PdfPoint annotFrom = TwoPointAnnotationActive ? _polyPts.Single() : _annotFrom;
+			if (TwoPointAnnotationActive)
 				AnnotPointerReleased((80, 100));
 			SetZoom(ZoomStops.Next(_zoom, 1), new Windows.Foundation.Point(200f, 150f));
-			RegionCheck(tool == "line" ? _polyPts.Single().Equals(annotFrom) && !_annotDragging
+			RegionCheck(TwoPointAnnotationActive ? _polyPts.Single().Equals(annotFrom) && !_annotDragging
 				: _annotFrom.Equals(annotFrom) && _annotDragging, "wheel zoom keeps drawing origin");
 			AnnotPointerMoved((X: 160.0, Y: 180.0));
-			if (tool == "line")
+			if (TwoPointAnnotationActive)
 				AnnotPointerPressed((160, 180));
 			FinishDrawingAndSelect();
 		}

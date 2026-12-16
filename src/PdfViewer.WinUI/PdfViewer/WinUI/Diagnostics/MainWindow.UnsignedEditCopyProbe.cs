@@ -104,7 +104,9 @@ public sealed partial class MainWindow
 				File.Copy(output, System.IO.Path.Combine(directory, name + "-unsigned-before-edit.pdf"));
 				SetAnnotTool("rect");
 				RegionCheck(AnnotPointerPressed((220, 227)), "start an annotation in the new copy");
+				AnnotPointerReleased((220, 227));
 				AnnotPointerMoved((300, 271));
+				AnnotPointerPressed((300, 271));
 				AnnotPointerReleased((300, 271));
 				RegionCheck(_s.HasUnsavedAnnotations, "the unsigned document accepts editing");
 				await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "read the output bookmarks before saving");

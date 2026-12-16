@@ -74,22 +74,21 @@ public sealed class DraftingSymbolTests
     }
 
     [Fact]
-    public void DefaultPenIsNearestIndexedColorAndDraftToolsKeepTheirExactAccent()
+    public void DefaultPenAndDraftToolsUseAci230AndPreserveExistingColors()
     {
-        static int Distance(uint rgb)
-        {
-            int r = (int)(rgb >> 16 & 255) - 169, g = (int)(rgb >> 8 & 255) - 77, b = (int)(rgb & 255) - 69;
-            return r*r + g*g + b*b;
-        }
-        Assert.Equal(15, Enumerable.Range(1, AciPalette.MaxIndex).MinBy(i => Distance(AciPalette.GetRgb(i))));
-        Assert.Equal(0xff994c4cu, new AnnotSpec().Color);
+        Assert.Equal(0xff007fu, AciPalette.GetRgb(230));
+        Assert.Equal(0xffff007fu, new AnnotSpec().Color);
+        Assert.Equal(230, AciPalette.FindIndex(DraftingSymbols.Ink));
         foreach (var tool in DraftingSymbols.Tools)
         {
             var layout = DraftingSymbols.At(tool, new(240, 300));
             var parts = DraftingSymbols.Build(layout, Measure);
-            Assert.All(parts, p => Assert.Equal(p.Type == "text" ? 0xff172433u : 0xffa94d45u, p.Color));
-            parts[0].Color = 0xff123456u;
-            Assert.Equal(0xff123456u, DraftingSymbols.Build(layout, Measure, parts)[0].Color);
+            Assert.All(parts, p => Assert.Equal(p.Type == "text" ? 0xff172433u : 0xffff007fu, p.Color));
+            foreach (var previous in new[] { 0xffa94d45u, 0xff994c4cu, 0xff123456u })
+            {
+                parts[0].Color = previous;
+                Assert.Equal(previous, DraftingSymbols.Build(layout, Measure, parts)[0].Color);
+            }
         }
     }
 

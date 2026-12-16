@@ -2530,7 +2530,11 @@ public sealed partial class MainWindow
 		double item2 = pageSize.Height;
 		double num = item;
 		double num2 = item2;
-		Drag("rect", num * 0.05, num2 * 0.05, num * 0.3, num2 * 0.15);
+		SetAnnotTool("rect");
+		AnnotPointerPressed((num * 0.05, num2 * 0.05));
+		AnnotPointerReleased((num * 0.05, num2 * 0.05));
+		AnnotPointerMoved((num * 0.3, num2 * 0.15));
+		AnnotPointerPressed((num * 0.3, num2 * 0.15));
 		Drag("ellipse", num * 0.4, num2 * 0.05, num * 0.65, num2 * 0.15);
 		SetAnnotTool("line");
 		AnnotPointerPressed((num * 0.05, num2 * 0.25));

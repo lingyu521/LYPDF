@@ -49,7 +49,9 @@ public sealed partial class MainWindow
 				}
 				else
 				{
+					if (type == "rect") AnnotPointerReleased((72, 70));
 					AnnotPointerMoved((200, 122));
+					if (type == "rect") AnnotPointerPressed((200, 122));
 					AnnotPointerReleased((200, 122));
 				}
 				var shape = AnnotsHere.Last();
@@ -57,7 +59,7 @@ public sealed partial class MainWindow
 				VerifyFillPattern(shape);
 				await _s.Undo.UndoAsync();
 			}
-			checks.Add("rectangle, ellipse and polygon use no pattern with legacy defaults and honor newly saved patterns");
+			checks.Add("rectangle and polygon share fine hatching, ellipse and saved fill presets retain their own defaults");
 
 			double[] strengths = [0, 0.5, 1, 2];
 			string[] shapes = ["rect", "ellipse", "polygon"];
@@ -275,7 +277,7 @@ public sealed partial class MainWindow
 		{
 			FillStyles expected = AnnoDefaultStore.Get(shape.Type) is { UseSavedFillPattern: true } preset &&
 				Enum.TryParse(preset.FillStyle, out FillStyles pattern) ? pattern :
-				shape.Type == "polygon" ? FillStyles.Hatch : FillStyles.None;
+				shape.Type is "rect" or "polygon" ? FillStyles.Hatch : FillStyles.None;
 			SetAnnotTool(null);
 			SelectAnnot(shape);
 			RegionCheck(shape.FillStyle == expected && PropHatch.SelectedItem is ComboBoxItem { Tag: int value } &&
