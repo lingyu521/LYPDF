@@ -5460,6 +5460,7 @@ public sealed partial class MainWindow : Window
 
 	private bool ChangeSelectedAnnotationGroups(bool ungroup)
 	{
+		Dictionary<string, DraftPart?> draftParts;
 		TabSession session;
 		int page;
 		try
@@ -5481,6 +5482,8 @@ public sealed partial class MainWindow : Window
 				throw new InvalidOperationException(UiText.L("选中了多个页面的批注，请按页操作。"));
 			}
 			Dictionary<string, string> before = selectedAnnotationSet.ToDictionary((AnnotSpec a) => a.Id, (AnnotSpec a) => a.GroupId);
+			// Manual regrouping must not re-activate a former symbol by matching its old part indices.
+			draftParts = selectedAnnotationSet.Where(a => a.Draft != null).ToDictionary(a => a.Id, a => a.Draft);
 			string group = (ungroup ? null : Guid.NewGuid().ToString());
 			if (!ungroup && before.Values.All((string id) => id == before.Values.First()) && !string.IsNullOrWhiteSpace(before.Values.First()))
 			{
@@ -5493,7 +5496,7 @@ public sealed partial class MainWindow : Window
 				Apply(after);
 			}, (IEntityResolver _) =>
 			{
-				Apply(before);
+				Apply(before, restoreDraft: true);
 			}));
 			Apply(after);
 			TxtStatus.Text = (ungroup ? UiText.L("已解组批注（可撤销）") : UiText.LF($"已将 {selectedAnnotationSet.Count} 个批注成组（可撤销）"));
@@ -5504,7 +5507,7 @@ public sealed partial class MainWindow : Window
 			TxtStatus.Text = ex.Message;
 			return false;
 		}
-		void Apply(Dictionary<string, string?> values)
+		void Apply(Dictionary<string, string?> values, bool restoreDraft = false)
 		{
 			if (session.AnnotsByPage.TryGetValue(page, out List<AnnotSpec> value))
 			{
@@ -5513,6 +5516,8 @@ public sealed partial class MainWindow : Window
 					if (values.TryGetValue(item.Id, out string value2))
 					{
 						item.GroupId = value2;
+						if (!ungroup && draftParts.TryGetValue(item.Id, out var draft))
+							item.Draft = restoreDraft ? draft : null;
 					}
 				}
 				if (session == _book.Active)
@@ -27011,6 +27016,7 @@ public sealed partial class MainWindow : Window
 		AutomationProperties.SetLabeledBy(PropThickness, PropThicknessLabel);
 		AutomationProperties.SetLabeledBy(PropThicknessBox, PropThicknessLabel);
 		FillColorCombo(PropLineColor);
+		InitGroupProperties();
 		InitStyledLinePropertyGroup();
 		InitTextLineProperties();
 		FillColorCombo(PropFillColor, withNoFill: true);
@@ -27488,13 +27494,12 @@ public sealed partial class MainWindow : Window
 		AnnotSpec selSpec = _selSpec;
 		List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet();
 		RefreshMarkupTypeAndImage(selSpec, selectedAnnotationSet);
-		RefreshDraftProperties(selectedAnnotationSet);
-		AnnoPropsBlock.Visibility = ((selSpec == null) ? Visibility.Collapsed : Visibility.Visible);
-		StackPanel annoPropsBlock = AnnoPropsBlock;
-		PdfDocument? doc = _doc;
-		annoPropsBlock.IsHitTestVisible = doc == null || !doc.HasSignatures;
+		AnnoPropsBlock.Visibility = PropCommonActions.Visibility = selSpec == null ? Visibility.Collapsed : Visibility.Visible;
+		AnnoPropsBlock.IsHitTestVisible = PropMemberAppearance.IsHitTestVisible = PropCommonActions.IsHitTestVisible =
+			_doc?.HasSignatures != true;
 		if (selSpec == null)
 		{
+			PropGroupAppearance.Visibility = PropMemberAppearance.Visibility = Visibility.Collapsed;
 			RefreshMeasurementPropertyGroup(null);
 			PropImageSizeGroup.Visibility = Visibility.Collapsed;
 			return;
@@ -27502,7 +27507,12 @@ public sealed partial class MainWindow : Window
 		_propUpdating = true;
 		try
 		{
+			bool locked = selectedAnnotationSet.Any(a => a.Locked);
+			PropNote.Text = selSpec.Note ?? "";
+			PropLock.IsChecked = locked;
+			PropDelete.IsEnabled = !locked;
 			RefreshMeasurementPropertyGroup(HasMultipleAnnotationSelection ? null : selSpec);
+			if (RefreshGroupProperties(selectedAnnotationSet)) return;
 			PropTextGroup.Visibility = ((!(selSpec.Type == "text")) ? Visibility.Collapsed : Visibility.Visible);
 			if (PropTextFont.ItemsSource == null)
 			{
@@ -27650,9 +27660,6 @@ public sealed partial class MainWindow : Window
 			PropArrowTail.Visibility = PropArrowTailLabel.Visibility = calloutArrow ? Visibility.Collapsed : Visibility.Visible;
 			SelectArrowItem(PropArrow, selSpec.Arrow);
 			SelectArrowItem(PropArrowTail, selSpec.ArrowTail);
-			PropNote.Text = selSpec.Note ?? "";
-			PropLock.IsChecked = selectedAnnotationSet.Any((AnnotSpec a) => a.Locked);
-			PropDelete.IsEnabled = !selectedAnnotationSet.Any((AnnotSpec a) => a.Locked);
 		}
 		finally
 		{
@@ -27763,6 +27770,7 @@ public sealed partial class MainWindow : Window
 			List<AnnotSpec> list2 = [selSpec];
 			list = list2;
 		}
+		bool groupAppearance = PropGroupAppearance.Visibility == Visibility.Visible;
 		Dictionary<string, StyleSnapshot> before = list.ToDictionary((AnnotSpec a) => a.Id, CaptureStyle);
 		Dictionary<string, StyleSnapshot> after = list.ToDictionary((AnnotSpec a) => a.Id, (AnnotSpec a) => (appliesTo != null && !appliesTo(a)) ? before[a.Id] : StyleForMember(a, before[a.Id], before[a.Id], mutate(before[a.Id])));
 		bool flag = list.Any((AnnotSpec a) => a.Locked) && list.All((AnnotSpec a) =>
@@ -27809,8 +27817,11 @@ public sealed partial class MainWindow : Window
 						ApplyStyle(item, value2);
 					}
 				}
+				if (groupAppearance)
+					RefreshMovedAnnotationThumbnail(session, page);
 				if (session == _s)
 				{
+					if (groupAppearance && _facingPages) QueueSpreadRender();
 					QueueStylePresentation();
 				}
 			}
@@ -28511,6 +28522,11 @@ public sealed partial class MainWindow : Window
 
 	private void PropDelete_Click(object sender, RoutedEventArgs e)
 	{
+		if (PropGroupAppearance.Visibility == Visibility.Visible)
+		{
+			DeleteSelectedAnnotationSet();
+			return;
+		}
 		if (SignedDocumentEditingBlocked())
 		{
 			return;
@@ -32072,7 +32088,7 @@ public sealed partial class MainWindow : Window
 		return true;
 	}
 
-	private static void SelectTextBoxColorItem(ComboBox combo, uint color, bool allowNone)
+	private static void SelectTextBoxColorItem(ComboBox combo, uint color, bool allowNone, int? customIndex = null)
 	{
 		ComboBoxItem[] array = (from comboBoxItem3 in combo.Items.OfType<ComboBoxItem>()
 			where comboBoxItem3.Name == "CurrentTextBoxColor"
@@ -32096,7 +32112,7 @@ public sealed partial class MainWindow : Window
 		ComboBoxItem comboBoxItem2 = ColorItem(0, opaque);
 		comboBoxItem2.Name = "CurrentTextBoxColor";
 		((StackPanel)comboBoxItem2.Content).Children.OfType<TextBlock>().Single().Text = $"#{opaque & 0xFFFFFF:X6}";
-		combo.Items.Insert(combo.Items.Count - 1, comboBoxItem2);
+		combo.Items.Insert(customIndex ?? (combo.Items.Count - 1), comboBoxItem2);
 		combo.SelectedItem = comboBoxItem2;
 	}
 

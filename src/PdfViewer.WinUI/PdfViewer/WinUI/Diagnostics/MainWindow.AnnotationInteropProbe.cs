@@ -118,6 +118,8 @@ public sealed partial class MainWindow
 			var center = Center(label);
 			var point = ToDip(center);
 			RegionCheck(TryPickAnnotAt(point) && GetSelectedAnnotationSet().Count == members.Length, "one click selects group");
+			RegionCheck(PropGroupAppearance.Visibility == Visibility.Collapsed && PropMemberAppearance.Visibility == Visibility.Visible,
+				"Revu groups use the ordinary annotation properties");
 			RegionCheck(TryBeginGeomDrag(point) && UpdateGeomDrag(ToDip(center.Offset(16, 12))), "start group move");
 			EndGeomDrag(ToDip(center.Offset(16, 12)));
 			RegionCheck(GeometryMatches(members, original, new(16, 12)), "group translation");

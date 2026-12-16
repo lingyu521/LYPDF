@@ -87,6 +87,7 @@ public static class DraftingSymbols
 	public const double MinScale = .01, MaxScale = 100;
 
 	public const uint Ink = 0xffa94d45u;
+	public const uint TextInk = 0xff172433u;
 	private static readonly DraftField Level = new("标高", "Elevation", "30.374");
 	private static readonly DraftField Number = new("编号", "Number", "1");
 	private static readonly DraftField Sheet = new("所在图号", "Sheet", "—");
@@ -193,6 +194,18 @@ public static class DraftingSymbols
 
 	// The anchor is relative to the first primitive. Moving or copying the group
 	// therefore needs no separate absolute coordinate update.
+	public static IReadOnlyList<DraftLayout> ReadGroups(IReadOnlyList<AnnotSpec> selected)
+	{
+		if (selected.Count < 2 || selected.Any(a => a.Draft == null || a.GroupId?.StartsWith(RevuMarkupInterop.GroupPrefix, StringComparison.Ordinal) == true)) return [];
+		var layouts = new List<DraftLayout>();
+		foreach (var group in selected.GroupBy(a => a.GroupId))
+		{
+			if (Read(group.OrderBy(a => a.Draft!.Index).ToArray()) is not { } layout) return [];
+			layouts.Add(layout);
+		}
+		return layouts;
+	}
+
 	public static DraftLayout? Read(IReadOnlyList<AnnotSpec> members)
 	{
 		if (members.Count is < 2 or > 32 || members[0].Draft is not { Index: 0 } head ||
@@ -330,7 +343,7 @@ public static class DraftingSymbols
 			var item = new AnnotSpec
 			{
 				Id = prior?.Id ?? Guid.NewGuid().ToString(), GroupId = group, Type = type, Subject = tool.Name,
-				Color = prior?.Color ?? (field >= 0 ? 0xff172433u : Ink),
+				Color = prior?.Color ?? (field >= 0 ? TextInk : Ink),
 				Thickness = prior == null ? weight * unit : prior.Thickness * size / source![0].Draft!.Scale,
 				Draft = new(tool.Kind, list.Count, field)
 			};

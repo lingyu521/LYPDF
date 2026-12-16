@@ -23,7 +23,6 @@ public sealed partial class MainWindow
 	private readonly List<ToggleButton> _draftButtons = new();
 	private PdfPoint? _draftStart;
 	private int _draftPage = -1;
-	private Button? _draftProperties;
 	private DraftStretch? _draftStretch;
 	private readonly Dictionary<(string? Text, string Font, double Size, double Turn, int Index), (double Width, double Height, List<List<PdfPoint>> Glyphs)> _draftMetrics = new();
 	private sealed record DraftStretch(DraftLayout Layout, AnnotSpec[] Members, bool FromStart, PdfPoint? RotateFrom = null);
@@ -104,12 +103,6 @@ public sealed partial class MainWindow
 			VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, ZoomMode = ZoomMode.Disabled };
 		AutomationProperties.SetName(bar, DraftText("标注工具箱", "Architectural symbols"));
 		TopToolbarDock.Children.Add(bar);
-		_draftProperties = new Button { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Stretch };
-		_draftProperties.Click += (_, _) =>
-		{
-			if (_selSpec is { } selected) RunWindowCommand(() => EditDraftAsync(selected));
-		};
-		AnnoPropsBlock.Children.Insert(0, _draftProperties);
 		return bar;
 	}
 
@@ -323,21 +316,6 @@ public sealed partial class MainWindow
 	{
 		ordered = items.OrderBy(a => a.Draft?.Index ?? -1).ToArray();
 		return DraftingSymbols.Read(ordered);
-	}
-
-	private void RefreshDraftProperties(List<AnnotSpec> selected)
-	{
-		if (_draftProperties == null) return;
-		if (!AnnotationGroupEditActive && selected.Count is >= 2 and <= 32 && selected[0].Draft != null &&
-			DraftSelection(selected, out _) is { } layout)
-		{
-			PropMarkupType.Text = DraftName(layout.Tool);
-			_draftProperties.Visibility = Visibility.Visible;
-			_draftProperties.IsEnabled = !selected.Any(a => a.Locked);
-			_draftProperties.Content = DraftText("编辑标注", "Edit symbol") + "  ·  " + DraftName(layout.Tool) +
-				(layout.Tool.Rotatable ? $"   {layout.FacingDegrees:0.##}°" : "");
-		}
-		else _draftProperties.Visibility = Visibility.Collapsed;
 	}
 
 	// Screen-sized stem beyond the tip, the top diamond corner or the far endpoint.

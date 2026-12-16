@@ -130,6 +130,117 @@ public sealed partial class MainWindow
 		}
 	}
 
+	private async Task VerifySymbolColorsAsync(string directory, string original, Func<UIElement, string, Task> capture)
+	{
+		string file = Path.Combine(directory, "colors.pdf");
+		File.Copy(original, file);
+		RegionCheck(await OpenPdfAsync(file), "open disposable symbol color sheet");
+		await WaitForTextProbeLayoutAsync();
+		var initial = AnnotsHere.ToDictionary(a => a.Id, a => (a.Color, a.FillColor, a.Thickness, a.FillOpacity));
+		var groups = AnnotsHere.GroupBy(a => a.Draft!.Kind).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Draft!.Index).ToArray());
+		static void Choose(ComboBox box, uint color) => box.SelectedItem =
+			box.Items.OfType<ComboBoxItem>().First(item => item.Tag is uint tag && tag == color);
+		static bool Shows(ComboBox box, uint color) => box.SelectedItem is ComboBoxItem { Tag: uint tag } && tag == color;
+		const uint blue = 0xff1269a5, brown = 0xffa94d45;
+		uint accent = 0xff000000u | AciPalette.GetRgb(160);
+		uint label = 0xff000000u | AciPalette.GetRgb(14);
+		bool Matches(AnnotSpec item, uint ink, uint text)
+		{
+			var old = initial[item.Id];
+			return item.Color == (item.Type == "text" ? text : ink) &&
+				item.FillColor == (old.FillColor == 0 ? 0 : ink) && item.Thickness == old.Thickness && item.FillOpacity == old.FillOpacity;
+		}
+
+		foreach (var (kind, parts) in groups)
+		{
+			SelectAnnot(null);
+			SelectAnnotationAtPointer(parts[^1], false);
+			ShowPointerAnnotationProperties();
+			bool hasText = parts.Any(a => a.Type == "text");
+			RegionCheck(PropGroupAppearance.Visibility == Visibility.Visible && PropMemberAppearance.Visibility == Visibility.Collapsed &&
+				PropGroupInk.IsEnabled && Shows(PropGroupInk, brown) && PropGroupText.IsEnabled == hasText &&
+				(!hasText || Shows(PropGroupText, DraftingSymbols.TextInk)) && !PropGeoW.IsEnabled && !PropSetDefault.IsEnabled,
+				"group property availability " + kind);
+			int undo = _undo.UndoCount;
+			Choose(PropGroupInk, accent);
+			RegionCheck(_undo.UndoCount == undo + 1 && parts.All(a => Matches(a, accent, DraftingSymbols.TextInk)),
+				"whole symbol ink without touching labels " + kind);
+			if (hasText)
+			{
+				Choose(PropGroupText, label);
+				RegionCheck(_undo.UndoCount == undo + 2 && parts.All(a => Matches(a, accent, label)), "independent text " + kind);
+				await _undo.UndoAsync();
+			}
+			await _undo.UndoAsync();
+			RegionCheck(parts.All(a => Matches(a, brown, DraftingSymbols.TextInk)), "undo group colors " + kind);
+		}
+		var entrance = groups[DraftKind.BuildingEntrance];
+		var access = groups[DraftKind.Accessibility];
+		SelectAnnotationSet(entrance, entrance[0]);
+		string width = PropGeoW.Text;
+		SelectAnnotationSet(entrance, entrance[^1]);
+		RegionCheck(width == PropGeoW.Text && PropGroupInk.IsEnabled, "same properties when clicking label and shape");
+		RegionCheck(EnterAnnotationGroupEditing(entrance[0]) && PropGroupAppearance.Visibility == Visibility.Collapsed &&
+			PropMemberAppearance.Visibility == Visibility.Visible && ExitAnnotationGroupEditing(), "member properties remain editable");
+		RegionCheck(UngroupSelectedAnnotations() && GroupSelectedAnnotations() &&
+			PropGroupAppearance.Visibility == Visibility.Collapsed && entrance.All(a => a.Draft == null), "manual regroup uses ordinary properties");
+		SelectAnnotationSet([.. entrance, .. access]);
+		RegionCheck(PropGroupAppearance.Visibility == Visibility.Collapsed, "mixed selection uses ordinary properties");
+		await _undo.UndoAsync();
+		await _undo.UndoAsync();
+		SelectAnnotationSet(entrance);
+		RegionCheck(PropGroupAppearance.Visibility == Visibility.Visible, "undo regroup restores native symbol");
+		PropLock.IsChecked = true;
+		await RegionWaitAsync(() => !PropGroupInk.IsEnabled && !PropGroupText.IsEnabled && !PropGroupEdit.IsEnabled,
+			"locked fields disabled");
+		PropLock.IsChecked = false;
+		await RegionWaitAsync(() => PropGroupInk.IsEnabled, "unlock group");
+		Choose(PropGroupInk, accent);
+		SelectAnnotationSet(AnnotsHere);
+		RegionCheck(PropGroupInk.SelectedIndex == -1 && !PropGroupEdit.IsEnabled && PropGroupText.IsEnabled, "mixed group colors");
+		Choose(PropGroupInk, CustomColorSentinel);
+		await RegionWaitAsync(() => _propertyColorDialog?.IsLoaded == true, "symbol RGB picker");
+		var dlg = _propertyColorDialog!;
+		dlg.TestEditor.SelectTrueColor(true);
+		dlg.TestEditor.SetHex("#1269A5");
+		InvokeRegionButton(TypographyVisuals(dlg).OfType<Button>().Single(b => b.Name == "PrimaryButton"));
+		await RegionWaitAsync(() => !DialogHost.IsOpen && Shows(PropGroupInk, blue), "apply custom symbol RGB");
+		RegionCheck(AnnotsHere.All(a => Matches(a, blue, DraftingSymbols.TextInk)), "all shapes, holes and line weights");
+		await _undo.UndoAsync();
+		RegionCheck(entrance[0].Color == accent && access[0].Color == brown, "restore different colors in one undo");
+		await _undo.RedoAsync();
+		SelectAnnotationSet(access);
+		await capture(SidePanel, "color-access");
+		SelectAnnotationSet(entrance, entrance[^1]);
+		await capture(SidePanel, "color-entrance");
+		Choose(PropGroupText, CustomColorSentinel);
+		await RegionWaitAsync(() => _propertyColorDialog?.IsLoaded == true, "label RGB picker");
+		_propertyColorDialog!.Hide();
+		await RegionWaitAsync(() => !DialogHost.IsOpen && Shows(PropGroupText, DraftingSymbols.TextInk), "cancel label picker");
+		SelectAnnotationSet(AnnotsHere);
+		Choose(PropGroupText, label);
+		RegionCheck(AnnotsHere.All(a => Matches(a, blue, label)), "change all labels");
+		SelectAnnot(null);
+		await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "finish color sheet reads");
+		RegionCheck(await SaveCurrentPdfAsync() && await OpenPdfAsync(file, forceReload: true), "save and reopen group colors");
+		await WaitForTextProbeLayoutAsync();
+		RegionCheck(AnnotsHere.Count == initial.Count && DraftingSymbols.ReadGroups(AnnotsHere).Count == groups.Count &&
+			AnnotsHere.All(a => Matches(a, blue, label)), "every symbol color persists");
+		await capture(ContentHost, "color-sheet");
+		var sign = DraftSelection(AnnotsHere.Where(a => a.Draft?.Kind == DraftKind.BuildingEntrance), out var signParts)!;
+		RegionCheck(ChangeDraft(signParts, sign.WithScale(1.5).WithFacing(15) with { Values = ["东门"] }) &&
+			signParts[0].FillColor == blue && signParts[^1].Color == label, "retain colors through resizing, rotation and rename");
+		var index = DraftSelection(AnnotsHere.Where(a => a.Draft?.Kind == DraftKind.Elevations), out var indexParts)!;
+		RegionCheck(!indexParts[3].HasFillContent && ChangeDraft(indexParts, index with { Values = ["A", "B", "C", "D"] }) &&
+			indexParts[3].FillColor == blue && indexParts[4].Color == label, "refilled direction follows group ink");
+		SelectAnnotationSet(signParts);
+		int count = AnnotsHere.Count;
+		PropDelete_Click(PropDelete, new RoutedEventArgs());
+		RegionCheck(AnnotsHere.Count == count - signParts.Length, "delete entire symbol from properties");
+		await _undo.UndoAsync();
+		RegionCheck(AnnotsHere.Count == count, "undo group deletion");
+	}
+
 	private async Task RunDraftingSymbolProbeAsync(string directory)
 	{
 		var file = Path.Combine(directory,"symbols.pdf");
@@ -211,7 +322,7 @@ public sealed partial class MainWindow
 					AnnotPointerMoved((end.X,end.Y));
 					AnnotPointerPressed((end.X,end.Y));
 				}
-				RegionCheck(_undo.UndoCount == undo+1 && _annotTool == null && _draftProperties?.Visibility == Visibility.Visible,
+				RegionCheck(_undo.UndoCount == undo+1 && _annotTool == null && PropGroupEdit.IsEnabled && PropGroupAppearance.Visibility == Visibility.Visible,
 					"group undo and property panel " + tool.Kind);
 				var model = DraftSelection(GetSelectedAnnotationSet(),out var parts);
 				RegionCheck(model?.Tool.Kind == tool.Kind && parts.Length >= 2 && parts.Length+count == AnnotsHere.Count,
@@ -556,13 +667,14 @@ public sealed partial class MainWindow
 					RegionCheck(!parts[3].HasFillContent && parts[4].Text == "" && parts[6].Text == "B" && parts[6].Rotation == 0,
 						"rotated blank corner persists");
 			}
+			await VerifySymbolColorsAsync(directory, rotatedFile, Capture);
 			bool docking = Environment.GetEnvironmentVariable("LYPDF_DRAFT_DOCKING") == "1";
 			if (docking)
 			{
 				Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory,"_qa"));
 				await VerifyAdaptiveToolbarDockingAsync();
 			}
-			File.WriteAllText(proof,JsonSerializer.Serialize(new { Passed = true, log, stretched, docking, rotated = rotations.Length, groups = groups.Length, parts = AnnotsHere.Count }));
+			File.WriteAllText(proof,JsonSerializer.Serialize(new { Passed = true, log, stretched, docking, colorGroups = groups.Length, rotated = rotations.Length, groups = groups.Length, parts = AnnotsHere.Count }));
 			Environment.Exit(0);
 		}
 		catch (Exception error)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 import sys
@@ -164,10 +165,43 @@ def inspect(path: Path, detached: bool) -> set[str]:
     return ids
 
 
+def inspect_colors(path: Path, expected: set[str]) -> None:
+    """Check actual PDF drawing operators as well as the private metadata."""
+    ids = set()
+    with fitz.open(path) as doc:
+        page = doc[0]
+        for item in page.annots():
+            x = item.xref
+            spec = json.loads(doc.xref_get_key(x, 'PV_Spec')[1])
+            ids.add(spec['Id'])
+            text = item.type[1] == 'FreeText'
+            rgb = (153, 0, 0) if text else (18, 105, 165)
+            assert spec['Color'] == int.from_bytes(bytes((255, *rgb)), 'big'), (path, x)
+            stream = doc.xref_stream(int(doc.xref_get_key(x, 'AP/N')[1].split()[0]))
+            ops = re.findall(rb'([.0-9]+) ([.0-9]+) ([.0-9]+) (RG|rg)\b', stream)
+            for r, g, b, op in ops:
+                assert tuple(round(255 * float(c)) for c in (r, g, b)) == rgb, (path, x, op)
+            if text:
+                assert bool(ops) == bool(spec.get('Text')), (path, x)
+                assert all(op[-1] == b'rg' for op in ops)
+            else:
+                assert any(op[-1] == b'RG' for op in ops), (path, x)
+                assert tuple(round(255 * c) for c in item.colors['stroke']) == rgb, (path, x)
+                filled = bool(spec.get('FillColor')) or spec['Draft']['Kind'] in (18, 19, 20, 21)
+                assert any(op[-1] == b'rg' for op in ops) == filled, (path, x)
+                assert tuple(round(255 * c) for c in item.colors['fill']) == (rgb if filled else ()), (path, x)
+    assert ids == expected
+    print(f'{path.name}: checked {len(ids)} independent text, stroke, fill and marker appearances')
+
+
 if __name__ == '__main__':
     root = Path(sys.argv[1])
     original = inspect(root / 'symbols.pdf', False)
     assert original == inspect(root / 'rotated.pdf', False)
+    proof = root / 'symbols.json'
+    has_colors = proof.exists() and json.loads(proof.read_text(encoding='utf-8')).get('colorGroups')
+    if has_colors or (root / 'colors.pdf').exists():
+        inspect_colors(root / 'colors.pdf', original)
     replacement = inspect(root / 'replacement.pdf', False)
     assert not original.intersection(replacement)
     assert replacement == inspect(root / 'edited.pdf', False)

@@ -23,6 +23,57 @@ public sealed class DraftingSymbolTests
     }
 
     [Fact]
+    public void OnlyCompleteNativeSymbolsUseTheSharedGroupProperties()
+    {
+        var sign = DraftingSymbols.Build(DraftingSymbols.At(Tool(DraftKind.SiteEntrance), new(40, 50)), Measure);
+        var wheel = DraftingSymbols.Build(DraftingSymbols.At(Tool(DraftKind.Accessibility), new(80, 50)), Measure);
+        var manual = sign.Select(p => new AnnotSpec { Type = p.Type, GroupId = "Group", Pts = p.Pts, Subject = p.Subject }).ToArray();
+        Assert.Empty(DraftingSymbols.ReadGroups(manual));
+        Assert.Empty(DraftingSymbols.ReadGroups([.. sign, .. manual]));
+        Assert.Empty(DraftingSymbols.ReadGroups([.. sign, .. wheel.Skip(1)]));
+        Assert.Empty(DraftingSymbols.ReadGroups([.. sign, sign[0]]));
+        Assert.Equal(2, DraftingSymbols.ReadGroups([.. wheel.AsEnumerable().Reverse(), .. sign]).Count);
+        Assert.False(AnnotationGroupAppearance.From(wheel).Text.Available);
+        Assert.True(AnnotationGroupAppearance.From([.. wheel, .. sign]).Text.Available);
+        sign[0].FillColor = 0xffabcdef;
+        Assert.Equal(new GroupColorField(true, null), AnnotationGroupAppearance.From(sign).Graphics);
+        sign[1].Locked = true;
+        Assert.True(AnnotationGroupAppearance.From(sign).Locked);
+        sign.ForEach(part => part.GroupId = "Revu:import");
+        Assert.Empty(DraftingSymbols.ReadGroups(sign));
+        sign.ForEach(part => part.GroupId = null);
+        Assert.Empty(DraftingSymbols.ReadGroups(sign));
+    }
+
+    [Fact]
+    public void GroupInkPreservesHolesAlphaAndIndependentTextAcrossRebuilds()
+    {
+        const uint ink = 0xff116ca5, label = 0xff734421;
+        Assert.Equal(0x66116ca5u, GroupColorField.ReplaceRgb(0x66123456, ink));
+        Assert.Equal(0x123456u, GroupColorField.ReplaceRgb(0x123456, ink));
+        foreach (var tool in DraftingSymbols.Tools)
+        {
+            var layout = DraftingSymbols.At(tool, new(240, 300));
+            if (tool.Kind == DraftKind.Elevations) layout = layout with { Values = ["", "B", "C", ""] };
+            var parts = DraftingSymbols.Build(layout, Measure);
+            var filled = parts.Select(p => p.HasFillContent).ToArray();
+            foreach (var p in parts)
+            {
+                p.Color = GroupColorField.ReplaceRgb(p.Color, p.Type == "text" ? label : ink);
+                if (p.Type != "text") p.FillColor = GroupColorField.ReplaceRgb(p.FillColor, ink);
+            }
+            var changed = DraftingSymbols.Build(layout.WithScale(1.25), Measure, parts);
+            var appearance = AnnotationGroupAppearance.From(changed);
+            Assert.Equal(new GroupColorField(true, ink), appearance.Graphics);
+            Assert.Equal(tool.Fields.Length > 0 ? new GroupColorField(true, label) : default, appearance.Text);
+            Assert.Equal(filled, changed.Select(p => p.HasFillContent));
+            Assert.All(changed.Where(p => p.HasFillContent), p => Assert.Equal(ink, p.FillColor));
+            foreach (var p in changed.Where(p => p.ImportedPolylineStroke != null))
+                Assert.Equal(ink, p.ImportedPolylineStroke!.ResolveFill(p.ImportedPolylineStroke.Start, p.Color));
+        }
+    }
+
+    [Fact]
     public void DefaultPenIsNearestIndexedColorAndDraftToolsKeepTheirExactAccent()
     {
         static int Distance(uint rgb)

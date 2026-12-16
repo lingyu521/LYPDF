@@ -2877,6 +2877,14 @@
                                             x:Name="AnnoPropsBlock"
                                             Spacing="3"
                                             Visibility="Collapsed">
+                                            <StackPanel x:Name="PropGroupAppearance" Spacing="4" Visibility="Collapsed">
+                                                <ComboBox x:Name="PropGroupInk" HorizontalAlignment="Stretch"
+                                                    SelectionChanged="GroupColor_SelectionChanged" />
+                                                <ComboBox x:Name="PropGroupText" HorizontalAlignment="Stretch"
+                                                    SelectionChanged="GroupColor_SelectionChanged" />
+                                                <Button x:Name="PropGroupEdit" HorizontalAlignment="Stretch"
+                                                    Margin="0,2,0,2" Click="PropGroupEdit_Click" />
+                                            </StackPanel>
                                             <TextBlock Margin="0,1,0,0" Style="{StaticResource PropCaptionTextBlockStyle}">
                                                 <TextBlock.Text>
                                                     <loc:TextExtension Key="S_ae9451f8cc46" />
@@ -2930,6 +2938,8 @@
                                                         Text="—" />
                                                 </StackPanel>
                                             </local:ToolbarFlowPanel>
+                                        </StackPanel>
+                                        <StackPanel x:Name="PropMemberAppearance" Spacing="3" Visibility="Collapsed">
                                             <StackPanel
                                                 x:Name="PropImageSizeGroup"
                                                 Spacing="3"
@@ -3278,6 +3288,8 @@
                                                     HorizontalAlignment="Stretch"
                                                     SelectionChanged="PropArrowTail_SelectionChanged" />
                                             </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel x:Name="PropCommonActions" Spacing="3" Visibility="Collapsed">
                                             <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                 <TextBlock.Text>
                                                     <loc:TextExtension Key="S_daede9881787" />
