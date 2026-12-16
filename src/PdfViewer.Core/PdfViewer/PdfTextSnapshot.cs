@@ -165,8 +165,19 @@ public sealed class PdfTextSnapshot
 		return RegionBookmarkText.ExtractOriented(array, new RegionBookmarkPage(frame.MediaWidth, frame.MediaHeight, rotation), region, preserveLineBreaks, alignDrawingNumberUnderscores);
 	}
 
-	internal PdfTextSnapshot(int pageIndex, PdfCharInfo[] chars, int degCount, double mediaHeight)
+	private readonly int[] _shxBoundaries;
+
+	internal bool CrossesShxLabel(int start, int length)
 	{
+		if (length <= 1 || _shxBoundaries.Length == 0) return false;
+		int index = Array.BinarySearch(_shxBoundaries, start + 1);
+		if (index < 0) index = ~index;
+		return index < _shxBoundaries.Length && _shxBoundaries[index] < start + length;
+	}
+
+	internal PdfTextSnapshot(int pageIndex, PdfCharInfo[] chars, int degCount, double mediaHeight, int[]? shxBoundaries = null)
+	{
+		_shxBoundaries = shxBoundaries ?? [];
 		PageIndex = pageIndex;
 		_chars = chars;
 		DegenerateCount = degCount;

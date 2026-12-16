@@ -1099,8 +1099,6 @@ public sealed partial class MainWindow : Window
 		Hand
 	}
 
-	private sealed record DocumentFindHit(int Page, int Start, int Length, PdfRect[] Rects, string Snippet = "");
-
 	private readonly record struct OutputProgress(string Text, int Completed = 0, int Total = 0);
 
 	private sealed record DocumentOutputResult(string Folder, IReadOnlyList<string> Files);
@@ -13690,37 +13688,10 @@ public sealed partial class MainWindow : Window
 							{
 								throw new OperationCanceledException();
 							}
-							await Task.Run(() =>
-							{
-								PdfTextSnapshot pdfTextSnapshot = doc.AcquireTextLayer(index)?.Snapshot;
-								if (pdfTextSnapshot != null)
-								{
-									OcrPageFrame frame = OcrPdfRenderer.Frame(doc, index);
-									string text = pdfTextSnapshot.RawChars(0, pdfTextSnapshot.Count);
-									int num = 0;
-									while (num < text.Length)
-									{
-										cancel.Token.ThrowIfCancellationRequested();
-										int num2 = text.IndexOf(query, num, StringComparison.OrdinalIgnoreCase);
-										if (num2 < 0)
-										{
-											break;
-										}
-										PdfRect[] array = (from r in pdfTextSnapshot.RectsTopLeft(num2, query.Length)
-											select new PdfRect(r.X - frame.CropLeft, r.Y + frame.CropBottom + frame.CropHeight - frame.MediaHeight, r.Width, r.Height)).ToArray();
-										if (array.Length != 0)
-										{
-											hits.Add(new DocumentFindHit(index, num2, query.Length, array, DocumentFindSnippet(text, num2, query.Length)));
-										}
-										num = num2 + query.Length;
-										if (hits.Count >= 10000)
-										{
-											limited = true;
-											break;
-										}
-									}
-								}
-							}, cancel.Token);
+							var matches = await Task.Run(() => PdfDocumentSearch.FindPage(doc, index, query,
+								PdfDocumentSearch.MaximumHits - hits.Count, cancel.Token), cancel.Token);
+							hits.AddRange(matches);
+							limited = hits.Count >= PdfDocumentSearch.MaximumHits;
 						}
 						finally
 						{
@@ -13823,38 +13794,50 @@ public sealed partial class MainWindow : Window
 			int generation = ++_findNavigationGeneration;
 			_documentFindIndex = index;
 			DocumentFindHit hit = _documentFindHits[index];
-			GoToPage(hit.Page);
-			string documentFindQuery = _documentFindQuery;
-			_findIndex = _documentFindIndex;
-			_findQuery = documentFindQuery;
-			SaveDocumentFindSession();
-			SyncDocumentFindSelection();
-			RootGrid.UpdateLayout();
-			double l = hit.Rects.Min((PdfRect r) => r.X);
-			double t = hit.Rects.Min((PdfRect r) => r.Y);
-			double right = hit.Rects.Max((PdfRect r) => r.X + r.Width);
-			double bottom = hit.Rects.Max((PdfRect r) => r.Y + r.Height);
-			Windows.Foundation.Point[] source = new Windows.Foundation.Point[4]
+			double l = hit.Rects.Min(r => r.X), t = hit.Rects.Min(r => r.Y);
+			double right = hit.Rects.Max(r => r.X + r.Width), bottom = hit.Rects.Max(r => r.Y + r.Height);
+			var center = new PdfPoint((l + right) / 2, (t + bottom) / 2);
+			// Suppress synchronous scroll callbacks until the requested page is centered.
+			// Otherwise resizing the old page can promote a neighbour mid-navigation.
+			bool moving = _continuousMoving;
+			_continuousMoving = true;
+			try
 			{
-				ToDip(new PdfPoint(l, t)),
-				ToDip(new PdfPoint(right, t)),
-				ToDip(new PdfPoint(l, bottom)),
-				ToDip(new PdfPoint(right, bottom))
-			};
-			double val = (source.Max((Windows.Foundation.Point p) => p.X) - source.Min((Windows.Foundation.Point p) => p.X)) / Math.Max(0.01, _zoom);
-			double val2 = (source.Max((Windows.Foundation.Point p) => p.Y) - source.Min((Windows.Foundation.Point p) => p.Y)) / Math.Max(0.01, _zoom);
-			double val3 = Math.Min(4.0, Math.Max(1.5, 36.0 / Math.Max(1.0, val2)));
-			val3 = Math.Min(val3, Math.Min(Math.Max(100.0, Scroller.ViewportWidth - 96.0) / Math.Max(1.0, val), Math.Max(100.0, Scroller.ViewportHeight - 96.0) / Math.Max(1.0, val2)));
-			SetZoom(val3);
-			_anchorPending = false;
-			RootGrid.UpdateLayout();
-			CenterContentPoint(ToDip(new PdfPoint((l + right) / 2.0, (t + bottom) / 2.0)));
-			RedrawSelection(null, FindRects(null));
+				CancelTabViewRestore();
+				ResetContinuousWheelTarget();
+				_autoFit = false;
+				GoToPage(hit.Page);
+				string documentFindQuery = _documentFindQuery;
+				_findIndex = _documentFindIndex;
+				_findQuery = documentFindQuery;
+				SaveDocumentFindSession();
+				SyncDocumentFindSelection();
+				RootGrid.UpdateLayout();
+				Windows.Foundation.Point[] source = new Windows.Foundation.Point[4]
+				{
+					ToDip(new PdfPoint(l, t)),
+					ToDip(new PdfPoint(right, t)),
+					ToDip(new PdfPoint(l, bottom)),
+					ToDip(new PdfPoint(right, bottom))
+				};
+				double val = (source.Max((Windows.Foundation.Point p) => p.X) - source.Min((Windows.Foundation.Point p) => p.X)) / Math.Max(0.01, _zoom);
+				double val2 = (source.Max((Windows.Foundation.Point p) => p.Y) - source.Min((Windows.Foundation.Point p) => p.Y)) / Math.Max(0.01, _zoom);
+				double val3 = Math.Min(4.0, Math.Max(1.5, 36.0 / Math.Max(1.0, val2)));
+				val3 = Math.Min(val3, Math.Min(Math.Max(100.0, Scroller.ViewportWidth - 96.0) / Math.Max(1.0, val), Math.Max(100.0, Scroller.ViewportHeight - 96.0) / Math.Max(1.0, val2)));
+				SetZoom(val3);
+				_anchorPending = false;
+				_continuousAnchorPage = -1;
+				RootGrid.UpdateLayout();
+				CenterContentPoint(ToDip(center));
+				RedrawSelection(null, FindRects(null));
+				ScheduleTileFill();
+			}
+			finally { _continuousMoving = moving; }
 			await Task.Delay(35);
 			if (generation == _findNavigationGeneration && HasDocumentFind && _page == hit.Page)
 			{
 				RootGrid.UpdateLayout();
-				CenterContentPoint(ToDip(new PdfPoint((l + right) / 2.0, (t + bottom) / 2.0)));
+				CenterContentPoint(ToDip(center));
 				RedrawSelection(null, FindRects(null));
 				TxtFindHits.Text = $"{_documentFindIndex + 1}/{_documentFindHits.Count}";
 				StSearch.Text = UiText.LF($"第 {hit.Page + 1} 页 · 匹配 {_documentFindIndex + 1}/{_documentFindHits.Count}");
@@ -17374,16 +17357,6 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private static string DocumentFindSnippet(string text, int start, int length)
-	{
-		int num = Math.Max(0, start - 36);
-		int num2 = Math.Min(text.Length, start + Math.Min(length, 100) + 64);
-		int num3 = num;
-		string text2 = text.Substring(num3, num2 - num3);
-		string text3 = string.Join(" ", text2.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-		return ((num > 0) ? "…" : "") + text3 + ((num2 < text.Length) ? "…" : "");
-	}
-
 	private void SaveDocumentFindSession()
 	{
 		if (HasDocumentFind)
@@ -17457,7 +17430,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (!(FindResultsList == null))
 		{
-			_documentFindRows = (HasDocumentFind ? _documentFindHits.Select((DocumentFindHit hit, int i) => new FindResultRow(i, hit.Page, hit.Snippet)).ToArray() : Array.Empty<FindResultRow>());
+			_documentFindRows = (HasDocumentFind ? _documentFindHits.Select((DocumentFindHit hit, int i) => new FindResultRow(i, hit.Page, hit.IsShx ? "SHX · " + hit.Snippet : hit.Snippet)).ToArray() : Array.Empty<FindResultRow>());
 			FindResultsList.ItemsSource = _documentFindRows;
 			FindResultsProgress.Visibility = ((!searching) ? Visibility.Collapsed : Visibility.Visible);
 			FindResultsEmpty.Visibility = ((_documentFindRows.Count != 0) ? Visibility.Collapsed : Visibility.Visible);
@@ -17483,7 +17456,7 @@ public sealed partial class MainWindow : Window
 				text2 = (HasDocumentFind ? UiText.LF($"“{_documentFindQuery}” · {_documentFindHits.Count} 处") : UiText.L("临时结果，不写入 PDF"));
 			}
 			findResultsStatus.Text = text2;
-			if (HasDocumentFind && _documentFindHits.Count >= 10000)
+			if (HasDocumentFind && _documentFindHits.Count >= PdfDocumentSearch.MaximumHits)
 			{
 				TextBlock findResultsStatus2 = FindResultsStatus;
 				findResultsStatus2.Text = findResultsStatus2.Text + " · " + UiText.L("查找已达到 10000 处，请缩小关键词范围。");

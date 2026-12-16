@@ -18,6 +18,11 @@ public sealed partial class MainWindow
 {
 	private async Task RunDocumentCommandsProbeAsync(string directory)
 	{
+		if (Environment.GetEnvironmentVariable("LYPDF_SHX_SEARCH_PROBE") == "1")
+		{
+			await RunShxSearchProbeAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_FLATTEN_PROBE") == "1")
 		{
 			await RunFlattenProbeAsync(directory);

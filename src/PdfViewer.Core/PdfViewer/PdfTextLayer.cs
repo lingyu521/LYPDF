@@ -11,6 +11,8 @@ public sealed class PdfTextLayer : IDisposable
 
 	private readonly PdfCharInfo[] _chars;
 
+	private readonly int[] _shxBoundaries;
+
 	private readonly double _mediaHeight;
 
 	private int _unmappedCount = -1;
@@ -34,7 +36,7 @@ public sealed class PdfTextLayer : IDisposable
 					num++;
 				}
 			}
-			return new PdfTextSnapshot(PageIndex, _chars, num, _mediaHeight);
+			return new PdfTextSnapshot(PageIndex, _chars, num, _mediaHeight, _shxBoundaries);
 		}
 	}
 
@@ -79,8 +81,9 @@ public sealed class PdfTextLayer : IDisposable
 		return RegionBookmarkText.ExtractOriented(_chars.Select((PdfCharInfo c) => new PdfCharInfo(c.L - frame.MediaLeft, c.R - frame.MediaLeft, c.B - frame.MediaBottom, c.T - frame.MediaBottom, c.Unicode)), new RegionBookmarkPage(frame.MediaWidth, frame.MediaHeight, frame.Rotation), region);
 	}
 
-	private PdfTextLayer(nint tp, int pageIndex, PdfCharInfo[] chars, double mediaHeight)
+	private PdfTextLayer(nint tp, int pageIndex, PdfCharInfo[] chars, double mediaHeight, int[] shxBoundaries)
 	{
+		_shxBoundaries = shxBoundaries;
 		_tp = tp;
 		PageIndex = pageIndex;
 		_chars = chars;
@@ -115,7 +118,7 @@ public sealed class PdfTextLayer : IDisposable
 					(matrix.a != 0 || matrix.b != 0) ? Math.Atan2(-matrix.b, matrix.a) * 180 / Math.PI : double.NaN;
 				array[i] = new PdfCharInfo(left, right, bottom, top, PdfiumNative.FPDFText_GetUnicode(num, i), rotation);
 			}
-			return new PdfTextLayer(num, pageIndex, array, mediaHeight);
+			return new PdfTextLayer(num, pageIndex, array, mediaHeight, PdfShxTextLayer.ReadTextRuns(page, num, array));
 		}
 		catch
 		{
