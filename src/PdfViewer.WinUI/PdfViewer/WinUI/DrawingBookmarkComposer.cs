@@ -54,7 +54,9 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 
 	private bool _enabled = true;
 
-	private string _filenameSeparator = "_";
+	private string _filenameSeparator = DrawingBookmarkFormat.DefaultSeparator;
+
+	private readonly UiThemePalette _palette;
 
 	private readonly ToolbarFlowPanel _tools;
 
@@ -97,8 +99,9 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 		Render();
 	}
 
-	public DrawingBookmarkComposer(TextBox format, bool compact = false, bool simpleOnly = false, bool filenameMode = false, string? title = null)
+	public DrawingBookmarkComposer(FrameworkElement owner, TextBox format, bool compact = false, bool simpleOnly = false, bool filenameMode = false, string? title = null)
 	{
+		_palette = UiThemePalette.For(owner);
 		_format = format;
 		_filenameMode = filenameMode;
 		Spacing = 5.0;
@@ -122,6 +125,8 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 			FontSize = UiTypography.Compact
 		});
 		Children.Add(_available);
+		// Keep the field bank distinct from the editable sequence, including in high contrast.
+		_selected.Margin = new Thickness(0, 3, 0, 0);
 		Children.Add(_selected);
 		ToolbarFlowPanel toolbarFlowPanel = (_tools = new ToolbarFlowPanel
 		{
@@ -304,13 +309,17 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 		{
 			_parts = array.ToList();
 			_index = -1;
-			_filenameSeparator = "_";
+			_filenameSeparator = DrawingBookmarkFormat.DefaultSeparator;
 			SelectFilenameSeparator();
 			Write();
 		}
 		else
 		{
-			_format.Text = DrawingBookmarkFormat.Compose(array, "-");
+			_index = -1;
+			string format = DrawingBookmarkFormat.Compose(array, DrawingBookmarkFormat.DefaultSeparator);
+			// With only one field, the format has no separator to trigger the text callback.
+			if (_format.Text == format) Read();
+			else _format.Text = format;
 		}
 	}
 
@@ -318,44 +327,36 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 	{
 		_fields = fields.ToList();
 		_available.Children.Clear();
-		IEnumerable<(string, string)> enumerable;
-		if (!_filenameMode)
+		IEnumerable<(string Key, string Name)> choices = _fields;
+		if (!_filenameMode) choices = choices.Append(("page", UiText.L("页码")));
+		foreach (var field in choices)
 		{
-			enumerable = _fields.Append(("page", UiText.L("页码")));
-		}
-		else
-		{
-			IEnumerable<(string, string)> fields2 = _fields;
-			enumerable = fields2;
-		}
-		foreach (var field in enumerable)
-		{
-			string tag = "drawingAddToken:" + field.Item1;
-			Button button = _filenameMode
-				? DialogTheme.Load<Button>("<Button xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Background='{ThemeResource DrawingFilenameTokenBg}' Foreground='{ThemeResource DrawingFilenameTokenFg}'/>", this)
-				: Command("＋ " + field.Item2, tag);
-			if (_filenameMode)
-			{
-				button.Content = "＋ " + field.Item2;
-				button.Tag = tag;
-				button.Padding = new Thickness(8.0, 3.0, 8.0, 3.0);
-				button.FontSize = UiTypography.Compact;
-			}
+			var button = Command("＋ " + field.Name, "drawingAddToken:" + field.Key);
+			button.Background = _palette.Brush("DrawingFieldAddBg");
+			button.Foreground = _palette.Brush("DrawingFieldAddFg");
+			button.BorderBrush = _palette.Brush("DrawingFieldAddBorder");
+			button.CornerRadius = new CornerRadius(4);
+			button.Resources["ButtonBackgroundPointerOver"] = _palette.Brush("DrawingFieldAddHover");
+			button.Resources["ButtonBackgroundPressed"] = _palette.Brush("DrawingFieldAddPressed");
+			button.Resources["ButtonForegroundPointerOver"] = button.Foreground;
+			button.Resources["ButtonForegroundPressed"] = button.Foreground;
+			button.Resources["ButtonBorderBrushPointerOver"] = button.BorderBrush;
+			button.Resources["ButtonBorderBrushPressed"] = button.BorderBrush;
 			button.Click += (object _, RoutedEventArgs _) =>
 			{
 				if (!_simple)
 				{
 					TextBox format = _format;
-					format.Text = format.Text + SeparatorValue() + "{" + field.Item1 + "}";
+					format.Text = format.Text + SeparatorValue() + "{" + field.Key + "}";
 					return;
 				}
-				bool isPageField = field.Item1 == "page";
+				bool isPageField = field.Key == "page";
 				if (_filenameMode ? _parts.Count >= 32 :
 					_parts.Count >= 33 || (isPageField ? _parts.Contains("page") : _parts.Count(part => part != "page") >= 32))
 				{
 					return;
 				}
-				_parts.Add(field.Item1);
+				_parts.Add(field.Key);
 				_index = _parts.Count - 1;
 				Write();
 			};
@@ -404,7 +405,7 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 			text = (_separator.SelectedItem as Separator)?.Value;
 			if (text == null)
 			{
-				return "-";
+				return DrawingBookmarkFormat.DefaultSeparator;
 			}
 		}
 		else
@@ -516,7 +517,9 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 
 	private void Render()
 	{
-		_selected.Children.Clear();
+		// Reuse slots so clicking a field keeps its focus and keyboard navigation stays stable.
+		while (_selected.Children.Count > _parts.Count)
+			_selected.Children.RemoveAt(_selected.Children.Count - 1);
 		foreach (Button item in _available.Children.OfType<Button>())
 		{
 			string text = ((string)item.Tag).Substring("drawingAddToken:".Length);
@@ -524,22 +527,26 @@ internal sealed class DrawingBookmarkComposer : StackPanel
 		}
 		for (int num = 0; num < _parts.Count; num++)
 		{
-			int index = num;
-			ToggleButton toggleButton = new ToggleButton
+			if (num == _selected.Children.Count)
 			{
-				Content = Label(_parts[num]),
-				IsChecked = (num == _index),
-				Padding = new Thickness(10.0, 3.0, 10.0, 3.0),
-				FontSize = UiTypography.Compact,
-				Tag = "drawingPart:" + num,
-				IsEnabled = _enabled
-			};
-			toggleButton.Click += (object _, RoutedEventArgs _) =>
-			{
-				_index = index;
-				Render();
-			};
-			_selected.Children.Add(toggleButton);
+				int index = num;
+				var slot = new ToggleButton
+				{
+					Padding = new Thickness(10, 3, 10, 3),
+					FontSize = UiTypography.Compact,
+					Tag = "drawingPart:" + index
+				};
+				slot.Click += (_, _) =>
+				{
+					_index = index;
+					Render();
+				};
+				_selected.Children.Add(slot);
+			}
+			var part = (ToggleButton)_selected.Children[num];
+			part.Content = Label(_parts[num]);
+			part.IsChecked = num == _index;
+			part.IsEnabled = _enabled;
 		}
 		_separator.IsEnabled = _enabled && _simple;
 		_left.IsEnabled = _enabled && _simple && _index > 0;

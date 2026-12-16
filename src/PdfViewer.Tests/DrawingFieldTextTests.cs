@@ -8,6 +8,20 @@ namespace PdfViewer.Tests;
 public class DrawingFieldTextTests
 {
     [Theory]
+    [InlineData("", "_")]
+    [InlineData("{drawingNumber}", "_")]
+    [InlineData("{drawingNumber}_{drawingTitle}", "_")]
+    [InlineData("{drawingNumber}-{drawingTitle}", "-")]
+    [InlineData("{drawingNumber}{drawingTitle}", "")]
+    [InlineData("{drawingNumber} / {drawingTitle}", " / ")]
+    public void NameCombination_DefaultUnderscorePreservesExplicitSeparators(string format, string expected)
+    {
+        Assert.True(DrawingBookmarkFormat.TryDecompose(format, out var fields, out var separator));
+        Assert.Equal(expected, separator);
+        Assert.Equal(format, DrawingBookmarkFormat.Compose(fields, separator));
+    }
+
+    [Theory]
     [InlineData(" A - 001 _ 02 ", "A-001_02")]
     [InlineData("T　J\t-\u00a001\n_ 02", "TJ-01_02")]
     [InlineData("B-02_001", "B-02_001")]

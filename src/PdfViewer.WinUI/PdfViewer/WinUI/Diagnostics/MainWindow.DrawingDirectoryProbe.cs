@@ -145,8 +145,12 @@ public sealed partial class MainWindow
 
 			var bookmarkPopup = await OpenOutputAsync("PrimaryButton");
 			var bookmarkComposer = FindOutput<DrawingBookmarkComposer>(bookmarkPopup, "drawingDirectoryNameComposer");
+			RegionCheck(bookmarkComposer.SelectedSeparator == "_" &&
+				FindOutput<TextBlock>(bookmarkPopup, "drawingNamePreview").Text.EndsWith("D-A0_B_LongPlan", StringComparison.Ordinal),
+				"the default bookmark preview retains the hyphen within the drawing number");
+			await CaptureDialogAsync(bookmarkPopup, Path.Combine(directory, "drawing-directory-bookmark-composer.png"));
 			bookmarkComposer.RemoveField("revision");
-			var expectedBookmarks = new[] { (0, "D-A0-LongPlan"), (1, "D-A1-Manual Title") };
+			var expectedBookmarks = new[] { (0, "D-A0_LongPlan"), (1, "D-A1_Manual Title") };
 			InvokeRegionButton(FindOutput<Button>(bookmarkPopup, "drawingDirectoryNameApply"));
 			await RegionWaitAsync(() => _bookmarks.Select(item => (item.Page, item.Title)).SequenceEqual(expectedBookmarks),
 				"generate bookmarks using cleaned and corrected table values");
@@ -162,11 +166,22 @@ public sealed partial class MainWindow
 			RegionCheck(!FindOutput<Button>(labelPopup, "drawingDirectoryNameApply").IsEnabled, "an empty combination cannot write labels");
 			InvokeRegionButton(FindOutput<Button>(labelPopup, "drawingAddToken:page"));
 			InvokeRegionButton(FindOutput<Button>(labelPopup, "drawingAddToken:drawingTitle"));
-			await RegionWaitAsync(() => FindOutput<TextBlock>(labelPopup, "drawingNamePreview").Text.EndsWith("1-LongPlan", StringComparison.Ordinal),
+			await RegionWaitAsync(() => FindOutput<TextBlock>(labelPopup, "drawingNamePreview").Text.EndsWith("1_LongPlan", StringComparison.Ordinal),
 				"label preview follows the selected field order and reviewed title");
 			await CaptureDialogAsync(labelPopup, Path.Combine(directory, "drawing-directory-label-composer.png"));
+			var titleSlot = FindOutput<ToggleButton>(labelPopup, "drawingPart:1");
+			titleSlot.Focus(FocusState.Keyboard);
+			((IToggleProvider)new ToggleButtonAutomationPeer(titleSlot).GetPattern(PatternInterface.Toggle)).Toggle();
+			RegionCheck(ReferenceEquals(titleSlot, FindOutput<ToggleButton>(labelPopup, "drawingPart:1")) &&
+				titleSlot.FocusState != FocusState.Unfocused && titleSlot.IsChecked == true, "keep the selected field and keyboard focus");
+			InvokeRegionButton(FindOutput<Button>(labelPopup, "drawingPartLeft"));
+			await RegionWaitAsync(() => FindOutput<TextBlock>(labelPopup, "drawingNamePreview").Text.EndsWith("LongPlan_1", StringComparison.Ordinal),
+				"moving a field updates the name immediately");
+			InvokeRegionButton(FindOutput<Button>(labelPopup, "drawingPartRight"));
+			await RegionWaitAsync(() => FindOutput<TextBlock>(labelPopup, "drawingNamePreview").Text.EndsWith("1_LongPlan", StringComparison.Ordinal),
+				"restoring the field order also restores the name");
 			InvokeRegionButton(FindOutput<Button>(labelPopup, "drawingDirectoryNameApply"));
-			string[] expectedLabels = ["1-LongPlan", "2-Manual Title", .. originalLabels.Skip(2)];
+			string[] expectedLabels = ["1_LongPlan", "2_Manual Title", .. originalLabels.Skip(2)];
 			await RegionWaitAsync(() => csvButton.IsEnabled && Labels().SequenceEqual(expectedLabels),
 				"labels update only the checked physical pages and the same dialog remains usable");
 			await RegionWaitAsync(() => _bookmarks.Select(item => (item.Page, item.Title)).SequenceEqual(expectedBookmarks),

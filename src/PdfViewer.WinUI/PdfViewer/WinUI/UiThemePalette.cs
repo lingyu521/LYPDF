@@ -16,7 +16,8 @@ internal sealed class UiThemePalette
 	private static readonly string[] SemanticKeys =
 	[
 		"AppBg", "PanelBg", "PanelFg", "HeaderBg", "HeaderFg", "PageAreaBg", "CardBg",
-		"Accent", "MutedFg", "DangerFg", "OnAccentFg", "ControlHoverBg", "ControlPressedBg"
+		"Accent", "MutedFg", "DangerFg", "OnAccentFg", "ControlHoverBg", "ControlPressedBg",
+		"DrawingFieldAddBg", "DrawingFieldAddFg", "DrawingFieldAddBorder", "DrawingFieldAddHover", "DrawingFieldAddPressed"
 	];
 
 	private readonly Dictionary<string, (Border Source, SolidColorBrush Brush)> _entries;

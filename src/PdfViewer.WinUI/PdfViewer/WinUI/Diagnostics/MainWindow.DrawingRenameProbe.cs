@@ -81,8 +81,11 @@ public sealed partial class MainWindow
 			RegionCheck(composer.SelectedFields.SequenceEqual(defaultFields), "default after scanning");
 
 			var plus = Find<Button>("drawingAddToken:drawingTitle");
-			var gray = ((SolidColorBrush)plus.Background).Color;
-			RegionCheck(gray.R == gray.G && gray.G == gray.B, "neutral add button");
+			var fieldColor = ((SolidColorBrush)plus.Background).Color;
+			RegionCheck(fieldColor.G > fieldColor.R && fieldColor == UiThemePalette.For(RootGrid).Color("DrawingFieldAddBg") &&
+				!Equals(fieldColor, (Find<ToggleButton>("drawingPart:0").Background as SolidColorBrush)?.Color),
+				"rename add buttons use the shared field action color and differ from the sequence");
+			await CaptureDialogAsync(composer, Path.Combine(directory, "rename-field-composer.png"));
 			var warning = ((SolidColorBrush)table.ValidationForeground(false)!).Color;
 			var selectedWarning = ((SolidColorBrush)table.ValidationForeground(true)!).Color;
 			RegionCheck(warning.R == 255 && warning.G >= 190 && selectedWarning.R == 102, "cool gray validation resources");
@@ -137,7 +140,7 @@ public sealed partial class MainWindow
 
 			File.WriteAllText(report, JsonSerializer.Serialize(new
 			{
-				Passed = true, NeutralAddButtons = true, CoolGrayText = true,
+				Passed = true, DistinctFieldAddButtons = true, CoolGrayText = true,
 				SelectedRowsRemoved = 2, OriginalsOfRemovedRowsPreserved = true,
 				PendingEditCommitted = true, ManualNameAfterReadError = true, Copy = true, RenameInPlace = true,
 				DefaultFilenameOrder = true, DefaultReset = true, MissingDisciplineOmitted = true

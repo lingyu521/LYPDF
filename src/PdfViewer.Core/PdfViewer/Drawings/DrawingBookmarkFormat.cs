@@ -8,7 +8,7 @@ namespace PdfViewer.Drawings;
 
 public static class DrawingBookmarkFormat
 {
-	public const string DefaultSeparator = "-";
+	public const string DefaultSeparator = "_";
 
 	public const int MaximumFormatLength = 512;
 
@@ -62,7 +62,7 @@ public static class DrawingBookmarkFormat
 	public static bool TryDecompose(string format, out string[] keys, out string separator)
 	{
 		keys = Array.Empty<string>();
-		separator = "-";
+		separator = DefaultSeparator;
 		if (format == null || format.Length > 512)
 		{
 			return false;
@@ -127,7 +127,7 @@ public static class DrawingBookmarkFormat
 			return false;
 		}
 		keys = list.ToArray();
-		separator = text ?? "-";
+		separator = text ?? DefaultSeparator;
 		return true;
 	}
 

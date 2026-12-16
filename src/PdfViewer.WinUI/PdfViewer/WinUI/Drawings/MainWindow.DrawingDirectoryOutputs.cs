@@ -24,7 +24,7 @@ public sealed partial class MainWindow
 		var palette = UiThemePalette.For(RootGrid);
 		var panelBackground = palette.Brush("PanelBg");
 		var panelForeground = palette.Brush("PanelFg");
-		var composer = new DrawingBookmarkComposer(new TextBox(), compact: true, simpleOnly: true,
+		var composer = new DrawingBookmarkComposer(RootGrid, new TextBox(), compact: true, simpleOnly: true,
 			title: pageLabels ? "页面标签名称组合" : "书签名称组合") { Tag = "drawingDirectoryNameComposer" };
 		composer.SetFields(fields.Where(field => field.Key != "page").DistinctBy(field => field.Key));
 		composer.UseHighlightedPreview(RootGrid);

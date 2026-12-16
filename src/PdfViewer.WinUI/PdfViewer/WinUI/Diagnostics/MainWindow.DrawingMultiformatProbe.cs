@@ -657,9 +657,25 @@ public sealed partial class MainWindow
 					await RegionWaitAsync(() => FindDrawingDirectoryNameOutput() != null, "bookmark field composition opens on top of the shared dialog");
 					var popup = FindDrawingDirectoryNameOutput()!;
 					var composer = Find<DrawingBookmarkComposer>(popup, "drawingDirectoryNameComposer");
-					composer.RemoveField("revision");
 					var example = Find<TextBlock>(popup, "drawingNamePreview");
-					RegionCheck(example.Text.EndsWith("D-A0-Long Plan", StringComparison.Ordinal) &&
+					var separator = Find<ComboBox>(popup, "drawingNameSeparator");
+					var add = Find<Button>(popup, "drawingAddToken:drawingNumber");
+					var selected = Find<ToggleButton>(popup, "drawingPart:0");
+					var preview = Find<Border>(popup, "drawingNamePreviewSurface");
+					RegionCheck(composer.SelectedSeparator == "_" && example.Text.EndsWith("D-A0_B_Long Plan", StringComparison.Ordinal),
+						"bookmark uses underscores but leaves the drawing number intact");
+					RegionCheck(add.Background is SolidColorBrush fill && fill.Color.G > fill.Color.R &&
+						!Equals(fill.Color, (selected.Background as SolidColorBrush)?.Color) &&
+						!Equals(fill.Color, (preview.Background as SolidColorBrush)?.Color), "add buttons differ from selected fields and the name example");
+					await CaptureDialogAsync(popup, Path.Combine(directory, $"bookmark-default-{theme}.png"));
+					separator.SelectedIndex = 3;
+					RegionCheck(composer.SelectedSeparator == "-" && example.Text.EndsWith("D-A0-B-Long Plan", StringComparison.Ordinal),
+						"explicit hyphen remains available in the preview");
+					Invoke(Find<Button>(popup, "drawingPartsDefault"));
+					await RegionWaitAsync(() => composer.SelectedSeparator == "_" && example.Text.EndsWith("D-A0_B_Long Plan", StringComparison.Ordinal),
+						"restoring defaults restores the separator and example");
+					composer.RemoveField("revision");
+					RegionCheck(example.Text.EndsWith("D-A0_Long Plan", StringComparison.Ordinal) &&
 						Find<Border>(popup, "drawingDirectoryNameSurface").Background is Microsoft.UI.Xaml.Media.SolidColorBrush,
 						"customized bookmark composition shows a real name on a themed surface");
 					await CaptureDialogAsync(popup, Path.Combine(directory, $"bookmark-composer-{theme}.png"));
@@ -667,7 +683,7 @@ public sealed partial class MainWindow
 					{
 						Invoke(Find<Button>(popup, "drawingDirectoryNameApply"));
 						await RegionWaitAsync(() => _bookmarks.Select(item => (item.Page, item.Title))
-							.SequenceEqual([(0, "D-A0-Long Plan"), (1, "D-A1-Short Plan")]),
+							.SequenceEqual([(0, "D-A0_Long Plan"), (1, "D-A1_Short Plan")]),
 							"the customized combination generates bookmarks on the matched physical pages");
 					}
 					else
@@ -676,6 +692,23 @@ public sealed partial class MainWindow
 					}
 					await RegionWaitAsync(() => FindDrawingDirectoryNameOutput() == null, "the composition closes without refreshing the parent");
 					RegionCheck(bookmarkRows.Count == 3 && bookmarkRows[0].HasRead, "read rows are retained after composing");
+					await ClickDocumentProbeDialogAsync(() => _bookmarkDialog, "SecondaryButton");
+					await RegionWaitAsync(() => FindDrawingDirectoryNameOutput() != null, "page label composition opens");
+					var labels = FindDrawingDirectoryNameOutput()!;
+					var labelComposer = Find<DrawingBookmarkComposer>(labels, "drawingDirectoryNameComposer");
+					var labelAdd = Find<Button>(labels, "drawingAddToken:page");
+					RegionCheck(labelComposer.SelectedSeparator == "_" && labelAdd.Background is SolidColorBrush labelFill &&
+						labelFill.Color == ((SolidColorBrush)add.Background).Color, "page labels use the same actions and separator");
+					Invoke(Find<Button>(labels, "drawingPartsClear"));
+					await RegionWaitAsync(() => !Find<Button>(labels, "drawingDirectoryNameApply").IsEnabled, "empty composition disables output");
+					Invoke(labelAdd);
+					await RegionWaitAsync(() => !labelAdd.IsEnabled, "page number can be inserted only once");
+					Invoke(Find<Button>(labels, "drawingAddToken:drawingTitle"));
+					await RegionWaitAsync(() => Find<TextBlock>(labels, "drawingNamePreview").Text.EndsWith("1_Long Plan", StringComparison.Ordinal),
+						"page label preview uses the chosen order");
+					await CaptureDialogAsync(labels, Path.Combine(directory, $"label-composer-{theme}.png"));
+					Invoke(Find<Button>(labels, "drawingDirectoryNameCancel"));
+					await RegionWaitAsync(() => FindDrawingDirectoryNameOutput() == null, "cancel page labels");
 					await ClickDocumentProbeDialogAsync(() => _bookmarkDialog, "CloseButton");
 					await bookmarkTask;
 				}

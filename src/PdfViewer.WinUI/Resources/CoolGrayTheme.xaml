@@ -13,6 +13,11 @@
     <SolidColorBrush x:Key="DrawingReviewFg" Color="#FF1F3444" />
     <SolidColorBrush x:Key="DrawingValidationFg" Color="#FFFFC4BE" />
     <SolidColorBrush x:Key="DrawingValidationSelectedFg" Color="#FF661B24" />
+    <SolidColorBrush x:Key="DrawingFieldAddBg" Color="#FFADE1D4" />
+    <SolidColorBrush x:Key="DrawingFieldAddFg" Color="#FF103D36" />
+    <SolidColorBrush x:Key="DrawingFieldAddBorder" Color="#FF86C8B7" />
+    <SolidColorBrush x:Key="DrawingFieldAddHover" Color="#FFCCF2E8" />
+    <SolidColorBrush x:Key="DrawingFieldAddPressed" Color="#FF7CC6B5" />
     <SolidColorBrush x:Key="DrawingNamePreviewBg" Color="#FFD3E9FA" />
     <SolidColorBrush x:Key="DrawingNamePreviewFg" Color="#FF112334" />
     <SolidColorBrush x:Key="DrawingSelectionBg" Color="#FFBFD8FF" />

@@ -2126,7 +2126,7 @@ public sealed partial class MainWindow
 			FontSize = UiTypography.Compact,
 			Tag = "renameRecursive"
 		};
-		DrawingBookmarkComposer composer = new DrawingBookmarkComposer(new TextBox(), compact: true, simpleOnly: true, filenameMode: true)
+		DrawingBookmarkComposer composer = new DrawingBookmarkComposer(RootGrid, new TextBox(), compact: true, simpleOnly: true, filenameMode: true)
 		{
 			Tag = "renameNameTokens"
 		};
