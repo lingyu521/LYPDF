@@ -1,6 +1,8 @@
 <h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
-**[从 GitHub 下载 LYPDF 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases)**
+**[直接下载 LYPDF 1.0.0-beta.6 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/LYPDF-1.0.0-beta.6-setup.exe)**
+
+[构建 1797447610277](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277) · [对应源码 ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/LYPDF-1.0.0-beta.6-GPLv3-32eff2d9c8dc-source.zip) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/SHA256SUMS.txt) · [上一版 beta.5](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155)
 
 **作者维护的固定下载地址**
 
@@ -34,6 +36,8 @@
 <a name="cad-图纸的-shx-字形识别"></a>
 
 ### 1.1 CAD 图纸的 SHX 字形识别
+
+可先用 `Ctrl+F` 直接查找 AutoCAD SHX 辅助批注，匹配结果带有「SHX」标记。如需在其他阅读器中检索，可将辅助批注转为隐藏文字。直接清理辅助批注可能导致相关文字无法再被搜到。
 
 随包提供的 PaddleOCR LY 特训版（`ppocrv6-shx-small`，模型包 0.4.0）针对工程图常见的 SHX 字形训练，通过 ONNX Runtime 在本机离线推理。可用于识别 PDF 中已转为轮廓的字形，以及扫描图像中的编号和图名。读取图框时，程序先提取可用的 PDF 原生文字，必要时再识别指定字段区域。桌面版和本地 MCP 共用该模型。[模型与部署说明](docs/adr/0007-offline-ocr-and-model-packs.md)
 
@@ -317,7 +321,7 @@
 
 #### 5.1.3 矩形／多边形／扇形
 
-用矩形框定墙段或收口，多边形沿不规则的材料边界逐点勾画，填充扇形可表达门扇摆动范围。窗框等局部也可用椭圆圈定。
+绘制矩形时，单击第一个角，移动鼠标预览，再单击对角完成。矩形和多边形默认使用透明底、45° 细斜线填充。多边形可沿不规则的材料边界逐点勾画，填充扇形可表达门扇摆动范围，椭圆可圈定窗框等局部。
 
 <a name="云线"></a>
 
@@ -365,6 +369,8 @@
 
 通过属性面板调整线宽、虚实和颜色。矩形、椭圆、多边形等可设实色或斜线、方格、砖墙、点阵等图案，并调整适用的图案颜色、比例和填充透明度。图案填充便于区分铺装、地垫和修补范围。已与 Bluebeam Revu 20 双向复测 11 种标准填充。 [版本验收记录](docs/releases/1.0.0-beta.2.md)
 
+选中支持编辑的 Bluebeam Revu 填充图形，可在「属性」中查看或取消「高亮」。取消后恢复普通填充。通过标注工具箱放置的符号，可以分别修改符号颜色和文字颜色。
+
 ![A-102 矩形框出门槛，多边形斜线填充勾画入口地垫边界。](docs/assets/lypdf-architect-floor-finishes.zh.svg)
 
 <a name="格式刷"></a>
@@ -377,7 +383,9 @@
 
 #### 5.1.11 批注扁平化
 
-在「批注」菜单处理整份文档，或右键扁平化选中的批注。支持的批注外观写入 `LY-Marks` 图层，保存为 PDF 页面内容。整份扁平化也可清理符合条件的 AutoCAD SHX 辅助批注，页面字形保留。签发时可对交付副本执行扁平化，并单独保留可编辑的校审件。
+在「批注 → 扁平化注释」中选择当前页、当前文档或自定义添加文档，按批注类型和作者筛选，查看明细后再执行。也可以右键扁平化选中的批注。当前页和当前文档默认保存原文件，如需保留可编辑原件，请选择「另存完整副本」。批量任务输出完整副本，只处理指定页面。
+
+支持的批注外观写入 `LY-Marks` 图层，成为页面内容。扁平化会保留 SHX 辅助批注。如需转换为隐藏文字或清理辅助批注，请使用「图纸」菜单中的独立命令。
 
 <a name="批注管理"></a>
 <a name="222-批注管理"></a>
@@ -638,7 +646,7 @@
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277)
 
 <a name="检查更新"></a>
 

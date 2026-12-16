@@ -2,7 +2,9 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF for Windows x64 on GitHub](https://github.com/lingyu521/LYPDF/releases)**
+**[Download LYPDF 1.0.0-beta.6 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/LYPDF-1.0.0-beta.6-setup.exe)**
+
+[Build 1797447610277](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277) · [Corresponding source ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/LYPDF-1.0.0-beta.6-GPLv3-32eff2d9c8dc-source.zip) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/SHA256SUMS.txt) · [Previous release · beta.5](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155)
 
 **Permanent download links maintained by the author**
 
@@ -36,6 +38,8 @@ The beta installer is unsigned. For downloads from any source, check the version
 <a name="recognize-shx-lettering-in-cad-drawings"></a>
 
 ### 1.1 Recognize SHX lettering in CAD drawings
+
+Try `Ctrl+F` first. LYPDF searches AutoCAD SHX comments directly and marks matching results with `SHX`. Conversion adds searchable hidden text for other viewers. Removing the comments without converting them may make the lettering unsearchable.
 
 LYPDF includes PaddleOCR LY Fine-Tuned Edition (`ppocrv6-shx-small`, model pack 0.4.0). Trained on SHX lettering commonly found in engineering drawings, the model runs locally and offline through ONNX Runtime. It can recognize outlined lettering in a PDF and identifiers or titles in scanned drawings. For title blocks, LYPDF first extracts available PDF text and uses OCR on the defined field regions when needed. The desktop app and local MCP share this model. [Model and deployment notes in Simplified Chinese](docs/adr/0007-offline-ocr-and-model-packs.md)
 
@@ -321,7 +325,7 @@ Plot a corridor route or trace a boundary one vertex at a time. After drawing, y
 
 #### 5.1.3 Rectangles, polygons, and sectors
 
-Draw a rectangle around a wall or threshold, trace an irregular material boundary with a polygon, or mark a door swing with a filled sector. Use ellipses to circle details such as a window frame.
+Click one corner of the rectangle, move the pointer to preview it, then click the opposite corner. Rectangles and polygons start with fine 45° hatching on a transparent background. Trace an irregular boundary with a polygon, draw a filled sector to show a door swing, or circle a detail with an ellipse.
 
 <a name="revision-clouds"></a>
 
@@ -369,6 +373,8 @@ Use a text callout to point to a door threshold or other precise location, or a 
 
 Use the properties pane to adjust line width, dash style, and color. Shapes such as rectangles, ellipses, and polygons can use solid fills or patterns such as hatching, grids, brick, and dots. Adjust applicable pattern colors, scales, and fill opacity to distinguish finishes, mats, and areas needing rework. Round-trip testing with Bluebeam Revu 20 covered 11 standard hatch patterns. [Release test notes in Chinese](docs/releases/1.0.0-beta.2.md)
 
+Select a supported filled shape from Bluebeam Revu to inspect or change **Highlight**. Turning it off restores normal fill behavior. For symbols placed from the drafting toolbox, change the symbol color and text color independently in Properties.
+
 ![On A-102, a rectangle encloses the threshold and a hatched polygon traces the entrance mat.](docs/assets/lypdf-architect-floor-finishes.en.svg)
 
 <a name="format-painter"></a>
@@ -381,7 +387,9 @@ Use the eyedropper to pick up the appearance of one markup, then click another t
 
 #### 5.1.11 Flatten markups
 
-Flatten the document from the Markup menu, or right-click to flatten a selected markup. LYPDF adds supported markup appearances to the `LY-Marks` layer as page content and saves the PDF. Flattening the entire document can also clear eligible AutoCAD SHX auxiliary markups while retaining the lettering in the page content. Flatten a copy for issue and keep the editable copy for review.
+In the Markup menu, choose the current page, the current document, or a custom list of PDFs. Filter by markup type and author, then check the preview before applying. You can also right-click selected markups to flatten them. The current page and document commands save to the original file by default. Choose a copy to keep the original editable. Batch jobs write complete copies and flatten only the requested pages.
+
+LYPDF writes supported markups to the `LY-Marks` layer as page content. Flattening leaves SHX comments intact. Use the separate drawing tools to convert them to hidden text or remove them.
 
 <a name="markup-management"></a>
 <a name="222-markup-management"></a>
@@ -644,7 +652,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277)
 
 <a name="check-for-updates"></a>
 
