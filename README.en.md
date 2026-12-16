@@ -2,13 +2,18 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.5 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797391358155/LYPDF-1.0.0-beta.5-setup.exe)**
+**[Download LYPDF for Windows x64 on GitHub](https://github.com/lingyu521/LYPDF/releases)**
 
-[Build 1797391358155 and corresponding source](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797391358155/SHA256SUMS.txt) · [Previous release · beta.4](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
+**Permanent download links maintained by the author**
 
-No sign-in is needed. This beta installer is unsigned. Verify the SHA-256 checksum before running it.
+| Mirror | Access code |
+| --- | --- |
+| [Tencent Weiyun](https://share.weiyun.com/Jto6Msfq) | `cw6pvv` |
+| [Baidu Netdisk](https://pan.baidu.com/s/1Fm0P_mD_oFcuZo6rZ3fReQ?pwd=6yy6) | `6yy6` |
 
-**[What’s new in beta.5](docs/releases/1.0.0-beta.5.md)**  Draw multiline elevations, grid axes and fire doors with 28 architectural markup tools. Edit supported Revu groups and images, and see complex drawings and missing thumbnails sooner. This revision uses dividers between tool groups and improves thumbnail recovery on Windows 10.
+The beta installer is unsigned. For downloads from any source, check the version and verify the installer against `SHA256SUMS.txt` for the same build on GitHub.
+
+**[What’s new in beta.6](docs/releases/1.0.0-beta.6.md)**  Flatten markups by page, type, or author. Search AutoCAD SHX comments directly, convert them to hidden text, or remove them. Edit symbol and text colors separately and turn off Bluebeam Revu fill highlighting.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -639,7 +644,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases)
 
 <a name="check-for-updates"></a>
 
@@ -658,7 +663,7 @@ If an older build asks for a token, download the new installer directly from [Gi
 
 ### 14.1 Drawing, font, and viewer compatibility
 
-Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.5.md) This revision uses dividers between tool groups and improves thumbnail recovery on Windows 10.
+Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.6.md)
 
 <a name="verify-deliverables-and-retain-originals"></a>
 

@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "comparedWith": "5bb0bb2c974790613aa2e1997d81b492fc8d92a3",
-  "scope": "2026-12-12。范围为运行时 Resources/Icons/*.svg。对照上一内测候选的 95 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
+  "scope": "2026-12-17。范围为运行时 Resources/Icons/*.svg。对照上一内测候选的 95 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
   "removed": [
     {
       "asset": "Resources/Icons/RegionOutlineArrow.original.svg",
@@ -540,6 +540,17 @@
       "notice": "LICENSE",
       "sources": [],
       "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/CleanShx.svg",
+      "sha256": "28AD0719663CFF0FB982978172B014688AC2F14EECAA793A01F63CB7BB04EFE7",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "用封闭路径绘制 SHX 字样、擦除线与镂空橡皮擦，保留初版清理图形"
     },
     {
       "asset": "Resources/Icons/Clear.svg",
@@ -1362,6 +1373,28 @@
         "lucide/mouse-pointer-2"
       ],
       "adaptation": "保留上游几何，适配画布、线宽和主题色"
+    },
+    {
+      "asset": "Resources/Icons/ShxClean.svg",
+      "sha256": "D670A25EC25C5F3331BA99EC134E91250773F0FC16E0A66DE431CDB3374300EB",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "在 24 单位画布上用折线和弧线绘制 SHX 字样、橡皮擦和基线"
+    },
+    {
+      "asset": "Resources/Icons/ShxToText.svg",
+      "sha256": "EE785555FD87DFF63E2EF60C79A92D96942B2881FBD5887A6829100DE1CB0578",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "沿用项目绘制的 SHX 字样，下方用箭头和字母 T 表示转为文字"
     },
     {
       "asset": "Resources/Icons/Snapshot.svg",

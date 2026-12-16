@@ -4,7 +4,7 @@ ADR 记录项目为什么采用某个方案、比较过什么，以及什么情�
 
 ## 当前基线
 
-[beta.6 本地内测](../releases/1.0.0-beta.6.md) 和 beta.5 使用 LYpdfium 1.0.0.2 的 groups.1 修订，沿用 beta.3 的托管依赖与公开更新协议。[内测变更](../releases/1.0.0-beta.5.md)与公开下载分开记录。
+[beta.6 升级说明](../releases/1.0.0-beta.6.md) 和 beta.5 使用 LYpdfium 1.0.0.2 的 groups.1 修订，沿用 beta.3 的托管依赖与公开更新协议。[beta.5 升级说明](../releases/1.0.0-beta.5.md)保留该版构建与验收记录。
 
 2026-12-13 的 [beta.3 构建 1797172189486](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.3-build.1797172189486) 采用 ADR-0016 的匿名更新。上一构建 `1797100977067` 仍执行 ADR-0015。发布标签保留各自源码。下表的历史分支名和验收结果仅标识当时的适用范围。每次交付以目标提交和构建清单核对实际内容。
 
