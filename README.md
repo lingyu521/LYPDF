@@ -2,6 +2,8 @@
 
 **[直接下载 LYPDF 1.0.0-beta.5 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797357675430/LYPDF-1.0.0-beta.5-setup.exe)**
 
+**[百度网盘 LYPDF 1.0.0-beta.5 安装包（Windows x64）](https://pan.baidu.com/s/1Fm0P_mD_oFcuZo6rZ3fReQ?pwd=6yy6)提取码: 6yy6**
+
 [构建 1797357675430 与对应源码](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797357675430) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.5-build.1797357675430/SHA256SUMS.txt) · [上一版 beta.4](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.4-build.1797266786108)
 
 无需登录即可下载。此测试版安装包尚未签名，运行前请核对 SHA-256。
