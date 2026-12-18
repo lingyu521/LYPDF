@@ -622,6 +622,14 @@ public sealed class ColorProcessingEngine
 		return sortedSet.ToList();
 	}
 
+	// Layer picking and regional recolouring must agree on the actual path, including holes.
+	internal bool TouchesRegion(nint obj, Matrix3x2 parent, PdfRect region)
+	{
+		var bounds = MatchRegionObjectBounds(obj, parent, region);
+		return bounds.Intersects && (PdfiumNative.FPDFPageObj_GetType(obj) != 2 ||
+			RegionPathIntersects(obj, parent, region, bounds.StrictlyContained));
+	}
+
 	private static RegionBoundsMatch MatchRegionObjectBounds(nint obj, Matrix3x2 parent, PdfRect selection)
 	{
 		if (PdfiumNative.FPDFPageObj_GetBounds(obj, out var left, out var bottom, out var right, out var top) == 0 || !float.IsFinite(left + bottom + right + top))

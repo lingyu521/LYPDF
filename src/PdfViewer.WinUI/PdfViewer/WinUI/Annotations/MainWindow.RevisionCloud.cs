@@ -10,6 +10,8 @@ namespace PdfViewer.WinUI;
 
 public sealed partial class MainWindow
 {
+	private const string RectCloudTool = "rectcloud";
+
 	private static bool UsesCustomClosedStroke(AnnotSpec annotation) =>
 		annotation.LineStyle == LineStyles.Wavy ||
 		(RevisionCloudGeometry.IsCloud(annotation) && RevisionCloudGeometry.Intensity(annotation.CloudIntensity) > 0.0);

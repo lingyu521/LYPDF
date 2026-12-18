@@ -125,6 +125,7 @@ public sealed partial class MainWindow
 
 	private void ScheduleRender(int debounceMs)
 	{
+		if (EditingReview is { } review) { review.ReaderRefresh(); return; }
 		if (_doc == null)
 		{
 			return;
@@ -176,6 +177,7 @@ public sealed partial class MainWindow
 
 	private void RenderNow([CallerMemberName] string trigger = "")
 	{
+		if (EditingReview is { } review) { review.ReaderRefresh(); return; }
 		if (_doc is not { IsDisposed: false } document || _shutdownRequested)
 		{
 			return;

@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace PdfViewer;
 
-public static class PdfLayers
+public static partial class PdfLayers
 {
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 	private delegate int LayerMergeProgress(int objects, nint state);

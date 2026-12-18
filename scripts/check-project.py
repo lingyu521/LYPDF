@@ -104,13 +104,23 @@ def main():
         suffix = path.suffix.lower()
         stats[suffix or "(none)"] = stats.get(suffix or "(none)", 0) + 1
         if suffix in {".slnx", ".csproj", ".props", ".targets", ".xml", ".svg", ".xaml", ".manifest"}:
-            ET.parse(path)
+            tree = ET.parse(path)
+            if suffix == ".xaml":
+                for element in tree.iter():
+                    attrs = element.attrib
+                    mode = attrs.get("SpinButtonPlacementMode")
+                    if attrs.get("Property", "").split(".")[-1] == "SpinButtonPlacementMode":
+                        mode = attrs.get("Value")
+                    check(mode != "Compact", f"Floating NumberBox buttons obscure nearby controls in {path.name}")
         elif suffix == ".json":
             data(path)
         elif suffix == ".py":
             ast.parse(text(path), filename=str(path))
         elif suffix == ".cs" and path.is_relative_to(ROOT / "src"):
-            sizes[path.relative_to(ROOT).as_posix()] = len(text(path).splitlines())
+            source = text(path)
+            sizes[path.relative_to(ROOT).as_posix()] = len(source.splitlines())
+            check(not re.search(r"\bNumberBoxSpinButtonPlacementMode\s*\.\s*Compact\b", source),
+                  f"Floating NumberBox buttons obscure nearby controls in {path.name}")
 
     graph = projects(files)
     decisions, links = documentation()

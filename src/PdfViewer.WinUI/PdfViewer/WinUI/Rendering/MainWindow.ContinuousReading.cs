@@ -160,6 +160,11 @@ public sealed partial class MainWindow
 
 	private void MenuContinuousReading_Click(object sender, RoutedEventArgs e)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return;
+		}
 		SetContinuousReading(value: true);
 	}
 

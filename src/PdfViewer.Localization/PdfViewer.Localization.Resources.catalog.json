@@ -2655,6 +2655,21 @@
     "enUS": "PDF Layers"
   },
   {
+    "key": "S_97e3571be8bc",
+    "zhCN": "搜索图层",
+    "enUS": "Search layers"
+  },
+  {
+    "key": "S_761bfe2b6e91",
+    "zhCN": "无匹配图层",
+    "enUS": "No matching layers"
+  },
+  {
+    "key": "S_f15831946333",
+    "zhCN": "仅显示本页图层",
+    "enUS": "Current page only"
+  },
+  {
     "key": "S_5b8863731698",
     "zhCN": "打开 PDF 后显示文件图层。",
     "enUS": "Open a PDF to view its layers."
@@ -13738,6 +13753,16 @@
     "key": "S_aa6d5b500f62",
     "zhCN": "正交限制",
     "enUS": "Orthogonal constraint"
+  },
+  {
+    "key": "S_8cb5e5e6da3e",
+    "zhCN": "显示十字线",
+    "enUS": "Show crosshair"
+  },
+  {
+    "key": "S_ddadd2d701fe",
+    "zhCN": "显示十字线，双窗同步。右键设置颜色、长度和中心方框大小。",
+    "enUS": "Show the crosshair in both linked views. Right-click to set color, length and pickbox size."
   },
   {
     "key": "S_c1dfd6d8064d",

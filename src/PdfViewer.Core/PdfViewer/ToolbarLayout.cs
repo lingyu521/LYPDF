@@ -6,7 +6,7 @@ namespace PdfViewer;
 
 public sealed class ToolbarLayout
 {
-	public static readonly string[] Ids = ["Navigation", "View", "Measurement", "Annotations", "AdvancedEdit", "Drawing", "Alignment", "Drafting"];
+	public static readonly string[] Ids = ["Navigation", "View", "Measurement", "Annotations", "AdvancedEdit", "Drawing", "Alignment", "Drafting", "Layers"];
 
 	public int Version { get; set; } = 1;
 
@@ -34,6 +34,7 @@ public sealed class ToolbarLayout
 				{
 				case "Measurement":
 				case "Drawing":
+				case "Layers":
 				case "Alignment":
 				case "Drafting":
 					row = true;
@@ -45,6 +46,7 @@ public sealed class ToolbarLayout
 				toolbarPlacement2.Row = (row ? 1 : 0);
 				toolbarPlacement.Order = id switch
 				{
+					"Layers" => 5,
 					"Alignment" => 4, 
 					"Drawing" => 3, 
 					"AdvancedEdit" => 2, 

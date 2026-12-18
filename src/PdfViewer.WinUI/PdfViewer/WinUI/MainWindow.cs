@@ -157,7 +157,7 @@ public sealed partial class MainWindow : Window
 		Page,
 		Locked,
 		Replies,
-		Contents
+		Issue
 	}
 
 	private sealed record AnnotationFilterChoice(string Key, string Label);
@@ -2659,6 +2659,8 @@ public sealed partial class MainWindow : Window
 
 	private static readonly InputCursor CurRegionCommandArrow = CreateNativePageCursor(4104u);
 
+	private static readonly InputCursor CurCadOverlay = CreateNativePageCursor(4105u);
+
 	private static readonly InputCursor CurIBeam = InputSystemCursor.Create(InputSystemCursorShape.IBeam);
 
 	private Windows.Foundation.Point? _lastContentPt;
@@ -3954,7 +3956,7 @@ public sealed partial class MainWindow : Window
 
 	private ToggleButton[] AnnotToolButtons =>
 	[
-		TglAnnotRect, TglAnnotEllipse, TglAnnotPen, TglAnnotLine, TglAnnotArc, TglAnnotEllipseArc, TglAnnotSector, TglAnnotPolyline, TglAnnotPolygon, TglAnnotRevisionCloud, TglAnnotText, TglAnnotCallout, TglAnnotCloudCallout, TglAnnotHighlight, TglAnnotUnderline, TglAnnotStrikeout,
+		TglAnnotRect, TglAnnotEllipse, TglAnnotPen, TglAnnotLine, TglAnnotArc, TglAnnotEllipseArc, TglAnnotSector, TglAnnotPolyline, TglAnnotPolygon, TglAnnotRevisionCloud, TglAnnotRectCloud, TglAnnotText, TglAnnotCallout, TglAnnotCloudCallout, TglAnnotRectCloudCallout, TglAnnotHighlight, TglAnnotUnderline, TglAnnotStrikeout,
 		TglAnnotSquiggly, TglAnnotStamp, TglAnnotSnapshot, TglEraseContent, TglErasePolygon
 	];
 
@@ -4223,7 +4225,9 @@ public sealed partial class MainWindow : Window
 
 	private bool CloudRectangleActive => _annotTool == "cloud" && _annotDragging;
 
-	private bool TwoPointAnnotationActive => _annotTool is "line" or "rect";
+	private bool PickingRectangleCorners => _annotTool is "rect" or RectCloudTool || PickingRectCloudCallout;
+
+	private bool TwoPointAnnotationActive => _annotTool == "line" || PickingRectangleCorners;
 
 	private bool MultiPointAnnotationActive => TwoPointAnnotationActive || _annotTool is "polyline" or "polygon" || IsArcTool(_annotTool) ||
 		(_annotTool == "cloud" && !CloudRectangleActive) || CloudCalloutPickingVertices;
@@ -4430,15 +4434,17 @@ public sealed partial class MainWindow : Window
 		}
 		set
 		{
-			if (_s.CurrentPage != value)
+			bool changed = _s.CurrentPage != value;
+			if (changed)
 			{
-				if (TwoPointAnnotationActive && _polyPts.Count > 0)
+				if ((TwoPointAnnotationActive || _calloutCloudReady) && _polyPts.Count > 0)
 					SetAnnotTool(null);
 				ClearCopiedSnapshotOutline();
 				CancelPendingEmbeddedGesture();
 				CancelPointerMarquee();
 			}
 			_s.CurrentPage = value;
+			if (changed && _layerPanelDoc != null) QueueLayerPageLabels();
 		}
 	}
 
@@ -4796,7 +4802,23 @@ public sealed partial class MainWindow : Window
 			parent = annotSpec;
 		}
 		List<AnnotSpec> roots = ExpandGroupedAnnotations([parent], page);
+		if (roots.Count == 0) return;
 		parent = roots[0];
+		bool textIssue = parent.IssueUsesText;
+		string title = DraftText("问题描述与回复", "Issue and replies");
+		var issue = new TextBox
+		{
+			Header = DraftText("问题描述", "Issue description"),
+			Text = parent.IssueText, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+			MinHeight = 58, MaxHeight = 110, MaxLength = textIssue ? 0 : 16000,
+			IsReadOnly = textIssue || roots.Any(a => a.Locked) || document.HasSignatures,
+			PlaceholderText = textIssue ? DraftText("图面文字为空", "Empty text on page") :
+				DraftText("输入需要处理的问题", "Describe the issue"),
+			Tag = "annotationIssueInput"
+		};
+		var issueBlock = new StackPanel { Spacing = 3, Children = { issue } };
+		if (textIssue)
+			issueBlock.Children.Add(FlatLabel(DraftText("与图面文字同步。双击图上的文字即可修改。", "Double-click the text on the page to edit this description.")));
 		StackPanel thread = new StackPanel
 		{
 			Spacing = 8.0
@@ -4818,8 +4840,8 @@ public sealed partial class MainWindow : Window
 		};
 		Grid grid = new Grid
 		{
-			MinWidth = 540.0,
-			RowSpacing = 10.0
+			Width = Math.Clamp(RootGrid.ActualWidth - 128, 270, 560),
+			RowSpacing = 6.0
 		};
 		grid.RowDefinitions.Add(new RowDefinition
 		{
@@ -4833,23 +4855,27 @@ public sealed partial class MainWindow : Window
 		{
 			Height = GridLength.Auto
 		});
-		grid.Children.Add(new ScrollViewer
+		grid.RowDefinitions.Insert(0, new RowDefinition { Height = GridLength.Auto });
+		grid.Children.Add(issueBlock);
+		var history = new ScrollViewer
 		{
 			Content = new Border
 			{
 				Child = thread,
 				Padding = new Thickness(0.0, 0.0, 24.0, 0.0)
 			},
-			MaxHeight = 340.0,
+			MaxHeight = Math.Clamp(RootGrid.ActualHeight - 454, 86, 300),
 			VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-		});
-		Grid.SetRow(input, 1);
+		};
+		Grid.SetRow(history, 1);
+		grid.Children.Add(history);
+		Grid.SetRow(input, 2);
 		grid.Children.Add(input);
-		Grid.SetRow(status, 2);
+		Grid.SetRow(status, 3);
 		grid.Children.Add(status);
 		ContentDialog dialog = new ContentDialog
 		{
-			Title = UiText.L("批注讨论"),
+			Title = title,
 			Content = grid,
 			PrimaryButtonText = UiText.L("发送回复"),
 			CloseButtonText = UiText.L("关闭"),
@@ -4857,17 +4883,31 @@ public sealed partial class MainWindow : Window
 			IsPrimaryButtonEnabled = false
 		};
 		dialog.Resources["ContentDialogMaxWidth"] = 780.0;
-		MovableDialog.Enable(dialog, UiText.L("批注讨论"));
+		MovableDialog.Enable(dialog, title);
 		LocalScrollDialog.Enable(dialog);
-		input.TextChanged += (object _, TextChangedEventArgs _) =>
+		input.IsReadOnly = document.HasSignatures;
+		bool IssueChanged() => !issue.IsReadOnly && NormalizeIssue(issue.Text) != NormalizeIssue(parent.IssueText);
+		static string NormalizeIssue(string text) => text.ReplaceLineEndings("\n");
+		void UpdateAction()
 		{
-			dialog.IsPrimaryButtonEnabled = Current() && !document.HasSignatures && !string.IsNullOrWhiteSpace(input.Text);
-		};
+			bool reply = !string.IsNullOrWhiteSpace(input.Text);
+			dialog.PrimaryButtonText = IssueChanged() ? (reply ? DraftText("保存并回复", "Save and reply") :
+				DraftText("保存问题", "Save issue")) : UiText.L("发送回复");
+			dialog.IsPrimaryButtonEnabled = Current() && !document.HasSignatures && (reply || IssueChanged());
+		}
+		issue.TextChanged += (_, _) => UpdateAction();
+		input.TextChanged += (_, _) => UpdateAction();
 		dialog.PrimaryButtonClick += (ContentDialog _, ContentDialogButtonClickEventArgs args) =>
 		{
 			args.Cancel = true;
 			if (Current() && !SignedDocumentEditingBlocked(document))
 			{
+				if (IssueChanged() && !roots.Any(a => a.Locked))
+				{
+					SaveIssue(session, page, parent, NormalizeIssue(issue.Text));
+					UpdateAction();
+					status.Text = DraftText("问题描述已更新，可撤销。", "Issue updated. You can undo this change.");
+				}
 				string text = input.Text.Trim();
 				if (text.Length != 0)
 				{
@@ -4894,6 +4934,8 @@ public sealed partial class MainWindow : Window
 					InsertAnnot(page, reply, at);
 					input.Text = "";
 					Refresh();
+					RefreshPropPanel();
+					history.DispatcherQueue.TryEnqueue(() => history.ChangeView(null, history.ScrollableHeight, null, true));
 				}
 			}
 		};
@@ -4923,7 +4965,10 @@ public sealed partial class MainWindow : Window
 			thread.Children.Clear();
 			foreach (AnnotSpec item in roots)
 			{
-				string text = (string.IsNullOrWhiteSpace(item.Note) ? item.Text : item.Note) ?? "";
+				if (item != parent && string.IsNullOrWhiteSpace(item.IssueText) && string.IsNullOrWhiteSpace(item.Note)) continue;
+				string? note = item.IssueUsesText || item.IssueDescription != null ? item.Note : null;
+				string text = string.Join("\n", new[] { item != parent ? item.IssueText : null, note != item.IssueText ? note : null }
+					.Where(value => !string.IsNullOrWhiteSpace(value)));
 				thread.Children.Add(new TextBlock
 				{
 					Text = WithAuthor(UiText.LF($"原批注 · {AnnotationName(item)} · 第 {page + 1} 页"), item.Author),
@@ -4959,7 +5004,8 @@ public sealed partial class MainWindow : Window
 				heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 				heading.Children.Add(new TextBlock
 				{
-					Text = WithAuthor(UiText.LF($"回复 · {item2.Created:yyyy-MM-dd HH:mm}"), item2.Author),
+					Text = WithAuthor($"{UiText.L("回复")} · {item2.Created:yyyy-MM-dd HH:mm:ss}", item2.Author),
+					TextWrapping = TextWrapping.Wrap,
 					FontSize = UiTypography.Caption,
 					VerticalAlignment = VerticalAlignment.Center
 				});
@@ -4975,6 +5021,7 @@ public sealed partial class MainWindow : Window
 					if (Current() && !SignedDocumentEditingBlocked(document) && RemoveAnnotationReply(session, page, item2.Id))
 					{
 						Refresh();
+						RefreshPropPanel();
 						status.Text = UiText.L("回复已删除，可撤销。");
 					}
 				};
@@ -5720,6 +5767,7 @@ public sealed partial class MainWindow : Window
 					.Append('|')
 					.Append(item2.Text)
 					.Append('|')
+					.Append(item2.IssueText).Append('|').Append(item2.Author).Append('|')
 					.Append(item2.Note)
 					.Append('|')
 					.Append(item2.Created.Ticks)
@@ -6230,7 +6278,10 @@ public sealed partial class MainWindow : Window
 	private static string AnnotationName(AnnotSpec spec)
 	{
 		if (spec is { HasCallout: true })
-			return ToolName(spec.Callout == AnnotationCallout.Cloud ? CloudCalloutTool : ArrowCalloutTool);
+			return ToolName(spec.Callout != AnnotationCallout.Cloud ? ArrowCalloutTool :
+				spec.HasPolygonCloud ? CloudCalloutTool : RectCloudCalloutTool);
+		if (spec?.Type is "rect" or "polygon" && RevisionCloudGeometry.IsCloud(spec))
+			return ToolName(spec.Type == "rect" ? RectCloudTool : "cloud");
 		if (spec?.Arc is { } arc)
 			return ToolName(spec.HasFillContent ? SectorArcTool : arc.IsCircular ? CircularArcTool : EllipticalArcTool);
 		if (spec == null || !(spec.Type == "stamp") || !spec.IsImageAnnotation)
@@ -6299,9 +6350,7 @@ public sealed partial class MainWindow : Window
 		{
 			_annotationSortFields.Add(AnnoListPanel.Columns[i], array[i]);
 		}
-		Dictionary<TableViewColumn, AnnotationSortField> annotationSortFields = _annotationSortFields;
-		ITableViewColumnsCollection columns = AnnoListPanel.Columns;
-		annotationSortFields.Add(columns[columns.Count - 1], AnnotationSortField.Contents);
+		_annotationSortFields.Add(AnnoListPanel.Columns[AnnoListPanel.Columns.Count - 1], AnnotationSortField.Issue);
 		AnnoListPanel.CanSortColumns = true;
 		foreach (TableViewColumn column in AnnoListPanel.Columns)
 		{
@@ -6397,6 +6446,9 @@ public sealed partial class MainWindow : Window
 		case AnnotationSortField.Page:
 			value = left.Page.CompareTo(right.Page);
 			break;
+		case AnnotationSortField.Issue:
+			value = StringComparer.CurrentCultureIgnoreCase.Compare(left.IssueText, right.IssueText);
+			break;
 		case AnnotationSortField.Replies:
 			value = left.ReplyCount.CompareTo(right.ReplyCount);
 			break;
@@ -6419,8 +6471,7 @@ public sealed partial class MainWindow : Window
 			value = StringComparer.CurrentCultureIgnoreCase.Compare(left.AuthorText, right.AuthorText);
 			break;
 		default:
-			value = StringComparer.CurrentCultureIgnoreCase.Compare(left.ContentsText, right.ContentsText);
-			break;
+			throw new ArgumentOutOfRangeException(nameof(field));
 		}
 		if (direction != SortDirection.Descending)
 		{
@@ -6494,7 +6545,7 @@ public sealed partial class MainWindow : Window
 			}
 		});
 		Text("数值", "ValueText", (AnnoRow r) => r.ValueText, 78.0, 140.0);
-		Text("类型", "KindText", (AnnoRow r) => r.KindText, 84.0, 160.0);
+		Text("类型", "KindText", (AnnoRow r) => r.KindText, 110.0, 220.0);
 		Text("批注作者", "AuthorText", (AnnoRow r) => r.AuthorText, 108.0, 220.0);
 		Text("创建时间", "CreatedText", (AnnoRow r) => r.CreatedText, 134.0, 220.0);
 		Text("页码", "PageText", (AnnoRow r) => r.PageText, 48.0, 70.0);
@@ -6625,8 +6676,9 @@ public sealed partial class MainWindow : Window
 				}
 			});
 		}
-		Text("内容", "ContentsText", (AnnoRow r) => r.ContentsText, 140.0, 360.0);
+		Text(DraftText("问题描述", "Issue description"), "IssueText", r => r.IssueText, 168.0, 640.0);
 		InitAnnotationSorting();
+		MeasureAnnotationHeaders();
 		_annotationFilterUpdating = true;
 		AnnoFilterKind.ItemsSource = new AnnotationFilterChoice[3]
 		{
@@ -6736,16 +6788,40 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	private void MeasureAnnotationHeaders()
+	{
+		// Include the sort glyph even in unsorted columns so sorting never clips a title.
+		var caption = new TextBlock
+		{
+			FontFamily = AnnoListPanel.FontFamily, FontWeight = FontWeights.SemiBold,
+			FontSize = Math.Max(14, AnnoListPanel.FontSize), TextWrapping = TextWrapping.NoWrap
+		};
+		foreach (TableViewColumn column in AnnoListPanel.Columns)
+		{
+			caption.Text = column.Header?.ToString() ?? "";
+			caption.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+			double minimum = Math.Ceiling(caption.DesiredSize.Width) + (column.CanSort ? 46 : 28);
+			minimum = Math.Max(column.MinWidth ?? 0, minimum);
+			if (column.MaxWidth < minimum) column.MaxWidth = minimum;
+			column.MinWidth = minimum;
+			if (column.Width.Value < minimum) column.Width = new GridLength(minimum);
+		}
+	}
+
 	private void ResizeAnnotationIdentityColumns()
 	{
 		if (AnnoListPanel.Columns.Count >= 3 && !(AnnoListPanel.ActualWidth <= 0.0))
 		{
 			double actualWidth = AnnoListPanel.ActualWidth;
-			double num = Math.Clamp(actualWidth * 0.27, 64.0, 150.0);
-			double num2 = 48.0;
-			AnnoListPanel.Columns[0].Width = new GridLength(Math.Clamp(actualWidth - num - num2 - 18.0, 110.0, 280.0));
-			AnnoListPanel.Columns[1].Width = new GridLength(num);
-			AnnoListPanel.Columns[2].Width = new GridLength(num2);
+			var name = AnnoListPanel.Columns[0];
+			var category = AnnoListPanel.Columns[1];
+			var unit = AnnoListPanel.Columns[2];
+			double reserved = _annotationDockBottom
+				? AnnoListPanel.Columns.Skip(3).Sum(c => c.Width.Value) : 0;
+			double available = actualWidth - reserved - Math.Max(unit.MinWidth ?? 48, unit.Width.Value) - 18;
+			double categoryWidth = Math.Clamp(available * .33, category.MinWidth ?? 64, category.MaxWidth ?? 150);
+			name.Width = new GridLength(Math.Clamp(available - categoryWidth, name.MinWidth ?? 110, name.MaxWidth ?? 280));
+			category.Width = new GridLength(categoryWidth);
 		}
 	}
 
@@ -6896,7 +6972,7 @@ public sealed partial class MainWindow : Window
 			valueText = "";
 		}
 		row.ValueText = (string)valueText;
-		row.ContentsText = Distinct((AnnotSpec a) => string.Join(" · ", new string[2] { a.Text, a.Note }.Where((string value) => !string.IsNullOrWhiteSpace(value))));
+		row.IssueText = Distinct(a => a.IssueText);
 		string Distinct(Func<AnnotSpec, string> read)
 		{
 			return string.Join(" / ", (from value in members.Select(read)
@@ -6998,7 +7074,7 @@ public sealed partial class MainWindow : Window
 		{
 			return string.Join("\n", (ReadOnlySpan<string?>)[
 				annotation.Measurement?.Name, annotation.Measurement?.Category, AnnotationUnitText(annotation), AnnotationName(annotation),
-				annotation.Text, annotation.Note, annotation.Author, annotation.Subject
+				annotation.Text, annotation.IssueText, annotation.Note, annotation.Author, annotation.Subject
 			]).Contains(text4, StringComparison.CurrentCultureIgnoreCase);
 		}
 		return true;
@@ -7191,6 +7267,7 @@ public sealed partial class MainWindow : Window
 			{
 				hashCode.Add(item2.Id);
 				hashCode.Add(item2.Text);
+				hashCode.Add(item2.IssueDescription);
 				hashCode.Add(item2.FontFamily);
 				hashCode.Add(item2.FontSize);
 				hashCode.Add(item2.Color);
@@ -8476,6 +8553,7 @@ public sealed partial class MainWindow : Window
 		if (!_cadAssistInitialized)
 		{
 			_cadAssistInitialized = true;
+			InitializeCrosshair();
 			_orthoEnabled = _viewerPreferences.OrthoEnabled;
 			_gridVisible = _viewerPreferences.GridVisible;
 			_gridSnapEnabled = _viewerPreferences.GridSnapEnabled;
@@ -8532,6 +8610,8 @@ public sealed partial class MainWindow : Window
 			}
 		}
 		_cadAssistUiState = tuple;
+		TglCrosshair.IsEnabled = flag;
+		if (!flag) HideCrosshair();
 		TglOrtho.IsChecked = _orthoEnabled;
 		TglGridView.IsChecked = _gridVisible;
 		TglGridSnap.IsChecked = _gridSnapEnabled;
@@ -8609,7 +8689,7 @@ public sealed partial class MainWindow : Window
 		SaveCadDrawingPreferences();
 	}
 
-	private void SaveCadDrawingPreferences()
+	private void SaveCadDrawingPreferences(string? preferencesPath = null)
 	{
 		_viewerPreferences.OrthoEnabled = _orthoEnabled;
 		_viewerPreferences.GridVisible = _gridVisible;
@@ -8617,7 +8697,7 @@ public sealed partial class MainWindow : Window
 		_viewerPreferences.GridSpacingMillimetres = _gridSpacingMillimetres;
 		try
 		{
-			_viewerPreferences.Save();
+			_viewerPreferences.Save(preferencesPath);
 		}
 		catch (Exception ex)
 		{
@@ -8678,7 +8758,6 @@ public sealed partial class MainWindow : Window
 				Maximum = 1000.0,
 				SmallChange = 1.0,
 				LargeChange = 10.0,
-				SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
 				HorizontalAlignment = HorizontalAlignment.Stretch
 			};
 			StackPanel stackPanel = new StackPanel
@@ -8744,6 +8823,11 @@ public sealed partial class MainWindow : Window
 		cadGridLayer.Children.Clear();
 		_cadGridLineCount = 0;
 		_cadGridDisplaySpacingPoints = 0.0;
+		if (EditingReview is { } review)
+		{
+			review.RefreshGrids();
+			return;
+		}
 		if (!_gridVisible || _shutdownRequested)
 		{
 			return;
@@ -9107,7 +9191,7 @@ public sealed partial class MainWindow : Window
 		await ColorProcessAsync();
 	}
 
-	internal async Task ColorProcessAsync(int? forcedModeIndex = null, string? forcedRange = null, int? initialModeIndex = null, int[]? layerScope = null)
+	internal async Task ColorProcessAsync(int? forcedModeIndex = null, string? forcedRange = null, int? initialModeIndex = null, int[]? layerScope = null, string? layerName = null)
 	{
 		if (SignedDocumentEditingBlocked())
 		{
@@ -9161,6 +9245,7 @@ public sealed partial class MainWindow : Window
 				if (layerScope != null)
 				{
 					dialog.SetLayerScope(layerScope);
+					if (layerName != null) dialog.Title = DraftText("图层染色 · ", "Recolor layer · ") + layerName;
 				}
 				_colorDialog = dialog;
 				if (initialModeIndex.HasValue)
@@ -9869,6 +9954,9 @@ public sealed partial class MainWindow : Window
 		Tool("椭圆", TglAnnotEllipse);
 		Tool("多边形", TglAnnotPolygon);
 		Tool("修订云线", TglAnnotRevisionCloud);
+		Tool(ToolName(RectCloudTool), TglAnnotRectCloud);
+		AutomationProperties.SetName(TglAnnotRectCloud, ToolName(RectCloudTool));
+		ToolTipService.SetToolTip(TglAnnotRectCloud, DraftText("矩形云线 · 单击两个对角点", "Rectangular cloud · Click two opposite corners"));
 		Tool("直线", TglAnnotLine);
 		Tool("圆弧", TglAnnotArc);
 		Tool("椭圆弧", TglAnnotEllipseArc);
@@ -9886,6 +9974,9 @@ public sealed partial class MainWindow : Window
 		Tool("文本框", TglAnnotText);
 		Tool("引线文本框", TglAnnotCallout);
 		Tool("云线引注", TglAnnotCloudCallout);
+		Tool(ToolName(RectCloudCalloutTool), TglAnnotRectCloudCallout);
+		AutomationProperties.SetName(TglAnnotRectCloudCallout, ToolName(RectCloudCalloutTool));
+		ToolTipService.SetToolTip(TglAnnotRectCloudCallout, DraftText("矩形云线引注 · 单击两个对角点，再放置文字框", "Rectangular cloud callout · Click two opposite corners, then place the text box"));
 		AutomationProperties.SetName(TglAnnotCallout, UiText.L("引线文本框"));
 		AutomationProperties.SetName(TglAnnotCloudCallout, UiText.L("云线引注"));
 		AutomationProperties.SetName(TglAnnotationLasso, UiText.L("套索选择"));
@@ -12657,6 +12748,7 @@ public sealed partial class MainWindow : Window
 
 	internal void SetCursorMode(CursorMode mode)
 	{
+		if (EditingReview is { Aligning:true } review) review.CancelAlignment();
 		ClearCopiedSnapshotOutline();
 		CancelFormatPainter();
 		CancelImageLeader();
@@ -12837,6 +12929,7 @@ public sealed partial class MainWindow : Window
 				Windows.Foundation.Point valueOrDefault2 = lastContentPt.GetValueOrDefault();
 				if (InContentBox(valueOrDefault2))
 				{
+					HideCrosshair();
 					_pendingCursor = null;
 					ContentHost.SetCursor(null);
 					DispatcherQueue.TryEnqueue(() =>
@@ -12879,7 +12972,8 @@ public sealed partial class MainWindow : Window
 		}
 		_pendingCursor = c;
 		_pendingBaseCursor = baseCursor ?? c;
-		ContentHost.SetCursor(c);
+		if (_cadCursorShown && !UseCadCursor(c)) HideCrosshair();
+		ContentHost.SetCursor(_cadCursorShown ? CurCadOverlay : c);
 		if (CursorTrace)
 		{
 			string pointer = _lastContentPt is { } point ? $"({point.X:F0},{point.Y:F0})" : "无";
@@ -12922,7 +13016,7 @@ public sealed partial class MainWindow : Window
 		}
 		try
 		{
-			ContentHost.SetCursor(pendingCursor);
+			ContentHost.SetCursor(_cadCursorShown ? CurCadOverlay : pendingCursor);
 			if (CursorTrace)
 			{
 				Logger.Info("[CURSOR] 补设=" + CursorName(pendingCursor) + " 基础=" + CursorName(pendingBaseCursor ?? pendingCursor));
@@ -14625,7 +14719,8 @@ public sealed partial class MainWindow : Window
 		ToggleButton tglThinView = TglThinView;
 		bool isEnabled = (MenuDisableLineWeights.IsEnabled = _doc != null && !_changingThinView && !_snapWeightSyncRunning && !MenuSnapContent.IsChecked);
 		tglThinView.IsEnabled = isEnabled;
-		TglContentSnap.IsChecked = MenuSnapContent.IsChecked;
+		bool alignmentSnap = EditingReview?.Aligning == true;
+		TglContentSnap.IsChecked = alignmentSnap ? EditingReview!.AlignmentSnap : MenuSnapContent.IsChecked;
 		ToggleButton tglContentSnap = TglContentSnap;
 		PdfDocument doc = _doc;
 		tglContentSnap.IsEnabled = doc != null && !doc.IsDisposed;
@@ -14661,7 +14756,9 @@ public sealed partial class MainWindow : Window
 		{
 			text = UiText.L("吸附关闭");
 		}
-		txtSnapHint.Text = text;
+		txtSnapHint.Text = alignmentSnap
+			? (EditingReview!.AlignmentSnap ? DraftText("对齐捕捉","Alignment snap") : DraftText("自由取点","Free pick"))
+			: text;
 		ToolTipService.SetToolTip(TglContentSnap, TxtSnapHint.Text + "\n" + UiText.L("吸附页面内容；优先捕捉交点与端点。"));
 		ToggleButton tglThinView2 = TglThinView;
 		string value;
@@ -14793,6 +14890,7 @@ public sealed partial class MainWindow : Window
 
 	private async void ContentSnap_Click(object sender, RoutedEventArgs e)
 	{
+		if (EditingReview is { Aligning:true } review) { review.ToggleAlignmentSnap(); return; }
 		MenuSnapContent.IsChecked = TglContentSnap.IsChecked == true;
 		await ApplyContentSnapAsync();
 	}
@@ -16825,11 +16923,21 @@ public sealed partial class MainWindow : Window
 
 	private void MenuSinglePage_Click(object sender, RoutedEventArgs e)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return;
+		}
 		SetFacingPages(value: false);
 	}
 
 	private void MenuFacingPages_Click(object sender, RoutedEventArgs e)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return;
+		}
 		SetFacingPages(value: true);
 	}
 
@@ -19465,8 +19573,7 @@ public sealed partial class MainWindow : Window
 				Header = title,
 				Value = value,
 				Minimum = min,
-				Maximum = max,
-				SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+				Maximum = max
 			};
 		}
 		async Task PreviewLoop()
@@ -19694,6 +19801,7 @@ public sealed partial class MainWindow : Window
 
 	private void RestoreHistoryViewport(TabSession session, RegionViewport view)
 	{
+		if (EditingReview is { } review) { review.PositionEditor(true); review.Request(); return; }
 		PdfDocument doc;
 		int generation;
 		int page;
@@ -19746,9 +19854,11 @@ public sealed partial class MainWindow : Window
 			(TglAnnotPolyline, "Polyline"),
 			(TglAnnotPolygon, "Polygon"),
 			(TglAnnotRevisionCloud, "RevisionCloud"),
+			(TglAnnotRectCloud, "RectCloud"),
 			(TglAnnotText, "Text"),
 			(TglAnnotCallout, "TextCallout"),
 			(TglAnnotCloudCallout, "CloudCallout"),
+			(TglAnnotRectCloudCallout, "RectCloudCallout"),
 			(TglAnnotHighlight, "Highlight"),
 			(TglAnnotUnderline, "Underline"),
 			(TglAnnotStrikeout, "StrikeOut"),
@@ -21390,9 +21500,19 @@ public sealed partial class MainWindow : Window
 
 	private void ClearLayerPanel()
 	{
+		_layerLabelRequest?.Cancel();
+		_repeatedLayerNames.Clear();
 		_layerRefreshGeneration++;
 		_layerPanelDoc = null;
 		_layerPanelVersion = -1;
+		_panelPageUsage = null;
+		_panelUsagePending = false;
+		_layerSearchLabels.Clear();
+		LayerSearchBox.Text = "";
+		LayerSearchBox.IsEnabled = false;
+		LayerSearchBox.PlaceholderText = DraftText("搜索图层", "Search layers");
+		LayerSearchEmpty.Visibility = Visibility.Collapsed;
+		SetLayerPanelReady(true);
 		_panelLayers.Clear();
 		_selectedLayerIndices.Clear();
 		_layerSelectionSession = null;
@@ -21417,11 +21537,15 @@ public sealed partial class MainWindow : Window
 		int version = doc.ContentVersion;
 		if (doc == _layerPanelDoc && version == _layerPanelVersion)
 		{
+			QueueLayerPageLabels();
 			return;
 		}
+		_layerLabelRequest?.Cancel();
+		_repeatedLayerNames.Clear();
 		_layerPanelDoc = doc;
 		_layerPanelVersion = version;
 		int generation = ++_layerRefreshGeneration;
+		SetLayerPanelReady(false);
 		LayerMessage.Text = UiText.L("正在读取图层…");
 		try
 		{
@@ -21457,7 +21581,7 @@ public sealed partial class MainWindow : Window
 				Grid grid = new Grid
 				{
 					Tag = layer.Index,
-					ColumnSpacing = 5.0,
+					ColumnSpacing = 3.0,
 					Margin = new Thickness(Math.Min(layer.Depth, 4) * 8, 0.0, 0.0, 0.0)
 				};
 				grid.ColumnDefinitions.Add(new ColumnDefinition
@@ -21479,8 +21603,8 @@ public sealed partial class MainWindow : Window
 				ToggleButton select = new ToggleButton
 				{
 					Content = (_selectedLayerIndices.Contains(layer.Index) ? "✓" : ""),
-					Width = 26.0,
-					MinHeight = 28.0,
+					Width = 23.0, MinWidth = 0,
+					MinHeight = 0, Height = 24,
 					Padding = new Thickness(0.0),
 					IsChecked = _selectedLayerIndices.Contains(layer.Index),
 					Tag = layer.Index
@@ -21492,7 +21616,7 @@ public sealed partial class MainWindow : Window
 				{
 					Content = new TextBlock
 					{
-						Text = layer.Name,
+						Text = layer.Name, FontSize = UiTypography.Compact,
 						TextTrimming = TextTrimming.CharacterEllipsis
 					},
 					HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -21500,7 +21624,8 @@ public sealed partial class MainWindow : Window
 					MinWidth = 0.0,
 					IsChecked = layer.Visible,
 					IsEnabled = (!layer.Locked && !layer.ViewReadOnly && !doc.HasSignatures),
-					MinHeight = 30.0,
+					MinHeight = 0, Height = 24, Padding = new Thickness(4,0,0,0),
+					VerticalContentAlignment = VerticalAlignment.Center,
 					Tag = layer.Index
 				};
 				ToolTipService.SetToolTip(visible, layer.ViewReadOnly ? UiText.L("此图层含自动显隐或非 View 用途；可查看，暂不改写其显隐规则。") : layer.Name);
@@ -21508,16 +21633,16 @@ public sealed partial class MainWindow : Window
 				visible.Unchecked += ChangeVisibility;
 				Button button = new Button
 				{
-					Content = UiText.L("改名"),
-					Padding = new Thickness(6.0, 3.0, 6.0, 3.0),
-					MinHeight = 28.0,
+					Content = UiText.L("改名"), FontSize = UiTypography.Compact,
+					Padding = new Thickness(4,0,4,0),
+					MinHeight = 0, Height = 24,
 					IsEnabled = (!layer.Locked && !doc.HasSignatures)
 				};
 				button.Click += async (object _, RoutedEventArgs _) =>
 				{
 					TextBox input = new TextBox
 					{
-						Text = layer.Name,
+						Text = layer.Name, FontSize = UiTypography.Compact,
 						MaxLength = 1024,
 						MinWidth = 260.0
 					};
@@ -21539,9 +21664,9 @@ public sealed partial class MainWindow : Window
 					Tag = layer.Index,
 					IsEnabled = !doc.HasSignatures,
 					Content = CreateAnnotationLockIcon(layer.Locked),
-					Padding = new Thickness(6.0, 3.0, 6.0, 3.0),
-					MinHeight = 28.0,
-					Width = 30.0
+					Padding = new Thickness(4,0,4,0),
+					MinHeight = 0, Height = 24,
+					Width = 25.0, MinWidth = 0
 				};
 				string value = (layer.Locked ? UiText.L("解锁图层") : UiText.L("锁定图层"));
 				ToolTipService.SetToolTip(button2, value);
@@ -21584,10 +21709,16 @@ public sealed partial class MainWindow : Window
 					}
 				}
 			}
-			LayerMessage.Text = ((list.Count == 0) ? UiText.L("此文件没有 PDF 可选内容图层（OCG）。") : UiText.LF($"{list.Count} 个图层 · 勾选控制显示 · 保存后外部阅读器可读取"));
+			_repeatedLayerNames = list.GroupBy(l=>l.Name,StringComparer.OrdinalIgnoreCase)
+				.Where(group=>group.Count()>1).Select(group=>group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			_layerRowsGeneration = generation;
+			if (EditingReview != null) MarkReviewPageLayers();
+			else QueueLayerPageLabels();
 		}
 		catch (Exception ex)
 		{
+			if (generation != _layerRefreshGeneration || session != _s || doc != session.Doc) return;
+			ClearLayerPanel();
 			LayerMessage.Text = UiText.L("读取图层失败：") + ex.Message;
 			Logger.Warn("[LAYERS] " + ex);
 		}
@@ -21742,11 +21873,13 @@ public sealed partial class MainWindow : Window
 				{
 					_gate.Release();
 				}
+				if (kind == PdfLayerEdit.Visibility) EditingReview?.DocumentVisibilityChanged(session, targets);
 				if (session == _s)
 				{
 					RefreshLayerPresentation();
 				}
 			}, array, array2));
+			if (kind == PdfLayerEdit.Visibility) EditingReview?.DocumentVisibilityChanged(session, targets);
 			if (session == _s)
 			{
 				RefreshLayerPresentation();
@@ -21783,26 +21916,17 @@ public sealed partial class MainWindow : Window
 
 	private void SelectLayers(string mode)
 	{
-		foreach (PdfLayer panelLayer in _panelLayers)
+		if (_layerRowsGeneration!=_layerRefreshGeneration || (LayerPageOnly.IsOn && _panelUsagePending)) return;
+		foreach (Grid row in LayerRows.Children.OfType<Grid>())
 		{
-			if (mode == "all" || (mode == "invert" && !_selectedLayerIndices.Contains(panelLayer.Index)))
-			{
-				_selectedLayerIndices.Add(panelLayer.Index);
-			}
-			else
-			{
-				_selectedLayerIndices.Remove(panelLayer.Index);
-			}
-		}
-		foreach (Grid item2 in LayerRows.Children.OfType<Grid>())
-		{
-			foreach (ToggleButton item3 in from t in item2.Children.OfType<ToggleButton>()
-				where !(t is CheckBox)
-				select t)
-			{
-				item3.IsChecked = item3.Tag is int item && _selectedLayerIndices.Contains(item);
-				item3.Content = ((item3.IsChecked == true) ? "✓" : "");
-			}
+			if (row.Tag is not int id) continue;
+			bool selected = row.Visibility==Visibility.Visible &&
+				(mode=="all" || (mode=="invert" && !_selectedLayerIndices.Contains(id)));
+			if (selected) _selectedLayerIndices.Add(id);
+			else _selectedLayerIndices.Remove(id);
+			var toggle = row.Children.OfType<ToggleButton>().First(t=>t is not CheckBox);
+			toggle.IsChecked=selected;
+			toggle.Content=selected ? "✓" : "";
 		}
 	}
 
@@ -22175,8 +22299,7 @@ public sealed partial class MainWindow : Window
 			Header = (calibrate ? UiText.L("已知实际长度") : UiText.L("比例分母（1 : n）")),
 			Minimum = 1E-06,
 			Value = calibrate ? 1000.0 / MeasurementGeometry.UnitMillimetres(calibrationUnit)
-				: currentScale?.RatioDenominator(userUnit) ?? _viewerPreferences.MeasurementGlobalRatio,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+				: currentScale?.RatioDenominator(userUnit) ?? _viewerPreferences.MeasurementGlobalRatio
 		};
 		ComboBox unit = MeasurementUnits(calibrationUnit);
 		unit.Visibility = ((!calibrate) ? Visibility.Collapsed : Visibility.Visible);
@@ -22897,7 +23020,7 @@ public sealed partial class MainWindow : Window
 		}, flag && canPasteAnnotations, "Ctrl+Shift+V");
 		menu.Items.Add(new MenuFlyoutSeparator());
 		Add(UiText.L("打开备注"), () => RunWindowCommand(() => ShowOwnedAnnotationNoteAsync(selected[0], current)), enabled);
-		Add(UiText.L("回复 / 查看回复…"), () =>
+		Add(DraftText("问题描述与回复…", "Issue and replies…"), () =>
 		{
 			RunWindowCommand(() => ShowAnnotationDiscussionAsync(selected[0].Spec, selected[0].Page));
 		}, enabled);
@@ -23469,9 +23592,17 @@ public sealed partial class MainWindow : Window
 		? UiText.L("直线 · 单击起点，再单击终点 · Esc 取消")
 		: UiText.L("直线 · 单击终点完成 · Shift 约束 · Backspace 撤回 · Esc 取消");
 
-	private string TwoPointDrawingPrompt() => _annotTool != "rect" ? LineDrawingPrompt() : _polyPts.Count == 0
-		? UiText.L("矩形 · 单击第一个角，再单击对角 · Esc 取消")
-		: UiText.L("矩形 · 单击对角完成 · Backspace 撤回 · Esc 取消");
+	private string TwoPointDrawingPrompt()
+	{
+		if (!PickingRectangleCorners) return LineDrawingPrompt();
+		if (_annotTool == "rect")
+			return _polyPts.Count == 0
+				? UiText.L("矩形 · 单击第一个角，再单击对角 · Esc 取消")
+				: UiText.L("矩形 · 单击对角完成 · Backspace 撤回 · Esc 取消");
+		return ToolName(_annotTool!) + " · " + (_polyPts.Count == 0
+			? DraftText("单击第一个角，再单击对角 · Esc 取消", "Click two opposite corners · Esc to cancel")
+			: DraftText("单击对角确定范围 · Backspace 撤回 · Esc 取消", "Click the opposite corner · Backspace to undo · Esc to cancel"));
+	}
 
 	private void MultiPointStatus()
 	{
@@ -23490,11 +23621,16 @@ public sealed partial class MainWindow : Window
 
 	private bool UndoMultiPointVertex()
 	{
-		if (_annotTool == CloudCalloutTool && _calloutCloudReady)
+		if (CloudCalloutActive && _calloutCloudReady)
 		{
 			_calloutCloudReady = false;
 			StampGhostLayer.Children.Clear();
-			if (_polyPts.Count == 2)
+			if (_annotTool == RectCloudCalloutTool && _polyPts.Count == 2)
+			{
+				_polyPts.RemoveAt(1);
+				_annotTo = _annotFrom;
+			}
+			else if (_polyPts.Count == 2)
 				_polyPts.Clear();
 			RefreshMultiPointPreview();
 			TxtStatus.Text = CalloutPrompt();
@@ -23554,7 +23690,7 @@ public sealed partial class MainWindow : Window
 			if (MultiPointAnnotationActive)
 			{
 				_polyHover = AssistDrawingPoint(valueOrDefault, DrawingShiftDown);
-				if (_annotTool == "rect" && _polyPts.Count == 1)
+				if (PickingRectangleCorners && _polyPts.Count == 1)
 					ResolveRectangleCorner(valueOrDefault, _polyHover);
 				_polyHasHover = true;
 				_multiPointRawHover = null;
@@ -23664,8 +23800,8 @@ public sealed partial class MainWindow : Window
 		{
 			polyline.Points.Add(new Windows.Foundation.Point(polyPt2.X * k, polyPt2.Y * k));
 		}
-		bool styledDraft = _annotTool == "rect" || TryDrawLineDraft(layer, pdfPoint);
-		if (_annotTool == "rect" && _polyHasHover) DrawRectangleDraft(layer);
+		bool styledDraft = PickingRectangleCorners || TryDrawLineDraft(layer, pdfPoint);
+		if (PickingRectangleCorners && _polyHasHover) DrawRectangleDraft(layer);
 		if (!linearDimensionDraft && !styledDraft)
 		{
 			layer.Children.Add(polyline);
@@ -24018,6 +24154,11 @@ public sealed partial class MainWindow : Window
 
 	internal async Task EnterOverlayAsync(string pathB, TabSession? opened = null, OverlayCompositor.DisplayMode mode = OverlayCompositor.DisplayMode.Blend)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return;
+		}
 		if (_continuousReading)
 		{
 			SetContinuousReading(value: false);
@@ -25878,8 +26019,7 @@ public sealed partial class MainWindow : Window
 			Header = UiText.L("从第几页开始"),
 			Minimum = 1.0,
 			Maximum = source.PageCount,
-			Value = _page + 1,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+			Value = _page + 1
 		};
 		NumberBox start = new NumberBox
 		{
@@ -26630,6 +26770,7 @@ public sealed partial class MainWindow : Window
 
 	private void GoToFitPage(int page)
 	{
+		if (EditingReview is { } review) { review.SetActivePage(page); return; }
 		if (_doc == null || (page != _page && ContinuousNavigationBlocked()))
 			return;
 		if (!_continuousReading || page == _page)
@@ -26660,6 +26801,7 @@ public sealed partial class MainWindow : Window
 
 	private void GoToPage(int page)
 	{
+		if (EditingReview is { } review) { review.SetActivePage(page); return; }
 		CancelAddLeader();
 		if (_doc != null)
 		{
@@ -27063,7 +27205,7 @@ public sealed partial class MainWindow : Window
 		(string, double)[] array = new (string, double)[4]
 		{
 			(UiText.L("细"), HatchPatternOps.FineWidth),
-			(UiText.L("标准"), 0.8),
+			(UiText.L("标准"), HatchPatternOps.StandardWidth),
 			(UiText.L("粗"), 1.6),
 			(UiText.L("加粗"), 2.6)
 		};
@@ -27519,6 +27661,7 @@ public sealed partial class MainWindow : Window
 		try
 		{
 			bool locked = selectedAnnotationSet.Any(a => a.Locked);
+			RefreshDiscussionSummary(selectedAnnotationSet);
 			PropNote.Text = selSpec.Note ?? "";
 			PropLock.IsChecked = locked;
 			PropDelete.IsEnabled = !locked;
@@ -28250,10 +28393,12 @@ public sealed partial class MainWindow : Window
 				HatchLibrary.IsDotPattern(s.FillStyle.ToString()) ? 1 : (s.FillScaleOverride ?? oldBase) / oldBase;
 				double? newScale = ratio == 1 || HatchLibrary.IsDotPattern(style.ToString()) ? null :
 					AnnotSpec.GetDefaultFillScale(style, newBaseScale) * ratio;
-			double oldDefaultWidth = s.UseCalibratedHatch
-				? HatchLibrary.FindCalibratedPreset(s.FillStyle)?.DefaultLineWidth ?? 0.8f : 0.8;
-			double newWidth = s.ExternalPattern == null && Math.Abs(s.FillLineWidth - oldDefaultWidth) > 1e-6
-				? s.FillLineWidth : preset?.DefaultLineWidth ?? 0.8f;
+				// Calibration describes imported PDFs. New patterns use the standard pen,
+				// retaining a width explicitly chosen for an existing built-in hatch.
+				double oldPreset = HatchLibrary.FindCalibratedPreset(s.FillStyle)?.DefaultLineWidth ?? 0.8f;
+				double newWidth = s.ExternalPattern != null || s.FillStyle is FillStyles.None or FillStyles.Solid ||
+					s.UseCalibratedHatch && Math.Abs(s.FillLineWidth - oldPreset) < 1e-6
+					? HatchPatternOps.StandardWidth : s.FillLineWidth;
 				return s with
 				{
 					FillStyle = style,
@@ -28261,7 +28406,7 @@ public sealed partial class MainWindow : Window
 					ExternalPattern = null,
 					FillScaleOverride = newScale,
 					FillScaleAt100Percent = newBaseScale,
-				FillLineWidth = newWidth,
+					FillLineWidth = newWidth,
 					FillDotSize = HatchLibrary.IsStandardDotPattern(style.ToString()) ? ratio :
 						s.ExternalPattern != null || HatchLibrary.IsStandardDotPattern(s.FillStyle.ToString()) ? 1 : s.FillDotSize
 				};
@@ -28664,7 +28809,7 @@ public sealed partial class MainWindow : Window
 			a.FillColor = 0;
 			a.HatchColor = AnnotSpec.DefaultStrokeColor;
 			a.FillStyle = FillStyles.Hatch;
-			a.FillLineWidth = HatchPatternOps.FineWidth;
+			a.FillLineWidth = HatchPatternOps.StandardWidth;
 		}
 		if (type is "rect" or "ellipse" or "polygon")
 			a.IsFillHighlight = annoStyleDefault is { UseSavedFillHighlight: true, IsFillHighlight: true };
@@ -30418,7 +30563,7 @@ public sealed partial class MainWindow : Window
 
 	private (ButtonBase Button, string Key, double Size)[] ReviewedButtonIconTargets()
 	{
-		return new (ButtonBase, string, double)[15]
+		return new (ButtonBase, string, double)[23]
 		{
 			(TglFormatPainter, "FormatPainter", 20.0),
 			(BtnClearAnnots, "Clear", 20.0),
@@ -30433,6 +30578,14 @@ public sealed partial class MainWindow : Window
 			(BtnDrawingTemplate, "DrawingTemplate", 20.0),
 			(BtnDrawingDirectory, "DrawingDirectory", 20.0),
 			(BtnDrawingRename, "DrawingRename", 20.0),
+			(BtnReviewSplit, "ReviewSplit", 22.0),
+			(BtnReviewLens, "ReviewLens", 22.0),
+			(BtnReviewOverlay, "ReviewOverlay", 22.0),
+			(BtnLayerOn, "LayerOn", 22.0),
+			(BtnLayerOff, "LayerOff", 22.0),
+			(BtnLayerHide, "LayerHide", 22.0),
+			(BtnLayerIsolate, "LayerIsolate", 22.0),
+			(BtnLayerTint, "LayerTint", 22.0),
 			(BtnConvertShx, "ShxToText", 22.0),
 			(BtnCleanShx, "ShxClean", 22.0)
 		};
@@ -30440,7 +30593,7 @@ public sealed partial class MainWindow : Window
 
 	private (MenuFlyoutItem Item, string Key)[] ReviewedMenuIconTargets()
 	{
-		return new (MenuFlyoutItem, string)[13]
+		return new (MenuFlyoutItem, string)[21]
 		{
 			(MenuSave, "FileSave"),
 			(MenuPrint, "Print"),
@@ -30449,6 +30602,14 @@ public sealed partial class MainWindow : Window
 			(MenuReplacePages, "PageReplace"),
 			(MenuInsertImageAdvanced, "InsertImage"),
 			(MenuInsertImageAnnotation, "InsertImage"),
+			(MenuReviewSplit, "ReviewSplit"),
+			(MenuReviewLens, "ReviewLens"),
+			(MenuReviewOverlay, "ReviewOverlay"),
+			(MenuLayerOn, "LayerOn"),
+			(MenuLayerOff, "LayerOff"),
+			(MenuLayerHide, "LayerHide"),
+			(MenuLayerIsolate, "LayerIsolate"),
+			(MenuLayerTint, "LayerTint"),
 			(MenuDrawingTemplate, "DrawingTemplate"),
 			(MenuMeasureScale, "MeasureScale"),
 			(MenuMeasurePolylength, "MeasurePolylength"),
@@ -30517,6 +30678,7 @@ public sealed partial class MainWindow : Window
 		QueueToolbarMeasurement("AdvancedEdit");
 		QueueToolbarMeasurement("Annotations");
 		QueueToolbarMeasurement("Drawing");
+		QueueToolbarMeasurement("Layers");
 	}
 
 	private void BindReviewedMenuIcon(MenuFlyoutItem item, string key)
@@ -30524,14 +30686,19 @@ public sealed partial class MainWindow : Window
 		item.Icon = null;
 	}
 
-	private Task ApplyReviewedMenuIconsAsync()
+	private int _reviewedMenuGeneration;
+	private async Task ApplyReviewedMenuIconsAsync()
 	{
-		(MenuFlyoutItem, string)[] array = ReviewedMenuIconTargets();
-		for (int i = 0; i < array.Length; i++)
+		int generation = ++_reviewedMenuGeneration;
+		var foreground = CommandIconColor(false);
+		foreach (var (item, key) in ReviewedMenuIconTargets())
 		{
-			array[i].Item1.Icon = null;
+			if (!key.StartsWith("Review", StringComparison.Ordinal) && !key.StartsWith("Layer", StringComparison.Ordinal))
+				continue;
+			var icon = await Icons.CreateAsync(key, 16, foreground);
+			if (_shutdownRequested || generation != _reviewedMenuGeneration) return;
+			if (icon?.Source is { } source) item.Icon = new ImageIcon { Source = source };
 		}
-		return Task.CompletedTask;
 	}
 
 	private MenuFlyoutItem ReviewedMenuItem(string text, string key, string fallbackGlyph, Action action, bool enabled)
@@ -31833,6 +32000,7 @@ public sealed partial class MainWindow : Window
 
 	private void InvalidateLayerForDocSwitch()
 	{
+		HideCrosshair();
 		UpdatePdfLoadingNotice();
 		CancelPageRenderWork();
 		_wheelSharpRequest = null;
@@ -31939,7 +32107,7 @@ public sealed partial class MainWindow : Window
 			CancelEraseDrawing();
 			return;
 		}
-		if (MultiPointAnnotationActive || _annotTool == CloudCalloutTool)
+		if (MultiPointAnnotationActive || CloudCalloutActive)
 		{
 			CancelMultiPointAnnotation();
 			return;
@@ -31951,6 +32119,7 @@ public sealed partial class MainWindow : Window
 
 	private void CapturePresentedTabView()
 	{
+		if (EditingReview != null) return;
 		TabSession viewSession = _viewSession;
 		if (viewSession?.Doc != null && _pendingTabRestore != viewSession && !(Scroller.ViewportWidth <= 0.0) && !(Scroller.ViewportHeight <= 0.0))
 		{
@@ -32483,7 +32652,6 @@ public sealed partial class MainWindow : Window
 				Minimum = 0.0,
 				Maximum = 100000.0,
 				Value = 0.0,
-				SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
 				HorizontalAlignment = HorizontalAlignment.Stretch,
 				MinWidth = 0.0,
 				FontSize = UiTypography.Compact
@@ -33077,6 +33245,11 @@ public sealed partial class MainWindow : Window
 
 	private async Task<bool> DeleteThumbnailPagesAsync(PdfDocument document, int[] pages)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return false;
+		}
 		if (SignedDocumentEditingBlocked(document))
 		{
 			return false;
@@ -33614,6 +33787,11 @@ public sealed partial class MainWindow : Window
 	private async Task<bool> MutateThumbnailPagesAsync(string description, int page, IReadOnlyList<ThumbnailPageSource> sources, int quarterTurns,
 		int[]? replacementTargets = null, int[]? rotationTargets = null)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return false;
+		}
 		if (SignedDocumentEditingBlocked())
 		{
 			return false;
@@ -34175,6 +34353,11 @@ public sealed partial class MainWindow : Window
 
 	private async Task<bool> MoveThumbnailPagesAsync(int[] pages, int insertionBoundary, ThumbnailDragState? expected = null)
 	{
+		if (EditingReview is { } review)
+		{
+			review.Close();
+			if (review.Mounted) return false;
+		}
 		if (SignedDocumentEditingBlocked())
 		{
 			return false;
@@ -34834,6 +35017,7 @@ public sealed partial class MainWindow : Window
 		{
 			image.Opacity = ((TglThinView.IsChecked == true) ? 1.0 : 0.45);
 		}
+		await ApplyStatusToggleIconAsync(TglCrosshair, "DrawingCrosshair", force);
 		await ApplyStatusToggleIconAsync(TglContentSnap, "ContentSnap", force);
 		await ApplyStatusToggleIconAsync(TglOrtho, "DrawingOrtho", force);
 		await ApplyStatusToggleIconAsync(TglGridView, "DrawingGrid", force);
@@ -35059,6 +35243,7 @@ public sealed partial class MainWindow : Window
 		RegisterToolbar("Annotations", UiText.L("批注工具箱"), AnnotBarScroll);
 		RegisterToolbar("Drafting", DraftText("标注工具箱", "Architectural symbols"), CreateDraftToolbar());
 		RegisterToolbar("Drawing", UiText.L("图纸"), DrawingToolbarScroll);
+		RegisterToolbar("Layers", UiText.L("图层"), LayerToolbarScroll);
 		RegisterToolbar("Alignment", UiText.L("对齐"), CreateAnnotationAlignmentToolbar());
 		RefreshAnnotationAlignmentCommands();
 		SyncDrawingToolbarState();
@@ -36169,6 +36354,12 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	private void RefreshReaderBackground()
+	{
+		if (IsCoolGrayTheme) Scroller.Background = ContractBrush("PageAreaBg");
+		else Scroller.ClearValue(Control.BackgroundProperty);
+	}
+
 	private void RefreshThemeSurfaces()
 	{
 		ThemePalette.SetOverrides(_lastThemeHighContrast ? null : _coolGrayPalette);
@@ -36177,16 +36368,9 @@ public sealed partial class MainWindow : Window
 		_cadExportWindow?.RefreshTheme(RootGrid.ActualTheme);
 		RefreshCaptionTheme();
 		TitleBarArea.Background = (IsCoolGrayTheme ? ContractBrush("HeaderBg") : new SolidColorBrush(Colors.Transparent));
-		if (IsCoolGrayTheme)
-		{
-			Scroller.Background = ContractBrush("PageAreaBg");
-			MainMenu.Background = ContractBrush("HeaderBg");
-		}
-		else
-		{
-			Scroller.ClearValue(Control.BackgroundProperty);
-			MainMenu.ClearValue(Control.BackgroundProperty);
-		}
+		if (EditingReview == null) RefreshReaderBackground();
+		if (IsCoolGrayTheme) MainMenu.Background = ContractBrush("HeaderBg");
+		else MainMenu.ClearValue(Control.BackgroundProperty);
 		if (RootGrid.IsLoaded)
 		{
 			SyncTabs();
@@ -36541,6 +36725,7 @@ public sealed partial class MainWindow : Window
 
 	private void ObserveReadingViewportResize()
 	{
+		if (EditingReview != null) return;
 		if (_shutdownRequested || _doc == null || Scroller.ViewportWidth <= 0.0 || Scroller.ViewportHeight <= 0.0)
 		{
 			return;
@@ -37217,8 +37402,7 @@ public sealed partial class MainWindow : Window
 				Header = title,
 				Value = value,
 				Minimum = min,
-				Maximum = max,
-				SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+				Maximum = max
 			};
 		}
 		async Task Preview(Task previous, long revision, CancellationToken token, bool immediate)
@@ -37829,6 +38013,7 @@ public sealed partial class MainWindow : Window
 
 	private void WorkspaceViewportChanged(object sender, SizeChangedEventArgs e)
 	{
+		if (EditingReview != null) return;
 		ResetContinuousWheelTarget();
 		UpdateReadingAreaClips();
 		ObserveReadingViewportResize();
@@ -37990,6 +38175,7 @@ public sealed partial class MainWindow : Window
 		ContentHost.SizeChanged += ContentHost_SizeChanged;
 		Scroller.LayoutUpdated += (object? _, object __) =>
 		{
+			if (EditingReview != null) return;
 			ObserveReadingViewportResize();
 			if (_autoFit)
 			{
@@ -38003,6 +38189,7 @@ public sealed partial class MainWindow : Window
 		};
 		Scroller.ViewChanged += (object? _, ScrollViewerViewChangedEventArgs __) =>
 		{
+			if (EditingReview != null) return;
 			ObserveReadingViewportResize();
 			ScheduleTileFill();
 			if (AnnotsHere.Any((AnnotSpec a) => a.VectorPdf != null))
@@ -38060,6 +38247,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (e.WindowActivationState == WindowActivationState.Deactivated)
 			{
+				HideCrosshair();
 				if (_geometryControlPointer.HasValue || _annotationMovePointer.HasValue)
 					CancelGeomDrag();
 				CancelPendingEmbeddedGesture();
@@ -38068,7 +38256,17 @@ public sealed partial class MainWindow : Window
 			}
 			else if (!ToolbarProbeProcess)
 			{
-				string scheme = ViewerPreferences.Load().ProductIconScheme;
+				var latestPreferences = ViewerPreferences.Load();
+				if (_cadAssistInitialized && latestPreferences.CrosshairVisible != _viewerPreferences.CrosshairVisible)
+					SetCrosshairVisible(latestPreferences.CrosshairVisible);
+				if (_cadAssistInitialized)
+				{
+					_viewerPreferences.CrosshairLengthPercent = latestPreferences.CrosshairLengthPercent;
+					_viewerPreferences.CrosshairBoxSize = latestPreferences.CrosshairBoxSize;
+					if (latestPreferences.CrosshairColor != _viewerPreferences.CrosshairColor)
+						SetCrosshairColor(latestPreferences.CrosshairColor);
+				}
+				string scheme = latestPreferences.ProductIconScheme;
 				if (scheme != _viewerPreferences.ProductIconScheme)
 				{
 					_viewerPreferences.ProductIconScheme = scheme;
@@ -38173,6 +38371,12 @@ public sealed partial class MainWindow : Window
 		{
 			if (_contentTextIme?.IsActive == true || _inlineTextIme?.IsActive == true || _findComposing || _findCompositionJustEnded)
 				return;
+			if (EditingReview is { Aligning:true } alignment && !DialogHost.IsOpen)
+			{
+				alignment.CancelAlignment();
+				e.Handled = true;
+				return;
+			}
 			if (_geomDrag == GeomDrag.ExternalLine && CancelGeomDrag())
 			{
 				ContentHost.ReleasePointerCaptures();
@@ -38269,6 +38473,11 @@ public sealed partial class MainWindow : Window
 				if (!DocumentKeyboardEditingFocus())
 				{
 					e.Handled = true;
+					if (EditingReview is { Aligning:true } alignment)
+					{
+						if (vk == VirtualKey.Back) alignment.UndoAlignmentPoint();
+						return;
+					}
 					if (!HandleBookmarkDeleteKey(vk) && !HandleThumbnailDeleteKey(vk) && !TryDeleteContentEditSelection() && !TryDeleteEmbeddedImageSelection())
 					{
 						if (MultiPointAnnotationActive || _calloutCloudReady)
@@ -38307,6 +38516,7 @@ public sealed partial class MainWindow : Window
 
 	private void SetZoom(double target, Windows.Foundation.Point? anchorViewport = null, bool fromWheel = false)
 	{
+		if (EditingReview is { } review) { review.ZoomEditor(target,anchorViewport); return; }
 		double num = Math.Clamp(target, 0.01, 16.0);
 		if (!(Math.Abs(num - _zoom) < 1E-09))
 		{
@@ -38407,6 +38617,11 @@ public sealed partial class MainWindow : Window
 
 	private bool HandleReadingWheel(int delta, VirtualKeyModifiers modifiers, Windows.Foundation.Point viewportPoint)
 	{
+		if (EditingReview is { } review && delta != 0)
+		{
+			review.ZoomEditor(_zoom*Math.Pow(1.2,Math.Clamp(delta/120d,-6,6)),viewportPoint);
+			return true;
+		}
 		if (_doc == null || _shutdownRequested || delta == 0)
 		{
 			return false;
@@ -38671,6 +38886,7 @@ public sealed partial class MainWindow : Window
 
 	private void Fit(bool wholePage, bool force = false)
 	{
+		if (EditingReview is { } review) { review.Fit(); return; }
 		if (_doc != null)
 		{
 			CancelTabViewRestore();
@@ -38981,6 +39197,16 @@ public sealed partial class MainWindow : Window
 
 	private void Scroller_PointerPressed(object sender, PointerRoutedEventArgs e)
 	{
+		if (EditingReview is { } review)
+		{
+			if (!review.Editing) { e.Handled=true; return; }
+			var press=e.GetCurrentPoint(Scroller);
+			if (_annotTool==null && press.Properties.IsLeftButtonPressed && (e.KeyModifiers & VirtualKeyModifiers.Shift)!=0)
+			{
+				BeginPan(e,press.Position);
+				return;
+			}
+		}
 		if (_pendingLeader != null && e.GetCurrentPoint(Scroller).Properties.IsLeftButtonPressed && HandlePendingLeader(e.GetCurrentPoint(ContentHost).Position, true)) { e.Handled = true; return; }
 		if (_annotationMovePointer.HasValue || _geometryControlPointer.HasValue)
 			return; // The captured pointer owns this move until release or cancellation.
@@ -39047,6 +39273,14 @@ public sealed partial class MainWindow : Window
 					RootGrid.UpdateLayout();
 					StartHandReadingPointer(e, e.GetCurrentPoint(ContentHost).Position, currentPoint.Position);
 				}
+				return;
+			}
+			if (IsLayerPick(_annotTool))
+			{
+				// Recompute after a neighbouring page became active. Layer picks never drag annotations.
+				position = e.GetCurrentPoint(ContentHost).Position;
+				AnnotPointerPressed(ToPagePt(position));
+				e.Handled = true;
 				return;
 			}
 			if (FormatPainterPointerPressed(position))
@@ -39293,6 +39527,12 @@ public sealed partial class MainWindow : Window
 			if (!HandDragExceeded(point))
 				return true;
 			_handReadingMoved = true;
+		}
+		if (EditingReview is { } review)
+		{
+			review.Pan(point.X-_dragStart.X,point.Y-_dragStart.Y,DrawingShiftDown);
+			_dragStart=point;
+			return true;
 		}
 		Scroller.ChangeView(_dragH0 - (point.X - _dragStart.X), _dragV0 - (point.Y - _dragStart.Y), null, disableAnimation: true);
 		return true;
@@ -40023,7 +40263,7 @@ public sealed partial class MainWindow : Window
 		}
 		string text = ((_layerTier > 0.0) ? ($"瓦片 档{_lastTier:F0} k={_lastTierK:F3} 上屏 {_tileImages.Count}/{_lastTileTotal}" + ((_staleTiles.Count > 0) ? $" + 撑场 {_staleTiles.Count}" : "")) : "整页");
 		QueueLayerRefresh();
-		TxtZoom.Text = $"{_zoom * 100.0:F0}%";
+		TxtZoom.Text = EditingReview == null ? $"{_zoom * 100.0:F0}%" : $"{_zoom * 100.0:0.#}%";
 		TxtPage.Text = $"/ {doc.PageCount}";
 		PageJumpBox.IsEnabled = true;
 		BtnPrev.IsEnabled = (_facingPages ? (_page / 2 > 0) : (_page > 0));
@@ -43059,6 +43299,7 @@ public sealed partial class MainWindow : Window
 
 	private void ApplyGeometry(bool rebuildAnnotations = true, bool limitAnnotationsToViewport = false)
 	{
+		if (EditingReview is { } review) { review.PositionEditor(rebuildAnnotations); return; }
 		PdfDocument doc = _doc;
 		if (doc == null)
 		{

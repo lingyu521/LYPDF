@@ -804,11 +804,19 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			PdfiumNative.RenderFlags, indexed: false, null);
 	}
 
-	private RenderedBitmap RenderRegionWithMatrixOnPageCore(int index, nint page, double dpi, int viewRotation, double dpiScale, double dipX, double dipY, double dipW, double dipH, int flags, bool indexed, Action<PdfRenderIndexStatistics>? onStatistics, CancellationToken cancellationToken = default)
+	private RenderedBitmap RenderRegionWithMatrixOnPageCore(int index, nint page, double dpi, int viewRotation, double dpiScale, double dipX, double dipY, double dipW, double dipH, int flags, bool indexed, Action<PdfRenderIndexStatistics>? onStatistics, CancellationToken cancellationToken = default, double reviewAngle = 0)
 	{
 		if (!ComputeTileMatrixGeom(index, dpi, viewRotation, dpiScale, dipX, dipY, dipW, dipH, out var tileW, out var tileH, out var matrix, out var clip))
 		{
 			return default;
+		}
+		if (reviewAngle != 0)
+		{
+			// The review origin is already the transformed top-left corner.
+			var (sin,cos) = Math.SinCos(reviewAngle);
+			matrix.a = matrix.d = (float)(cos * dpi / 72);
+			matrix.b = (float)(sin * dpi / 72);
+			matrix.c = -matrix.b;
 		}
 		nint num = PdfiumNative.FPDFBitmap_CreateEx(tileW, tileH, 4, IntPtr.Zero, 0);
 		if (num == IntPtr.Zero)
@@ -829,7 +837,21 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			{
 				PdfiumNative.FPDF_RenderPageBitmapWithMatrix(num, page, ref matrix, ref clip, flags);
 			}
-			DrawFormFieldsWithMatrix(index, page, num, dpi, viewRotation, dpiScale, dipX, dipY, PdfiumNative.RenderFlags);
+			if (reviewAngle == 0)
+				DrawFormFieldsWithMatrix(index, page, num, dpi, viewRotation, dpiScale, dipX, dipY, PdfiumNative.RenderFlags);
+			else if (_formEnvironment != IntPtr.Zero)
+			{
+				// FFL accepts quarter turns only. Its origin is the bounding box
+				// corner, whereas the review matrix maps the original page corner.
+				int turn = (int)Math.Round(reviewAngle/(Math.PI/2));
+				if (Math.Abs(reviewAngle-turn*(Math.PI/2)) < 1e-9)
+				{
+					double w = _pageW[index]*dpi/72, h = _pageH[index]*dpi/72;
+					int quarter = (turn+4)%4;
+					DrawFormFieldsWithMatrix(index,page,num,dpi,quarter*90,1,
+						dipX+(quarter==1?h:quarter==2?w:0),dipY+(quarter==2?h:quarter==3?w:0),PdfiumNative.RenderFlags);
+				}
+			}
 			nint source = PdfiumNative.FPDFBitmap_GetBuffer(num);
 			byte[] array = new byte[tileW * tileH * 4];
 			Marshal.Copy(source, array, 0, array.Length);

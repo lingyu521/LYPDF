@@ -71,7 +71,9 @@
         <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
     </Style>
+    <!-- Keep numeric fields clear of floating spin controls when they receive focus. -->
     <Style TargetType="NumberBox">
+        <Setter Property="SpinButtonPlacementMode" Value="Hidden" />
         <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
         <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
     </Style>

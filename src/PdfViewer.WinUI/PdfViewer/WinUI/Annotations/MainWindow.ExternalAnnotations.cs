@@ -203,7 +203,7 @@ public sealed partial class MainWindow
 			KindText = kind,
 			AuthorText = annotation.Author,
 			Created = annotation.Created,
-			ContentsText = annotation.Contents,
+			IssueText = annotation.Contents,
 			Text = string.Join(" · ", new[] { name, annotation.Author, UiText.L("外部批注"), annotation.Contents }
 				.Where(value => !string.IsNullOrWhiteSpace(value))),
 			Locked = annotation.IsLocked,
@@ -291,7 +291,7 @@ public sealed partial class MainWindow
 		var note = new TextBox
 		{
 			Name = "ExternalAnnotationContents",
-			Header = UiText.L("备注"),
+			Header = DraftText("问题描述", "Issue description"),
 			Text = item.Contents,
 			AcceptsReturn = true,
 			TextWrapping = TextWrapping.Wrap,

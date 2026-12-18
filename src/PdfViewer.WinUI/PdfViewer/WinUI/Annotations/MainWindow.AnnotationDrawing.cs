@@ -218,6 +218,7 @@ public sealed partial class MainWindow
 
 	private void SetAnnotTool(string? tool, bool rememberCommand = true, LineStyles? lineStyle = null)
 	{
+		if (EditingReview is { Aligning:true } review) review.CancelAlignment();
 		CancelAddLeader();
 		ClearCopiedSnapshotOutline();
 		CancelFormatPainter();
@@ -268,7 +269,7 @@ public sealed partial class MainWindow
 		_eraseDrawingTarget = null;
 		_snapIndicator = null;
 		SyncViewToolbar();
-		if (tool != null && tool != LassoTool && !EraseRangeToolActive && !TextMarkupTools.Contains(tool) && MenuSnapContent.IsChecked)
+		if (tool != null && tool != LassoTool && !IsLayerPick(tool) && !EraseRangeToolActive && !TextMarkupTools.Contains(tool) && MenuSnapContent.IsChecked)
 		{
 			UiCommand.Start(() => EnsureContentSnapAsync());
 		}
@@ -340,6 +341,7 @@ public sealed partial class MainWindow
 			TxtStatus.Text = ArcDrawingPrompt();
 		if (tool == "cloud")
 			TxtStatus.Text = UiText.L("逐点绘制云线，按 Enter 闭合。按住 Ctrl 可拖出矩形云线");
+		SyncLayerPick(tool);
 		if (tool == LassoTool)
 			TxtStatus.Text = UiText.L("套索选择：按住左键圈选批注，按 Ctrl 或 Shift 可追加选择");
 		if (tool == "erase")
@@ -356,6 +358,8 @@ public sealed partial class MainWindow
 		case "erase":
 		case "erasepolygon":
 		case "rect":
+		case RectCloudTool:
+		case RectCloudCalloutTool:
 		case "line":
 		case "polyline":
 		case "polygon":
@@ -389,6 +393,8 @@ public sealed partial class MainWindow
 			"polyline" => UiText.L("折线"), 
 			"polygon" => UiText.L("多边形"), 
 			"cloud" => UiText.L("修订云线"),
+			RectCloudTool => DraftText("矩形云线", "Rectangular cloud"),
+			RectCloudCalloutTool => DraftText("矩形云线引注", "Rectangular cloud callout"),
 			ArrowCalloutTool => UiText.L("引线文本框"),
 			CloudCalloutTool => UiText.L("云线引注"),
 			LassoTool => UiText.L("套索选择"),
@@ -422,6 +428,12 @@ public sealed partial class MainWindow
 			BeginMarquee(ToDip(new PdfPoint(pagePt.X, pagePt.Y)), pointerSelection: true, lasso: true);
 			return true;
 		}
+		if (IsLayerPick(_annotTool))
+		{
+			string action = _annotTool;
+			RunWindowCommand(() => ApplyLayerToolAsync(action, new PdfPoint(pagePt.X, pagePt.Y)));
+			return true;
+		}
 		bool startCloudRectangle = controlDown && (_annotTool == "cloud" || CloudCalloutPickingVertices);
 		if (startCloudRectangle)
 		{
@@ -441,7 +453,7 @@ public sealed partial class MainWindow
 			StartCalloutCloudRectangle(rawPoint, pdfPoint);
 			return true;
 		}
-		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && _inlineTextEditor == null)
+		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && !PickingRectCloudCallout && _inlineTextEditor == null)
 		{
 			PickCalloutPoint(pdfPoint);
 			return true;
@@ -507,7 +519,7 @@ public sealed partial class MainWindow
 				TxtStatus.Text = UiText.L("已达云线引注节点上限，按 Enter 闭合或撤回上一点。");
 				return true;
 			}
-			if (_annotTool == "rect")
+			if (PickingRectangleCorners)
 			{
 				if (_polyPts.Count == 0)
 				{
@@ -563,6 +575,7 @@ public sealed partial class MainWindow
 
 	internal void AnnotPointerMoved((double X, double Y) pagePt)
 	{
+		if (IsLayerPick(_annotTool)) return;
 		if (!double.IsFinite(pagePt.X) || !double.IsFinite(pagePt.Y))
 		{
 			return;
@@ -581,7 +594,7 @@ public sealed partial class MainWindow
 			if (!Nullable.Equals(snapIndicator, _snapIndicator)) DrawDrawingSnapMarker();
 			return;
 		}
-		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && _inlineTextEditor == null)
+		if (IsCalloutTool(_annotTool) && !CloudCalloutPickingVertices && !PickingRectCloudCallout && _inlineTextEditor == null)
 		{
 			PreviewCallout(pdfPoint);
 			if (!Nullable.Equals(snapIndicator, _snapIndicator))
@@ -637,7 +650,7 @@ public sealed partial class MainWindow
 
 	internal void AnnotPointerReleased((double X, double Y) pagePt)
 	{
-		if (_annotTool == "rect") return;
+		if (IsLayerPick(_annotTool) || PickingRectangleCorners) return;
 		if (IsCalloutTool(_annotTool))
 		{
 			if (_annotDragging)
@@ -813,6 +826,11 @@ public sealed partial class MainWindow
 			TxtStatus.Text = TwoPointDrawingPrompt();
 			return;
 		}
+		if (PickingRectCloudCallout)
+		{
+			FinishCalloutCloudRectangle(_annotTo);
+			return;
+		}
 		if (CloudCalloutPickingVertices)
 		{
 			FinishCalloutCloudPolygon();
@@ -826,24 +844,25 @@ public sealed partial class MainWindow
 			CompleteEraseGesture(list);
 			return;
 		}
-		bool revisionCloud = _annotTool == "cloud";
+		string command = _annotTool!;
 		if (!MultiPointGeometry.CanFinish(list, ClosedAnnotationDraft))
 		{
 			TxtStatus.Text = UiText.LF($"{ToolName(_annotTool)}：需要至少 {(ClosedAnnotationDraft ? 3 : 2)} 个有效节点，多边形不能退化为直线；草稿已保留。");
 			return;
 		}
+		var annotSpec = command == RectCloudTool ? BuildSpec("cloud", list[0], list[1])
+			: BuildPointSpec(command == "cloud" ? "polygon" : command, list);
+		if (annotSpec == null) return;
+		if (command == "cloud") ConfigureRevisionCloud(annotSpec);
 		_polyPts.Clear();
 		_polyHasHover = false;
-		var annotSpec = BuildPointSpec(revisionCloud ? "polygon" : _annotTool!, list);
-		if (revisionCloud)
-			ConfigureRevisionCloud(annotSpec);
 		CommitSpec(annotSpec);
 		SetAnnotTool(null);
 		DrawingPointerHost.ReleasePointerCaptures();
 		Scroller.ReleasePointerCaptures();
 		SetCursorMode(CursorMode.Select);
 		SelectAnnot(annotSpec);
-		TxtStatus.Text = UiText.LF($"{ToolName(revisionCloud ? "cloud" : annotSpec.Type)}已完成，可直接修改属性。");
+		TxtStatus.Text = UiText.LF($"{ToolName(command)}已完成，可直接修改属性。");
 		ShowNewTextLineProperties(annotSpec);
 	}
 
@@ -858,6 +877,17 @@ public sealed partial class MainWindow
 	private void DrawRectangleDraft(Canvas layer)
 	{
 		if (!DrawingConstraints.VisibleDrag(_annotFrom, _annotTo, DrawingPixelsPerPoint, area: true)) return;
+		if (PickingRectCloudCallout)
+		{
+			PreviewCalloutRectangle(layer, _annotTo, .8);
+			return;
+		}
+		if (_annotTool == RectCloudTool)
+		{
+			if (BuildSpec("cloud", _annotFrom, _annotTo) is { } cloud)
+				DrawCalloutCloudOutline(layer, cloud, RevisionCloudGeometry.Create(cloud), .8);
+			return;
+		}
 		var spec = BuildPointSpec("rect", [_annotFrom, _annotTo]);
 		const double dip = 96.0 / 72;
 		double left = Math.Min(_annotFrom.X, _annotTo.X) * dip, top = Math.Min(_annotFrom.Y, _annotTo.Y) * dip;
@@ -2559,6 +2589,8 @@ public sealed partial class MainWindow
 		case SectorArcTool:
 		case "polygon":
 		case "cloud":
+		case RectCloudTool:
+		case RectCloudCalloutTool:
 		case ArrowCalloutTool:
 		case CloudCalloutTool:
 		case "polyline":
@@ -2585,7 +2617,7 @@ public sealed partial class MainWindow
 	private void RememberCompletedAnnotationCommand(AnnotSpec spec)
 	{
 		if (spec.Measurement == null && spec.PageMeasurementScale == null &&
-			(_annotTool == spec.Type || (_annotTool == "cloud" && RevisionCloudGeometry.IsCloud(spec)) ||
+			(_annotTool == spec.Type || ((_annotTool is "cloud" or RectCloudTool) && RevisionCloudGeometry.IsCloud(spec)) ||
 			 (spec.HasCallout && IsCalloutTool(_annotTool))))
 		{
 			RememberAnnotationDrawingCommand(_annotTool);
@@ -2626,6 +2658,7 @@ public sealed partial class MainWindow
 
 	private bool TryHandleAnnotationDrawingEnter()
 	{
+		if (EditingReview?.Aligning == true) return false;
 		if (AnnotationDrawingCommandBlocked())
 		{
 			return false;
@@ -2646,7 +2679,7 @@ public sealed partial class MainWindow
 				return false;
 			}
 			RememberAnnotationDrawingCommand(_annotTool);
-			if (_annotTool == CloudCalloutTool && _calloutCloudReady)
+			if (CloudCalloutActive && _calloutCloudReady)
 				return true;
 			if (MultiPointAnnotationActive)
 			{

@@ -511,6 +511,16 @@
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="MenuReviewSplit" Tag="Split" Click="DrawingReview_Click" />
+                    <MenuFlyoutItem x:Name="MenuReviewLens" Tag="Lens" Click="DrawingReview_Click" />
+                    <MenuFlyoutItem x:Name="MenuReviewOverlay" Tag="Overlay" Click="DrawingReview_Click" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="MenuLayerOn" Tag="all-on" Click="LayerTool_Click" />
+                    <MenuFlyoutItem x:Name="MenuLayerOff" Tag="all-off" Click="LayerTool_Click" />
+                    <MenuFlyoutItem x:Name="MenuLayerHide" Tag="layer-hide" Click="LayerTool_Click" />
+                    <MenuFlyoutItem x:Name="MenuLayerIsolate" Tag="layer-isolate" Click="LayerTool_Click" />
+                    <MenuFlyoutItem x:Name="MenuLayerTint" Tag="layer-tint" Click="LayerTool_Click" />
+                    <MenuFlyoutSeparator />
                     <MenuFlyoutItem x:Name="MenuConvertShx" Click="MenuConvertShx_Click" Loaded="FlattenCommand_Loaded">
                         <MenuFlyoutItem.Text><loc:TextExtension Key="S_0a15c57d57b2" /></MenuFlyoutItem.Text>
                         <MenuFlyoutItem.Icon>
@@ -542,6 +552,7 @@
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="CmdMenuMigrateAnnotations" Click="MenuMigrateAnnotations_Click" />
                     <MenuFlyoutSubItem x:Name="MenuFlattenScopes">
                         <MenuFlyoutSubItem.Text><loc:TextExtension Key="S_79502915fad3" /></MenuFlyoutSubItem.Text>
                         <MenuFlyoutItem x:Name="CmdMenuFlattenPage" Click="MenuFlattenPage_Click" Loaded="FlattenCommand_Loaded">
@@ -1390,6 +1401,12 @@
                         </AutomationProperties.Name>
                         <loc:TextExtension Key="S_8c957c7346fb" />
                     </Button>
+                    <Button x:Name="BtnReviewSplit" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="Split" Click="DrawingReview_Click" />
+                    <Button x:Name="BtnReviewLens" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="Lens" Click="DrawingReview_Click" />
+                    <Button x:Name="BtnReviewOverlay" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="Overlay" Click="DrawingReview_Click" />
                     <Button x:Name="BtnConvertShx" Width="30" Height="28" MinHeight="28" Padding="0"
                             Foreground="{ThemeResource PanelFg}" IsEnabled="False" Click="MenuConvertShx_Click">
                         <ToolTipService.ToolTip><loc:TextExtension Key="S_0a15c57d57b2" /></ToolTipService.ToolTip>
@@ -1404,8 +1421,23 @@
                     </Button>
                 </local:ToolbarFlowPanel>
             </ScrollViewer>
+            <ScrollViewer x:Name="LayerToolbarScroll" HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled">
+                <local:ToolbarFlowPanel x:Name="LayerToolbar" Padding="3,0,3,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="BtnLayerOn" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="all-on" Click="LayerTool_Click" />
+                    <Button x:Name="BtnLayerOff" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="all-off" Click="LayerTool_Click" />
+                    <ToggleButton x:Name="BtnLayerHide" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="layer-hide" Click="LayerTool_Click" />
+                    <ToggleButton x:Name="BtnLayerIsolate" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="layer-isolate" Click="LayerTool_Click" />
+                    <ToggleButton x:Name="BtnLayerTint" Width="30" Height="28" MinHeight="28" Padding="0"
+                            Foreground="{ThemeResource PanelFg}" Tag="layer-tint" Click="LayerTool_Click" />
+                </local:ToolbarFlowPanel>
+            </ScrollViewer>
         </StackPanel>
-        <Grid
+        <local:CursorHost
             x:Name="DocumentWorkspace"
             Grid.Row="4"
             SizeChanged="DocumentWorkspace_SizeChanged">
@@ -1558,6 +1590,12 @@
                     </local:CursorHost>
                 </Grid>
             </ScrollViewer>
+            <Canvas
+                x:Name="CrosshairLayer"
+                Grid.Column="2"
+                IsHitTestVisible="False"
+                UseLayoutRounding="False"
+                AutomationProperties.AccessibilityView="Raw" />
             <Border
                 x:Name="OverlayFrame"
                 Grid.Column="2"
@@ -2115,11 +2153,31 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <StackPanel Spacing="4">
-                                <TextBlock Style="{StaticResource UiBodyStrongTextBlockStyle}">
-                                    <TextBlock.Text>
-                                        <loc:TextExtension Key="S_852800f0bc4d" />
-                                    </TextBlock.Text>
-                                </TextBlock>
+                                <Grid ColumnSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource UiBodyStrongTextBlockStyle}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Text>
+                                            <loc:TextExtension Key="S_852800f0bc4d" />
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                    <ToggleSwitch x:Name="LayerPageOnly" Grid.Column="1"
+                                                  MinWidth="0" Margin="0,-4,0,-4" IsOn="True"
+                                                  Toggled="LayerPageOnly_Toggled">
+                                        <AutomationProperties.Name>
+                                            <loc:TextExtension Key="S_f15831946333" />
+                                        </AutomationProperties.Name>
+                                        <ToggleSwitch.OnContent>
+                                            <loc:TextExtension Key="S_f15831946333" />
+                                        </ToggleSwitch.OnContent>
+                                        <ToggleSwitch.OffContent>
+                                            <loc:TextExtension Key="S_f15831946333" />
+                                        </ToggleSwitch.OffContent>
+                                    </ToggleSwitch>
+                                </Grid>
                                 <TextBlock
                                     x:Name="LayerMessage"
                                     Opacity="0.75"
@@ -2174,26 +2232,47 @@
                                         Click="LayerMerge_Click">
                                         <loc:TextExtension Key="S_966eb22183d2" />
                                     </Button>
+                                    <Button
+                                        x:Name="LayerColorButton"
+                                        Padding="8,3,8,3"
+                                        Click="LayerColor_Click">
+                                        <loc:TextExtension Key="S_7c75bfac41c6" />
+                                    </Button>
                                 </local:ToolbarFlowPanel>
-                                <Button
-                                    x:Name="LayerColorButton"
-                                    Padding="8,3,8,3"
-                                    Click="LayerColor_Click">
-                                    <loc:TextExtension Key="S_7c75bfac41c6" />
-                                </Button>
+                                <TextBox x:Name="LayerSearchBox" MinHeight="28" Padding="7,3,7,3"
+                                         FontSize="{StaticResource UiCompactFontSize}" IsEnabled="False"
+                                         TextChanged="LayerSearchBox_TextChanged">
+                                    <TextBox.PlaceholderText>
+                                        <loc:TextExtension Key="S_97e3571be8bc" />
+                                    </TextBox.PlaceholderText>
+                                    <AutomationProperties.Name>
+                                        <loc:TextExtension Key="S_97e3571be8bc" />
+                                    </AutomationProperties.Name>
+                                </TextBox>
                             </StackPanel>
                             <ScrollViewer
                                 x:Name="LayerListScroll"
                                 Grid.Row="1"
-                                Margin="0,6,0,6"
+                                Background="{ThemeResource CardBg}"
+                                BorderBrush="{ThemeResource CardBorder}"
+                                BorderThickness="1"
+                                Padding="3,2,0,2"
+                                Margin="0,4,0,4"
                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                 ScrollViewer.HorizontalScrollMode="Disabled"
                                 ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <StackPanel
                                     x:Name="LayerRows"
                                     Padding="{StaticResource SidePanelScrollContentPadding}"
-                                    Spacing="2" />
+                                    Spacing="1" />
                             </ScrollViewer>
+                            <TextBlock x:Name="LayerSearchEmpty" Grid.Row="1" Margin="10,12,10,0"
+                                       Style="{StaticResource UiCaptionTextBlockStyle}"
+                                       VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed">
+                                <TextBlock.Text>
+                                    <loc:TextExtension Key="S_761bfe2b6e91" />
+                                </TextBlock.Text>
+                            </TextBlock>
                             <TextBlock
                                 Grid.Row="2"
                                 Opacity="0.65"
@@ -2765,6 +2844,7 @@
                                     <Setter Property="Padding" Value="8,3,24,3" />
                                 </Style>
                                 <Style TargetType="NumberBox">
+                                    <Setter Property="SpinButtonPlacementMode" Value="Hidden" />
                                     <Setter Property="MinHeight" Value="28" />
                                     <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
                                 </Style>
@@ -2949,7 +3029,6 @@
                                                     ValueChanged="PropImageScale_Changed"
                                                     Maximum="100000"
                                                     Minimum="0.1"
-                                                    SpinButtonPlacementMode="Compact"
                                                     Value="100">
                                                     <NumberBox.Header>
                                                         <loc:TextExtension Key="S_6f09701ec5d8" />
@@ -3040,14 +3119,13 @@
                                                         ValueChanged="PropTextSize_Changed"
                                                         Maximum="288"
                                                         Minimum="4"
-                                                        SpinButtonPlacementMode="Compact"
                                                         Value="14">
                                                         <NumberBox.Header>
                                                             <loc:TextExtension Key="S_ade5806816d4" />
                                                         </NumberBox.Header>
                                                     </NumberBox>
                                                     <NumberBox x:Name="PropTextRotation" Grid.Column="1" MinWidth="0"
-                                                        HorizontalAlignment="Stretch" SpinButtonPlacementMode="Compact"
+                                                        HorizontalAlignment="Stretch"
                                                         SmallChange="1" LargeChange="15" ValueChanged="PropTextRotation_Changed">
                                                         <NumberBox.Header>
                                                             <loc:TextExtension Key="S_98eeb3717a1b" />
@@ -3290,6 +3368,10 @@
                                             </StackPanel>
                                         </StackPanel>
                                         <StackPanel x:Name="PropCommonActions" Spacing="3" Visibility="Collapsed">
+                                            <TextBlock x:Name="PropIssueLabel" Style="{StaticResource PropCaptionTextBlockStyle}" />
+                                            <TextBlock x:Name="PropIssueSummary" MaxLines="3" TextWrapping="Wrap"
+                                                       TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                                            <Button x:Name="PropDiscussion" HorizontalAlignment="Stretch" Click="PropDiscussion_Click" />
                                             <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}">
                                                 <TextBlock.Text>
                                                     <loc:TextExtension Key="S_daede9881787" />
@@ -3448,6 +3530,8 @@
                                 <loc:TextExtension Key="S_fb3699d3c618" />
                             </ToolTipService.ToolTip>
                         </ToggleButton>
+                        <ToggleButton x:Name="TglAnnotRectCloud" Width="30" Click="AnnotTool_Click"
+                                      Content="▭" Tag="rectcloud" />
                         <ToggleButton
                             x:Name="TglAnnotText"
                             Width="30"
@@ -3473,6 +3557,8 @@
                             Click="AnnotTool_Click"
                             Content="☁"
                             Tag="cloudcallout" />
+                        <ToggleButton x:Name="TglAnnotRectCloudCallout" Width="30" Click="AnnotTool_Click"
+                                      Content="▭+" Tag="rectcloudcallout" />
                         <Border
                             Height="1"
                             Margin="2,2,2,2"
@@ -3913,7 +3999,7 @@
                     </TextBlock>
                 </StackPanel>
             </Border>
-        </Grid>
+        </local:CursorHost>
         <Border
             Grid.Row="2"
             Height="1"
@@ -4134,6 +4220,22 @@
                                 <loc:TextExtension Key="S_7bd96f1384af" />
                             </ToolTipService.ToolTip>
                             <loc:TextExtension Key="S_6180d0ae5021" />
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="TglCrosshair"
+                            Width="30"
+                            Height="28"
+                            MinWidth="0"
+                            MinHeight="0"
+                            Padding="0"
+                            Click="Crosshair_Click">
+                            <AutomationProperties.Name>
+                                <loc:TextExtension Key="S_8cb5e5e6da3e" />
+                            </AutomationProperties.Name>
+                            <ToolTipService.ToolTip>
+                                <loc:TextExtension Key="S_ddadd2d701fe" />
+                            </ToolTipService.ToolTip>
+                            <loc:TextExtension Key="S_8cb5e5e6da3e" />
                         </ToggleButton>
                         <ToggleButton
                             x:Name="TglContentSnap"

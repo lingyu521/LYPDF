@@ -92,3 +92,15 @@ Win11 验证　改为 Win32 候选格式查询后，在两组各 209 条批注�
 ### beta.3 可配置的阅读器快捷键
 
 [阅读器快捷键](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Navigation/MainWindow.Shortcuts.cs) 通过稳定的命令 ID 协调菜单文本、按键和设置。设置页在草稿中录入，保存时只将偏离默认值的映射写入 ViewerPreferences，空串表示清除。已占用的键需要先释放。损坏的绑定回退到可用默认值。保留编辑控件与表格的剪贴板、输入法、取消和删除等上下文命令。页面导航键先经预览阶段分发，其他命令使用 WinUI 加速键。旧的适合宽度与标签切换共用 Ctrl+1，格式刷与染色共用 Ctrl+Shift+C。现在用 Alt+1 至 Alt+9 切换标签，Ctrl+Alt+C 打开染色。
+
+### beta.7 内测 · 图层工具与拍图入口
+
+图层操作以独立的 Layers 工具栏注册。沿用 ToolbarLayout 的旧版补全逻辑，在原布局缺少此 ID 时添加一次，保留其他工具栏的位置。三种拍图方式复用图纸工具栏。八条命令统一从「图纸」菜单和快捷键配置分发。点选命令复用阅读器的单次绘图状态，切换页面后重新换算指针坐标，避开绘图吸附和批注拖动。空白处保留点选状态，Esc 可以退出。
+
+初版拍图使用当前窗口的对话框和两块画布。此处的对话框决策已由 [ADR-0023](0023-editable-drawing-review.md) 替代。三种模式现在共用主阅读区和编辑工具。两个独立进程需跨进程同步位置、传输未保存内容和控制来源生存期。共用窗口可直接复用快照、主题、选页和窗口关闭流程。V 在局部透视中按下生效、松开恢复，窗口失活时清除按下状态。图层命令的保存边界见 [ADR-0004](0004-document-transactions-and-recovery.md)。
+
+### beta.7 内测 · 阅读区十字线
+
+[阅读区指针辅助线](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Drawings/MainWindow.Crosshair.cs) 在文档视口上方单独绘制，不接收命中，保留批注工具的按键处理。十字中心的空心拾取框随十字线一起着色，边长按屏幕逻辑像素设置，独立于 PDF 缩放。长度为 100% 时十字线贯穿当前视口。缩短时以指针为中心，横、竖线分别按视口宽、高的百分比计算，每臂至少伸出拾取框 4 DIP。仅当十字线实际可见时，阅读区和页面使用透明指针资源 4105，避免原生箭头遮住交点。离开、失焦、拖动平移或输入文字时恢复原指针。已有 4101 至 4104 资源保留，新增资源可用 [校验脚本](../../scripts/crosshair_cursor.py) 复核。阅读区观察已处理的指针事件，移动时只平移已有的线条，避开 PDF 栅格化和批注图层重建。辅助线不会进入打印、保存和扁平化。窗口失焦、指针移出或关闭显示时隐藏。
+
+ViewerPreferences 保存四个可选字段。CrosshairVisible 默认 false，CrosshairColor 为不透明 ARGB 无符号整数，默认红色 #FF0000。CrosshairLengthPercent 为 1 至 100 的整数，默认 100。CrosshairBoxSize 为 2 至 40 的整数，默认 10。未记录长度的旧版配置中，原默认值 #007C97 随升级改为红色，其他已有颜色保留。新版明确选择的 #007C97 同样保留。设置作用于阅读器全部标签页，窗口重新激活时读取最新值。右键状态按钮打开[十字线设置](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Drawings/MainWindow.CrosshairSettings.cs)。尺寸、颜色与预览共用一个对话框，恢复默认只改草稿，确认后一起保存。保留 GridVisible、GridSpacingMillimetres 与 GridSnapEnabled 各自的语义。拍图坐标与显示规则见 [ADR-0023](0023-editable-drawing-review.md)。

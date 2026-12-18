@@ -410,6 +410,7 @@ public sealed partial class MainWindow
 			double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
 			AppWindow.Resize(new SizeInt32((int)(1280.0 * scale), (int)(820.0 * scale)));
 			await Settle();
+			LayerPageOnly.IsOn = false;
 			SelectPanelTab(4);
 			await RegionWaitAsync(() => _panelLayers.Count == 43 && LayerRows.Children.Count == 43, "43 fixture layers");
 			List<PdfLayer> native;
@@ -2037,6 +2038,7 @@ public sealed partial class MainWindow
 
 	private async Task VerifyReaderLayersAsync()
 	{
+		LayerPageOnly.IsOn = false;
 		SelectPanelTab(4);
 		await RegionWaitAsync(() => LayerRows.Children.Count == 5, "layers populated");
 		PdfDocument doc = _doc;

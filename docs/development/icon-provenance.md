@@ -1,8 +1,14 @@
 # 运行时 SVG 来源与复验
 
-2026-12-17，适用于 Windows 测试版 1.0.0-beta.6。运行时目录为 `Resources/Icons`。WinUI 用键名读取 SVG，并将 `currentColor` 替换为主题前景色。
+2026-12-18，适用于 Windows 测试版 1.0.0-beta.7。运行时目录为 `Resources/Icons`。WinUI 用键名读取 SVG，并将 `currentColor` 替换为主题前景色。
 
 [逐项清单](icon-evidence.json)记录运行文件及其 SHA-256、采用或修改方式、来源键、文字许可位置及原件 SHA-256。上游 URL 固定到提交。54 份上游原件均按固定提交向对应 GitHub 仓库核对 Git blob 身份并记录。核查范围限于运行时 SVG，不覆盖应用、文件关联和预览用的 ICO、PNG、字体或其他 UI 资源。清单不能替代权利人授权或整体许可评估。四套应用和 PDF 文件关联 ICO 及 PNG 的项目方分发权已由权利人于 2026-12-12 确认，详见[产品图标声明](../legal/THIRD-PARTY-NOTICES.md)。
+
+## beta.7 拍图、矩形云线与矩形云线引注
+
+本版共 107 份运行时 SVG，其中 43 份为项目图形。DrawingCrosshair 使用中心方框和四段细线表示十字线，由项目在 24 单位画布上绘制，采用 GPL-3.0-only。图层工具的 LayerOn、LayerOff、LayerHide、LayerIsolate、LayerTint 为项目自行绘制的矢量原件，采用 GPL-3.0-only。拍图工具的 ReviewSplit、ReviewLens、ReviewOverlay 独立绘制于 24 单位画布，分别以双窗、圆形透镜及三层图纸标识，均采用 GPL-3.0-only。
+
+新绘制的 `RectCloud.svg` 以云弧围合矩形，内侧的两个角标指示对角点。`RectCloudCallout.svg` 用折线连接云弧和文字框。两份 SVG 均为项目原件，采用 GPL-3.0-only。
 
 ## beta.6 新增的 SHX 图标
 

@@ -27,6 +27,8 @@ public static class AnnotationClipboard
 
 	public const int MaxRasterBytes = 67108864;
 
+	internal static bool SupportsCopy(AnnotSpec item) => Types.Contains(item.Type);
+
 	private static readonly HashSet<string> Types = new HashSet<string>(StringComparer.Ordinal)
 	{
 		"rect", "ellipse", "line", "polyline", "polygon", "pen", "text", "reply", "highlight", "underline",
@@ -358,19 +360,24 @@ public static class AnnotationClipboard
 		return items;
 	}
 
-	private static List<AnnotSpec> AssignCopyIdentifiers(List<AnnotSpec> items, DateTime created)
+	internal static List<AnnotSpec> AssignCopyIdentifiers(List<AnnotSpec> items, DateTime? created)
 	{
 		Dictionary<string, string> ids = items.ToDictionary(item => item.Id, _ => Guid.NewGuid().ToString());
 		Dictionary<string, string> groups = items.Where(item => !string.IsNullOrWhiteSpace(item.GroupId))
 			.Select(item => item.GroupId!).Distinct(StringComparer.Ordinal)
-			.ToDictionary(id => id, _ => Guid.NewGuid().ToString(), StringComparer.Ordinal);
+			.ToDictionary(id => id, id => !created.HasValue && id.StartsWith(RevuMarkupInterop.GroupPrefix, StringComparison.Ordinal) &&
+				ids.TryGetValue(id[RevuMarkupInterop.GroupPrefix.Length..], out var root)
+					? RevuMarkupInterop.GroupPrefix + root : Guid.NewGuid().ToString(), StringComparer.Ordinal);
 		foreach (AnnotSpec item in items)
 		{
 			item.Id = ids[item.Id];
 			item.ParentId = item.ParentId != null && ids.TryGetValue(item.ParentId, out string? parent) ? parent : null;
 			item.GroupId = !string.IsNullOrWhiteSpace(item.GroupId) ? groups[item.GroupId] : null;
-			item.Created = created;
-			item.Locked = false;
+			if (created.HasValue)
+			{
+				if (item.Type != "reply") item.Created = created.Value;
+				item.Locked = false;
+			}
 		}
 		return items;
 	}

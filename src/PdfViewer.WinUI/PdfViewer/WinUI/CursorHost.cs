@@ -5,6 +5,8 @@ namespace PdfViewer.WinUI;
 
 public sealed class CursorHost : Grid
 {
+	internal InputCursor? CurrentCursor => ProtectedCursor;
+
 	public void SetCursor(InputCursor? cursor)
 	{
 		ProtectedCursor = cursor;

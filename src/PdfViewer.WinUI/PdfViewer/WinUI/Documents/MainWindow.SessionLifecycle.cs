@@ -152,6 +152,11 @@ public sealed partial class MainWindow
 
 	private async Task<bool> OpenPdfCoreAsync(string? path, Func<PdfDocument> load, bool forceReload, bool assemblyOutput, ReliabilityDiagnostics.Operation? operation, bool fromRecent = false, StartupPdfRead? startup = null)
 	{
+		if (EditingReview is { Opening:false } review)
+		{
+			review.Close();
+			if (review.Mounted) return false;
+		}
 		await WaitForColorApplyAsync();
 		if (!assemblyOutput)
 		{
@@ -408,6 +413,7 @@ public sealed partial class MainWindow
 		{
 			return;
 		}
+		EditingReview?.Close(true);
 		if (_embeddedImageTarget?.Session == s)
 		{
 			ClearEmbeddedImageContext();

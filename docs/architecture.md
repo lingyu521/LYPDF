@@ -1,6 +1,6 @@
 # LYPDF 主线架构
 
-适用于 Windows x64 的 1.0.0-beta.6 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
+适用于 Windows x64 的 1.0.0-beta.7 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
 
 ## 工程边界
 
@@ -30,6 +30,10 @@
 5. 常规另存批注也写副本，成功才标记保存点；保留批注继续编辑。PV_Spec 可恢复中性模型，NM 定义 Id upsert，未知外部批注不由读入器接管。
 6. 每会话独立撤销历史；dirty 使用修订身份及非空页批注指纹。颜色处理的撤销只恢复内存，不能隐式写盘。
 7. 关闭窗口先停调度、使代际过期、异步等待 native 门并释放，再关闭 Dispatcher。
+
+## 拍图和图层
+
+[拍图工作区](../src/PdfViewer.WinUI/PdfViewer/WinUI/Drawings/MainWindow.DrawingReviewWorkspace.cs) 在主阅读区内把原有编辑器接到当前侧，复用对应标签的批注、撤销与保存。两张图映射到同一纸面坐标，切换编辑侧保留对齐位置，详见 [ADR-0023](adr/0023-editable-drawing-review.md)。临时显隐只作用于各自的副本。两侧依次通过 [原生串行门](adr/0003-serial-rendering-and-tiles.md) 绘制。图层工具栏在活动文档上使用[对象命中](../src/PdfViewer.Core/PdfViewer/LayerObjectPicker.cs)和原有的可撤销编辑。选中对象的临时句柄禁止跨越门的作用域。工具栏位置沿用原有布局版本。
 
 ## 验证与演进
 

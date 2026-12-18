@@ -294,8 +294,7 @@
                             x:Name="SettingsPanelWidth"
                             Maximum="3000"
                             Minimum="260"
-                            SmallChange="20"
-                            SpinButtonPlacementMode="Compact">
+                            SmallChange="20">
                             <NumberBox.Header>
                                 <loc:TextExtension Key="S_c2c5d5a9f510" />
                             </NumberBox.Header>
@@ -304,8 +303,7 @@
                             x:Name="SettingsThumbSize"
                             Maximum="400"
                             Minimum="80"
-                            SmallChange="20"
-                            SpinButtonPlacementMode="Compact">
+                            SmallChange="20">
                             <NumberBox.Header>
                                 <loc:TextExtension Key="S_f0775064c564" />
                             </NumberBox.Header>

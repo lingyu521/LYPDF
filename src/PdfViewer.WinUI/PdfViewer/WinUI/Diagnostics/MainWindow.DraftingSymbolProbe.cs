@@ -252,7 +252,7 @@ public sealed partial class MainWindow
 		MenuSnapContent.IsChecked = _gridSnapEnabled = _orthoEnabled = false;
 		const uint ink = 0xffff007f;
 		static bool StockShape(AnnotSpec a) => a.Color == ink && a.HatchColor == ink && a.FillColor == 0 &&
-			a.FillStyle == FillStyles.Hatch && a.FillLineWidth == HatchPatternOps.FineWidth && a.Thickness == AnnotSpec.DefaultStrokePoints;
+			a.FillStyle == FillStyles.Hatch && a.FillLineWidth == HatchPatternOps.StandardWidth && a.Thickness == AnnotSpec.DefaultStrokePoints;
 		RegionCheck(AciPalette.FindIndex(ink) == 230 && _annotStroke == ink, "ACI 230 pen");
 		AnnotTool_Click(TglAnnotRect, new RoutedEventArgs());
 		AnnotPointerPressed((40, 50));

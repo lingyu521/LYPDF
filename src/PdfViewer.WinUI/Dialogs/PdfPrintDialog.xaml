@@ -94,7 +94,6 @@
                         ValueChanged="Number_Changed"
                         Maximum="99"
                         Minimum="1"
-                        SpinButtonPlacementMode="Compact"
                         Value="1">
                         <NumberBox.Header>
                             <loc:TextExtension Key="S_db9aa2283cc2" />
@@ -134,7 +133,6 @@
                     ValueChanged="Number_Changed"
                     Maximum="1000"
                     Minimum="1"
-                    SpinButtonPlacementMode="Compact"
                     Value="100">
                     <NumberBox.Header>
                         <loc:TextExtension Key="S_28af9eb7d92a" />

@@ -51,6 +51,20 @@ public sealed class ViewerPreferences
 
 	public bool OrthoEnabled { get; set; }
 
+	public bool CrosshairVisible { get; set; }
+
+	public const uint DefaultCrosshairColor = 0xffff0000;
+	public const int DefaultCrosshairLengthPercent = 100;
+	public const int DefaultCrosshairBoxSize = 10;
+	public const int MinCrosshairBoxSize = 2;
+	public const int MaxCrosshairBoxSize = 40;
+
+	public uint CrosshairColor { get; set; } = DefaultCrosshairColor;
+
+	public int CrosshairLengthPercent { get; set; } = DefaultCrosshairLengthPercent;
+
+	public int CrosshairBoxSize { get; set; } = DefaultCrosshairBoxSize;
+
 	public bool GridVisible { get; set; }
 
 	public bool GridSnapEnabled { get; set; }
@@ -90,6 +104,13 @@ public sealed class ViewerPreferences
 			string text = File.ReadAllText(path ?? FilePath);
 			using var settings = JsonDocument.Parse(text);
 			ViewerPreferences viewerPreferences = settings.RootElement.Deserialize<ViewerPreferences>() ?? new ViewerPreferences();
+			// The first beta.7 preview serialized the teal default with every preference save.
+			// Once the size fields are present, teal is an explicit choice and must survive.
+			if (!settings.RootElement.TryGetProperty(nameof(CrosshairLengthPercent), out _) &&
+				viewerPreferences.CrosshairColor == 0xff007c97)
+				viewerPreferences.CrosshairColor = DefaultCrosshairColor;
+			viewerPreferences.CrosshairLengthPercent = Math.Clamp(viewerPreferences.CrosshairLengthPercent, 1, 100);
+			viewerPreferences.CrosshairBoxSize = Math.Clamp(viewerPreferences.CrosshairBoxSize, MinCrosshairBoxSize, MaxCrosshairBoxSize);
 			if (!settings.RootElement.TryGetProperty(nameof(MeasurementAreaUnit), out _) && viewerPreferences.MeasurementLengthUnit == "m")
 				viewerPreferences.MeasurementLengthUnit = DefaultMeasurementLengthUnit;
 			if (!double.IsFinite(viewerPreferences.MeasurementGlobalRatio) || viewerPreferences.MeasurementGlobalRatio < 1E-6)

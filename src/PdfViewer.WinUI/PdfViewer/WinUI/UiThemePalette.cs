@@ -17,7 +17,11 @@ internal sealed class UiThemePalette
 	[
 		"AppBg", "PanelBg", "PanelFg", "HeaderBg", "HeaderFg", "PageAreaBg", "CardBg",
 		"Accent", "MutedFg", "DangerFg", "OnAccentFg", "ControlHoverBg", "ControlPressedBg",
-		"DrawingFieldAddBg", "DrawingFieldAddFg", "DrawingFieldAddBorder", "DrawingFieldAddHover", "DrawingFieldAddPressed"
+		"DrawingFieldAddBg", "DrawingFieldAddFg", "DrawingFieldAddBorder", "DrawingFieldAddHover", "DrawingFieldAddPressed",
+		"ReviewSurface", "ReviewDrawer", "ReviewField", "ReviewButton",
+		"ReviewHover", "ReviewPressed", "ReviewEdge", "ReviewInk",
+		"ReviewSelected", "ReviewSelectedHover", "ReviewSelectedPressed", "ReviewOnSelected",
+		"ReviewFocus"
 	];
 
 	private readonly Dictionary<string, (Border Source, SolidColorBrush Brush)> _entries;

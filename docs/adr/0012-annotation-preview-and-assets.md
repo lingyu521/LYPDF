@@ -449,3 +449,12 @@ Revu 的填充高亮使用批注顶层的 `/BM /Multiply`。复现时，增量�
 - WinUI 嵌入图案选择项在属性刷新时复用。避免移除选中项引起的窗口退出。独立于填充透明度修改高亮，沿用现有样式撤销事务。
 
 Windows 11 使用 Revu 20.2.40.33 脚本引擎在测试页生成高亮与普通的矩形、椭圆、多边形和带底色的斜线填充。用 [窗口测试](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.RevuFillProbe.cs) 逐个反选，验证撤销、重做和保存重开。Revu 脚本重新设置八个图形的线宽后核对标记、底线像素及 LYPDF 回读。另验证旧快照冲突、Revu 重绘旧文件和工程图副本。使用脚本引擎进行 Revu 侧验证，未检查 Revu 桌面复选框。测试入口使用文档命令自检，设置 LYPDF_REVU_FILL_PROBE 为 1，并按测试页可编辑填充顺序传入 LYPDF_REVU_FILL_STATES（1 为高亮，0 为普通）。目录中放置名为 markup-source.pdf 的独立副本。
+
+### beta.7 内测 · 跨文档批注与问题描述
+
+- [迁移计划](../../src/PdfViewer.Core/PdfViewer/Annotations/AnnotationMigration.cs) 支持实际页码、[图号](0010-shared-drawing-frame-contract.md)和自定义等长范围。单个目标页只接受一个来源，避免多次写入同一页。按组筛选类型及原批注作者，回复跟随其父项。跳过只读原生对象、不完整组、带未接管外部子项的批注和页面比例记录，不擅自转换或扁平化。以可见区域右下角为基准按纸面尺寸变换，预检显示可能越界的页。
+- [批注清单及讨论](../../src/PdfViewer.WinUI/PdfViewer/WinUI/MainWindow.cs) 支持首条回复、独立编辑问题、按作者和时间显示回复。符号组的标签仍由符号编辑器管理。文本框、引线文本框与云线引注使用图面原文。已有讨论沿用 [ADR-0004](0004-document-transactions-and-recovery.md) 的保存和撤销。
+- 批注工具箱及菜单分别增加矩形云线、矩形云线引注。与矩形共用两次对角点选取和吸附，第二点后引注进入放置文字框的步骤。预览显示实际云弧。保留自由绘制与 Ctrl 拖动。两项命令复用原有矩形云线和文字引注结构，不保存新的 PDF 批注子类型。
+- 清单统一显示问题描述，按当前语言的标题实测宽度和排序标志预留列宽。侧栏尺寸变化时仍保留最小值。Windows 11 合成样张验收覆盖两种新增工具、原自由绘制与 Ctrl 拖动、引注留白、撤销重做、保存重开及 13 个清单标题。参见[矩形云线及清单验证](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.RectangularCloudProbe.cs)。
+- 内置填充新建默认图案线宽统一为标准档 0.8，包括矩形和多边形。切换图案时保留用户主动选择的自定义档。校准线宽继续用于解读已嵌入的 PDF 图案，不再用于覆盖新建时的标准档。图案线宽与批注轮廓的毫米值相互独立。
+- 回归入口为 [迁移单元测试](../../src/PdfViewer.Tests/AnnotationMigrationTests.cs) 和 [Win11 合成双文档测试](../../scripts/test-annotation-migration.ps1)。

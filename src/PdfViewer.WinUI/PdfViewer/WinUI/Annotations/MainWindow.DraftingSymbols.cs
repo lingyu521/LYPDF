@@ -524,19 +524,17 @@ public sealed partial class MainWindow
 		}
 		var length = new NumberBox { Header = model.Tool.FireDoor ? DraftText("门洞宽度（纸面 mm）","Door width on paper (mm)")
 			: DraftText("两点距离（纸面 mm）","Span on paper (mm)"),
-			Minimum = 1, Maximum = 100000, SmallChange = 1, LargeChange = 10, Value = model.Millimetres,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+			Minimum = 1, Maximum = 100000, SmallChange = 1, LargeChange = 10, Value = model.Millimetres };
 		if (model.Tool.Variable) form.Children.Add(length);
 		double initialAngle = Math.Round(model.FacingDegrees,6);
 		var direction = new NumberBox { Header = model.Tool.Kind == DraftKind.North
 			? DraftText("指北方向（顺时针 °）","North clockwise (°)")
 			: model.Tool.FireDoor ? DraftText("旋转角度（向右为 0°，顺时针）","Rotation (° clockwise from right)")
 			: DraftText("旋转角度（向上为 0°，顺时针）","Rotation (° clockwise from up)"),
-			Minimum = -360, Maximum = 360, Value = initialAngle, SmallChange = model.Tool.Rotatable ? 15 : 5,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+			Minimum = -360, Maximum = 360, Value = initialAngle, SmallChange = model.Tool.Rotatable ? 15 : 5 };
 		if (model.Tool.Kind == DraftKind.North || model.Tool.Rotatable) form.Children.Add(direction);
 		var size = new NumberBox { Header = DraftText("符号大小（%）","Symbol size (%)"), Minimum = DraftingSymbols.MinScale*100, Maximum = DraftingSymbols.MaxScale*100,
-			SmallChange = 10, Value = model.Scale * 100, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
+			SmallChange = 10, Value = model.Scale * 100 };
 		form.Children.Add(size);
 		// A size step always uses the unrounded original span or the last manual distance.
 		// Thus stepping 100 -> 110 -> 120 -> 100 cannot accumulate whole-mm rounding.

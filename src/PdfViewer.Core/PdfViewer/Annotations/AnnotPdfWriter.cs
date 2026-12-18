@@ -310,10 +310,12 @@ public static partial class AnnotPdfWriter
 		if (a.PageMeasurementScale == null && !string.IsNullOrEmpty(a.Author) &&
 			PdfiumNative.FPDFAnnot_SetStringValue(an, "T", a.Author) == 0)
 			throw new IOException("Cannot write the PDF annotation author.");
-		if (!string.IsNullOrEmpty(a.Note))
-		{
-			PdfiumNative.FPDFAnnot_SetStringValue(an, "Contents", a.Note);
-		}
+		// FreeText, measurements and replies supply their own standard contents below.
+		string? contents = a.IssueDescription ?? a.Note;
+		if ((!string.IsNullOrEmpty(contents) || a.IssueDescription != null) &&
+			a.Type is not ("text" or "reply") && a.Measurement == null && a.PageMeasurementScale == null &&
+			PdfiumNative.FPDFAnnot_SetStringValue(an, "Contents", contents ?? "") == 0)
+			throw new IOException("Cannot write the PDF annotation description.");
 		string subject = a.Subject ?? AnnotationAppearanceInterop.DefaultSubject(a);
 		if (a.PageMeasurementScale == null && PdfiumNative.FPDFAnnot_SetStringValue(an, "Subj", subject) == 0)
 			throw new IOException("Cannot write the PDF annotation subject.");

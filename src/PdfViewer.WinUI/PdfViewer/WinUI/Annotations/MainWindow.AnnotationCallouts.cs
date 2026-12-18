@@ -16,13 +16,16 @@ public sealed partial class MainWindow
 {
 	private const string ArrowCalloutTool = "callout";
 	private const string CloudCalloutTool = "cloudcallout";
+	private const string RectCloudCalloutTool = "rectcloudcallout";
+	private bool CloudCalloutActive => _annotTool is CloudCalloutTool or RectCloudCalloutTool;
+	private bool PickingRectCloudCallout => _annotTool == RectCloudCalloutTool && !_calloutCloudReady && _inlineTextEditor == null;
 	private Canvas? _inlineCalloutVisual;
 	private bool _calloutCloudReady;
 
 	private bool CloudCalloutPickingVertices =>
 		_annotTool == CloudCalloutTool && !_annotDragging && !_calloutCloudReady && _inlineTextEditor == null;
 
-	private static bool IsCalloutTool(string? tool) => tool is ArrowCalloutTool or CloudCalloutTool;
+	private static bool IsCalloutTool(string? tool) => tool is ArrowCalloutTool or CloudCalloutTool or RectCloudCalloutTool;
 
 	private static AnnotSpec PrepareCalloutWrite(AnnotSpec spec)
 	{
@@ -37,7 +40,7 @@ public sealed partial class MainWindow
 		return prepared;
 	}
 
-	private string CalloutPrompt() => _annotTool == CloudCalloutTool
+	private string CalloutPrompt() => PickingRectCloudCallout ? TwoPointDrawingPrompt() : CloudCalloutActive
 		? _calloutCloudReady ? UiText.L("点击文字框位置")
 			: UiText.L("逐点绘制云线，按 Enter 闭合。按住 Ctrl 可拖出矩形云线")
 		: _polyPts.Count == 0 ? UiText.L("点击引线指向的位置，按 Esc 取消") : UiText.L("点击文字框位置");
@@ -75,8 +78,18 @@ public sealed partial class MainWindow
 		if (Math.Abs(point.X - _annotFrom.X) >= AnnotationCalloutGeometry.MinimumCloudSide &&
 			Math.Abs(point.Y - _annotFrom.Y) >= AnnotationCalloutGeometry.MinimumCloudSide)
 		{
+			_polyPts.Clear();
 			_polyPts.AddRange([_annotFrom, point]);
 			_calloutCloudReady = true;
+			_polyHasHover = false;
+			_multiPointRawHover = null;
+			RefreshMultiPointPreview();
+		}
+		else if (PickingRectCloudCallout)
+		{
+			_polyPts.RemoveAt(1);
+			TxtStatus.Text = DraftText("云线范围过小，请重新单击对角。", "Cloud too small. Pick the opposite corner again.");
+			return;
 		}
 		PreviewCallout(point);
 		TxtStatus.Text = CalloutPrompt();
@@ -99,7 +112,7 @@ public sealed partial class MainWindow
 
 	private AnnotSpec BuildCallout(PdfPoint attach)
 	{
-		bool cloud = _annotTool == CloudCalloutTool;
+		bool cloud = CloudCalloutActive;
 		const double width = 150, height = 38;
 		double rotation = -((_doc?.GetPageRotation(_page) ?? 0) * 90 + NormRot());
 		var spec = new AnnotSpec
@@ -133,7 +146,7 @@ public sealed partial class MainWindow
 		StampGhostLayer.Children.Clear();
 		StampGhostLayer.RenderTransform = AnnotLayer.RenderTransform;
 		StampGhostLayer.Opacity = 0.65;
-		bool cloud = _annotTool == CloudCalloutTool;
+		bool cloud = CloudCalloutActive;
 		if (_polyPts.Count != 0 && (!cloud || _calloutCloudReady))
 		{
 			var spec = BuildCallout(hover);
@@ -145,13 +158,18 @@ public sealed partial class MainWindow
 		if (cloud && _annotDragging)
 		{
 			_annotTo = hover;
-			var preview = new AnnotSpec
-			{
-				Type = "rect", Pts = [_annotFrom, hover], LineStyle = LineStyles.RevisionCloud,
-				Color = _annotStroke, Thickness = AnnotSpec.DefaultStrokePoints
-			};
-			DrawCalloutCloudOutline(StampGhostLayer, preview, RevisionCloudGeometry.Create(preview), 1);
+			PreviewCalloutRectangle(StampGhostLayer, hover, 1);
 		}
+	}
+
+	private void PreviewCalloutRectangle(Canvas layer, PdfPoint opposite, double opacity)
+	{
+		var preview = new AnnotSpec
+		{
+			Type = "rect", Pts = [_annotFrom, opposite], LineStyle = LineStyles.RevisionCloud,
+			Color = _annotStroke, Thickness = AnnotSpec.DefaultStrokePoints
+		};
+		DrawCalloutCloudOutline(layer, preview, RevisionCloudGeometry.Create(preview), opacity);
 	}
 
 	private void DrawCalloutParts(Canvas layer, AnnotSpec spec, double opacity, IReadOnlyList<PdfPoint>? frame = null)

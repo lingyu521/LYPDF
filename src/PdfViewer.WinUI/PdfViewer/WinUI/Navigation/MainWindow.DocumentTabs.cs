@@ -303,6 +303,19 @@ public sealed partial class MainWindow
 		}
 	}
 
+	private static void SetTabDirtyIndicator(TextBlock indicator, bool unsaved)
+	{
+		indicator.Text = unsaved ? "●" : "";
+		indicator.Visibility = unsaved ? Visibility.Visible : Visibility.Collapsed;
+	}
+
+	private void RefreshReviewTabIndicators(TabSession? first, TabSession? second)
+	{
+		foreach (var (session, host) in _tabHosts)
+			if (session == first || session == second)
+				SetTabDirtyIndicator(ReaderXaml.Element<TextBlock>(host, "TabDirtyIndicator"), session.HasUnsavedChanges);
+	}
+
 	private Border BuildTabVisual(TabSession s, bool active)
 	{
 		ElementTheme theme = EffectiveTabTheme();
@@ -321,9 +334,7 @@ public sealed partial class MainWindow
 		}
 		TextBlock dirty = ReaderXaml.Element<TextBlock>(host, "TabDirtyIndicator");
 		dirty.Style = (Style)RootGrid.Resources["TabDirtyDotStyle"];
-		bool unsaved = s.HasUnsavedChanges;
-		dirty.Text = unsaved ? "●" : "";
-		dirty.Visibility = unsaved ? Visibility.Visible : Visibility.Collapsed;
+		SetTabDirtyIndicator(dirty, s.HasUnsavedChanges);
 		Button close = ReaderXaml.Element<Button>(host, "TabClose");
 		close.Style = (Style)RootGrid.Resources["TabCloseButtonStyle"];
 		close.Opacity = active ? 0.85 : 0.55;
@@ -417,6 +428,12 @@ public sealed partial class MainWindow
 	internal async Task ActivateSessionAsync(TabSession? s)
 	{
 		await WaitForColorApplyAsync();
+		if (EditingReview is { Opening:false } review)
+		{
+			if (review.SelectTab(s)) return;
+			review.Close();
+			if (review.Mounted) return;
+		}
 		if (_shutdownRequested || (s != null && !_book.Sessions.Contains(s)))
 			return;
 		if (_viewSession != s)

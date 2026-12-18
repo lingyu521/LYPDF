@@ -59,7 +59,7 @@ public sealed partial class MainWindow
 			AnnoListPanel.SelectedItem = first;
 			RegionCheck(ContextAnnotations(fromList: true).Count == 0 && !_s.HasUnsavedChanges,
 				"native rows are outside the edit and deletion model");
-			AnnoFilterSearch.Text = first.ContentsText;
+			AnnoFilterSearch.Text = first.IssueText;
 			ApplyAnnotationTableFilter();
 			RegionCheck(_annotationRows.Contains(first), "external contents are searchable");
 			AnnoFilterSearch.Text = "";

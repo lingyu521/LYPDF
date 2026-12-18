@@ -260,6 +260,7 @@ public sealed partial class MainWindow
 			return _shutdownTask;
 		}
 		_shutdownRequested = true;
+		EditingReview?.Close(true);
 		UpdatePdfLoadingNotice();
 		_externalAnnotationReadCancel?.Cancel();
 		ForgetBaseRaster();

@@ -3026,6 +3026,7 @@ public sealed partial class MainWindow
 
 	private async Task VerifyLayerToolsAsync()
 	{
+		LayerPageOnly.IsOn = false;
 		SelectPanelTab(4);
 		await RegionWaitAsync(() => _panelLayers.Count == 4 && LayerRows.Children.Count == 4, "layer rows");
 		bool[] visible = _panelLayers.Select((PdfLayer l) => l.Visible).ToArray();

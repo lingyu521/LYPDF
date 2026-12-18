@@ -36,7 +36,7 @@ public sealed class AnnoRow : INotifyPropertyChanged
 
 	public string UnitText { get; set; } = "";
 
-	public string ContentsText { get; set; } = "";
+	public string IssueText { get; set; } = "";
 
 	public System.DateTime? Created { get; set; }
 
@@ -72,7 +72,7 @@ public sealed class AnnoRow : INotifyPropertyChanged
 	{
 		get
 		{
-			if (ReplyCount <= 0)
+			if (External != null)
 			{
 				return Visibility.Collapsed;
 			}
@@ -80,7 +80,7 @@ public sealed class AnnoRow : INotifyPropertyChanged
 		}
 	}
 
-	public string ReplyLabel => UiText.LF($"回复 {ReplyCount}");
+	public string ReplyLabel => ReplyCount == 0 ? UiText.L("回复") : UiText.LF($"回复 {ReplyCount}");
 
 	public string ExpandGlyph
 	{

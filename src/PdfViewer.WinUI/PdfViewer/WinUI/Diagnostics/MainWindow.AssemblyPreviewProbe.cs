@@ -285,6 +285,7 @@ public sealed partial class MainWindow
 				{
 					var expected = new (ButtonBase Button, string Key)[]
 					{
+						(TglCrosshair, "DrawingCrosshair"),
 						(TglGridView, "DrawingGrid"), (TglGridSnap, "DrawingGridSnap"),
 						(BtnGridSettings, "DrawingGridSettings"), (BtnSnapSettings, "ContentSnapSettings")
 					};

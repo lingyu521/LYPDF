@@ -129,7 +129,7 @@ public sealed class AnnotSpec
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public double? FillScaleAt100Percent { get; set; }
 
-	public double FillLineWidth { get; set; } = 0.8;
+	public double FillLineWidth { get; set; } = HatchPatternOps.StandardWidth;
 
 	public double FillDotSize { get; set; } = 1.0;
 
@@ -214,6 +214,26 @@ public sealed class AnnotSpec
 	public bool ImageOutline { get; set; }
 
 	public string Note { get; set; } = "";
+
+	// null reads legacy contents. An explicit empty string means the user cleared the issue.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string? IssueDescription { get; set; }
+
+	[JsonIgnore]
+	public bool IssueUsesText => Type == "text" && Draft == null;
+
+	[JsonIgnore]
+	public string IssueText
+	{
+		get
+		{
+			if (IssueUsesText) return Text ?? "";
+			if (IssueDescription != null) return IssueDescription;
+			if (string.IsNullOrWhiteSpace(Text)) return Note ?? "";
+			if (string.IsNullOrWhiteSpace(Note) || Note == Text) return Text;
+			return Text + " · " + Note;
+		}
+	}
 
 	public bool Locked { get; set; }
 

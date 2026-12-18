@@ -8,6 +8,7 @@ namespace PdfViewer.Annotations;
 public static class HatchPatternOps
 {
 	public const double FineWidth = 0.30;
+	public const double StandardWidth = 0.8;
 
 	// Scale stroke and tile together. Raster backends handle subpixel coverage.
 	public static double StrokeWidth(double width, double scale)

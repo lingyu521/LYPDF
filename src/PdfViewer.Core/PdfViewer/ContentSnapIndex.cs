@@ -222,7 +222,10 @@ public sealed class ContentSnapIndex
 		return false;
 	}
 
-	public static ContentSnapIndex FromPage(PdfDocument doc, int pageIndex)
+	public static ContentSnapIndex FromPage(PdfDocument doc, int pageIndex) => FromPage(doc, pageIndex, [], default);
+
+	public static ContentSnapIndex FromPage(PdfDocument doc, int pageIndex, int[] hiddenLayers,
+		System.Threading.CancellationToken cancellationToken, bool displayOrientation = false)
 	{
 		List<Segment> result = new List<Segment>();
 		int curveSequence = 0;
@@ -232,6 +235,7 @@ public sealed class ContentSnapIndex
 			throw new IOException("吸附页面加载失败。");
 		}
 		PdfPageBox bounds;
+		int rotation = displayOrientation ? doc.GetPageRotation(pageIndex) : 0;
 		try
 		{
 			bounds = PdfPageBox.ReadVisible(num);
@@ -250,6 +254,17 @@ public sealed class ContentSnapIndex
 			PdfiumNative.FPDF_ClosePage(num);
 		}
 		return new ContentSnapIndex(result);
+		PdfPoint Display(PdfPoint raw)
+		{
+			var p = bounds.FromPdf(raw);
+			return rotation switch
+			{
+				1 => new(bounds.Height-p.Y,p.X),
+				2 => new(bounds.Width-p.X,bounds.Height-p.Y),
+				3 => new(p.Y,bounds.Width-p.X),
+				_ => p
+			};
+		}
 		void Add(PdfPoint a, PdfPoint b, int curveId = 0)
 		{
 			if (!a.Equals(b))
@@ -258,7 +273,7 @@ public sealed class ContentSnapIndex
 				{
 					throw new IOException("页面矢量超过两百万线段，请分区处理。");
 				}
-				result.Add(new Segment(bounds.FromPdf(a), bounds.FromPdf(b), curveId));
+				result.Add(new Segment(Display(a), Display(b), curveId));
 			}
 		}
 		static PdfiumNative.FS_MATRIX Compose(PdfiumNative.FS_MATRIX child, PdfiumNative.FS_MATRIX fS_MATRIX)
@@ -279,6 +294,8 @@ public sealed class ContentSnapIndex
 		}
 		void Visit(nint obj, PdfiumNative.FS_MATRIX parent2, int depth)
 		{
+			cancellationToken.ThrowIfCancellationRequested();
+			if (obj == 0 || (hiddenLayers.Length != 0 && PdfLayers.Matches(doc,obj,hiddenLayers))) return;
 			if (depth <= 32)
 			{
 				PdfiumNative.FPDFPageObj_GetMatrix(obj, out var matrix);

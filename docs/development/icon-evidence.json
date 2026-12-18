@@ -1,7 +1,7 @@
 {
   "schema": 2,
-  "comparedWith": "5bb0bb2c974790613aa2e1997d81b492fc8d92a3",
-  "scope": "2026-12-17。范围为运行时 Resources/Icons/*.svg。对照上一内测候选的 95 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
+  "comparedWith": "aae6658f5d44b2c06f4110e23091f4f439506fb7",
+  "scope": "2026-12-18。范围为运行时 Resources/Icons/*.svg。对照 beta.6 的 96 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
   "removed": [
     {
       "asset": "Resources/Icons/RegionOutlineArrow.original.svg",
@@ -1299,6 +1299,127 @@
         "lucide/repeat"
       ],
       "adaptation": "采用固定提交的 repeat 原件"
+    },
+    {
+      "asset": "Resources/Icons/RectCloud.svg",
+      "sha256": "A04E1DCD70E62A78568D298269E3EB5938A2F986984E3FD83513CE9911B8D0AF",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "矩形云弧轮廓与功能标记独立绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/RectCloudCallout.svg",
+      "sha256": "93E69B4447AFAFBA3A770DC6EB9AEE332DB9F539475BDE11E5F02DC58F67DCC7",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "矩形云弧轮廓与功能标记独立绘制，SVG 即可编辑源文件"
+    },
+    {
+      "asset": "Resources/Icons/ReviewSplit.svg",
+      "sha256": "7EF3538E65545B5C7476F2B7062856BAC270323D2C76F66CC708D792EBC8ACAD",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以双窗、局部透镜和图纸叠层分别表示拍图模式，自绘 SVG 为可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/DrawingCrosshair.svg",
+      "sha256": "E96E2FA4A75309A83A9F19BD98B9A28237DD8DC83EE712E6848427E3F88F78BA",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "四向延伸的十字线围绕空心方框，表示跟随鼠标的制图辅助线。"
+    },
+    {
+      "asset": "Resources/Icons/ReviewLens.svg",
+      "sha256": "583E3FD19AB9B95AC10007EEB59BFA1DC8B060C13157CC6944629331AE61ECD8",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以双窗、局部透镜和图纸叠层分别表示拍图模式，自绘 SVG 为可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/ReviewOverlay.svg",
+      "sha256": "E059D010BA75966E8B586E3D6420F29AB28E01478BD3FA097B377217FA30E131",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以双窗、局部透镜和图纸叠层分别表示拍图模式，自绘 SVG 为可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/LayerOn.svg",
+      "sha256": "320B32D664CE9AB01D8FA6008EA01F98DF735BE205A73006E982D367EC9B1A34",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以层片与显隐、点选、隔离框或色滴绘制图层命令图形。SVG 即可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/LayerOff.svg",
+      "sha256": "8F183F2BB0CC0733281A2C668E5FF10E9C1A8BAAA93E450AFC4B354FF8475078",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以层片与显隐、点选、隔离框或色滴绘制图层命令图形。SVG 即可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/LayerHide.svg",
+      "sha256": "CBA22662D3E3A4C10EC833E4CAA972AF06AF61C1A094755FA10ED103DFD393D2",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以层片与显隐、点选、隔离框或色滴绘制图层命令图形。SVG 即可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/LayerIsolate.svg",
+      "sha256": "119399BD534A2D9861B3941F2BA31D713EB177B74D40F7B8C6A313CC1C2E3DF5",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以层片与显隐、点选、隔离框或色滴绘制图层命令图形。SVG 即可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/LayerTint.svg",
+      "sha256": "C0217318A9A69E972ACC14F703822A626604D80A250ED3C263D550AB1AC3775C",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "以层片与显隐、点选、隔离框或色滴绘制图层命令图形。SVG 即可编辑原件"
     },
     {
       "asset": "Resources/Icons/RevisionCloud.svg",

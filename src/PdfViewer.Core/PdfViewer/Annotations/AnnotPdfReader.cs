@@ -193,7 +193,14 @@ public static class AnnotPdfReader
 		}
 		if (spec.Measurement == null && spec.PageMeasurementScale == null && spec.Type is not ("text" or "reply") &&
 			PdfiumNative.FPDFAnnot_HasKey(annot, "Contents") != 0)
-			spec.Note = StringValue(annot, "Contents", 65536);
+		{
+			string contents = StringValue(annot, "Contents", 65536);
+			if (spec.IssueDescription == null)
+				spec.Note = contents;
+			else if (contents != spec.Note)
+				// Early beta.7 files stored the note in /Contents even when an issue existed.
+				spec.IssueDescription = contents;
+		}
 		if (spec.Type == "stamp" && spec.StampLabel is "图片" or "Image")
 			spec.IsImageAnnotation = true;
 		if (RevisionCloudGeometry.Supports(spec) && PdfiumNative.FPDFAnnot_HasKey(annot, "BE") != 0 &&

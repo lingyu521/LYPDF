@@ -177,7 +177,6 @@ public sealed partial class MainWindow
 			Value = 1.0,
 			Minimum = 1E-06,
 			Maximum = 1000000.0,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
 			Tag = "cadScale"
 		};
 		ComboBox arrangement = OutputChoice(UiText.L("模型空间排版"), UiText.L("自动网格"), UiText.L("横向排列"), UiText.L("纵向排列"));
@@ -189,7 +188,6 @@ public sealed partial class MainWindow
 			Minimum = 0.0,
 			Maximum = 10000.0,
 			SmallChange = 1.0,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
 			Tag = "cadColumns"
 		};
 		NumberBox gap = new NumberBox
@@ -198,7 +196,6 @@ public sealed partial class MainWindow
 			Value = 20.0,
 			Minimum = 0.0,
 			Maximum = 100000.0,
-			SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
 			Tag = "cadGap"
 		};
 		CheckBox weights = new CheckBox

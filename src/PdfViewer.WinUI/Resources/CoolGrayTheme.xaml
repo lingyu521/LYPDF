@@ -9,6 +9,19 @@
     <SolidColorBrush x:Key="MenuBg" Color="#FF323B41" />
     <SolidColorBrush x:Key="PageAreaBg" Color="#FF202124" />
     <SolidColorBrush x:Key="CardBg" Color="#FF323B41" />
+    <SolidColorBrush x:Key="ReviewSurface" Color="#FFE5DCD1" />
+    <SolidColorBrush x:Key="ReviewDrawer" Color="#FFE5DCD1" />
+    <SolidColorBrush x:Key="ReviewField" Color="#FFFCFAF7" />
+    <SolidColorBrush x:Key="ReviewButton" Color="#FFF6F3EF" />
+    <SolidColorBrush x:Key="ReviewHover" Color="#FFE5D6C5" />
+    <SolidColorBrush x:Key="ReviewPressed" Color="#FFCFC0B1" />
+    <SolidColorBrush x:Key="ReviewEdge" Color="#FF786D63" />
+    <SolidColorBrush x:Key="ReviewInk" Color="#FF2E2926" />
+    <SolidColorBrush x:Key="ReviewSelected" Color="#FF605045" />
+    <SolidColorBrush x:Key="ReviewSelectedHover" Color="#FF4D4036" />
+    <SolidColorBrush x:Key="ReviewSelectedPressed" Color="#FF3A3029" />
+    <SolidColorBrush x:Key="ReviewOnSelected" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="ReviewFocus" Color="#FF765742" />
     <SolidColorBrush x:Key="DrawingReviewBg" Color="#FFCCE8FF" />
     <SolidColorBrush x:Key="DrawingReviewFg" Color="#FF1F3444" />
     <SolidColorBrush x:Key="DrawingValidationFg" Color="#FFFFC4BE" />
