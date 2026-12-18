@@ -2,9 +2,9 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.6 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/LYPDF-1.0.0-beta.6-setup.exe)**
+**[Download LYPDF 1.0.0-beta.7 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.7-build.1797603231577/LYPDF-1.0.0-beta.7-setup.exe)**
 
-[Build 1797447610277](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277) · [Corresponding source ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/LYPDF-1.0.0-beta.6-GPLv3-32eff2d9c8dc-source.zip) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.6-build.1797447610277/SHA256SUMS.txt) · [Previous release · beta.5](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.5-build.1797391358155)
+[Build 1797603231577](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.7-build.1797603231577) · [Corresponding source ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.7-build.1797603231577/LYPDF-1.0.0-beta.7-GPLv3-76f4bd3f483d-source.zip) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.7-build.1797603231577/SHA256SUMS.txt) · [Previous release · beta.6](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277)
 
 **Permanent download links maintained by the author**
 
@@ -15,7 +15,7 @@
 
 The beta installer is unsigned. For downloads from any source, check the version and verify the installer against `SHA256SUMS.txt` for the same build on GitHub.
 
-**[What’s new in beta.6](docs/releases/1.0.0-beta.6.md)**  Flatten markups by page, type, or author. Search AutoCAD SHX comments directly, convert them to hidden text, or remove them. Edit symbol and text colors separately and turn off Bluebeam Revu fill highlighting.
+**[What’s new in beta.7](docs/releases/1.0.0-beta.7.md)**  Mark up either drawing in linked panes, the lens or an overlay. Align sheets by picking points, search layers by page, migrate markups between PDFs and track replies. Rectangular clouds and cloud callouts have dedicated tools.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -175,6 +175,8 @@ Choose the page range, then apply one color or replace a particular source color
 
 In the layers panel, select the unlocked layers you want to tint. For example, highlight the layers associated with a revision while retaining the original colors of the locked layers.
 
+Search the active page by layer name. The query stays in place as you turn pages. Turn off **Current page only** to search the entire document. The Layers toolbar also lets you pick an object to hide, isolate or tint its layer.
+
 <a name="tint-a-region"></a>
 
 #### 3.5.3 Tint a region
@@ -222,6 +224,8 @@ In **Headers and Footers**, select a page range and a position. Enter issue info
 ## 4 PDF reading
 
 Start in **Fit Page** to locate the part of a large drawing you need, then zoom in. Use tabs, thumbnails, bookmarks, and the layers panel to find the relevant sheets and discipline content.
+
+Compare two files or two pages of the same PDF in linked panes, a lens or an overlay. Pick two matching points per sheet to align the drawings. Select **Edit A** or **Edit B** to choose where new markups go. Save each document separately.
 
 ![Reading layouts showing single-page navigation, a two-page spread, and continuous reading.](docs/assets/lypdf-guide-reading.en.svg)
 
@@ -401,6 +405,8 @@ LYPDF writes supported markups to the `LY-Marks` layer as page content. Flatteni
 #### 5.2.1 Markup list, filters, and sorting
 
 Use the Markup List at the bottom of the window to search by keyword, filter entries, or sort by column. Select an entry to locate its markup on the drawing. This is useful when several disciplines review the same sheet.
+
+Use **Issue and replies** to keep dated, attributed review comments with each markup. To copy them to a revised set, open both PDFs and choose **Migrate annotations** in the destination. Preview page pairs by page number, drawing number or custom mapping before copying.
 
 <a name="markup-properties-authors-and-replies"></a>
 
@@ -652,7 +658,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.6-build.1797447610277)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.7-build.1797603231577)
 
 <a name="check-for-updates"></a>
 
@@ -671,7 +677,7 @@ If an older build asks for a token, download the new installer directly from [Gi
 
 ### 14.1 Drawing, font, and viewer compatibility
 
-Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.6.md)
+Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.7.md)
 
 <a name="verify-deliverables-and-retain-originals"></a>
 

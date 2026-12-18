@@ -1,6 +1,6 @@
 # ADR-0023 在主阅读区核对两张图并编辑批注
 
-- 状态　beta.7 本地内测采纳。替代 [ADR-0001](0001-winui-host-and-layering.md) 的拍图对话框部分，延续 [ADR-0003](0003-serial-rendering-and-tiles.md) 的原生串行渲染。
+- 状态　beta.7 预发行版采纳。替代 [ADR-0001](0001-winui-host-and-layering.md) 的拍图对话框部分，延续 [ADR-0003](0003-serial-rendering-and-tiles.md) 的原生串行渲染。
 - 日期　2026-12-18
 - 范围　Windows 阅读器，同一 PDF 任意两页以及两个 PDF 的指定页
 
