@@ -72,5 +72,16 @@ foreach ($fixture in $fixtures) {
     }
 }
 $proof = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
-if ($exitCode -ne 0 -or !$proof.Passed -or $proof.MeasuredSeconds -lt $Minutes * 60 -or $proof.PeakTabs -lt 12) { throw "Tab memory test failed. $($proof.Error) See $result." }
+if ($proof.Error) { throw "Tab memory test failed. $($proof.Error) See $result." }
+if ($exitCode -ne 0 -or !$proof.Passed -or $proof.MeasuredSeconds -lt $Minutes * 60 -or $proof.PeakTabs -lt 12 -or
+    !$proof.AllDocumentsDisposed -or !$proof.GateReleased -or $proof.RetainedSessions -ne 0 -or $proof.RetainedDocuments -ne 0) {
+    $growth = [math]::Round(($proof.LastClosedPrivateBytes - $proof.FirstClosedPrivateBytes) / 1MB, 1)
+    $final = [math]::Round(($proof.FinalPrivateBytes - $proof.FirstClosedPrivateBytes) / 1MB, 1)
+    $handles = $proof.LastClosedHandles - $proof.FirstClosedHandles
+    throw ("Tab memory test failed (exit $exitCode). $($proof.PeakTabs) tabs, $($proof.MeasuredSeconds) s. " +
+        "Closed and final growth $growth and $final MiB (limit $($proof.AllowedClosedPrivateGrowth / 1MB) MiB), " +
+        "handle growth $handles (limit $($proof.AllowedClosedHandleGrowth)). " +
+        "Disposed=$($proof.AllDocumentsDisposed), gate released=$($proof.GateReleased), " +
+        "retained sessions/documents=$($proof.RetainedSessions)/$($proof.RetainedDocuments). See $result.")
+}
 "TAB_MEMORY_VERIFIED=$result"

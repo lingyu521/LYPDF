@@ -19,6 +19,19 @@ public sealed partial class MainWindow
 	private async Task TrimIdleHeapAsync(int generation)
 	{
 		await Task.Delay(TimeSpan.FromSeconds(1));
+		// The last drawing can leave a large managed heap with no further
+		// allocation pressure. Compact once on the idle transition only, never
+		// under the PDFium gate. Recheck after yielding before trimming native memory.
+		if (generation == _idleHeapTrimGeneration && !_shutdownRequested && _book.Count == 0 &&
+			!ForegroundRasterWorkPending && _gate.CurrentCount == 1 &&
+			GC.GetGCMemoryInfo().TotalCommittedBytes >= IdleHeapTrimThreshold)
+		{
+			long started = Stopwatch.GetTimestamp();
+			long before = GC.GetGCMemoryInfo().TotalCommittedBytes;
+			await Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive,
+				blocking: true, compacting: true));
+			Logger.Info($"[IDLE-MANAGED] committed={before}->{GC.GetGCMemoryInfo().TotalCommittedBytes} elapsedMs={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}");
+		}
 		if (generation != _idleHeapTrimGeneration || _shutdownRequested || _book.Count != 0 ||
 			ForegroundRasterWorkPending || !_gate.Wait(0))
 		{

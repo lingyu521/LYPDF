@@ -191,6 +191,15 @@ try:
         gui = wait(lambda: (value if (value := state(viewer.pid)).get("page") == "1" and source.name in value.get("title", "") else None),
                    message="WinUI did not show the opened PDF on page 1")
         check("opened-document-in-winui", documentId=doc, gui=gui)
+        search = next(row for row in catalog if row["name"] == "lypdf_search_text")
+        query = search["inputSchema"]["properties"]["query"]
+        require(query["maxLength"] == 512 and "UTF-16" in query["description"], "search schema mismatch")
+        for char in ("x", "高", chr(0x20000)):
+            limit = 256 if ord(char) > 65535 else 512
+            tool("lypdf_search_text", {"documentId": doc, "query": char * limit})
+            rejected = tool("lypdf_search_text", {"documentId": doc, "query": char * (limit + 1)}, expect_error=True)
+            require(rejected["error"]["code"] == "invalid_arguments", "desktop search exceeded UTF-16 limit")
+        check("desktop-search-utf16-boundary", maxUnits=512, pairs=3)
         denied = tool("lypdf_open_document", {"path": str(outside)}, expect_error=True)
         require(denied["error"]["code"] == "PATH_NOT_AUTHORIZED", f"unexpected refusal: {denied}")
         check("out-of-workspace-denied", error=denied["error"]["code"])

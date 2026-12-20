@@ -52,6 +52,18 @@ public sealed partial class MainWindow
 					AnnotPdfReader.Read(saved).Values.SelectMany(items => items).Any(item => item.Id == note.Id), "reopen saved edits");
 			CommitSpec(new AnnotSpec { Type = "line", Pts = [new(60, 90), new(80, 120)] });
 			RegionCheck(await SaveCurrentPdfAsync() && original.SequenceEqual(File.ReadAllBytes(source)), "save only changes new document");
+			bool? reused = null;
+			_saveSnapshotProbe = value => reused = value;
+			try
+			{
+				RegionCheck(await SaveCurrentPdfAsync() && reused == true, "reuse untouched serialized snapshot");
+				using (await PdfiumGate.EnterAsync())
+				using (var reopened = new PdfDocument(copy))
+					RegionCheck(reopened.GetBookmarksTree().Any(node => node.Title == "保存测试") &&
+						AnnotPdfReader.Read(reopened).Values.SelectMany(page => page).Any(a => a.Id == note.Id),
+						"unchanged save preserves edited content");
+			}
+			finally { _saveSnapshotProbe = null; }
 			byte[] current = File.ReadAllBytes(copy);
 			File.Move(copy, copy + ".previous");
 			File.WriteAllBytes(copy, current);
@@ -62,16 +74,19 @@ public sealed partial class MainWindow
 			RegionCheck(await recover && tab.FilePath == latest && File.ReadAllBytes(copy).SequenceEqual(current),
 				"same-content replacement detected by identity, recovery uses a new path");
 
-			foreach (var point in new[] { "history", "bookmarks", "release" })
+			int warnings = 0;
+			foreach (var point in new[] { "history", "bookmarks", "release", "presentation" })
 			{
 				var target = Path.Combine(directory, point + ".pdf");
 				var marker = new AnnotSpec { Type = "line", Pts = [new(12, 13), new(130, 131)] };
 				CommitSpec(marker);
 				_saveAfterWriteProbe = stage => { if (point == stage) throw new InvalidOperationException("test-" + stage); };
 				bool ok;
-				try { ok = await SaveCurrentPdfAsync(() => target, saveAs: true); }
+				int attempts = 0;
+				try { ok = await SaveCurrentPdfAsync(() => { attempts++; return target; }, saveAs: true); }
 				finally { _saveAfterWriteProbe = null; }
-				RegionCheck(!ok && _saveFailureDialog == null && tab.FilePath == target &&
+				warnings++;
+				RegionCheck(!ok && attempts == 1 && _saveFailureDialog == null && tab.FilePath == target &&
 					TxtStatus.Text == UiText.L("文件已写入，但窗口未完成更新。请核对文件并重新打开。"), "committed warning at " + point);
 				using (await PdfiumGate.EnterAsync())
 				using (var saved = new PdfDocument(target))
@@ -106,7 +121,7 @@ public sealed partial class MainWindow
 				"twelve distinct tabs and recent items");
 			File.WriteAllText(proof, JsonSerializer.Serialize(new { Passed = true, Menu = true, Cancel = true, Original = true,
 				SignedCopies = signatures, PathAliases = 12,
-				Duplicate = true, Reopened = true, IdentityConflict = true, PostCommitWarnings = 3 }));
+				Duplicate = true, Reopened = true, IdentityConflict = true, PostCommitWarnings = warnings, ReusedSnapshot = reused }));
 			Environment.Exit(0);
 		}
 		catch (Exception error)

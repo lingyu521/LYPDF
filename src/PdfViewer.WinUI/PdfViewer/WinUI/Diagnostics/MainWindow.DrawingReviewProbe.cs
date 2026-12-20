@@ -407,6 +407,59 @@ public sealed partial class MainWindow
 			await RegionWaitAsync(()=>Filtered(1,rowsB),"reader rapid switch");
 			await Task.Delay(280);
 			Check(Filtered(1,rowsB) && !_s.HasUnsavedChanges,"rapid page switches discard stale lists without editing PDF");
+			// Exercise the panel command with page filtering still on. Read back
+			// actual saved pixels, not just the range returned by the dialog.
+			// ia and ib above are exact OCG-name matches. Search results may also include CURTAIN-WALL.
+			{
+				var eye = RegionControls<CheckBox>(LayerRows).Single(c=>Equals(c.Tag,ib));
+				Check(eye.Template==(ControlTemplate)RootGrid.Resources["LayerVisibilityEye"] && eye.IsChecked==true,"eye visibility template");
+				_selectedLayerIndices.Add(ib);
+				LayerColor_Click(LayerColorButton,new RoutedEventArgs());
+				await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true,"layer panel color dialog");
+				var tint = (ColorProcessDialog)_colorDialog!;
+				tint.TestTargetEditor.SetValue(0xffff0000);
+				Check(tint.TryBuildOptions(out var local,out var current,out _) && current.SequenceEqual([1]) &&
+					local.Mode==ColorProcessMode.UnifiedColor && local.LayerIndices!.SequenceEqual([ib]),"panel defaults to current sheet");
+				await Capture(tint,"panel-tint-default");
+				tint.SetRangeForTest(2,"1");
+				Check(tint.TryBuildOptions(out var custom,out var onlyFirst,out _) && onlyFirst.SequenceEqual([0]) &&
+					custom.LayerSourcePage==1,"custom range excludes original sheet");
+				tint.SetRangeForTest(0);
+				Check(tint.TryBuildOptions(out var entire,out var allPages,out _) && allPages.Count==_doc!.PageCount &&
+					entire.LayerSourcePage==1,"all sheets keeps source identity");
+				await Capture(tint,"panel-tint");
+				tint.Hide();
+				await RegionWaitAsync(()=>!_colorWorkflowRunning,"panel dialog dismissed");
+				var originalBytes=File.ReadAllBytes(PathFor("layers.pdf"));
+				using (await PdfiumGate.EnterAsync())
+				{
+					var results=await Task.Run(() =>
+					{
+						using var originalFile=new PdfDocument(originalBytes,"before.pdf");
+						byte[] Render(PdfDocument pdf,int index)
+						{
+							var (width,height)=pdf.GetPageSize(index);
+							return pdf.RenderReviewRegion(index,1200/Math.Max(width,height),0,0,
+								(int)Math.Ceiling(width*1200/Math.Max(width,height)),(int)Math.Ceiling(height*1200/Math.Max(width,height))).Pixels!;
+						}
+						var first=Render(originalFile,0); var second=Render(originalFile,1);
+						int[] Probe(string name,List<int> pages,ColorProcessingOptions options)
+						{
+							using var test=new PdfDocument(originalBytes,"test.pdf");
+							var stats=new ColorProcessingEngine(test).Process(pages,options);
+							var bytes=SnapshotBytes(test)!;
+							File.WriteAllBytes(PathFor("tint-"+name+".pdf"),bytes);
+							using var result=new PdfDocument(bytes,"result.pdf");
+							return [Difference(first,Render(result,0)),Difference(second,Render(result,1)),stats.PagesRewritten];
+						}
+						return new[] { Probe("current",current,local),Probe("custom",onlyFirst,custom),Probe("all",allPages,entire) };
+					});
+					File.WriteAllText(PathFor("tint-scope.json"),JsonSerializer.Serialize(results));
+					Check(results[0] is [0,>0,1],"current sheet only after reopening");
+					Check(results[1] is [>0,0,1],"other sheet only after reopening");
+					Check(results[2] is [>0,>0,>=2],"distinct same-name layers across sheets after reopening");
+				}
+			}
 			File.WriteAllText(PathFor("search-layers.json"),JsonSerializer.Serialize(new {
 				wallA=wallA.Count,wallB=wallB.Count,wallAll=wallAll.Count,
 				titleBlockA=Matching("图框",rowsA).Count,titleBlockAll=Matching("图框").Count}));
@@ -463,6 +516,16 @@ public sealed partial class MainWindow
 		}
 		try
 		{
+			if (Environment.GetEnvironmentVariable("LYPDF_REVIEW_WORKFLOW") == "1")
+			{
+				var origin = PathFor("source.pdf");
+				var destination = PathFor("target.pdf");
+				await ProbeReviewEditingAsync(origin, destination, "workflow", Check, Frame, Capture);
+				await ProbeReviewMigrationAsync(origin, destination, directory, Check);
+				File.WriteAllText(PathFor("review.json"), JsonSerializer.Serialize(new { Passed = true, checks }));
+				Environment.Exit(0);
+				return;
+			}
 			if (File.Exists(PathFor("layers.pdf")))
 			{
 				await ProbeDuplicateLayers();
@@ -968,17 +1031,54 @@ public sealed partial class MainWindow
 			await _undo.UndoAsync();
 			Check(await Visible(true,true),"undo isolation");
 			LayerTool_Click(BtnLayerTint,new RoutedEventArgs());
-			var coloring = ApplyLayerToolAsync("layer-tint",new PdfPoint(120,110));
+			GoToFitPage(0);
+			await WaitForTextProbeLayoutAsync();
+			using (await PdfiumGate.EnterAsync())
+			{
+				var source = PdfLayers.Read(_doc!);
+				var bothHits = LayerObjectPicker.PickAll(_doc!,0,new PdfPoint(510,84),5,source);
+				Check(bothHits.Count==2 && LayerObjectPicker.PickAll(_doc!,0,new PdfPoint(510,84),1,source).Count==0,
+					"pick box finds both touching layers without selecting empty space");
+			}
+			var pointerOrigin = Scroller.TransformToVisual(CrosshairLayer).TransformPoint(default);
+			PositionCrosshair(new Point(pointerOrigin.X+120,pointerOrigin.Y+110));
+			Check(_cadCursorShown && PickingTintLayers,"box cursor when CAD guides are disabled");
+			await Capture(RootGrid,"tint-cursor");
+			var firstTint = QueueTintPickAsync(new PdfPoint(120,110));
+			var secondTint = QueueTintPickAsync(new PdfPoint(430,280));
+			await Task.WhenAll(firstTint,secondTint);
+			await QueueTintPickAsync(new PdfPoint(120,110));
+			Check(_pickedTintLayers.Count==2 && _colorDialog==null,"multiple picks accumulate distinct layers before completion");
+			var cancelTint = CompleteTintPickAsync();
+			await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true || cancelTint.IsCompleted,"multiple layer dialog");
+			var multiDialog = (ColorProcessDialog)_colorDialog!;
+			Check(multiDialog.TryBuildOptions(out var multi,out var currentOnly,out _) &&
+				multi.LayerIndices?.Length==2 && currentOnly.SequenceEqual([0]),"multi-layer current page default");
+			multiDialog.Hide();
+			await cancelTint;
+			Check(_pickedTintLayers.Count==0 && !PickingTintLayers,"dismissal clears pending picks");
+			LayerTool_Click(BtnLayerTint,new RoutedEventArgs());
+			Check(AnnotPointerPressed((120,110)),"tint receives actual document coordinates");
+			var coloring = CompleteTintPickAsync();
 			await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true || coloring.IsCompleted,"layer tint loaded");
 			var d = (ColorProcessDialog)_colorDialog!;
 			d.TestTargetEditor.SetValue(0xffff0000);
 			Check(d.TryBuildOptions(out var opt,out var pages,out _) && opt.Mode==ColorProcessMode.UnifiedColor &&
-				opt.LayerIndices?.Length==1 && pages.Count==2,"tint limited to picked layer across pages");
+				opt.LayerIndices?.Length==1 && pages.SequenceEqual([0]),"picked layer defaults to current page");
+			d.SetRangeForTest(0);
+			Check(d.TryBuildOptions(out opt,out pages,out _) && opt.LayerIndices?.Length==1 &&
+				pages.SequenceEqual([0,1]),"tint limited to picked layer across pages");
+			d.SetRangeForTest(1);
 			await RegionWaitAsync(()=>d.HasPreview,"tint preview");
 			await Capture(d,"tint");
 			await ClickDocumentProbeDialogAsync(()=>d,"PrimaryButton");
 			await coloring;
-			using (await PdfiumGate.EnterAsync()) Check(IsTinted(_doc!),"tint only wall pixels");
+			using (await PdfiumGate.EnterAsync())
+			{
+				Check(IsTinted(_doc!),"tint only wall pixels");
+				var other = _doc!.RenderReviewRegion(1,1,0,0,600,400).Pixels!;
+				Check(other[(100*600+40)*4+2]<128,"shared layer unchanged outside current page");
+			}
 			await _undo.UndoAsync();
 			using (await PdfiumGate.EnterAsync()) Check(!IsTinted(_doc!),"undo tint");
 			await _undo.RedoAsync();

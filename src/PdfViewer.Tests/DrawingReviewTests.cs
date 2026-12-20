@@ -9,6 +9,35 @@ namespace PdfViewer.Tests;
 public sealed class DrawingReviewTests
 {
 	[Fact]
+	public void CrossSheetTintUsesExactIdentityThenUniqueMatchingName()
+	{
+		PdfLayer[] layers = [new(1,0,"WALL",true,false,false), new(4,0,"WALL",true,false,false),
+			new(7,0,"WALL",true,false,false), new(8,0,"wall",true,false,false),new(9,0,"A",true,false,false)];
+		var scope = new LayerTintScope(layers,[1,9]);
+		Assert.Equal([1,9,4],scope.Resolve(new System.Collections.Generic.HashSet<int>{4,8,9},out var ambiguous));
+		Assert.False(ambiguous);
+		Assert.Equal([1,9],scope.Resolve(new System.Collections.Generic.HashSet<int>{1,4,7},out ambiguous));
+		Assert.False(ambiguous);
+		Assert.Equal([1,9],scope.Resolve(new System.Collections.Generic.HashSet<int>{4,7},out ambiguous));
+		Assert.True(ambiguous);
+		Assert.Equal([1,9],scope.Resolve(null,out ambiguous));
+		Assert.True(ambiguous);
+	}
+
+	[Fact]
+	public void LockedOrUnnamedLayerDoesNotExpandAndCloningPreservesOrigin()
+	{
+		PdfLayer[] layers = [new(1,0,"WALL",true,true,false), new(2,0,"WALL",true,false,false),
+			new(3,0,"",true,false,false), new(4,0,"",true,false,false)];
+		Assert.Empty(new LayerTintScope(layers,[1,3]).Candidates);
+		var options = new ColorProcessingOptions { LayerSourcePage=3, LayerIndices=[1,3] };
+		var clone = options.Clone();
+		Assert.Equal(3,clone.LayerSourcePage);
+		Assert.NotSame(options.LayerIndices,clone.LayerIndices);
+		Assert.Null(new ColorProcessingOptions().LayerSourcePage);
+	}
+
+	[Fact]
 	public void ZoomKeepsTheCursorFixedInBothDrawings()
 	{
 		var v = new ReviewView(13,-10,1.5,9,-20);

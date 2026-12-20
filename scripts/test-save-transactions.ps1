@@ -72,7 +72,7 @@ $results = for ($i = 0; $i -lt $cases.Count; $i++) {
             !$result.AnnotationsSaved -or !$result.BookmarksSaved)) { throw 'Blank document output did not pass readback.' }
         if ($case -eq 'save' -and (!$result.Reopened -or !$result.Original -or !$result.IdentityConflict -or
             !$result.Menu -or !$result.Cancel -or !$result.Duplicate -or $result.PathAliases -ne 12 -or
-            $result.PostCommitWarnings -ne 3)) { throw 'Save As verification was incomplete.' }
+            $result.PostCommitWarnings -ne 4 -or !$result.ReusedSnapshot)) { throw 'Save As verification was incomplete.' }
         if ($case -eq 'conflict' -and (!$result.Conflict -or !$result.ExternalPreserved -or !$result.ExitCancelled -or
             (Get-FileHash -LiteralPath (Join-Path $directory '退出测试-后台.pdf')).Hash -ne $after)) {
             throw 'External revision changed.'

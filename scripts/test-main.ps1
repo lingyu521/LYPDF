@@ -22,6 +22,7 @@ function Invoke-LyPdfCheck([string]$Tool, [string[]]$ToolArgs, [string]$LogName)
 Push-Location -LiteralPath $root
 try {
     Invoke-LyPdfCheck python @('-B', 'scripts/check-project.py', '--output', "$work/structure.json") 'structure'
+    Invoke-LyPdfCheck python @('-B', 'scripts/test_handbook.py') 'handbook'
     Invoke-LyPdfCheck python @('-B', 'scripts/test_distribution_scope.py') 'distribution'
     foreach ($tree in 'scripts', 'native', 'installer') {
         foreach ($file in Get-ChildItem -LiteralPath $tree -Filter '*.ps1' -Recurse -File) {

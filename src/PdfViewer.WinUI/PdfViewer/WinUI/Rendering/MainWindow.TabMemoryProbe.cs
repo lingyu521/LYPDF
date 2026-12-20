@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
@@ -14,10 +15,14 @@ namespace PdfViewer.WinUI;
 public sealed partial class MainWindow
 {
 	private const long MemoryProbeMebibyte = 1024L * 1024;
+	[DllImport("user32.dll", EntryPoint = "GetGuiResources")]
+	private static extern uint TabProbeGuiResources(nint process, uint kind);
+	private Action<Exception>? _reportTabOpenFailure;
 	private sealed record MemorySample(
 		int Cycle, string Phase, double Seconds, int Tabs, long PrivateBytes,
 		long WorkingSet, long PeakWorkingSet, long ManagedBytes, int Handles, long SharpCacheBytes, int TileEntries,
-		int TileReservations, int TilesInFlight, int GateCount, bool PendingRender);
+		int TileReservations, int TilesInFlight, int GateCount, bool PendingRender,
+		int TabVisualsCreated, uint GdiObjects, uint UserObjects, long ManagedCommittedBytes);
 
 	private async Task RunTabMemoryProbeAsync(string directory, int minutes)
 	{
@@ -26,6 +31,8 @@ public sealed partial class MainWindow
 		var watch = Stopwatch.StartNew();
 		using Process process = Process.GetCurrentProcess();
 		var closedSamples = new List<MemorySample>();
+		var closedSessions = new List<WeakReference<TabSession>>();
+		var closedDocuments = new List<WeakReference<PdfDocument>>();
 		int documentsDisposed = 0;
 		int switches = 0;
 		int zooms = 0;
@@ -35,6 +42,8 @@ public sealed partial class MainWindow
 		int peakTabs = 0;
 		DispatcherQueueTimer? sampler = null;
 		Exception? samplerFailure = null;
+		Exception? lastOpenFailure = null;
+		_reportTabOpenFailure = error => lastOpenFailure = error;
 		try
 		{
 			string[] fixtures = Directory.GetFiles(directory, "*.pdf").OrderBy(path => path, StringComparer.Ordinal).ToArray();
@@ -107,15 +116,30 @@ public sealed partial class MainWindow
 				FirstClosedPrivateBytes = firstPrivate, LastClosedPrivateBytes = lastPrivate, FinalPrivateBytes = final.PrivateBytes,
 				PeakWorkingSet = final.PeakWorkingSet, FirstClosedHandles = firstHandles, LastClosedHandles = lastHandles,
 				AllowedClosedPrivateGrowth = privateBudget, AllowedClosedHandleGrowth = handleBudget,
-				AllDocumentsDisposed = true, GateReleased = true
+				AllDocumentsDisposed = true, GateReleased = true,
+				RetainedSessions = closedSessions.Count(r => r.TryGetTarget(out _)),
+				RetainedDocuments = closedDocuments.Count(r => r.TryGetTarget(out _))
 			}, new JsonSerializerOptions { WriteIndented = true }));
 			Environment.Exit(passed ? 0 : 1);
 
 			async Task ExerciseTabsAsync()
 			{
+				int visualsBefore = _tabVisualsCreated;
 				foreach (string fixture in fixtures)
 				{
-					RegionCheck(await OpenPdfAsync(fixture).WaitAsync(TimeSpan.FromSeconds(40)), "open " + Path.GetFileName(fixture));
+					lastOpenFailure = null;
+					if (!await OpenPdfAsync(fixture).WaitAsync(TimeSpan.FromSeconds(40)))
+					{
+						Sample("open-failed");
+						throw new InvalidOperationException("Open " + Path.GetFileName(fixture) + " failed: " + TxtStatus.Text,
+							lastOpenFailure);
+					}
+					if (_annotationVisualScene is { } scene)
+					{
+						int captured = scene.Objects.Values.Sum(elements => elements.Length) + scene.GroupSelection.Length;
+						RegionCheck(captured == AnnotLayer.Children.Count && _appendedAnnotationElements == null,
+							$"all annotation elements registered after open ({captured}/{AnnotLayer.Children.Count})");
+					}
 				}
 				TabSession[] sessions = _book.Sessions.ToArray();
 				RegionCheck(sessions.Length == fixtures.Length, "all tabs are open");
@@ -123,8 +147,12 @@ public sealed partial class MainWindow
 				for (int index = 0; index < sessions.Length; ++index)
 				{
 					TabSession session = sessions[index];
+					int expectedPage = session.CurrentPage;
 					await ActivateSessionAsync(session).WaitAsync(TimeSpan.FromSeconds(35));
 					RegionCheck(_book.Active == session && _viewSession == session, "selected tab owns the view");
+					RegionCheck(_tabHosts.Count == sessions.Length && _tabHosts[index].Session == session &&
+						_tabHosts[index].Host.Tag is true && _tabHosts.Count(x => x.Host.Tag is true) == 1 &&
+						TabStrip.Children[index] == _tabHosts[index].Host, "exactly one active tab in document order");
 					if (cycles == 0)
 					{
 						var close = ReaderXaml.Element<Button>(_tabHosts[index].Host, "TabClose");
@@ -133,18 +161,51 @@ public sealed partial class MainWindow
 					SetZoom((index + cycles) % 2 == 0 ? 1.25 : 2.0);
 					ScheduleRender(0);
 					++zooms;
-					await WaitForZoomProbeAsync(() =>
-						_viewSession == session && _ownedBaseRaster?.Key.Document == session.Doc &&
-						SharpPageHasCurrentCoverage(VisiblePageRectangle()), "the active drawing has a current sharp viewport");
+					try
+					{
+						await WaitForZoomProbeAsync(() =>
+							_book.Active == session && _viewSession == session && _doc == session.Doc && _page == expectedPage &&
+							_ownedBaseRaster?.Key.Document == session.Doc &&
+							SharpPageHasCurrentCoverage(VisiblePageRectangle()), "the active drawing has a current sharp viewport");
+					}
+					catch (TimeoutException)
+					{
+						var key = CurrentSharpPageKey();
+						var visible = VisiblePageRectangle();
+						File.WriteAllText(Path.Combine(directory, "viewport-timeout.json"), JsonSerializer.Serialize(new
+						{
+							cycles, index, expectedPage, page = _page, zoom = _zoom, continuous = _continuousReading,
+							active = _book.Active == session, view = _viewSession == session, document = _doc == session.Doc,
+							ownedBase = _ownedBaseRaster?.Key.Document == session.Doc,
+							presented = key == _sharpPresentedKey, native = key == _sharpNativeKey,
+							chunks = _sharpNativeChunks.Count, pending = _pendingRender,
+							viewport = new[] { visible.X, visible.Y, visible.Width, visible.Height },
+							coverage = new[] { _sharpPresentedBounds.X, _sharpPresentedBounds.Y, _sharpPresentedBounds.Width, _sharpPresentedBounds.Height },
+							covered = SharpPageHasCurrentCoverage(visible)
+						}));
+						throw;
+					}
 					++switches;
 				}
 				Sample("open-rendered");
 				await CancelDuringSwitchAsync(sessions[0], sessions[1]);
+				RegionCheck(_tabVisualsCreated - visualsBefore <= fixtures.Length, "reused live tab controls during activation");
 				var documents = sessions.Select(session => session.Doc!).ToArray();
+				closedSessions.AddRange(sessions.Select(s => new WeakReference<TabSession>(s)));
+				closedDocuments.AddRange(documents.Select(d => new WeakReference<PdfDocument>(d)));
+				int beforeClose = _tabActivationGeneration;
 				await CloseAllAsync().WaitAsync(TimeSpan.FromSeconds(40));
+				RegionCheck(_tabActivationGeneration - beforeClose <= 1, "bulk close never activates intermediate drawings");
 				await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(30));
 				await _sharpRenderTask.WaitAsync(TimeSpan.FromSeconds(30));
-				RegionCheck(_book.Count == 0 && documents.All(document => document.IsDisposed), "every closed document was disposed");
+				RegionCheck(_book.Count == 0 && _tabHosts.Count == 0 && documents.All(document => document.IsDisposed),
+					"every closed tab visual and document was released");
+				RegionCheck(sessions.All(s => s.AnnotsByPage.Count == 0 && s.Undo.UndoCount == 0) &&
+					_snapshotRasterCache.Count == 0, "closed tabs release image payloads and undo history");
+				RegionCheck(_vectorDocuments.Count == 0 && _snapshotTiles.Count == 0 && _snapshotTileComposites.Count == 0 &&
+					_vectorSnapshotCache.Count == 0 && _backdropSrc == null && _backdropBuf == null && _lastMulSource == null &&
+					_mulBdBmp == null && _mulBdPixels == null && !_mulBdPending,
+					"last tab released all vector preview documents, tiles and multiply surfaces");
 				RegionCheck(_doc == null && _viewSession == null && PageImage.Source == null &&
 					SharpPageLayer.Children.Count == 0 && _tileRasterReservations.Count == 0 &&
 					_ownedBaseRaster == null && _sharpCacheBytes == 0 && _tileCache.Count == 0,
@@ -200,7 +261,9 @@ public sealed partial class MainWindow
 				var sample = new MemorySample(cycles, phase, watch.Elapsed.TotalSeconds, _book.Count,
 					process.PrivateMemorySize64, process.WorkingSet64, process.PeakWorkingSet64,
 					GC.GetTotalMemory(false), process.HandleCount, _sharpCacheBytes, _tileCache.Count,
-					_tileRasterReservations.Count, _tilesInFlight, _gate.CurrentCount, _pendingRender);
+					_tileRasterReservations.Count, _tilesInFlight, _gate.CurrentCount, _pendingRender,
+					_tabVisualsCreated, TabProbeGuiResources(process.Handle, 0), TabProbeGuiResources(process.Handle, 1),
+					GC.GetGCMemoryInfo().TotalCommittedBytes);
 				File.AppendAllText(sampled, JsonSerializer.Serialize(sample) + Environment.NewLine);
 				return sample;
 			}
@@ -214,7 +277,9 @@ public sealed partial class MainWindow
 		catch (Exception error)
 		{
 			sampler?.Stop();
-			File.WriteAllText(result, JsonSerializer.Serialize(new { Passed = false, TotalSeconds = watch.Elapsed.TotalSeconds, Error = error.ToString() }));
+			File.WriteAllText(result, JsonSerializer.Serialize(new { Passed = false, TotalSeconds = watch.Elapsed.TotalSeconds,
+				Error = error.ToString(), OpenErrorType = lastOpenFailure?.GetType().FullName,
+				OpenHResult = lastOpenFailure?.HResult.ToString("X8"), Cycle = cycles, Tabs = _book.Count }));
 			Environment.Exit(1);
 		}
 	}

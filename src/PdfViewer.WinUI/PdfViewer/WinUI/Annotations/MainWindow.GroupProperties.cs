@@ -60,6 +60,7 @@ public sealed partial class MainWindow
 		PropLock.IsEnabled = group == null || _doc?.HasSignatures != true;
 		PropNote.IsEnabled = group == null || (!group.Appearance.Locked && PropLock.IsEnabled);
 		if (group == null) return false;
+		if (PropGroupInk.Items.Count == 0) InitGroupProperties();
 
 		bool editable = !group.Appearance.Locked && PropLock.IsEnabled;
 		PropDelete.IsEnabled = editable;

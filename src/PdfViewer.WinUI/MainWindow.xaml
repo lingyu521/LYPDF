@@ -12,6 +12,53 @@
         x:Name="RootGrid"
         AllowDrop="True">
         <Grid.Resources>
+            <ControlTemplate x:Key="LayerVisibilityEye" TargetType="CheckBox">
+                <Grid x:Name="EyeRow" Background="Transparent" ColumnSpacing="5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="22" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CheckStates">
+                            <VisualState x:Name="Unchecked" />
+                            <VisualState x:Name="Checked">
+                                <VisualState.Setters>
+                                    <Setter Target="OpenEye.Visibility" Value="Visible" />
+                                    <Setter Target="ClosedEye.Visibility" Value="Collapsed" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
+                            <VisualState x:Name="PointerOver">
+                                <VisualState.Setters>
+                                    <Setter Target="EyeRow.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Target="EyeRow.Opacity" Value="0.65" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Disabled">
+                                <VisualState.Setters>
+                                    <Setter Target="EyeRow.Opacity" Value="0.48" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <Grid Width="20" Height="20">
+                        <Path x:Name="OpenEye" Visibility="Collapsed" Stroke="{TemplateBinding Foreground}"
+                              StrokeThickness="1.55" StrokeLineJoin="Round"
+                              Data="M1,10 Q10,-2 19,10 Q10,22 1,10 Z M7.3,10 A2.7,2.7 0 1 0 12.7,10 A2.7,2.7 0 1 0 7.3,10 Z" />
+                        <Path x:Name="ClosedEye" Stroke="{TemplateBinding Foreground}" Opacity="0.74"
+                              StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M2,2 L18,18 M7.8,4.5 Q14,3 19,10 Q17.7,12 15.7,13.5 M12.2,15.5 Q6,17 1,10 Q2.3,8 4.3,6.5 M7.5,8.7 A2.8,2.8 0 0 0 11.3,12.5" />
+                    </Grid>
+                    <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}"
+                                      VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+                </Grid>
+            </ControlTemplate>
             <ItemsPanelTemplate x:Key="ThumbColumn">
                 <ItemsStackPanel Orientation="Vertical" />
             </ItemsPanelTemplate>
@@ -2279,7 +2326,7 @@
                                 Style="{StaticResource UiCaptionTextBlockStyle}"
                                 TextWrapping="Wrap">
                                 <TextBlock.Text>
-                                    <loc:TextExtension Key="S_0dae28a99527" />
+                                    <loc:TextExtension Key="S_9a2de288bf56" />
                                 </TextBlock.Text>
                             </TextBlock>
                         </Grid>
@@ -2834,21 +2881,25 @@
                             Visibility="Visible">
                             <Grid.Resources>
                                 <Style TargetType="TextBox">
+                                    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
                                     <Setter Property="MinHeight" Value="28" />
                                     <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
                                     <Setter Property="Padding" Value="7,3" />
                                 </Style>
                                 <Style TargetType="ComboBox">
+                                    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
                                     <Setter Property="MinHeight" Value="28" />
                                     <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
                                     <Setter Property="Padding" Value="8,3,24,3" />
                                 </Style>
                                 <Style TargetType="NumberBox">
+                                    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
                                     <Setter Property="SpinButtonPlacementMode" Value="Hidden" />
                                     <Setter Property="MinHeight" Value="28" />
                                     <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
                                 </Style>
                                 <Style TargetType="CheckBox">
+                                    <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
                                     <Setter Property="MinHeight" Value="28" />
                                     <Setter Property="FontSize" Value="{StaticResource UiCompactFontSize}" />
                                 </Style>

@@ -123,3 +123,11 @@ Win11 候选已运行 scripts/test-save-transactions.ps1 及 scripts/test-docume
 [图层命令](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Drawings/MainWindow.LayerTools.cs) 在图层锁、签名限制与现有会话版本校验下工作。全开、全关、关闭和隔离只向 EditLayersAsync 提交有变化且允许修改的图层，沿用一次捕获、失败恢复与单次撤销。没有可选内容组的普通页面内容仍然可见。染色复用已有颜色处理事务，传入命中的图层索引，在预览中核对图层名和页范围，确认后改动页面内容。单独记录一套临时颜色属性会使保存结果依赖特定阅读器，因此沿用原有 PDF 内容写入。拍图临时显隐与着色则完全留在 [独立副本](0003-serial-rendering-and-tiles.md) 内。
 
 [窗口测试](../../scripts/test-drawing-review.ps1) 生成独立的单页和双页文件，核验命中、隔离、显隐、撤销、恢复、染色和重开后的像素。可选工程图以副本输入。原有图层状态格式、恢复格式及应用设置版本不变。
+
+## beta.8 第十一阶段 · 共享文件与恢复记录
+
+就地保存时用句柄核对文件身份。区分文件被移除和父目录不可达，目录暂不可达时不自动重建。恢复连接后重新核对原先批准的版本，包括文件身份、长度和摘要。外部版本变化时停止原路径写入。备份、输出和回迁三个重命名步骤收到连接中断错误时，服务器可能已完成改名。此时标记结果待核对，保留可能的备份与临时路径，避免对可能已指向正式文件的句柄执行删除。出现明确失败时仍按原有流程回迁，回迁遇到其他文件时保留两份。详见[保存结果与窗口处理](0025-save-outcomes-history-and-redraw.md)。
+
+大图恢复沿用第 1、2 版格式。[恢复记录](../../src/PdfViewer.Services/PdfViewer/DocumentCheckpoint.cs)将长字符串分段交给 JSON 写入器，每段最多 16,384 个 UTF-16 代码单元，保留转义规则和跨段代理对。无需新增图片侧文件，旧记录照常可读。正常写入在取得存储锁之前编码，按转义后的 UTF-8 字节检查单份 32 MiB 上限，再按原总量和记录数限制原子替换。关闭启动提醒使用相同编码。超限保留上一份记录，不能承诺未写入的编辑可恢复。
+
+[兼容测试](../../src/PdfViewer.Tests/DocumentCheckpointTests.cs)覆盖多字节边界、空值、两种版本、提醒状态和转义后超限。[故障测试](../../src/PdfViewer.Tests/SaveTransactionTests.cs)与[共享保存实测](../../scripts/test-save-faults.ps1)分开登记，详见[本轮记录](../development/beta8-phase11.md)。

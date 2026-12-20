@@ -5,6 +5,25 @@ namespace PdfViewer.Tests;
 
 public sealed class RevuFillTests
 {
+    [Fact]
+    public void ExternalEllipseEditsRequireTheOriginalRevuGroupAndMemberIdentity()
+    {
+        const string id = "ABCDEFGHIJKLMNOP";
+        const string group = "Revu:" + id;
+        var oval = new AnnotSpec { Id = id, Type = "ellipse", GroupId = group, FillStyle = FillStyles.Solid };
+        Assert.True(RevuMarkupInterop.MatchesRevisedOval(oval, id, group));
+        Assert.False(RevuMarkupInterop.MatchesRevisedOval(oval, id, null));
+        Assert.False(RevuMarkupInterop.MatchesRevisedOval(oval, "PONMLKJIHGFEDCBA", group));
+        oval.Locked = true;
+        Assert.False(RevuMarkupInterop.MatchesRevisedOval(oval, id, group));
+        oval.Locked = false;
+        oval.Rotation = 90;
+        Assert.False(RevuMarkupInterop.MatchesRevisedOval(oval, id, group));
+        oval.Rotation = 0;
+        oval.Type = "rect";
+        Assert.False(RevuMarkupInterop.MatchesRevisedOval(oval, id, group));
+    }
+
     [Theory]
     [InlineData("Multiply", false, true)]
     [InlineData("Normal", true, false)]

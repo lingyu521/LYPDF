@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -104,8 +105,9 @@ public sealed partial class MainWindow
 			internal bool Enabled = file != null;
 			internal bool Invalid;
 			internal HashSet<int> Pages = [];
-			internal List<FlattenItem> Items = [];
-			internal FlattenItem[] Selected = [];
+			internal FlattenSelection Plan = FlattenSelection.Empty;
+			internal ImmutableArray<FlattenItem> Selected => Plan.Selected;
+			internal bool InScope => Enabled && !Invalid && File != null;
 			internal string? Output;
 			internal readonly TextBlock Status = Caption("");
 		}
@@ -601,8 +603,9 @@ public sealed partial class MainWindow
 			foreach (var row in _rows)
 			{
 				row.Invalid = row.Enabled && row.File != null && !AnnotationFlattenPlan.TryPages(row.Range, row.File.Pages, out row.Pages);
-				row.Items = row.Enabled && !row.Invalid && row.File != null ? row.File.Items.Where(i => row.Pages.Contains(i.Page)).ToList() : [];
-				available.AddRange(row.Items.Where(i => i.Protection == FlattenProtection.None).Select(i => (row, i)));
+				if (row.InScope)
+					available.AddRange(FlattenSelection.InScope(row.File!.Items, row.Pages)
+						.Where(i => i.Protection == FlattenProtection.None).Select(i => (row, i)));
 			}
 			var types = new List<FlatChoice>();
 			foreach (var group in available.GroupBy(t => t.Mark.Kind))
@@ -629,23 +632,24 @@ public sealed partial class MainWindow
 			Recount();
 		}
 
-		private FlattenProtection Reason(FlattenItem mark) => mark.Reason(_kinds.Selected, _authors.Selected);
 		private void Recount()
 		{
 			var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			int total = 0, count = 0, replies = 0, touched = 0;
 			foreach (var row in _rows)
 			{
-				row.Selected = row.Items.Where(a => Reason(a) == FlattenProtection.None).ToArray();
+				row.Plan = row.InScope
+					? FlattenSelection.ByFilters(row.File!.Items, row.Pages, _kinds.Selected, _authors.Selected)
+					: FlattenSelection.Empty;
 				row.Output = null;
 				int n = row.Selected.Length;
-				total += row.Items.Count;
+				total += row.Plan.Decisions.Length;
 				count += n;
-				replies += row.Selected.Sum(a => a.Replies.Length);
-				touched += row.Selected.Select(a => a.Page).Distinct().Count();
+				replies += row.Plan.ReplyCount;
+				touched += row.Plan.PageCount;
 				row.Status.Text = row.Error ?? (!row.Enabled ? FlatText("未选", "Skipped") :
 					row.Invalid ? FlatText("页码无效", "Invalid range") : n == 0 ? FlatText("无匹配项", "No matches") :
-					FlatText($"处理 {n} · 保留 {row.Items.Count-n}", $"Flatten {n} · Keep {row.Items.Count-n}"));
+					FlatText($"处理 {n} · 保留 {row.Plan.KeptCount}", $"Flatten {n} · Keep {row.Plan.KeptCount}"));
 				if (Batch)
 				{
 					row.Status.Foreground = _owner.ContractBrush(row.Error != null || row.Invalid ? "DangerFg" : "PanelFg");
@@ -681,6 +685,8 @@ public sealed partial class MainWindow
 			_summary.Foreground = _owner.ContractBrush(invalid ? "DangerFg" : "PanelFg");
 			_details.IsEnabled = Reviewing || total > 0 && !invalid;
 			var notes = new List<string>();
+			int overlap = _rows.Sum(r => r.Plan.Decisions.Count(d => d.Reason == FlattenProtection.Stacking));
+			if (overlap > 0) notes.Add(FlatText($"为保持原有叠放顺序，已保留 {overlap} 项批注或批注组。", $"Kept {overlap} items to preserve stacking order."));
 			if (replies != 0) notes.Add(FlatText($"将随父批注移除 {replies} 条回复。", $"Removes {replies} linked replies."));
 			if (_rows.Any(r => r.Selected.Length > 0 && r.File!.Hidden))
 				notes.Add(FlatText("LY-Marks 图层已隐藏，输出后仍保持隐藏。", "LY-Marks will remain hidden."));
@@ -724,12 +730,14 @@ public sealed partial class MainWindow
 					string path = row.Path + (row.Output == null ? "" : "\n→ " + row.Output);
 					descriptions.Add((new(Path.GetFileName(row.Path), "", "", "", "", path), row, -1));
 				}
-				foreach (var group in row.Items.GroupBy(a => (a.Page, a.Kind, Author: string.Join("、", a.Authors.Select(FlattenAuthor)), Result: Reason(a))))
+				foreach (var group in row.Plan.Decisions.GroupBy(d => (d.Item.Page, d.Item.Kind,
+					Author: string.Join("、", d.Item.Authors.Select(FlattenAuthor)), Result: d.Reason)))
 				{
 					var (page, type, author, reason) = group.Key;
 					string outcome = reason switch
 					{
 						FlattenProtection.None => FlatText("扁平化", "Flatten"),
+						FlattenProtection.Stacking => FlatText("保留下层批注，避免遮挡", "Underlying mark kept, avoiding overlap"),
 						FlattenProtection.Incomplete => FlatText("组不完整或标识重复", "Incomplete or ambiguous"),
 						FlattenProtection.Locked => FlatText("已锁定", "Locked"),
 						FlattenProtection.GroupAuthor => FlatText("组内作者未全选", "Mixed authors"),
@@ -808,12 +816,12 @@ public sealed partial class MainWindow
 				return;
 			}
 			if (!_dialog.IsPrimaryButtonEnabled || _rows.Any(row => row.Invalid)) return;
-			var jobs = _rows.Where(r => r.Selected.Length > 0).ToArray();
+			var jobs = _rows.Where(r => r.Selected.Length > 0).Select(r => (Row: r, File: r.File!, r.Plan, r.Output)).ToArray();
 			if (jobs.Length == 0) return;
 			Begin();
 			var token = _operation!.Token;
 			var failed = new List<Row>();
-			int completed = 0, skipped = _rows.Count - jobs.Length, actual = 0, partial = 0;
+			int warnings = 0, completed = 0, skipped = _rows.Count - jobs.Length, actual = 0, partial = 0;
 			if (Batch)
 				foreach (var skippedRow in _rows.Where(r => r.Selected.Length == 0))
 					_result.Children.Add(Caption(Path.GetFileName(skippedRow.Path) + " · " + skippedRow.Status.Text));
@@ -822,7 +830,7 @@ public sealed partial class MainWindow
 			{
 				if (!Batch && copy)
 				{
-					var row = jobs[0];
+					var row = jobs[0].Row;
 					row.Output = Win32FileDialog.SelectNewPdfPath(WindowNative.GetWindowHandle(_owner),
 						FilePickers.DirOf(row.Path), Path.GetFileNameWithoutExtension(row.File!.Session!.DisplayName) + "_扁平化",
 						FlatText("生成扁平化副本", "Save flattened copy"));
@@ -830,10 +838,10 @@ public sealed partial class MainWindow
 					if (File.Exists(row.Output)) throw new IOException(FlatText("目标已存在，请使用新文件名。", "Choose an unused filename."));
 				}
 				int index = 0;
-				foreach (var row in jobs)
+				foreach (var (row, file, plan, output) in jobs)
 				{
 					if (token.IsCancellationRequested) break;
-					var file = row.File!;
+					string? destination = copy ? (Batch ? output : row.Output) : null;
 					string step = $"{++index} / {jobs.Length}    {Path.GetFileName(row.Path)}";
 					_status.Text = step;
 					int jobIndex = index;
@@ -842,17 +850,30 @@ public sealed partial class MainWindow
 						if (Busy && !token.IsCancellationRequested && index == jobIndex)
 							_status.Text = step + FlatText($" · 第 {page} 页", $" · Page {page}");
 					});
+					bool committed = false;
 					try
 					{
-						await _owner.PrepareFlattenAsync(file, row.Selected, copy ? row.Output : null, progress, token);
-						if (!copy && !await _owner.PersistAndReloadAsync(UiText.L("扁平化注释"), file.Source))
-							throw new IOException(_owner.TxtStatus.Text);
+						if (copy && destination == null) throw FlattenSourceChanged();
+						await _owner.PrepareFlattenAsync(file, plan, destination, progress, token);
+						string? warning = null;
+						if (!copy)
+						{
+							var result = await _owner.PersistDocumentAsync(UiText.L("扁平化注释"), file.Source);
+							if (!result.Completed && !result.DiskPublished) throw new IOException(_owner.TxtStatus.Text);
+							if (result.DiskPublished && !result.Completed) warning = _owner.TxtStatus.Text;
+						}
+						committed = true;
 						completed++;
-						actual += row.Selected.Length;
-						if (row.Items.Count > row.Selected.Length) partial++;
+						actual += plan.Selected.Length;
+						if (plan.KeptCount > 0) partial++;
+						if (warning != null)
+						{
+							_result.Children.Add(Caption(Path.GetFileName(row.Path) + " · " + warning));
+							warnings++;
+						}
 						if (copy)
 						{
-							string path = row.Output!;
+							string path = destination!;
 							var label = Caption(path);
 							label.IsTextSelectionEnabled = true;
 							_result.Children.Add(label);
@@ -863,28 +884,40 @@ public sealed partial class MainWindow
 							}), FlatAction(FlatText("打开目录", "Open folder"), () => _owner.OpenOutputFolder(Path.GetDirectoryName(path)!))));
 						}
 					}
-					catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+					catch (OperationCanceledException) when (!committed && token.IsCancellationRequested)
+					{
+						if (Batch) _result.Children.Add(Caption(Path.GetFileName(row.Path) + FlatText(" · 已取消，未输出", " · Cancelled, no output")));
+						break;
+					}
 					catch (Exception e)
 					{
-						failed.Add(row);
+						// A report/UI failure after publication must never queue another write.
+						if (committed) warnings++;
+						else failed.Add(row);
 						Logger.Warn("[Flatten] " + e);
 						_result.Children.Add(Caption(Path.GetFileName(row.Path) + " · " + e.Message));
 					}
 				}
 				_finished = true;
 				int pending = jobs.Length - completed - failed.Count;
-				_status.Text = Batch ? FlatText($"成功 {completed} 份（部分保留 {partial}） · 跳过 {skipped} · 失败 {failed.Count} · 未执行 {pending} · 已扁平化 {actual} 项",
-					$"{completed} saved ({partial} partial) · {skipped} skipped · {failed.Count} failed · {pending} pending · {actual} flattened") :
+				if (Batch)
+					foreach (var job in jobs.Skip(index))
+						_result.Children.Add(Caption(Path.GetFileName(job.Row.Path) + FlatText(" · 未执行", " · Not started")));
+				_status.Text = Batch ? FlatText($"成功 {completed} 份（部分保留 {partial}） · 跳过 {skipped} · 失败 {failed.Count} · 取消或未执行 {pending} · 已扁平化 {actual} 项",
+					$"{completed} saved ({partial} partial) · {skipped} skipped · {failed.Count} failed · {pending} cancelled or pending · {actual} flattened") :
 					failed.Count > 0 ? FlatText("未能完成扁平化，请检查下方提示。", "Flattening failed. Review the error.") :
 					pending > 0 ? FlatText("已停止，未保存。", "Stopped without saving.") :
 					FlatText($"已扁平化 {actual} 项。", $"Flattened {actual} items.");
+				if (warnings != 0)
+					_status.Text += FlatText($" · {warnings} 份已写入，请核对下方提示。", $" · {warnings} written with warnings. Review below.");
 				_owner.TxtStatus.Text = _status.Text;
 				_host.Visibility = Visibility.Collapsed;
 				_report.Visibility = Visibility.Visible;
 				_dialog.PrimaryButtonText = "";
 				_dialog.CloseButtonText = UiText.L("关闭");
 				if (Batch && failed.Count > 0)
-					_result.Children.Add(FlatAction(FlatText("重新预检失败项", "Recheck failed files"), () =>
+				{
+					var retry = FlatAction(FlatText("重新预检失败项", "Recheck failed files"), () =>
 					{
 						_finished = false;
 						_host.Visibility = Visibility.Visible;
@@ -893,7 +926,10 @@ public sealed partial class MainWindow
 						_dialog.CloseButtonText = UiText.L("取消");
 						_rows.Clear();
 						_ = CollectAsync(() => Task.FromResult(failed.Select(r => r.Path)), failed);
-					}));
+					});
+					retry.Tag = "flatRetryFailed";
+					_result.Children.Add(retry);
+				}
 				if (!copy && completed > 0) _owner.DispatcherQueue.TryEnqueue(() => _dialog.Hide());
 			}
 			catch (Exception e) { _status.Text = e.Message; Logger.Warn("[Flatten] " + e); }

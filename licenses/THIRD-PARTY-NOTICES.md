@@ -26,7 +26,7 @@ PDFium 构建基线：1348385bb7c8dbc0d667d4b00f038a1d4684a196。原文来源与
 | 组件 | 许可及部署说明 |
 | --- | --- |
 | ACadSharp 3.8.0 | MIT；用于离线 DWG/DXF 写入。保留 ACadSharp.txt。实际 NuGet 包指向修订 3a1c66b9932f9e2dbfbbf3f03660c97d52e49b02，包含 CSMath/CSUtilities 来源代码，其原许可另行保留；不自动打包或再分发用户系统字体。 |
-| .NET 10.0.8 / System.Drawing.Common 9.0.0 | 开源源码采用 MIT；桌面应用、MCP 与子进程随包提供自包含 .NET 运行时；dotnet.txt、mcp/Microsoft-dotnet-THIRD-PARTY-NOTICES.txt、System.Drawing.Common.txt 和 System.Drawing.Common-NOTICES.txt |
+| .NET 10.0.16 / System.Drawing.Common 9.0.0 | 开源源码采用 MIT；桌面应用、MCP 与子进程随包提供自包含 .NET 运行时；dotnet.txt、dotnet-10.0.16-NOTICES.txt、System.Drawing.Common.txt 和 System.Drawing.Common-NOTICES.txt |
 | Microsoft.Win32.SystemEvents / System.Numerics.Tensors 9.0.0 | MIT。两包内的 LICENSE.TXT 与 dotnet.txt 文本一致，THIRD-PARTY-NOTICES.TXT 按原字节保留于 dotnet-9-NOTICES.txt。 |
 | Microsoft.Windows.SDK.NET.Ref 10.0.26100.57 | 桌面应用使用 Windows SDK 的 .NET 投影组件。包元数据列出 [Windows SDK 条款](https://aka.ms/WinSDKLicenseURL)。请结合具体平台版本和分发方式核实。 |
 | System.Security.Cryptography.Pkcs 10.0.13 | © Microsoft Corporation；MIT。用于 CMS 和 RFC 3161 验证，随包保留 System.Security.Cryptography.Pkcs.txt 及 System.Security.Cryptography.Pkcs-NOTICES.txt。许可取自 NuGet 指向的 dotnet/dotnet 修订 4099f83977f4d29604a9aeb971fb0a7bc1d5f699；第三方声明取自该实际 NuGet 包。没有新增私钥、签署服务或信任根。 |
@@ -44,7 +44,7 @@ PDFium 构建基线：1348385bb7c8dbc0d667d4b00f038a1d4684a196。原文来源与
 
 权利人为王凌宇。当前发行许可和历史版本边界见 PROJECT-LICENSING.md。正式分发仍须核对完整静态依赖、字体、原生补丁和实际二进制。
 
-The reader, MCP server and two workers carry the .NET 10.0.8 runtime. Windows App Runtime 1.8 x64 and the Visual C++ x64 runtime are shared prerequisites. Setup checks for them and downloads the pinned Microsoft installers when needed. The Windows App SDK bootstrap and projection files remain in the application directory. The .NET SDK and test runners are build tools.
+The reader, MCP server and two workers carry the .NET 10.0.16 runtime. The matching notices are in `licenses/texts/dotnet-10.0.16-NOTICES.txt`. Windows App Runtime 1.8 x64 and the Visual C++ x64 runtime are shared prerequisites. Setup checks for them and downloads the pinned Microsoft installers when needed. The Windows App SDK bootstrap and projection files remain in the application directory. The .NET SDK and test runners are build tools.
 
 ## 本地 OCR 组件与模型
 

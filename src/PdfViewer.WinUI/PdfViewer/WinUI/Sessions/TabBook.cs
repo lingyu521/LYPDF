@@ -55,8 +55,11 @@ public sealed class TabBook
 		return false;
 	}
 
+	internal Action<Exception>? ReportHistoryFailure { get; set; }
+
 	public TabSession Add(TabSession s)
 	{
+		if (ReportHistoryFailure != null) s.Undo.StateNotificationFailed += ReportHistoryFailure;
 		_list.Add(s);
 		Active = s;
 		return s;
@@ -70,6 +73,7 @@ public sealed class TabBook
 			return Active;
 		}
 		_list.RemoveAt(num);
+		if (ReportHistoryFailure != null) s.Undo.StateNotificationFailed -= ReportHistoryFailure;
 		if (Active == s)
 		{
 			if (_list.Count == 0)
@@ -118,6 +122,8 @@ public sealed class TabBook
 
 	public void ClearAll()
 	{
+		if (ReportHistoryFailure != null)
+			foreach (var session in _list) session.Undo.StateNotificationFailed -= ReportHistoryFailure;
 		_list.Clear();
 		Active = null;
 	}

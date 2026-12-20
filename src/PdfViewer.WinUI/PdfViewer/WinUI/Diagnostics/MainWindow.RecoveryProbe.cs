@@ -63,7 +63,7 @@ public sealed partial class MainWindow
 				}
 				else if (mode == "stage-save")
 				{
-					RecoveryCheck(await SaveCurrentPdfAttemptAsync(session, session.Doc!, source, error => throw error), "Normal save failed.");
+					RecoveryCheck((await SaveCurrentPdfAttemptAsync(session, session.Doc!, source)).State == SaveState.Published, "Normal save failed.");
 					RecoveryCheck(!Directory.EnumerateFiles(Path.Combine(directory, "journal"), "*.lyrecover").Any(), "Successful save left a checkpoint.");
 				}
 				else if (mode == "stage-save-as")
@@ -82,8 +82,8 @@ public sealed partial class MainWindow
 				}
 				else if (mode == "stage-locked-save")
 				{
-					Exception? failure = null;
-					RecoveryCheck(!await SaveCurrentPdfAttemptAsync(session, session.Doc!, source, error => failure = error) && (failure is IOException or UnauthorizedAccessException),
+					var result = await SaveCurrentPdfAttemptAsync(session, session.Doc!, source);
+					RecoveryCheck(result.OfferRecovery && !result.DiskPublished && result.Error is IOException or UnauthorizedAccessException,
 						"Saving a file held by another process should fail.");
 					RecoveryCheck(Directory.EnumerateFiles(Path.Combine(directory, "journal"), "*.lyrecover").Any(),
 						"Failed save discarded the checkpoint.");

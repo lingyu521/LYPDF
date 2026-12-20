@@ -203,7 +203,7 @@ public sealed partial class MainWindow
 		if (outline == null)
 		{
 			if (shape.CurveSegments is { Count: > 0 })
-				layer.Children.Add(CurveStroke(AnnotationCurveGeometry.Curves(shape), shape, opacity, true));
+				AppendAnnotationElement(layer, CurveStroke(AnnotationCurveGeometry.Curves(shape), shape, opacity, true));
 			else
 				AddCalloutPath(layer, shape, ShapeOutline(shape), closed: true, styled: false, opacity);
 			return;
@@ -216,7 +216,7 @@ public sealed partial class MainWindow
 			});
 		var geometry = new PathGeometry();
 		geometry.Figures.Add(figure);
-		layer.Children.Add(new Path
+		AppendAnnotationElement(layer, new Path
 		{
 			Data = geometry, Stroke = new SolidColorBrush(ToColor(shape.Color)), Opacity = opacity,
 			StrokeThickness = ViewportZoomMath.PtToDip(shape.Thickness), StrokeLineJoin = PenLineJoin.Round
@@ -242,7 +242,7 @@ public sealed partial class MainWindow
 		shape.Opacity = opacity;
 		if (styled && spec.LineStyle != LineStyles.Wavy)
 			ApplyDash(shape, spec.LineStyle);
-		layer.Children.Add(shape);
+		AppendAnnotationElement(layer, shape);
 	}
 
 	private void DrawCalloutControls(AnnotSpec spec, double size, Brush stroke, Brush fill)
@@ -258,7 +258,7 @@ public sealed partial class MainWindow
 				path.StrokeThickness = size / 8;
 				path.StrokeDashArray = new DoubleCollection { 3, 3 };
 				path.Tag = "hl-band:seladorn";
-				AnnotLayer.Children.Add(path);
+				AppendAnnotationElement(path);
 			}
 			else
 			{
@@ -269,7 +269,7 @@ public sealed partial class MainWindow
 				};
 				for (int i = 1; i < attachment; i++)
 					boundary.Points.Add(CalloutDip(controls[i]));
-				AnnotLayer.Children.Add(boundary);
+				AppendAnnotationElement(boundary);
 			}
 		}
 		for (int i = 0; i < controls.Count; i++)
@@ -286,7 +286,7 @@ public sealed partial class MainWindow
 			var point = CalloutDip(controls[i]);
 			Canvas.SetLeft(grip, point.X - size / 2);
 			Canvas.SetTop(grip, point.Y - size / 2);
-			AnnotLayer.Children.Add(grip);
+			AppendAnnotationElement(grip);
 		}
 	}
 

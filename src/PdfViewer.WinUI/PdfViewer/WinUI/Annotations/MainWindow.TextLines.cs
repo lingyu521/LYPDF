@@ -252,7 +252,7 @@ public sealed partial class MainWindow
 			figure.Segments.Add(new LineSegment { Point = new(line.End.X * dip, line.End.Y * dip) });
 			strokes.Figures.Add(figure);
 		}
-		target.Children.Add(new Path { Data = strokes, Stroke = color, StrokeThickness = spec.Thickness * dip,
+		AppendAnnotationElement(target, new Path { Data = strokes, Stroke = color, StrokeThickness = spec.Thickness * dip,
 			Opacity = opacity, IsHitTestVisible = false });
 		if (layout.Labels.Count == 0) return;
 		var outlines = new PathGeometry { FillRule = FillRule.EvenOdd };
@@ -272,6 +272,6 @@ public sealed partial class MainWindow
 				return new(mapped.X * dip, mapped.Y * dip);
 			}
 		}
-		target.Children.Add(new Path { Data = outlines, Fill = color, IsHitTestVisible = false, Opacity = opacity });
+		AppendAnnotationElement(target, new Path { Data = outlines, Fill = color, IsHitTestVisible = false, Opacity = opacity });
 	}
 }

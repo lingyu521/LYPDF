@@ -5,10 +5,12 @@
 param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
     [string]$PackagesDirectory = $env:NUGET_PACKAGES,
+    [switch]$SharedDesktopRuntime,
     [switch]$RequireServiced
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$CandidateDirectory = (Resolve-Path -LiteralPath $CandidateDirectory).Path
 $patch = ([xml](Get-Content -Raw -LiteralPath (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.LYPdfRuntimePatch
 $lock = Get-Content -Raw -LiteralPath (Join-Path $root 'src/PdfViewer.WinUI/packages.lock.json') | ConvertFrom-Json -AsHashtable
 $winSdk = @($lock.dependencies.Values | Where-Object { $_.Contains('Microsoft.WindowsAppSDK') } | ForEach-Object { $_['Microsoft.WindowsAppSDK'].resolved } |
@@ -33,11 +35,22 @@ foreach ($name in @('coreclr.dll','clrjit.dll','hostfxr.dll','hostpolicy.dll','S
 $hosts = @('LYPDF.WinUI','Automation/LYPDF.Mcp','Automation/worker/LYPDF.Automation.Worker','Automation/cad-worker/LYPDF.Cad.Worker')
 foreach ($app in $hosts) {
     $prefix = Join-Path $CandidateDirectory $app
-    $config = Get-Content -LiteralPath "$prefix.runtimeconfig.json" -Raw | ConvertFrom-Json
-    $version = @($config.runtimeOptions.includedFrameworks | Where-Object name -ceq 'Microsoft.NETCore.App')
+    $config = (Get-Content -LiteralPath "$prefix.runtimeconfig.json" -Raw | ConvertFrom-Json -AsHashtable).runtimeOptions
+    $shared = $SharedDesktopRuntime -and $app -eq 'LYPDF.WinUI'
     $deps = Get-Content -LiteralPath "$prefix.deps.json" -Raw | ConvertFrom-Json -AsHashtable
+    if ($shared) {
+        $version = @($config['framework'])
+        if ($config.Contains('includedFrameworks') -or $version.Count -ne 1 -or $version[0].name -cne 'Microsoft.NETCore.App' -or
+            ($deps.libraries.Keys -like 'runtimepack.Microsoft.NETCore.App.Runtime.*')) {
+            throw "Expected framework-dependent desktop: $app."
+        }
+    } else {
+        $version = @($config['includedFrameworks'] | Where-Object name -ceq 'Microsoft.NETCore.App')
+        if (!$deps.libraries.Contains("runtimepack.Microsoft.NETCore.App.Runtime.win-x64/$patch")) {
+            throw "Missing pinned runtime pack for $app."
+        }
+    }
     if ($version.Count -ne 1 -or $version[0].version -cne $patch -or
-        !$deps.libraries.Contains("runtimepack.Microsoft.NETCore.App.Runtime.win-x64/$patch") -or
         ($app -eq 'LYPDF.WinUI' -and !$deps.libraries.Contains("Microsoft.WindowsAppSDK/$winSdk"))) {
         throw "Runtime configuration or dependency mismatch for $app."
     }
@@ -49,14 +62,26 @@ foreach ($app in $hosts) {
     } finally { $reader.Dispose() }
     foreach ($entry in $expected.GetEnumerator()) {
         $file = Join-Path (Split-Path -Parent $prefix) $entry.Key
+        if ($shared) {
+            if (Test-Path -LiteralPath $file) { throw "Unexpected private runtime component: $file" }
+            continue
+        }
         if ((Get-FileHash -LiteralPath $file).Hash -ne $entry.Value) { throw "Mismatched runtime component: $file" }
     }
 }
-# Point-in-time minimums, reviewed 2026-12-12. A later servicing release requires a fresh review.
+# Point-in-time minimums. A later servicing release requires a fresh review.
+$reviewed = '2026-12-20'
+$minimumNet = '10.0.16'
+$minimumSdk = '2.7.2'
 $findings = @(
-    if ([version]$patch -lt [version]'10.0.16') { "Bundled .NET $patch is older than 10.0.16." }
-    if ([version]$winSdk -lt [version]'2.7.0') { "Windows App SDK $winSdk needs migration to a serviced channel (reviewed 2.7.0)." }
+    if ([version]$patch -lt [version]$minimumNet) { "Bundled .NET $patch is older than $minimumNet." }
+    if ([version]$winSdk -lt [version]$minimumSdk) { "Windows App SDK $winSdk needs migration to a serviced channel (reviewed $minimumSdk)." }
 )
 if ($findings.Count -and $RequireServiced) { throw ($findings -join ' ') }
-[ordered]@{ reviewed='2026-12-12'; runtime=$patch; windowsAppSdk=$winSdk; windowsAppRuntime=$runtime.version
+$result = [ordered]@{ reviewed=$reviewed; runtime=$patch; windowsAppSdk=$winSdk; windowsAppRuntime=$runtime.version
     x64Hosts=$hosts.Count; nativeFilesChecked=($expected.Count * $hosts.Count); findings=$findings }
+if ($SharedDesktopRuntime) {
+    $result['desktopSharedFramework'] = "Microsoft.NETCore.App $patch win-x64"
+    $result['nativeFilesChecked'] -= $expected.Count
+}
+$result

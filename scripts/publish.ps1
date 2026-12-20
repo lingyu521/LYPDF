@@ -9,6 +9,8 @@ param(
     [string]$PackagesDirectory,
     [switch]$VerifyRenderLifecycle,
     [switch]$StageOnly,
+    [switch]$SharedDesktopRuntime,
+    [string]$StartupTrialDirectory,
     [string]$ZoomVerification,
     [string]$ReproducibilityProof,
     [string]$SourceArchive,
@@ -17,6 +19,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+if ($StartupTrialDirectory -and (!$SharedDesktopRuntime -or !$StageOnly -or $PdfiumBuildDirectory)) {
+    throw 'The startup trial requires -SharedDesktopRuntime -StageOnly and its own isolated engine.'
+}
+
+if ($SharedDesktopRuntime -and (!$StageOnly -or $SourceArchive -or $ReproducibilityProof -or $ZoomVerification)) {
+    throw 'The shared desktop runtime is for local -StageOnly measurements. Release inputs require the self-contained hosts.'
+}
 
 if ($VerifyRenderLifecycle -and ([string]::IsNullOrWhiteSpace($TestDrawingsDirectory) -or
     !(Test-Path -LiteralPath $TestDrawingsDirectory -PathType Container))) {
@@ -30,6 +40,12 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$DependencyDirectory) { $DependencyDirectory = Join-Path $root 'artifacts/source-inputs' }
 $artifacts = Join-Path $root 'artifacts'
 $buildRoot = Join-Path $artifacts 'build'
+$runtimeArgs = @()
+if ($SharedDesktopRuntime) {
+    # Keep the locked restore, intermediate files and compiled XAML separate from release builds.
+    $buildRoot = Join-Path $artifacts 'build-shared-desktop'
+    $runtimeArgs = @('-p:LYPdfSharedDesktop=true', "-p:ArtifactsPath=$buildRoot")
+}
 $channel = $Configuration.ToLowerInvariant()
 $channelRoot = Join-Path $artifacts $channel
 $buildId = '{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'), ([Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -114,6 +130,20 @@ if ($SourceArchive -or !$PdfiumBuildDirectory -or ($Configuration -eq 'Release' 
     & (Join-Path $PSScriptRoot 'verify-native-hashes.ps1') -NativeHashes $nativeHashes -LockSha256 $inputProof.lockSha256
 }
 
+# Local, paired experiment. Verify the normal native inputs first, then select
+# the separately measured single library. No custom inputs enter a release.
+if ($StartupTrialDirectory) {
+    $trial = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'startup-trial/inputs.json') -Raw | ConvertFrom-Json -AsHashtable
+    $nativeRoot = (Resolve-Path -LiteralPath $StartupTrialDirectory).Path
+    $nativeSource = 'local-static-skia'
+    $componentFiles = @($nativeNames | Where-Object { $_ -ne 'LYpdfium.dll' })
+    $nativeNames = @('LYpdfium.dll')
+    $nativeHashes = [ordered]@{ 'LYpdfium.dll' = (Get-FileHash -LiteralPath (Join-Path $nativeRoot 'LYpdfium.dll')).Hash }
+    if ($nativeEngine -ne 'LYpdfium.dll' -or $nativeHashes['LYpdfium.dll'] -ne $trial.engine) {
+        throw 'Unverified startup trial engine.'
+    }
+}
+
 foreach ($folder in @($buildRoot, $channelRoot, $logFolder)) {
     [void][IO.Directory]::CreateDirectory($folder)
 }
@@ -144,12 +174,12 @@ try {
         $restore = @('restore', 'LYPDF.slnx', '--locked-mode', '-m:1', '-nr:false', '-p:NuGetAudit=false')
         if ($NuGetSource) { $restore += @('--source', $NuGetSource) }
         if ($PackagesDirectory) { $restore += @('--packages', $PackagesDirectory) }
-        & dotnet @restore 2>&1 | Tee-Object -FilePath $log -Append | Write-Host
+        & dotnet @restore @runtimeArgs 2>&1 | Tee-Object -FilePath $log -Append | Write-Host
         if ($LASTEXITCODE -ne 0) { throw "Locked NuGet restore failed. See $log." }
         foreach ($entryProject in $hosts.GetEnumerator()) {
             $target = Join-Path $staging $entryProject.Value
             $project = Join-Path $root "src/$($entryProject.Key).csproj"
-            & dotnet publish $project -c $Configuration --no-restore -o $target -m:1 -nr:false -v:minimal -p:UseSharedCompilation=false 2>&1 |
+            & dotnet publish $project -c $Configuration --no-restore -o $target -m:1 -nr:false -v:minimal -p:UseSharedCompilation=false @runtimeArgs 2>&1 |
                 Tee-Object -FilePath $log -Append | Write-Host
             if ($LASTEXITCODE -ne 0) { throw "Host publish failed: $($entryProject.Key). See $log." }
             $name = Split-Path -Leaf $entryProject.Key
@@ -219,7 +249,24 @@ try {
         $folder = if ($namedHost) { $namedHost.Value } else { '.' }
         $managedHashes[$dll] = (Get-FileHash -LiteralPath (Join-Path $staging "$folder/$dll")).Hash
     }
+    if ($StartupTrialDirectory) {
+        foreach ($entry in $trial.inputs.GetEnumerator()) {
+            if ((Get-FileHash -LiteralPath (Join-Path $staging $entry.Key)).Hash -ne $entry.Value) {
+                throw "Desktop closure changed. Rebuild and validate the startup projection before reuse: $($entry.Key)"
+            }
+        }
+        $projection = 'Microsoft.Windows.SDK.NET.dll'
+        Copy-CheckedFile (Join-Path $nativeRoot $projection) (Join-Path $staging $projection) $trial.projection
+        $managedHashes[$projection] = $trial.projection
+    }
     foreach ($relativeFolder in $nativeFolders) {
+        if ($StartupTrialDirectory) {
+            foreach ($component in $componentFiles) {
+                if (Test-Path -LiteralPath (Join-Path $staging "$relativeFolder/$component")) {
+                    throw "Unexpected component in the single-library candidate: $component"
+                }
+            }
+        }
         foreach ($name in $nativeNames) {
             $target = Join-Path $staging "$relativeFolder/$name"
             Copy-CheckedFile (Join-Path $nativeRoot $name) $target $nativeHashes[$name]
@@ -271,6 +318,10 @@ try {
     if ($correspondingSource) { $manifest['correspondingSource'] = $correspondingSource }
     $manifest['hostSha256'] = $hostHashes
     $runtimeCheck = @{ CandidateDirectory = $staging }
+    if ($SharedDesktopRuntime) {
+        $runtimeCheck.SharedDesktopRuntime = $true
+        $manifest['localOnly'] = $true
+    }
     if ($PackagesDirectory) { $runtimeCheck.PackagesDirectory = $PackagesDirectory }
     $manifest['runtimeBaseline'] = & (Join-Path $PSScriptRoot 'test-runtime-baseline.ps1') @runtimeCheck
     foreach ($finding in $manifest.runtimeBaseline.findings) { Write-Warning $finding }
@@ -280,6 +331,14 @@ try {
     $manifest['buildInputLockSha256'] = $inputProof.lockSha256
     $manifest['nativeSource'] = $nativeSource
     $manifest['nativeEngine'] = $nativeEngine
+    if ($StartupTrialDirectory) {
+        $manifest['startupTrial'] = [ordered]@{
+            engine = 'single-library-skia'
+            projectionBefore = $trial.inputs['Microsoft.Windows.SDK.NET.dll']
+            projectionAfter = $trial.projection
+            evidence = 'local-only'
+        }
+    }
     if ($ReproducibilityProof) {
         $proof = Get-Content -LiteralPath $ReproducibilityProof -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
         if (!$proof.passed -or $proof.sdk -ne $inputProof.sdk -or $proof.checkouts.Count -ne 2) {

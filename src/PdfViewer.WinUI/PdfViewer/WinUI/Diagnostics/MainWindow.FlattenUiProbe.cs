@@ -113,7 +113,9 @@ public sealed partial class MainWindow
 				InvokeRegionButton(Element<Button>("flatAuthorInvert"));
 				await RegionWaitAsync(() => panel._rows[0].Selected.Length == previous - 1, prefix + "wait for Invert command");
 				search.Text = "no-such-author";
-				await Settle();
+				await RegionWaitAsync(() => !TypographyVisuals(dialog).OfType<CheckBox>().Any(c =>
+					c.Tag is string key && key.StartsWith("flatAuthor:", StringComparison.Ordinal)),
+					prefix + "empty search result displayed");
 				check(!Element<Button>("flatAuthorAll").IsEnabled && panel._rows[0].Selected.Length == previous - 1, prefix + "empty search preserves selection");
 				search.Text = "";
 				await RegionWaitAsync(() => TypographyVisuals(dialog).OfType<CheckBox>().Any(c =>

@@ -75,6 +75,11 @@ public sealed partial class MainWindow
 			_annotsByPage[1] = [Mark("second-A", "A", "rect", 50)];
 			SetContinuousReading(false);
 			var first = _annotsByPage[0][0];
+			first.Locked = true;
+			var blocked = await ExecuteFlattenAsync(null, new HashSet<string> { first.Id }, 0);
+			Check(blocked.Count == 0 && _flatSkipped == 1 && !string.IsNullOrEmpty(_flatError) &&
+				!_stagedEdits.ContainsKey(_doc!) && Hash(path) == before, "locked selection creates no pending edit");
+			first.Locked = false;
 			AnnoLocate_Click(new Button { Tag = new AnnoRow { Spec = first, Page = 0 } }, null!);
 			await VerifyLocation(new(50, 50, 50, 60), "managed at page edge");
 			FitAnnotationRow(new AnnoRow { Spec = first, Page = 0, Members = _annotsByPage[0], IsGroup = true });
@@ -156,6 +161,81 @@ public sealed partial class MainWindow
 			}
 			batch._dialog.Hide();
 			await batchTask;
+			// Three initially identical files must still have independent plans and outputs.
+			var batchPaths = new[] { "good-before.pdf", "changed.pdf", "good-after.pdf" }
+				.Select(name => Path.Combine(directory, name)).ToArray();
+			bool drawingBatch = Environment.GetEnvironmentVariable("LYPDF_FLATTEN_DRAWING_BATCH") == "1";
+			var batchSource = drawingBatch ? Path.Combine(directory, "drawing.pdf") : path;
+			var batchDigest = Hash(batchSource);
+			foreach (var inputPath in batchPaths) File.Copy(batchSource, inputPath);
+			var mixed = new FlattenPanel(this, FlattenScope.Batch);
+			var mixedTask = mixed.ShowAsync();
+			await Find("flattenBatch");
+			await mixed.CollectAsync(() => Task.FromResult<IEnumerable<string>>(batchPaths));
+			var jobs = mixed._rows.ToArray();
+			Check(jobs.Length == 3 && jobs[0].Selected.Length > 0 &&
+				jobs.All(r => r.Selected.Length == (drawingBatch ? jobs[0].Selected.Length : 3)), "three independent preflights");
+			var guardPath = Path.Combine(directory, "must-not-exist.pdf");
+			bool rejected = false;
+			try { await PrepareFlattenAsync(jobs[0].File!, jobs[1].Plan, guardPath, null, default); }
+			catch (InvalidOperationException) { rejected = true; }
+			Check(rejected && !File.Exists(guardPath), "wrong source plan rejected before output");
+			bool cancelled = false;
+			try { await PrepareFlattenAsync(jobs[0].File!, jobs[0].Plan, guardPath, null, new System.Threading.CancellationToken(true)); }
+			catch (OperationCanceledException) { cancelled = true; }
+			Check(cancelled && !File.Exists(guardPath), "cancelled job creates no file");
+			File.AppendAllText(batchPaths[1], "\n% change after preview\n");
+			var changedHash = Hash(batchPaths[1]);
+			await mixed.ProcessAsync();
+			Check(File.Exists(jobs[0].Output) && !File.Exists(jobs[1].Output) && File.Exists(jobs[2].Output) &&
+				Hash(batchPaths[0]) == batchDigest && Hash(batchPaths[1]) == changedHash && Hash(batchPaths[2]) == batchDigest,
+				"stale middle file skipped with successful neighbors and unchanged inputs");
+			var firstHash = Hash(jobs[0].Output!);
+			var lastHash = Hash(jobs[2].Output!);
+			Button? retry = null;
+			await RegionWaitAsync(() => (retry = TypographyVisuals(mixed._dialog).OfType<Button>()
+				.FirstOrDefault(b => Equals(b.Tag, "flatRetryFailed"))) is { ActualWidth: > 0, ActualHeight: > 0, IsEnabled: true },
+				"failed-only retry button laid out");
+			await CaptureDialogAsync(Dialogs.MovableDialog.Ensure(mixed._dialog).Surface!, Path.Combine(directory, "partial-result.png"));
+			InvokeRegionButton(retry!);
+			await RegionWaitAsync(() => mixed._rows.Count == 1 && mixed._dialog.IsPrimaryButtonEnabled, "wait for retry preflight");
+			Check(mixed._rows.Single().Path == batchPaths[1], "retry includes only the failed file");
+			await mixed.ProcessAsync();
+			Check(File.Exists(mixed._rows.Single().Output) && Hash(jobs[0].Output!) == firstHash &&
+				Hash(jobs[2].Output!) == lastHash && Hash(batchPaths[1]) == changedHash, "retry preserves previous copies and sources");
+			if (drawingBatch)
+			{
+				var completed = new[] { jobs[0], mixed._rows.Single(), jobs[2] };
+				var results = new List<object>();
+				foreach (var job in completed)
+				{
+					var reopened = await InspectFlattenAsync(job.Output!, null);
+					var source = job.File!;
+					Check(reopened.Pages == source.Pages && reopened.Items.Count == source.Items.Count - job.Selected.Length,
+						"reopen each complete batch copy after retry");
+					results.Add(new { input = Path.GetFileName(job.Path), output = Path.GetFileName(job.Output),
+						reopened.Pages, selected = job.Selected.Length, retained = reopened.Items.Count, hash = Hash(job.Output!) });
+				}
+				File.WriteAllText(Path.Combine(directory, "drawing-batch.json"), JsonSerializer.Serialize(results));
+			}
+			mixed._dialog.Hide();
+			await mixedTask;
+			var stopping = new FlattenPanel(this, FlattenScope.Batch);
+			var stoppingTask = stopping.ShowAsync();
+			var stopDialog = await Find("flattenBatch");
+			await stopping.CollectAsync(() => Task.FromResult<IEnumerable<string>>(batchPaths));
+			var destinations = stopping._rows.Select(r => r.Output).ToArray();
+			using (await PdfiumGate.EnterAsync())
+			{
+				var blockedBatch = stopping.ProcessAsync();
+				await ClickDocumentProbeDialogAsync(() => stopDialog, "CloseButton");
+				await blockedBatch.WaitAsync(TimeSpan.FromSeconds(6));
+			}
+			Check(destinations.Length == 3 && destinations.All(p => p != null && !File.Exists(p)) &&
+				Hash(batchPaths[0]) == batchDigest && Hash(batchPaths[1]) == changedHash && Hash(batchPaths[2]) == batchDigest,
+				"stop during first job leaves running and queued files untouched");
+			stopping._dialog.Hide();
+			await stoppingTask;
 			var whole = FlattenAllAsync();
 			var wholeDialog = await Find("flattenDocument");
 			await CaptureDialogAsync(Dialogs.MovableDialog.Ensure(wholeDialog).Surface!, Path.Combine(directory, "document.png"));
@@ -203,7 +283,7 @@ public sealed partial class MainWindow
 			using (await PdfiumGate.EnterAsync())
 				Check(_doc!.Find("hidden").Count == 1 && !_doc.ReadExternalAnnotations().Any(PdfShxTextLayer.CanConvert), "redo leaves no duplicate candidate");
 			var drawing = Path.Combine(directory, "drawing.pdf");
-			int managed = 0, native = 0, touched = 0;
+			int managed = 0, native = 0, touched = 0, matchedLeaders = 0, leaderSegments = 0;
 			if (File.Exists(drawing))
 			{
 				string digest = Hash(drawing);
@@ -223,8 +303,19 @@ public sealed partial class MainWindow
 					await opened;
 				}
 				var original = await InspectFlattenAsync(drawing, _s);
-				var editable = original.Items.Where(i => i.Protection == FlattenProtection.None).ToArray();
-				managed = editable.Length;
+				var editable = FlattenSelection.ByFilters(original.Items, null, null, null);
+				managed = editable.Selected.Length;
+				foreach (var member in _annotsByPage.Values.SelectMany(items => items).Where(a => a.ImportedCallout != null))
+				{
+					if (member.Callout != AnnotationCallout.Arrow || member.Arrow != ArrowStyles.Hollow ||
+						member.CalloutAttachment != CalloutAttachment.Automatic || member.PrimaryLeaderRemoved) continue;
+					var leaders = AnnotationCalloutGeometry.Leaders(member).ToArray();
+					matchedLeaders++;
+					Check(leaders.Length == 1 + member.ExtraLeaderCount && leaders.All(line =>
+						line[1].Equals(member.Pts[2]) && AnnotationCalloutGeometry.Arrow(member, line).Count == 3),
+						$"preserved callout {matchedLeaders} and its {leaders.Length} tips");
+					leaderSegments += leaders.Length;
+				}
 				native = original.Items.Count(i => i.Protection == FlattenProtection.External);
 				if (managed > 0)
 				{
@@ -234,6 +325,29 @@ public sealed partial class MainWindow
 					Check(reopened.Pages == pageCount && reopened.Items.Count == original.Items.Count - managed,
 						"whole drawing preserves unsupported objects");
 				}
+				var preserved = FlattenSelection.ByFilters(original.Items, null, new HashSet<string> { "revu" }, null);
+				var overlaps = preserved.Decisions.Where(d => d.Reason == FlattenProtection.Stacking).Select(d => d.Item).ToArray();
+				Check(preserved.Selected.All(i => i.Kind == "revu") &&
+					overlaps.All(item => !preserved.Selected.Contains(item)),
+					$"groups only draw {preserved.Selected.Length} and keep {overlaps.Length}");
+				foreach (var byPage in overlaps.GroupBy(o => o.Page))
+				{
+					var selectedIds = byPage.SelectMany(o => o.Members).ToHashSet();
+					Check(FlattenSelection.ByMembers(original.Items, byPage.Key, null, selectedIds).Selected.IsEmpty,
+						$"selecting overlapping labels alone also protects page {byPage.Key + 1}");
+				}
+				if (overlaps.Length > 0 && !preserved.Selected.IsEmpty)
+				{
+					string partial = Path.Combine(directory, "groups-only-copy.pdf");
+					await PrepareFlattenAsync(original, preserved, partial, null, default);
+					var rechecked = await InspectFlattenAsync(partial, null);
+					Check(rechecked.Items.Count == original.Items.Count - preserved.Selected.Length &&
+						overlaps.All(item => rechecked.Items.Any(other => other.Page == item.Page && other.Kind == item.Kind &&
+							other.Members.ToHashSet().SetEquals(item.Members))), "filtered original underlays preserve overlapping labels and complete groups");
+					Check(original.Items.Where(item => item.Path != null).All(item =>
+						rechecked.Items.Any(other => other.Page == item.Page && other.Kind == item.Kind &&
+							other.Members.SequenceEqual(item.Members))), "filtered original vector paths remain editable");
+				}
 				var parts = DraftingSymbols.Build(DraftingSymbols.At(DraftingSymbols.Tools.First(t => t.Kind == DraftKind.Level),
 					new(120, 150)), MeasureDraftText);
 				if (!_annotsByPage.TryGetValue(2, out var marks)) _annotsByPage.Add(2, marks = []);
@@ -241,10 +355,28 @@ public sealed partial class MainWindow
 				var keep = Mark("probe-preserve", "Other", "rect", 250);
 				marks.Add(keep);
 				var snapshot = await InspectFlattenAsync(drawing, _s);
-				var target = snapshot.Items.Single(i => i.Page == 2 && i.Members.Contains(parts[0].Id));
+				var symbolPlan = FlattenSelection.ByMembers(snapshot.Items, 2, null, new HashSet<string> { parts[0].Id });
+				// A fixed test point can now be above a retained native image, text box or fill.
+				// Prove that protection first, then exercise the independent clear control.
+				if (symbolPlan.Decisions is [{ Reason: FlattenProtection.Stacking } blockedSymbol])
+				{
+					Check(symbolPlan.Selected.IsEmpty && blockedSymbol.Item.Kind == "draft:Level" &&
+						blockedSymbol.Item.Members.Length == parts.Count, "overlap protects the complete trial symbol");
+					foreach (var part in parts) marks.Remove(part);
+					// This control is in the destination's page coordinates, not the
+					// relative position of the symbol on the source drawing.
+					parts = DraftingSymbols.Build(DraftingSymbols.At(DraftingSymbols.Tools.First(t => t.Kind == DraftKind.Level),
+						new(373, 362)), MeasureDraftText);
+					foreach (var part in parts) { part.Author = "Draft"; marks.Add(part); }
+					snapshot = await InspectFlattenAsync(drawing, _s);
+					symbolPlan = FlattenSelection.ByMembers(snapshot.Items, 2, null, new HashSet<string> { parts[0].Id });
+				}
+				Check(symbolPlan.Selected.Length == 1, "clear control must be selectable: " +
+					string.Join(", ", symbolPlan.Decisions.Select(d => d.Reason)));
+				var target = symbolPlan.Selected.Single();
 				Check(target.Kind == "draft:Level" && target.Members.Length == parts.Count, "symbol is one complete selection");
 				string copy = Path.Combine(directory, "third-page.pdf");
-				await PrepareFlattenAsync(snapshot, [target], copy, null, default);
+				await PrepareFlattenAsync(snapshot, symbolPlan, copy, null, default);
 				var after = await InspectFlattenAsync(copy, null);
 				touched = target.Members.Length;
 				Check(after.Pages == pageCount && after.Items.Count == original.Items.Count + 1 &&
@@ -256,7 +388,7 @@ public sealed partial class MainWindow
 				Check(Hash(drawing) == digest && parts.All(marks.Contains) && _doc == doc, "copy leaves tab edits and file intact");
 				var conflict = Path.Combine(directory, "collision.pdf");
 				File.WriteAllText(conflict, "existing");
-				try { await PrepareFlattenAsync(snapshot, [target], conflict, null, default); }
+				try { await PrepareFlattenAsync(snapshot, symbolPlan, conflict, null, default); }
 				catch (IOException) { }
 				Check(File.ReadAllText(conflict) == "existing", "copy never overwrites a conflicting destination");
 				var input = await InspectFlattenAsync(drawing, _s, ShxAction.Convert);
@@ -288,7 +420,8 @@ public sealed partial class MainWindow
 					Check(Hash(drawing) == digest, "unconverted drawing hash unchanged");
 				}
 			}
-			File.WriteAllText(report, JsonSerializer.Serialize(new { Passed = true, checks, managed, native, touched }));
+			File.WriteAllText(report, JsonSerializer.Serialize(new { Passed = true, checks, managed, native, touched,
+				matchedLeaders, leaderSegments, drawingBatch, coreHash = Hash(typeof(AnnotationFlattenPlan).Assembly.Location) }));
 			Environment.Exit(0);
 		}
 		catch (Exception ex)

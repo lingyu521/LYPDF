@@ -1084,6 +1084,7 @@ public sealed partial class MainWindow
 							{
 								PdfAssemblyLayerException layer => UiText.L(layer.Reason) + " " + layer.SourceName,
 								AssemblyMergeDestination.RecoveryException recovery => UiText.L(recovery.Message) + recovery.BackupPath,
+								AssemblyMergeDestination.UnconfirmedSaveException uncertain => UnconfirmedSaveDetails(uncertain),
 								_ => UiText.L(ex2.Message)
 							};
 							progress.Stop(UiText.L("输出未完成"));

@@ -149,6 +149,7 @@ public sealed class ColorProcessingEngine
 				throw new ArgumentException("请选择当前文件的有效图层（最多 10000 个）。");
 			}
 		}
+		var scope = opt.LayerSourcePage.HasValue && layerIndices != null ? new LayerTintScope(source, layerIndices) : null;
 		foreach (int page in pages)
 		{
 			cancellation.ThrowIfCancellationRequested();
@@ -156,7 +157,7 @@ public sealed class ColorProcessingEngine
 			{
 				throw new ObjectDisposedException("PdfDocument");
 			}
-			ProcessPage(page, opt, colorProcessingResult);
+			ProcessPage(page, opt, colorProcessingResult, scope);
 			colorProcessingResult.PagesProcessed++;
 			progress?.Invoke(colorProcessingResult.PagesProcessed, pages.Count);
 		}
@@ -167,7 +168,7 @@ public sealed class ColorProcessingEngine
 		return colorProcessingResult;
 	}
 
-	private void ProcessPage(int pageIndex, ColorProcessingOptions opt, ColorProcessingResult res)
+	private void ProcessPage(int pageIndex, ColorProcessingOptions opt, ColorProcessingResult res, LayerTintScope? scope)
 	{
 		nint page = _doc.OpenPage(pageIndex);
 		if (page == IntPtr.Zero)
@@ -176,6 +177,13 @@ public sealed class ColorProcessingEngine
 		}
 		try
 		{
+			if (scope != null && pageIndex != opt.LayerSourcePage && scope.Candidates.Length > 0)
+			{
+				var used = PdfLayers.CollectUsage(_doc, page, scope.Candidates, _cancellation);
+				opt = opt.Clone();
+				opt.LayerIndices = scope.Resolve(used, out bool ambiguous);
+				if (ambiguous) res.AmbiguousLayerPages++;
+			}
 			int count = PdfiumNative.FPDFPage_CountObjects(page);
 			_selectionInPdf = null;
 			if (opt.Region is PdfRect region)

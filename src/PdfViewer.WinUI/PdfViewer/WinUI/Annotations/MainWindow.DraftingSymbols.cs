@@ -333,7 +333,7 @@ public sealed partial class MainWindow
 		double scale = 1 / Math.Max(.01,_zoom);
 		const double dip = 96.0/72;
 		var blue = new SolidColorBrush(Colors.DodgerBlue);
-		AnnotLayer.Children.Add(new Line { X1 = edge.X*dip, Y1 = edge.Y*dip, X2 = knob.X*dip, Y2 = knob.Y*dip,
+		AppendAnnotationElement(new Line { X1 = edge.X*dip, Y1 = edge.Y*dip, X2 = knob.X*dip, Y2 = knob.Y*dip,
 			Stroke = blue, StrokeThickness = scale, IsHitTestVisible = false, Tag = "hl-band:seladorn" });
 		var icon = new Canvas { Width = 18, Height = 18, IsHitTestVisible = false, Tag = "hl-band:seladorn",
 			RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale } };
@@ -349,7 +349,7 @@ public sealed partial class MainWindow
 		icon.Children.Add(new Polygon { Fill = white, Points = new PointCollection { new(9,7), new(14,7), new(13.5,2.5) } });
 		Canvas.SetLeft(icon,knob.X*dip-9*scale);
 		Canvas.SetTop(icon,knob.Y*dip-9*scale);
-		AnnotLayer.Children.Add(icon);
+		AppendAnnotationElement(icon);
 	}
 
 	private void DrawDraftGrips(List<AnnotSpec> selected)
@@ -365,7 +365,7 @@ public sealed partial class MainWindow
 				Fill = new SolidColorBrush(Colors.White), IsHitTestVisible = false, Tag = "hl-band:seladorn" };
 			Canvas.SetLeft(grip,ViewportZoomMath.PtToDip(point.X)-r);
 			Canvas.SetTop(grip,ViewportZoomMath.PtToDip(point.Y)-r);
-			AnnotLayer.Children.Add(grip);
+			AppendAnnotationElement(grip);
 		}
 	}
 

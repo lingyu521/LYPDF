@@ -1,0 +1,9 @@
+<linker>
+  <assembly fullname="Microsoft.Windows.SDK.NET">
+    <type fullname="Windows.Foundation.*" preserve="all" />
+    <type fullname="ABI.Windows.Foundation.*" preserve="all" />
+    <type fullname="Windows.UI.Xaml.*" preserve="all" />
+    <type fullname="ABI.Windows.UI.Xaml.*" preserve="all" />
+    <type fullname="ABI.System.*" preserve="all" />
+  </assembly>
+</linker>

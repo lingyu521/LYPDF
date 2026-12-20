@@ -60,3 +60,7 @@ Win11 测试中，允许最终路径查询的临时目录可按授权读写。�
 2026-12-12 在 Windows 11 受限会话中另用两个不引用 LYPDF 的 .NET 10 进程作对照。服务端已等待连接，同一会话的客户端使用相同的异步和限当前用户选项，在 `ConnectAsync` 返回 `0x80070005`，服务端没有接受连接。该结果与应用内的收到请求后鉴权失败分开记录。保留管道选项、交互会话核对和凭据校验，不替换通信方式。
 
 [监听启动测试](../../src/PdfViewer.Tests/AutomationPipeStartupTests.cs)覆盖取消、释放后误启动、重名监听失败及原实例退出后的名称复用。[实际 stdio 验收](../../scripts/test-mcp-stdio.py)使用独立配置和合成单页文件。在正常用户会话下用 `python scripts/test-mcp-stdio.py --candidate-directory <候选程序根目录> --evidence-directory <独立验收目录>` 复验。脚本以业务调用、越界拒绝、PNG 输出与重名保护全部通过为成功条件。当前环境仍停在第一个状态请求，脚本以非零退出并记录 `passed=false`。
+
+## beta.8 搜索长度
+
+工具清单和后端共用 AutomationProtocol.MaximumSearchQueryUtf16。搜索词最多 512 个 UTF-16 代码单元，超限拒绝，不截断。JSON Schema 的 maxLength 只能粗筛，补充平面字符仍需后端精确校验。保留 24 个工具、现有目录权限及契约版本。Windows 11 本机 Worker 和桌面连接均验证了 512/513 个 ASCII 字符和常用汉字、256/257 个扩展汉字的接受与拒绝边界。

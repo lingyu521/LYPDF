@@ -502,7 +502,7 @@ public sealed partial class MainWindow
 			};
 			Canvas.SetLeft(image, ((s.Pts[0].X + s.Pts[1].X) / 2.0 - num6 / 2.0) * k);
 			Canvas.SetTop(image, ((s.Pts[0].Y + s.Pts[1].Y) / 2.0 - num7 / 2.0) * k);
-			AnnotLayer.Children.Add(image);
+			AppendAnnotationElement(image);
 		}
 		if (s.ImageOutline && s.Thickness > 0.0 && PdfContentOps.A(s.Color) > 0)
 		{
@@ -518,7 +518,7 @@ public sealed partial class MainWindow
 			};
 			Canvas.SetLeft(rectangle, Math.Min(s.Pts[0].X, s.Pts[1].X) * k);
 			Canvas.SetTop(rectangle, Math.Min(s.Pts[0].Y, s.Pts[1].Y) * k);
-			AnnotLayer.Children.Add(rectangle);
+			AppendAnnotationElement(rectangle);
 		}
 	}
 
@@ -737,7 +737,7 @@ public sealed partial class MainWindow
 			DrawCloudStroke(spec, cloud, opacity);
 			return;
 		}
-		AnnotLayer.Children.Add(CreateStrokeShape(spec, points, closed, opacity));
+		AppendAnnotationElement(CreateStrokeShape(spec, points, closed, opacity));
 	}
 
 	private Shape CreateStrokeShape(AnnotSpec spec, IReadOnlyList<PdfPoint> points, bool closed, double opacity)
@@ -796,7 +796,7 @@ public sealed partial class MainWindow
 			var arrow = new Polyline { Stroke = stroke, StrokeThickness = width, Opacity = opacity };
 			foreach (PdfPoint point in list)
 				arrow.Points.Add(new(ViewportZoomMath.PtToDip(point.X), ViewportZoomMath.PtToDip(point.Y)));
-			target.Children.Add(arrow);
+			AppendAnnotationElement(target, arrow);
 			return;
 		}
 		uint fill = ending == null ? spec.Color : shared!.ResolveFill(ending, spec.Color);
@@ -812,6 +812,6 @@ public sealed partial class MainWindow
 		{
 			polygon.Points.Add(new Windows.Foundation.Point(item.X * 1.3333333333333333, item.Y * 1.3333333333333333));
 		}
-		target.Children.Add(polygon);
+		AppendAnnotationElement(target, polygon);
 	}
 }

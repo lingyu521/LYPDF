@@ -1,6 +1,10 @@
 # LYPDF MCP 更新记录
 
-**当前适用 LYPDF 1.0.0-beta.5 测试发布版。** GPLv3 桌面版可免费用于个人、单位及商业用途，MCP 文件访问和输出仍按用户的授权范围执行。以下版本条目保留各自的历史背景。[项目许可](../legal/PROJECT-LICENSING.md)
+**当前适用 LYPDF 1.0.0-beta.8 本地内测版。** GPLv3 桌面版可免费用于个人、单位及商业用途，MCP 文件访问和输出仍按用户的授权范围执行。以下版本条目保留各自的历史背景。[项目许可](../legal/PROJECT-LICENSING.md)
+
+## 1.15.81 · LYPDF 1.0.0-beta.8
+
+- 将 `lypdf_search_text` 的 `query` 声明上限与服务端统一为 512 个 UTF-16 代码单元，补充平面字符占两个单元。超限仍返回 `invalid_arguments`，其他参数、工具及授权不变。
 
 ## 1.15.80 · LYPDF 1.0.0-beta.5
 

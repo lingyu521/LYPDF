@@ -46,15 +46,24 @@ public static partial class AnnotPdfWriter
 		WriteFreeTextProperties(annotation, spec, strokeWidth);
 
 		var ops = new StringBuilder();
-		foreach (var path in leaders)
-			Stroke(DrawPath(path, false), spec.EffectiveCalloutStrokeColor, styled: true);
+		var imported = AnnotationCalloutGeometry.UsesSharedLanding(spec) && spec.LineStyle == LineStyles.Solid
+			? spec.ImportedCallout : null;
+		if (imported != null && leaders.Length > 0)
+		{
+			// Preserve one shared stem and a separate subpath for each additional tip.
+			var path = Path(leaders[0], false) + string.Concat(leaders.Skip(1).Select(line => Path(line[1..], false)));
+			Stroke(path, spec.EffectiveCalloutStrokeColor, styled: true, leaderStyle: imported);
+		}
+		else
+			foreach (var path in leaders)
+				Stroke(DrawPath(path, false), spec.EffectiveCalloutStrokeColor, styled: true);
 		if (cloudShape != null && !separateCloud)
 			Stroke(CloudPath(), cloudShape.Color, styled: false, widthOverride: cloudShape.Thickness);
 		foreach (var arrow in arrows)
 		{
 			if (arrow.Count == 0) continue;
 			if (spec.Arrow is ArrowStyles.Hollow or ArrowStyles.HollowCircle)
-				Stroke(Path(arrow, spec.Arrow == ArrowStyles.HollowCircle), spec.EffectiveCalloutStrokeColor, styled: false);
+				Stroke(Path(arrow, spec.Arrow == ArrowStyles.HollowCircle), spec.EffectiveCalloutStrokeColor, styled: false, leaderStyle: imported);
 			else
 				Fill(Path(arrow, true), spec.EffectiveCalloutStrokeColor);
 		}
@@ -105,8 +114,8 @@ public static partial class AnnotPdfWriter
 			AnnotationStrokeGeometry.PdfPath(points.Select(ToPdf).ToArray(), closed);
 		string DrawPath(IReadOnlyList<PdfPoint> points, bool closed) =>
 			Path(spec.LineStyle == LineStyles.Wavy ? AnnotationStrokeGeometry.Wave(points, closed, strokeWidth) : points, closed);
-		void Stroke(string path, uint color, bool styled, double? widthOverride = null) => ops.Append(FormattableString.Invariant(
-			$"q {PdfContentOps.Rgb(color)} RG {(widthOverride ?? strokeWidth):F4} w 1 J 1 j {(styled ? PdfContentOps.DashOp(spec.LineStyle) : "")} {path} S Q "));
+		void Stroke(string path, uint color, bool styled, double? widthOverride = null, RevuCalloutLayout? leaderStyle = null) => ops.Append(FormattableString.Invariant(
+			$"q {PdfContentOps.Rgb(color)} RG {(widthOverride ?? strokeWidth):F4} w {leaderStyle?.Cap ?? 1} J {leaderStyle?.Join ?? 1} j {(styled ? PdfContentOps.DashOp(spec.LineStyle) : "")} {path} S Q "));
 		void Fill(string path, uint color) => ops.Append($"q {PdfContentOps.Rgb(color)} rg {path} f Q ");
 	}
 

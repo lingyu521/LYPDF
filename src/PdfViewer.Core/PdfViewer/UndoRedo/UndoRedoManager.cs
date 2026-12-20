@@ -138,6 +138,10 @@ public sealed class UndoRedoManager
 
 	public event EventHandler? StateChanged;
 
+	// Desktop consumers can surface a presentation failure separately from the
+	// already committed operation. Other hosts retain their existing behaviour.
+	public event Action<Exception>? StateNotificationFailed;
+
 	public UndoRedoManager(IEntityResolver? annoResolver = null, IEntityResolver? pdfResolver = null)
 	{
 		_annoResolver = annoResolver;
@@ -451,6 +455,20 @@ public sealed class UndoRedoManager
 
 	private void RaiseStateChanged()
 	{
-		StateChanged?.Invoke(this, EventArgs.Empty);
+		var changed = StateChanged;
+		var report = StateNotificationFailed;
+		if (changed == null) return;
+		if (report == null)
+		{
+			changed(this, EventArgs.Empty);
+			return;
+		}
+		Exception? first = null;
+		foreach (var handler in Delegate.EnumerateInvocationList(changed))
+		{
+			try { handler(this, EventArgs.Empty); }
+			catch (Exception error) { first ??= error; }
+		}
+		if (first != null) report(first);
 	}
 }

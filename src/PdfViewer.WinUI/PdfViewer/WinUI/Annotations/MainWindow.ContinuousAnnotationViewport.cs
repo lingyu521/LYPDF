@@ -51,8 +51,7 @@ public sealed partial class MainWindow
 				(area is not Rect clip || AnnotationAreasOverlap(clip, bounds)))
 			{
 				int start = AnnotLayer.Children.Count;
-				DrawSpec(spec);
-				scene.Objects[spec] = MoveAppendedAnnotationElements(start, insertion);
+				scene.Objects[spec] = MoveAppendedAnnotationElements(start, insertion, DrawSpec(spec));
 				viewport.Deferred.Remove(spec);
 			}
 			insertion += scene.Objects[spec].Length;

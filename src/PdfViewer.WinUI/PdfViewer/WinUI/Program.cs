@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -39,6 +40,7 @@ public static class Program
 			|| (allowUiFontsProbe && a == UiFontsProbeSwitch)
 			|| (allowUpdateProbe && a == UpdateProbeSwitch)
 			|| !a.StartsWith("--selftest", StringComparison.Ordinal));
+		if (Array.IndexOf(args, ZoomLatencyProbeSwitch) >= 0) ReadingSpeedProbe.Start();
 		string automationConfiguration;
 		try
 		{
@@ -83,23 +85,21 @@ public static class Program
 		using ReliabilityDiagnostics? diagnostics = isolatedRun ? null : ReliabilityDiagnostics.Start();
 		try
 		{
+			bool prepareFile = startupFiles.Count == 1 && (diagnostics?.RecentStartupFailures ?? 0) < 2 &&
+				automationConfiguration == null && (!isolatedRun || Array.IndexOf(args, ZoomLatencyProbeSwitch) >= 0);
+			using var fontHash = prepareFile ? new UiFonts.StartupHash() : null;
+			ReadingSpeedProbe.Mark("engineStart");
 			PdfiumNative.FPDF_InitLibrary();
+			ReadingSpeedProbe.Mark("engineReady");
 			if (diagnostics != null)
 			{
 				try { diagnostics.SetEngine(PdfiumNative.EngineIdentity()); }
 				catch (EntryPointNotFoundException) { }
 			}
-			// Routing and startup recovery must decide whether this process should
-			// open the file before any data is read. Leave special launch modes alone.
-			var preparation = startupFiles.Count == 1 && (diagnostics?.RecentStartupFailures ?? 0) < 2 &&
-				automationConfiguration == null && (!isolatedRun || Array.IndexOf(args, ZoomLatencyProbeSwitch) >= 0)
-				? new StartupPdfRead(startupFiles[0]) : null;
-			ComWrappersSupport.InitializeComWrappers();
-			Application.Start(_ =>
-			{
-				SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-				new App(passLaunchArgs ? args : Array.Empty<string>(), startupFiles, openRouter, preparation);
-			});
+			// Only the admitted reader may read the file, after engine initialization.
+			var preparation = prepareFile ? new StartupPdfRead(startupFiles[0]) : null;
+			ReadingSpeedProbe.Mark("uiRequested");
+			StartUi(passLaunchArgs ? args : Array.Empty<string>(), startupFiles, openRouter, preparation, fontHash);
 			return 0;
 		}
 		catch (Exception error)
@@ -111,5 +111,19 @@ public static class Program
 		{
 			Logger.Disable();
 		}
+	}
+
+	// Keep the XAML projection out of Main's JIT dependencies. The native engine
+	// and single-file read can start before resolving the window's types.
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void StartUi(string[] args, List<string> startupFiles, DesktopOpenRouter? openRouter, StartupPdfRead? preparation, UiFonts.StartupHash? fontHash)
+	{
+		ReadingSpeedProbe.Mark("uiStart");
+		ComWrappersSupport.InitializeComWrappers();
+		Application.Start(_ =>
+		{
+			SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+			new App(args, startupFiles, openRouter, preparation, fontHash);
+		});
 	}
 }

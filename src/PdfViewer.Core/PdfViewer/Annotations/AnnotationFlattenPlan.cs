@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 
 namespace PdfViewer.Annotations;
 
-public enum FlattenProtection { None, Locked, Incomplete, Unsupported, External, Type, Author, GroupAuthor, ReplyAuthor }
+public enum FlattenProtection { None, Locked, Incomplete, Unsupported, External, Type, Author, GroupAuthor, ReplyAuthor, Stacking }
 
 // Identifiers are local to a page of one source. Never union them across a batch.
-public sealed record FlattenItem(int Page, string Kind, string[] Members, string[] Authors,
-	string[] Replies, string[] ReplyAuthors, FlattenProtection Protection)
+internal readonly record struct FlattenMember(string Id, string Type, string Author, string? Group, string? Parent);
+
+public sealed record FlattenItem(int Page, string Kind, ImmutableArray<string> Members, ImmutableArray<string> Authors,
+	ImmutableArray<string> Replies, ImmutableArray<string> ReplyAuthors, FlattenProtection Protection)
 {
+	public FlattenPath? Path { get; internal init; }
+	internal ImmutableArray<string> Underlays { get; init; } = [];
+	internal ImmutableArray<FlattenMember> Structure { get; init; } = [];
+
 	public FlattenProtection Reason(ISet<string>? kinds, ISet<string>? authors)
 	{
-		if (Protection != FlattenProtection.None) return Protection;
+		if (Protection is not (FlattenProtection.None or FlattenProtection.Stacking)) return Protection;
 		if (kinds != null && !kinds.Contains(Kind)) return FlattenProtection.Type;
-		if (authors == null) return FlattenProtection.None;
+		if (authors == null) return Protection;
 		if (!Authors.Any(authors.Contains)) return FlattenProtection.Author;
 		if (!Authors.All(authors.Contains)) return FlattenProtection.GroupAuthor;
-		return ReplyAuthors.All(authors.Contains) ? FlattenProtection.None : FlattenProtection.ReplyAuthor;
+		return ReplyAuthors.All(authors.Contains) ? Protection : FlattenProtection.ReplyAuthor;
 	}
 }
 
@@ -49,6 +57,27 @@ public static class AnnotationFlattenPlan
 		static bool Number(string value, out int n) => int.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out n);
 	}
 
+	public static List<FlattenItem> InspectDocument(PdfDocument document, IReadOnlyDictionary<int, List<AnnotSpec>> pages,
+		IReadOnlyList<ExternalPdfAnnotation> external, CancellationToken token,
+		Dictionary<(int Page, string Id), FlattenPath>? originalFills = null)
+	{
+		var paths = FlattenPath.Inspect(document, pages, external, token, originalFills);
+		var items = Inspect(pages, paths.Count == 0 ? external :
+			external.Where(a => !paths.ContainsKey((a.Page, a.Index))).ToArray());
+		foreach (var path in paths.Values) items.Add(OriginalPath(path));
+		RevuLabelUnderlays.Protect(pages, items, token);
+		RevuLabelUnderlays.ProtectSymbols(pages, items, external, token);
+		RevuGroupFlattening.ProtectLabels(document, external, paths, items, token);
+		return items;
+	}
+
+	internal static FlattenItem OriginalPath(FlattenPath path) =>
+		new(path.Page, path.Kind, [path.Id], [path.Author], [], [], FlattenProtection.None)
+		{
+			Path = path,
+			Structure = [new(path.Id, path.Kind, path.Author, null, null)]
+		};
+
 	public static List<FlattenItem> Inspect(IReadOnlyDictionary<int, List<AnnotSpec>> pages,
 		IReadOnlyList<ExternalPdfAnnotation> external)
 	{
@@ -71,7 +100,8 @@ public static class AnnotationFlattenPlan
 				while (queue.TryDequeue(out string? parent))
 					foreach (var child in children[parent])
 						if (ids.Add(child.Id)) { replies.Add(child); queue.Enqueue(child.Id); }
-				bool incomplete = ids.Any(id => string.IsNullOrWhiteSpace(id) || byId[id].Count() != 1);
+				bool incomplete = marks.Concat(replies).Any(a => a.AmbiguousSourceId) ||
+					ids.Any(id => string.IsNullOrWhiteSpace(id) || byId[id].Count() != 1);
 				string kind;
 				if (marks.Any(a => a.Draft != null))
 				{
@@ -89,16 +119,22 @@ public static class AnnotationFlattenPlan
 				var reason = incomplete ? FlattenProtection.Incomplete :
 					marks.Concat(replies).Any(a => a.Locked) ? FlattenProtection.Locked :
 					ids.Any(id => linked.Contains((page, id))) || marks.Any(a => !Supported(a)) ? FlattenProtection.Unsupported : FlattenProtection.None;
-				result.Add(new(page, kind, marks.Select(a => a.Id).ToArray(),
-					marks.Select(a => Author(a.Author)).Distinct(StringComparer.Ordinal).ToArray(),
-					replies.Select(a => a.Id).ToArray(), replies.Select(a => Author(a.Author)).ToArray(), reason));
+				result.Add(new(page, kind, [.. marks.Select(a => a.Id)],
+					[.. marks.Select(a => Author(a.Author)).Distinct(StringComparer.Ordinal)],
+					[.. replies.Select(a => a.Id)], [.. replies.Select(a => Author(a.Author))], reason)
+				{
+					// PDF array order may change when the editor writes a private snapshot.
+					Structure = [.. marks.Concat(replies).OrderBy(a => a.Id, StringComparer.Ordinal)
+						.Select(a => new FlattenMember(a.Id, a.Type, Author(a.Author),
+							string.IsNullOrWhiteSpace(a.GroupId) ? null : a.GroupId, a.Type == "reply" ? a.ParentId : null))]
+				});
 			}
 		}
 		// Native objects without an editable appearance are reported, never silently converted.
 		// AutoCAD's text helpers have a completely independent command.
 		foreach (var group in external.Where(a => !a.IsCadShxText && !a.IsReply)
 			.GroupBy(a => (a.Page, Root: a.GroupParentIndex >= 0 ? a.GroupParentIndex : a.Index)))
-			result.Add(new(group.Key.Page, "external", [], group.Select(a => Author(a.Author)).Distinct().ToArray(),
+			result.Add(new(group.Key.Page, "external", [], [.. group.Select(a => Author(a.Author)).Distinct()],
 				[], [], FlattenProtection.External));
 		return result;
 	}

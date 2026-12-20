@@ -88,6 +88,16 @@ def check(exe, work, evidence):
                     and status.get("allowsCreateOutputs") is True, "Unexpected worker or grant")
             call("open_document", "PATH_NOT_AUTHORIZED", path=str(outside))
             doc = call("open_document", path=str(document))["documentId"]
+            search = next(item for item in tools if item["name"] == "lypdf_search_text")
+            props = search["inputSchema"]["properties"]
+            require(props["query"]["maxLength"] == 512 and "UTF-16" in props["query"]["description"]
+                    and props["documentId"]["maxLength"] == 32768, "Search query schema mismatch")
+            evidence["queryBoundary"] = []
+            for kind, char in [("ascii", "x"), ("cjk", "高"), ("supplementary", chr(0x20000))]:
+                limit = 256 if ord(char) > 65535 else 512
+                for size in (limit, limit + 1):
+                    call("search_text", "invalid_arguments" if size > limit else None, documentId=doc, query=char * size)
+                    evidence["queryBoundary"].append(dict(kind=kind, size=size, accepted=size <= limit))
             page = dict(documentId=doc, page=1)
             denied = work / "unauthorized.png"
             target = output / "page.png"

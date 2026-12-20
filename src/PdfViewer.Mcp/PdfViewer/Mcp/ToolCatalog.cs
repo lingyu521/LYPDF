@@ -166,7 +166,12 @@ internal static class ToolCatalog
 		yield return Tool("lypdf_search_text", "Find native PDF text in the identified document; returned pages use 1-based indices. Does not silently send content to an external model.", new (string, object)[7]
 		{
 			("documentId", String),
-			("query", String),
+			("query", new
+			{
+				type = "string", minLength = 1,
+				maxLength = PdfViewer.Automation.AutomationProtocol.MaximumSearchQueryUtf16,
+				description = $"Maximum {PdfViewer.Automation.AutomationProtocol.MaximumSearchQueryUtf16} UTF-16 code units. Supplementary characters count as two."
+			}),
 			("pages", Pages),
 			("maxResults", new
 			{

@@ -24,6 +24,7 @@
     <Compile Include="..\PdfViewer.Services\PdfViewer\Services\Updates\UpdatePreferences.cs" Link="Services\UpdatePreferences.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\RecentFileEntry.cs" Link="Services\RecentFileEntry.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\RecentFilesStore.cs" Link="Services\RecentFilesStore.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\DocumentCheckpoint.cs" Link="Services\DocumentCheckpoint.cs" />
   </ItemGroup>
 
   <!-- Exercise the production callback boundary without creating a WinUI dispatcher. -->
@@ -31,6 +32,8 @@
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\UiCommand.cs" Link="WinUI\UiCommand.cs" />
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\ThumbnailColumns.cs" Link="WinUI\ThumbnailColumns.cs" />
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\ThumbnailRendering.cs" Link="WinUI\ThumbnailRendering.cs" />
+    <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\Dialogs\AssemblyMergeDestination.cs" Link="WinUI\AssemblyMergeDestination.cs" />
+    <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\Dialogs\SaveIoFailure.cs" Link="WinUI\SaveIoFailure.cs" />
     <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\ShortcutKey.cs" Link="WinUI\ShortcutKey.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\Logger.cs" Link="WinUI\Logger.cs" />
   </ItemGroup>

@@ -78,6 +78,15 @@ public sealed record RevuTextLayout(string Signature, int[] Starts)
 		return layout.Matches(spec) ? layout : null;
 	}
 
+	internal static bool MatchesLiteral(ReadOnlySpan<char> body, string text)
+	{
+		var bytes = new List<byte>();
+		if (!AppendLiteral(body, bytes)) return false;
+		if (bytes.Count == text.Length)
+			return text.All(c => c <= 127) && bytes.SequenceEqual(Encoding.ASCII.GetBytes(text));
+		return bytes.Count == text.Length * 2 && bytes.SequenceEqual(Encoding.BigEndianUnicode.GetBytes(text));
+	}
+
 	private static bool AppendLiteral(ReadOnlySpan<char> body, List<byte> bytes)
 	{
 		for (int i = 0; i < body.Length; i++)

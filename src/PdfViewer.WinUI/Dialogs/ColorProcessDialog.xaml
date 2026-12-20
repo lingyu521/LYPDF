@@ -21,6 +21,10 @@
                     <loc:TextExtension Key="S_0a2f39b523b6" />
                 </TextBlock.Text>
             </TextBlock>
+            <TextBlock x:Name="LayerNames" Visibility="Collapsed" MaxWidth="440" TextTrimming="CharacterEllipsis"
+                       FontWeight="SemiBold" HorizontalAlignment="Left" />
+            <TextBlock x:Name="LayerHint" Visibility="Collapsed" MaxWidth="440" TextWrapping="Wrap"
+                       Foreground="{ThemeResource HintFg}" HorizontalAlignment="Left" />
             <Grid ColumnSpacing="16" RowSpacing="4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

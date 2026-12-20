@@ -81,10 +81,21 @@ public sealed partial class ColorProcessDialog : ContentDialog
 
 	internal byte[]? DisplayedPreviewPixels => (PreviewImage.Source as WriteableBitmap)?.PixelBuffer.ToArray();
 
-	internal void SetLayerScope(int[] indices)
+	internal void SetLayerScope(int[] indices, string? names = null)
 	{
 		LayerScope = indices.ToArray();
-		CmbRange.SelectedIndex = 0;
+		CmbRange.SelectedIndex = 1;
+		SelectMode(3);
+		LayerHint.Visibility = Visibility.Collapsed;
+		if (!string.IsNullOrEmpty(names))
+		{
+			LayerNames.Text = names;
+			LayerNames.Visibility = Visibility.Visible;
+			ToolTipService.SetToolTip(LayerNames, names);
+		}
+		LayerHint.Text = UiText.CurrentLanguage == "en-US"
+			? "On other pages, match by layer ID first, then by a unique name. Ambiguous names are skipped."
+			: "跨页优先匹配原图层，其次匹配该页唯一同名图层。无法区分的重名图层会跳过。";
 	}
 
 	public ColorProcessDialog(int currentPage, int pageCount, List<ColorUsage>? pageColors)
@@ -121,6 +132,7 @@ public sealed partial class ColorProcessDialog : ContentDialog
 		};
 		CmbRange.SelectionChanged += (object _, SelectionChangedEventArgs _) =>
 		{
+			LayerHint.Visibility = LayerScope != null && CmbRange.SelectedIndex != 1 ? Visibility.Visible : Visibility.Collapsed;
 			TxtRange.IsEnabled = (CmbRange.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "custom";
 			SchedulePreview();
 		};
@@ -276,6 +288,7 @@ public sealed partial class ColorProcessDialog : ContentDialog
 		pages = new List<int>();
 		error = "";
 		options.LayerIndices = LayerScope?.ToArray();
+		if (LayerScope != null && CmbRange.SelectedIndex != 1) options.LayerSourcePage = _currentPage;
 		try
 		{
 			options.Mode = ((RdoBw.IsChecked == true) ? ColorProcessMode.BlackAndWhite : ((RdoModify.IsChecked == true) ? ColorProcessMode.ModifyColors : ((RdoUnified.IsChecked == true) ? ColorProcessMode.UnifiedColor : ColorProcessMode.Grayscale)));

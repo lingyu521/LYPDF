@@ -10,6 +10,8 @@ public static class AutomationProtocol
 
 	public const int MaximumOperationIdLength = 128;
 
+	public const int MaximumSearchQueryUtf16 = 512;
+
 	public static void ValidateOperationId(string? operationId)
 	{
 		if (operationId != null && (operationId.Length == 0 || operationId.Length > 128 || operationId.Any((char c) =>

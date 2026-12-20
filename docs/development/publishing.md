@@ -26,6 +26,21 @@
 
 ## 主线验证
 
+### 第九阶段研发记录
+
+查阅 [主稿](../MASTER.md)、[状态](../STATUS.md)、[验收标准](../standards/README.md) 和 [证据索引](../evidence/README.md)。在主线根目录用以下命令生成本机图文阅读版并复核。使用 Python 3.11 以上的标准库。
+
+~~~powershell
+python -B scripts/handbook.py --write-html
+python -B scripts/handbook.py --require-html
+python -B scripts/check-project.py
+python -B scripts/test_handbook.py
+~~~
+
+`docs/MASTER.html` 可离线打开，内容由 Markdown 生成。该文件不加入 Git 和源码包。常规检查允许干净源码缺少生成物，已有页面则严格比较。原始报告和用户配置不进入仓库。[合成场景](../../examples/README.md) 可定位各条专项验证入口。
+
+### 常规回归
+
 [2026-12-13 主线核查和整改报告](review-beta3-main.md) 记录了本地候选构建号、实测结果和未验收事项。
 
 仓库已公开。以实际工作树为准，用 `git status -sb`、`git rev-parse --show-toplevel` 和 `git log -1 --oneline` 区分主线和旧副本。当前使用 `main` 开发。保留已有标签、发布附件和本地独立验收记录。
@@ -97,6 +112,41 @@ $cache = Join-Path $PWD 'artifacts\source-nuget-cache'
 ~~~
 
 验收使用同一组四份匿名工程图副本。使用 -TestDrawingsDirectory 或环境变量 LYPDF_TEST_DRAWINGS 指定验收集。实际 WinUI 进程验证旧任务等待原生串行门时切换标签、关闭非活动标签、原生绘制期间关闭当前文档、最后释放全部文档及清空画面。成功证据写入 artifacts/verification/<构建号>。只有通过验收后，脚本才会将临时载荷移入 Release 目录并更新 latest.json。构建记录关联 SDK、锁文件 SHA-256 和定点验收证据。
+
+### 大图纸首屏和滚轮清晰时间
+
+beta.8 第十一阶段将默认四宿主自包含 .NET 调整为 10.0.16，保留 Windows App SDK 1.8 和 Windows 10 22H2 x64 兼容目标。仅升级补丁时先运行 [test-runtime-patch.ps1](../../scripts/test-runtime-patch.ps1)，传入同一业务源码的旧目录、新目录和已核对的离线包目录。复核前后的程序集、原生文件、资源、依赖树及最低系统要求。继续保留严格维护检查，详见[内测记录](beta8-phase11.md)。回退使用整套旧构建，不覆盖混装。
+
+在已安装 x64 Microsoft.NETCore.App 10.0.16 或相同主次版本更高补丁的开发机上，可用 `publish.ps1 -Configuration Release -StageOnly -SharedDesktopRuntime` 做共享 .NET 桌面端的本地对照。其余参数与普通暂存相同。检查 `artifact.json` 的 `localOnly` 和 `runtimeBaseline.desktopSharedFramework`。此选项与渠道发布、源码归档和发布证明互斥。三个后台宿主保留原独立运行库。安装包和默认构建仍要求四宿主自包含。
+
+~~~powershell
+.\scripts\test-reading-speed.ps1 -CandidateDirectory '<本机候选目录>' -Drawing '<工程图副本.pdf>' -EvidenceDirectory '<新建的证据目录>' -FreshDirectory -AllPages
+~~~
+
+传入 `-FreshDirectory` 会在新证据目录下复制整套候选文件，排除旧自检目录。证据目录必须位于候选之外。复制结束后才开始计时，包含创建新进程的时间。原始图纸使用副本。复测同一目录的后续启动时，传入上轮证据下的 `reader` 目录，另选新证据目录并去掉 `-FreshDirectory`。已启动窗口内重开文件的 `readerOpenMs` 单列。全新目录不代表系统刚开机或已清空系统缓存。
+
+单独诊断时可加 `-TraceStartup`，在 `modules.csv` 记录本次进程累计 CPU 时间和首次观察到的本地组件文件名。轮询会产生开销，正式取样时关闭。模块出现时间只供定位等待区段，不能据此判定哪个系统服务参与。实际运行的 .NET 补丁见 `reading-speed.json` 的 `opening.runtime`。
+
+单文件自检的 opening.steps 采用同一起点的累计毫秒数。fontHash 与 firstTypeface 分别记录随包字体摘要完成、首页文字批注字体准备结束的时刻，选用系统字体或没有相应文字时可缺省。constructor、xaml、constructed、activated 记录窗口创建各阶段。文件准备和窗口创建有重叠，不能将各自耗时直接相加。opening.uiFont 和 editorFontListLoaded 分别用于核对实际界面字体和页面文字编辑器是否提前枚举字体。
+
+在隔离的 WinUI 进程里打开副本。记录进程启动、首页准备、可见高清图块齐备及框架合成回调的时间。每页测整页放大、100% 放大、缩回、连续放大和缩小、返回与再次放大。未传 -AllPages 时仅测首页。关闭文档后在原窗口重新打开，分开记录重开和空闲后放大。证据目录保留私有图纸副本和结果，禁止随包分发。
+
+对照时使用相同输入摘要、系统缩放、窗口大小和操作顺序。单独列出新目录首次运行、后续新进程和已运行窗口。逐项核对页码、倍率、可见区域和高清图块摘要。计时从末次输入进入阅读器处理函数开始，不包含物理设备延迟或显示器扫描。原有外部滚轮与渲染生命周期脚本继续保留。
+
+### beta.8 本地单库与桌面投影试验
+
+只在现有共享桌面端的本地暂存上验证。试验开关不允许搭配发行证明、对应源码归档、其它自定义原生包或正式发布。原有活动引擎仍须通过校验。正式发行、安装器和更新配置不变。
+
+1. 在含活动维护补丁的独立 LYpdfium 源码副本上，核对活动锁中的补丁与组保存实现。应用 [GN 补丁](../../scripts/startup-trial/static-engine.patch)。复制原 Release 参数至新输出目录，仅将 `is_component_build` 设为 `false`。继续使用 Skia、无 V8/XFA 的原设置。用原工具链运行 `gn gen out/Mono` 与 `ninja -C out/Mono lypdfium`。以现有原生验证脚本、工程图旋转像素和导出列表核对单库结果。
+2. 先按原有共享桌面流程取得完整的对照目录。使用本机 x64 .NET 10.0.9 的 Core / WindowsDesktop 参考文件和离线 Microsoft.NET.ILLink.Tasks 10.0.8 包的 `tools/net`。本地构建工具目录与输入摘要由[试验清单](../../scripts/startup-trial/inputs.json)限定。以下命令的输出目录必须是新路径。
+
+~~~powershell
+.\scripts\startup-trial\prepare.ps1 -Desktop $sharedBaseline -StaticEngine $staticDll -LinkerTools $linkerNet -OutputDirectory $experiment
+.\scripts\publish.ps1 -Configuration Release -StageOnly -SharedDesktopRuntime -StartupTrialDirectory (Join-Path $experiment 'paired') -DependencyDirectory $inputs -NuGetSource $feed -PackagesDirectory $packages
+~~~
+
+3. 保留 `analysis.log`。ILLink 仅对 Windows SDK 投影做裁剪，使用 [保留列表](../../scripts/startup-trial/preserve.xml)。其余组件仍取原输入。分析存在反射、泛型编组和可选依赖告警，程序能打开图纸只代表相应路径已经验证。摘要不符时停止复用旧试验件，先核对来源并重新跑完整对照。详见 [ADR-0014](../adr/0014-framework-dependent-setup.md)。
+4. 使用上节脚本交替启动两组全新目录。计时后在 `identity.json` 核对引擎、外置 Skia（如有）、Windows SDK、WinUI、主程序及图纸摘要。另做首次启动、已启动目录再启与进程内重开对照。保留全部样本与波动说明。试验结论不能直接推广到新安装系统或其它配置。
 
 ## Windows 验收分工
 

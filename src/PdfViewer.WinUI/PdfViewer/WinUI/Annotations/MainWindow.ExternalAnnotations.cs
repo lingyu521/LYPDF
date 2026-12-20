@@ -413,11 +413,11 @@ public sealed partial class MainWindow
 				int page = selection.Single().Page;
 				var pages = new Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)>(before.Annotations);
 				if (!pages.TryGetValue(page, out var entries)) entries = ([], []);
-				if (pages.Values.Any(p => p.Members.Any(s => s.Id == adopted.Id)))
+				if (entries.Members.Any(s => s.Id == adopted.Id))
 					throw new IOException("Duplicate annotation identity.");
 				pages[page] = (entries.List, [.. entries.Members, adopted]);
-				after = after with { Annotations = pages, Values = System.Text.Json.JsonSerializer.Serialize(
-					pages.ToDictionary(p => p.Key, p => p.Value.Members), AnnotPdfReader.JsonOptions) };
+				after = after with { Annotations = pages, Values = session.HistoryValues.Capture(
+					pages.ToDictionary(p => p.Key, p => p.Value.Members)) };
 			}
 			bool applied = false;
 			await RestoreDocumentHistoryFrameAsync(session, after, document, version, () =>

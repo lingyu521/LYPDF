@@ -24,19 +24,23 @@ public partial class App : Application
 
 	private readonly DesktopOpenRouter? _openRouter;
 	private readonly StartupPdfRead? _startupRead;
+	private readonly UiFonts.StartupHash? _fontHash;
 
 	private Window? _window;
 
 	internal static string UiFontProbeCase = "normal";
 
-	internal App(string[] args, IReadOnlyList<string>? startupFiles, DesktopOpenRouter? openRouter, StartupPdfRead? startupRead)
+	internal App(string[] args, IReadOnlyList<string>? startupFiles, DesktopOpenRouter? openRouter, StartupPdfRead? startupRead, UiFonts.StartupHash? fontHash)
 	{
 		_args = args;
 		_startupFiles = startupFiles ?? Array.Empty<string>();
 		_openRouter = openRouter;
 		_startupRead = startupRead;
+		_fontHash = fontHash;
+		ReadingSpeedProbe.Mark("app");
 		InitializeComponent();
 		InstallCrashGuards();
+		ReadingSpeedProbe.Mark("appResources");
 	}
 
 	private void InitializeUiFonts(bool useProbe)
@@ -49,7 +53,7 @@ public partial class App : Application
 			}
 			else
 			{
-				UiFonts.Initialize(Resources);
+				using (_fontHash) UiFonts.Initialize(Resources, startupHash: _fontHash);
 			}
 		}
 		catch (Exception ex)
@@ -121,6 +125,7 @@ public partial class App : Application
 		bool flag20 = Array.IndexOf(_args, "--selftest-ui-editing-tools") >= 0;
 		bool flag21 = Array.IndexOf(_args, "--selftest-ui-toolbar-docking") >= 0;
 		bool flag22 = Array.IndexOf(_args, "--selftest-ui-tabs") >= 0 || Array.IndexOf(_args, Program.RenderLifecycleProbeSwitch) >= 0 || Array.IndexOf(_args, Program.ZoomLatencyProbeSwitch) >= 0 || Array.IndexOf(_args, Program.DocumentCommandsProbeSwitch) >= 0;
+		ReadingSpeedProbe.Mark("launched");
 		UiText.Initialize(ViewerPreferences.Load().UiLanguage);
 #if DEBUG
 		if (flag22 && Environment.GetEnvironmentVariable("LYPDF_START_PAGE_PROBE") == "1" &&
@@ -131,12 +136,14 @@ public partial class App : Application
 			UiText.Initialize(Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_TEST_LANGUAGE"));
 #endif
 		InitializeUiFonts(flag17);
+		ReadingSpeedProbe.Mark("fonts");
 		if (Array.IndexOf(_args, "--selftest-foreground-open") >= 0)
 		{
 			Logger.Info("Foreground-open probe: normal GUI activation path");
 		}
 		bool safeStartup = ReliabilityDiagnostics.Current?.RecentStartupFailures >= 2 && _startupFiles.Count > 0;
 		MainWindow win = new MainWindow(_args, safeStartup ? Array.Empty<string>() : _startupFiles, deferStartupFiles: true);
+		ReadingSpeedProbe.Mark("constructed");
 		_window = win;
 		win.Closed += (object _, WindowEventArgs __) =>
 		{
@@ -147,6 +154,7 @@ public partial class App : Application
 			Logger.ResetMemoryHigh();
 		};
 		win.BringToFront();
+		ReadingSpeedProbe.Mark("activated");
 		if (Array.IndexOf(_args, Program.UpdateProbeSwitch) >= 0 &&
 			Environment.GetEnvironmentVariable("LYPDF_UPDATE_FIXTURES") is string updateDirectory)
 		{

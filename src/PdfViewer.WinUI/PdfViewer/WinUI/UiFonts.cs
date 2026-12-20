@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Markup;
@@ -33,6 +34,41 @@ internal static class UiFonts
 	internal static string SelectedFontId { get; private set; } = "sarasa";
 
 	internal static string PreferencePath { get; private set; } = "";
+
+	private static string DefaultPreferencePath =>
+		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LYPDF", "ui-font.json");
+	private static string DefaultAssetFolder => Path.Combine(AppContext.BaseDirectory, "Resources", "Fonts");
+
+	// The worker touches no XAML or PDFium objects. Keep the font locked for
+	// reading until the UI has checked the manifest and applied its own choice.
+	internal sealed class StartupHash : IDisposable
+	{
+		private readonly Task<(FileStream? File, string? Digest)> _check = Task.Run(Check);
+
+		private static (FileStream?, string?) Check()
+		{
+			if (ReadPreference(DefaultPreferencePath)) return default;
+			FileStream? file = null;
+			try
+			{
+				file = File.OpenRead(Path.Combine(DefaultAssetFolder, AssetName));
+				string digest = Convert.ToHexString(SHA256.HashData(file));
+				ReadingSpeedProbe.Mark("fontHash");
+				var result = (file, digest);
+				file = null; // Transfer the lease to Dispose.
+				return result;
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				// Normal synchronous validation handles a missing or inaccessible asset.
+				return default;
+			}
+			finally { file?.Dispose(); }
+		}
+
+		internal string? Digest => _check.GetAwaiter().GetResult().Digest;
+		public void Dispose() => _check.GetAwaiter().GetResult().File?.Dispose();
+	}
 
 	internal static bool ReadPreference(string path)
 	{
@@ -74,10 +110,10 @@ internal static class UiFonts
 		}
 	}
 
-	internal static void Initialize(ResourceDictionary resources, string? preferencePath = null, string? assetFolder = null, bool? forceSystem = null, Func<string, bool>? supportsFont = null, string? typographySource = null)
+	internal static void Initialize(ResourceDictionary resources, string? preferencePath = null, string? assetFolder = null, bool? forceSystem = null, Func<string, bool>? supportsFont = null, string? typographySource = null, StartupHash? startupHash = null)
 	{
 		Stopwatch stopwatch = Stopwatch.StartNew();
-		PreferencePath = preferencePath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LYPDF", "ui-font.json");
+		PreferencePath = preferencePath ?? DefaultPreferencePath;
 		SelectedFontId = forceSystem switch
 		{
 			true => "system",
@@ -91,7 +127,7 @@ internal static class UiFonts
 		{
 			try
 			{
-				string folder = assetFolder ?? Path.Combine(AppContext.BaseDirectory, "Resources", "Fonts");
+				string folder = assetFolder ?? DefaultAssetFolder;
 				Package package = JsonSerializer.Deserialize<Package>(File.ReadAllText(Path.Combine(folder, "font-package.json")))
 					?? throw new IOException(UiText.L("字体清单无效"));
 				if (package.File != AssetName || package.Family != FamilyName || package.Sha256 is not { Length: 64 })
@@ -100,13 +136,16 @@ internal static class UiFonts
 				}
 
 				string assetPath = Path.Combine(folder, package.File);
-				using (FileStream font = File.OpenRead(assetPath))
+				string digest;
+				if (assetFolder == null && startupHash?.Digest is string prepared)
+					digest = prepared;
+				else
 				{
-					if (!Convert.ToHexString(SHA256.HashData(font)).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
-					{
-						throw new IOException(UiText.L("字体校验失败"));
-					}
+					using FileStream font = File.OpenRead(assetPath);
+					digest = Convert.ToHexString(SHA256.HashData(font));
 				}
+				if (!digest.Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+					throw new IOException(UiText.L("字体校验失败"));
 				if (!(supportsFont ?? DirectWriteUiFont.Supports)(assetPath))
 				{
 					throw new IOException(UiText.L("系统不支持随包字体格式"));

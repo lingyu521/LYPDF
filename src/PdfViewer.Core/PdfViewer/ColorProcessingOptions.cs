@@ -7,6 +7,10 @@ public sealed class ColorProcessingOptions
 {
 	public int[]? LayerIndices;
 
+	// Set only for explicit multi-page layer coloring in the reader. A preview
+	// may process one destination page at a time but still needs the source page.
+	public int? LayerSourcePage;
+
 	/// <summary>Selection in points from the top left of the unrotated visible page.</summary>
 	public PdfRect? Region;
 

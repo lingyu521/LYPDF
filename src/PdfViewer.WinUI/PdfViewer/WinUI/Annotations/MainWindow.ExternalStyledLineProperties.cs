@@ -47,7 +47,6 @@ public sealed partial class MainWindow
 	{
 		PropStyledLineWidth.Header = $"{UiText.L("线宽")} (pt)";
 		ToolTipService.SetToolTip(PropStyledLineWidth, "0.01–20 pt");
-		FillColorCombo(PropStyledLineColor);
 	}
 
 	private void RefreshStyledLinePropertyGroup()
@@ -63,6 +62,7 @@ public sealed partial class MainWindow
 		_updatingStyledLineProperties = true;
 		try
 		{
+			if (PropStyledLineColor.Items.Count == 0) FillColorCombo(PropStyledLineColor);
 			var markup = selected.Markup;
 			bool editable = markup.CanEditStyledLineAppearance && selected.Document.CanChangeExternalAnnotationLocks;
 			PropStyledLineName.Text = string.IsNullOrWhiteSpace(markup.StyledLineName) ? "—" : markup.StyledLineName;

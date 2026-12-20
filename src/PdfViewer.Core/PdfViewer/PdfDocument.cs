@@ -107,6 +107,8 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	public string FilePath { get; }
 
+	internal int OriginalByteLength => _rawBytes?.Length ?? 0;
+
 	public byte[] RawBytes => GetOriginalBytes();
 
 	public nint DocPtr => _doc;

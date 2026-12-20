@@ -36,6 +36,8 @@ public sealed partial class MainWindow
 			"arrowNote" => ToolName(ArrowCalloutTool), "cloudNote" => ToolName(CloudCalloutTool),
 			"image" => UiText.L("图片"), "group" => FlatText("普通批注组", "Annotation group"),
 			"revu" => FlatText("Revu 批注组", "Revu group"), "caret" => FlatText("插入符号", "Caret"),
+			"path:line" => FlatText("双圆端虚线（原外观）", "Dashed line with circles (original)"),
+			"path:polygon" => FlatText("实色多边形（原外观）", "Solid polygon (original)"),
 			"external" => FlatText("外部批注", "External markup"), _ => ToolName(key)
 		});
 	}

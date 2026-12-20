@@ -21,6 +21,18 @@ internal static class AssemblyMergeDestination
 		internal string BackupPath { get; } = backupPath;
 	}
 
+	internal enum RenameStep { Backup, Publish, Restore }
+
+	// A remote rename may have reached the server even if the response never reached us.
+	// Neither pathname is guaranteed to exist until the user can inspect the directory.
+	internal sealed class UnconfirmedSaveException(RenameStep step, string? backup, string staging, Exception cause)
+		: IOException("连接中断，无法确认文件是否已写入。请重新连接并核对目标文件。", cause)
+	{
+		internal RenameStep Step { get; } = step;
+		internal string? PossibleBackup { get; } = backup;
+		internal string StagingPath { get; } = staging;
+	}
+
 	private sealed class FileLease : IDisposable
 	{
 		internal FileStream Stream { get; }
@@ -63,8 +75,9 @@ internal static class AssemblyMergeDestination
 			SafeFileHandle safeFileHandle = CreateFile(path, (uint)(-2147418112 | (create ? 1073741824 : 0)), 1u, IntPtr.Zero, create ? 1u : 3u, 136314880u, IntPtr.Zero);
 			if (safeFileHandle.IsInvalid)
 			{
+				int code = Marshal.GetLastWin32Error();
 				safeFileHandle.Dispose();
-				throw new IOException("输出文件被占用、只读或不可写，请关闭占用后重试或更改输出位置。", new Win32Exception(Marshal.GetLastWin32Error()));
+				throw new IOException("输出文件被占用、只读或不可写，请关闭占用后重试或更改输出位置。", new Win32Exception(code));
 			}
 			return new FileLease(safeFileHandle, create);
 		}
@@ -194,16 +207,19 @@ internal static class AssemblyMergeDestination
 		}
 	}
 
-	internal static string? ExistingIdentity(string path, long? expectedLength = null)
+	internal static string? ExistingIdentity(string path, long? expectedLength = null, bool forSave = false)
 	{
 		using SafeFileHandle safeFileHandle = CreateFile(path, 128u, 7u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
 		if (safeFileHandle.IsInvalid)
 		{
+			int code = Marshal.GetLastWin32Error();
+			if (forSave && code != 2) // ERROR_FILE_NOT_FOUND is a real version conflict.
+				throw new IOException("无法核验输出文件身份。", new Win32Exception(code));
 			return null;
 		}
 		if (!GetFileInformationByHandle(safeFileHandle, out var information))
 		{
-			throw new IOException("无法核验输出文件身份。");
+			throw new IOException("无法核验输出文件身份。", new Win32Exception(Marshal.GetLastWin32Error()));
 		}
 		if (expectedLength.HasValue && ((long)information.SizeHigh << 32 | information.SizeLow) != expectedLength.Value)
 			return null;
@@ -221,7 +237,7 @@ internal static class AssemblyMergeDestination
 		string path = Path.GetFullPath(target);
 		var approval = createNew ? new Approval(path, null, null) : opened;
 		if (approval == null || (!createNew && (approval.Identity == null || approval.Sha256 == null ||
-			!string.Equals(approval.Path, path, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))))
+			!string.Equals(approval.Path, path, StringComparison.OrdinalIgnoreCase))))
 			throw new VersionConflictException();
 
 		Approval? next = null;
@@ -251,21 +267,21 @@ internal static class AssemblyMergeDestination
 		}, cancellation, progress, beforeCommit, afterBackup, retainedBackup, stagedIdentity);
 	}
 
-	private static List<string> PublishCore(Approval approval, Action<Stream> write, CancellationToken cancellation,
+	internal static List<string> PublishCore(Approval approval, Action<Stream> write, CancellationToken cancellation,
 		Action<int, int>? progress = null, Action? beforeCommit = null, Action? afterBackup = null,
-		Action<string>? retainedBackup = null, Action<string>? stagedIdentity = null)
+		Action<string>? retainedBackup = null, Action<string>? stagedIdentity = null, Action<RenameStep>? beforeAcknowledgement = null)
 	{
-		string directoryName = Path.GetDirectoryName(approval.Path);
+		string directoryName = Path.GetDirectoryName(approval.Path) ?? throw new IOException("Missing destination folder.");
 		if (approval.Identity == null) Directory.CreateDirectory(directoryName);
 		using (HoldDirectory(directoryName))
 		{
 			string path = Path.Combine(directoryName, ".lypdf-" + Guid.NewGuid().ToString("N") + ".tmp");
 			string text = Path.Combine(directoryName, ".lypdf-replaced-" + Guid.NewGuid().ToString("N") + ".pdf");
 			using FileLease fileLease = FileLease.Create(path);
-			FileLease fileLease2 = null;
+			FileLease? fileLease2 = null;
 			bool flag = false;
 			bool flag2 = false;
-			Exception ex = null;
+			Exception? ex = null;
 			try
 			{
 				write(fileLease.Stream);
@@ -276,7 +292,7 @@ internal static class AssemblyMergeDestination
 				if (approval.Identity != null)
 				{
 					try { fileLease2 = FileLease.Open(approval.Path); }
-					catch (IOException error) when (!File.Exists(approval.Path))
+					catch (IOException error) when (SaveIoErrors.Code(error) == 2)
 					{
 						throw new VersionConflictException(error);
 					}
@@ -292,12 +308,12 @@ internal static class AssemblyMergeDestination
 				cancellation.ThrowIfCancellationRequested();
 				if (fileLease2 != null)
 				{
-					fileLease2.Rename(text);
+					Rename(fileLease2, text, RenameStep.Backup);
 					flag = true;
 					afterBackup?.Invoke();
 				}
 				cancellation.ThrowIfCancellationRequested();
-				fileLease.Rename(approval.Path);
+				Rename(fileLease, approval.Path, RenameStep.Publish);
 				flag2 = true;
 				if (fileLease2 != null)
 				{
@@ -317,11 +333,16 @@ internal static class AssemblyMergeDestination
 			catch (Exception ex2)
 			{
 				ex = ex2;
-				if (flag && !flag2 && fileLease2 != null)
+				if (flag && !flag2 && fileLease2 != null && ex2 is not UnconfirmedSaveException)
 				{
 					try
 					{
-						fileLease2.Rename(approval.Path);
+						Rename(fileLease2, approval.Path, RenameStep.Restore);
+					}
+					catch (UnconfirmedSaveException uncertain)
+					{
+						ex = uncertain;
+						throw;
 					}
 					catch (Exception ex3)
 					{
@@ -335,7 +356,9 @@ internal static class AssemblyMergeDestination
 			{
 				try
 				{
-					if (!flag2)
+					// Never mark a handle for deletion after an ambiguous rename. It may
+					// now name the user's saved PDF rather than the staging file.
+					if (!flag2 && ex is not UnconfirmedSaveException)
 					{
 						try
 						{
@@ -356,6 +379,19 @@ internal static class AssemblyMergeDestination
 					fileLease2?.Dispose();
 				}
 			}
+
+			void Rename(FileLease lease, string destination, RenameStep step)
+			{
+				try
+				{
+					lease.Rename(destination);
+					beforeAcknowledgement?.Invoke(step);
+				}
+				catch (IOException error) when (SaveIoErrors.MayHaveLostAcknowledgement(error))
+				{
+					throw new UnconfirmedSaveException(step, approval.Identity == null ? null : text, path, error);
+				}
+			}
 		}
 	}
 
@@ -364,8 +400,9 @@ internal static class AssemblyMergeDestination
 		SafeFileHandle safeFileHandle = CreateFile(path, 128u, 3u, IntPtr.Zero, 3u, 33554432u, IntPtr.Zero);
 		if (safeFileHandle.IsInvalid)
 		{
+			int code = Marshal.GetLastWin32Error();
 			safeFileHandle.Dispose();
-			throw new IOException("无法保持输出目录稳定，请检查目录是否可用。", new Win32Exception(Marshal.GetLastWin32Error()));
+			throw new IOException("无法保持输出目录稳定，请检查目录是否可用。", new Win32Exception(code));
 		}
 		return safeFileHandle;
 	}

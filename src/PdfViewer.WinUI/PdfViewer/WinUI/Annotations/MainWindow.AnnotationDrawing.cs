@@ -431,7 +431,8 @@ public sealed partial class MainWindow
 		if (IsLayerPick(_annotTool))
 		{
 			string action = _annotTool;
-			RunWindowCommand(() => ApplyLayerToolAsync(action, new PdfPoint(pagePt.X, pagePt.Y)));
+			var pickPoint = new PdfPoint(pagePt.X, pagePt.Y);
+			RunWindowCommand(() => action == "layer-tint" ? QueueTintPickAsync(pickPoint) : ApplyLayerToolAsync(action, pickPoint));
 			return true;
 		}
 		bool startCloudRectangle = controlDown && (_annotTool == "cloud" || CloudCalloutPickingVertices);
@@ -1120,7 +1121,7 @@ public sealed partial class MainWindow
 		ContinuousAnnotationViewport? viewport = scene?.Viewport;
 		foreach (AnnotSpec item in AnnotsHere)
 		{
-			int start = AnnotLayer.Children.Count;
+			UIElement[] elements = [];
 			if (viewport != null && pageArea is Rect visible && TryGetDeferredAnnotationBounds(item, out Rect bounds) &&
 				!AnnotationAreasOverlap(visible, bounds))
 			{
@@ -1128,15 +1129,14 @@ public sealed partial class MainWindow
 			}
 			else if (item != _inlineTextSpec)
 			{
-				DrawSpec(item);
+				elements = DrawSpec(item);
 			}
 			if (scene != null)
-				scene.Objects[item] = AnnotationElementsAddedSince(start);
+				scene.Objects[item] = elements;
 		}
-		int groupStart = AnnotLayer.Children.Count;
-		DrawAnnotationGroupSelection();
+		var groupSelection = CaptureAnnotationElements(_ => DrawAnnotationGroupSelection());
 		if (scene != null)
-			scene.GroupSelection = AnnotationElementsAddedSince(groupStart);
+			scene.GroupSelection = groupSelection;
 		DrawExternalPointerSelection();
 		RestoreAnnotationMovePreview(scene);
 		DrawDrawingSnapMarker();
@@ -1189,7 +1189,7 @@ public sealed partial class MainWindow
 				}
 				Canvas.SetLeft(rectangle, Math.Min(_annotFrom.X, _annotTo.X) * num);
 				Canvas.SetTop(rectangle, Math.Min(_annotFrom.Y, _annotTo.Y) * num);
-				AnnotLayer.Children.Add(rectangle);
+				AppendAnnotationElement(rectangle);
 			}
 			else
 			{
@@ -1222,23 +1222,34 @@ public sealed partial class MainWindow
 		{
 			polyline.Points.Add(new Windows.Foundation.Point(item.X * num, item.Y * num));
 		}
-		AnnotLayer.Children.Add(polyline);
+		AppendAnnotationElement(polyline);
 		_penPreview = polyline;
 	}
 
-	private void DrawSpec(AnnotSpec s, bool draft = false)
+	private UIElement[] DrawSpec(AnnotSpec s, bool draft = false)
 	{
 		if (s.PageMeasurementScale != null || s.Type == "reply")
+			return [];
+		return CaptureAnnotationElements(elements =>
 		{
-			return;
-		}
-		if (s.Measurement != null)
-		{
-			int count = AnnotLayer.Children.Count;
-			DrawMeasurement(s);
-			FinalizeSpecElements(s, count, draft);
-			return;
-		}
+			if (s.Measurement != null)
+				DrawMeasurement(s);
+			else
+				DrawSpecBody(s, draft);
+			if (elements.Count == 0)
+				return;
+			string tag = "hl-band:" + s.Id;
+			foreach (var element in elements)
+				if (element is FrameworkElement frameworkElement)
+					frameworkElement.Tag = tag;
+			// Selection handles belong to the scene but must keep their own tags.
+			if (!draft && _selSpec == s && !HasMultipleAnnotationSelection && s.Pts.Count != 0)
+				DrawSelectionAdornments(s);
+		});
+	}
+
+	private void DrawSpecBody(AnnotSpec s, bool draft)
+	{
 		double num = 1.3333333333333333;
 		double num2 = (draft ? 0.6 : 1.0);
 		string type = s.Type;
@@ -1246,7 +1257,6 @@ public sealed partial class MainWindow
 		{
 			num2 *= Math.Clamp(s.FillOpacity, 0.0, 1.0);
 		}
-		int count2 = AnnotLayer.Children.Count;
 		switch (s.Type)
 		{
 		case "polygon":
@@ -1282,7 +1292,7 @@ public sealed partial class MainWindow
 				{
 					polygon.Points.Add(new Windows.Foundation.Point(item4.X * num, item4.Y * num));
 				}
-				AnnotLayer.Children.Add(polygon);
+				AppendAnnotationElement(polygon);
 			}
 			FrameworkElement glyphs;
 			if (s.TextContentWidth.HasValue && s.TextContentHeight.HasValue && s.TextOutline is { Count: > 0 } contours)
@@ -1295,7 +1305,7 @@ public sealed partial class MainWindow
 			glyphs.RenderTransform = new RotateTransform { Angle = s.Rotation };
 			Canvas.SetLeft(glyphs, pdfPoint.X * num);
 			Canvas.SetTop(glyphs, pdfPoint.Y * num);
-			AnnotLayer.Children.Add(glyphs);
+			AppendAnnotationElement(glyphs);
 			if (!s.TextFrame)
 			{
 				break;
@@ -1317,7 +1327,7 @@ public sealed partial class MainWindow
 			{
 				polygon2.Points.Add(new Windows.Foundation.Point(item6.X * num, item6.Y * num));
 			}
-			AnnotLayer.Children.Add(polygon2);
+			AppendAnnotationElement(polygon2);
 			break;
 
 		}
@@ -1359,7 +1369,7 @@ public sealed partial class MainWindow
 				}
 				PathGeometry pathGeometry = new PathGeometry();
 				pathGeometry.Figures.Add(pathFigure2);
-				AnnotLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+				AppendAnnotationElement(new Microsoft.UI.Xaml.Shapes.Path
 				{
 					Data = pathGeometry,
 					Stroke = stroke,
@@ -1402,7 +1412,7 @@ public sealed partial class MainWindow
 				ApplyDash(shape2, s.LineStyle);
 				Canvas.SetLeft(shape2, num9);
 				Canvas.SetTop(shape2, num10);
-				AnnotLayer.Children.Add(shape2);
+				AppendAnnotationElement(shape2);
 				if (UsesCustomClosedStroke(s))
 				{
 					shape2.Stroke = null;
@@ -1420,7 +1430,7 @@ public sealed partial class MainWindow
 			ApplyDash(shape3, s.LineStyle);
 			Canvas.SetLeft(shape3, num9);
 			Canvas.SetTop(shape3, num10);
-			AnnotLayer.Children.Add(shape3);
+			AppendAnnotationElement(shape3);
 			if (UsesCustomClosedStroke(s))
 			{
 				shape3.Stroke = null;
@@ -1455,7 +1465,7 @@ public sealed partial class MainWindow
 				shape.Fill = fill;
 				shape.Opacity = opacity;
 				shape.Tag = "hl-band:" + s.Id;
-				AnnotLayer.Children.Add(shape);
+				AppendAnnotationElement(shape);
 			}
 			break;
 		}
@@ -1490,7 +1500,7 @@ public sealed partial class MainWindow
 				}
 				Canvas.SetLeft(shape, length);
 				Canvas.SetTop(shape, length2);
-				AnnotLayer.Children.Add(shape);
+				AppendAnnotationElement(shape);
 			}
 			List<List<PdfPoint>> stampOutline = s.StampOutline;
 			if (stampOutline == null || stampOutline.Count <= 0)
@@ -1524,7 +1534,7 @@ public sealed partial class MainWindow
 					});
 				}
 			}
-			AnnotLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+			AppendAnnotationElement(new Microsoft.UI.Xaml.Shapes.Path
 			{
 				Data = geometryGroup,
 				Fill = new SolidColorBrush(ToColor(s.StampOutlineFill)),
@@ -1536,7 +1546,6 @@ public sealed partial class MainWindow
 			DrawSnapshotImage(s, num, num2);
 			break;
 		}
-		FinalizeSpecElements(s, count2, draft);
 	}
 
 	private void DrawPolygonAnnotation(AnnotSpec spec, double opacity)
@@ -1579,7 +1588,7 @@ public sealed partial class MainWindow
 			polygon.Fill = new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(spec.FillColor,
 				fillOpacity * PdfContentOps.A(spec.FillColor) / 255.0)));
 		}
-		AnnotLayer.Children.Add(polygon);
+		AppendAnnotationElement(polygon);
 		if (drawHatch && boundary.Count >= 3)
 		{
 			double left = ViewportZoomMath.PtToDip(boundary.Min(p => p.X));
@@ -1597,7 +1606,7 @@ public sealed partial class MainWindow
 		if (spec.LineStyle == LineStyles.TextLine && spec.TextLine != null)
 			DrawTextLine(spec, opacity, layer);
 		else
-			layer.Children.Add(CreateStrokeShape(spec, spec.Pts, closed: false, opacity));
+			AppendAnnotationElement(layer, CreateStrokeShape(spec, spec.Pts, closed: false, opacity));
 		DrawArrow(spec, opacity, layer);
 	}
 
@@ -1611,7 +1620,7 @@ public sealed partial class MainWindow
 		}
 		if (spec.CurveSegments is { Count: > 0 })
 		{
-			AnnotLayer.Children.Add(CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, false));
+			AppendAnnotationElement(CurveStroke(AnnotationCurveGeometry.Curves(spec), spec, opacity, false));
 			DrawArrow(spec, opacity);
 			return;
 		}
@@ -1638,7 +1647,7 @@ public sealed partial class MainWindow
 			? AnnotationStrokeGeometry.WaveWithEndings(spec, spec.Pts, closed: false) : spec.Pts;
 		foreach (PdfPoint point in points)
 			polyline.Points.Add(new(ViewportZoomMath.PtToDip(point.X), ViewportZoomMath.PtToDip(point.Y)));
-		AnnotLayer.Children.Add(polyline);
+		AppendAnnotationElement(polyline);
 		if (!pen)
 			DrawArrow(spec, opacity);
 	}
@@ -1655,7 +1664,7 @@ public sealed partial class MainWindow
 			}
 			Canvas.SetLeft(uIElement, x);
 			Canvas.SetTop(uIElement, y);
-			(target ?? AnnotLayer).Children.Add(uIElement);
+			AppendAnnotationElement(target ?? AnnotLayer, uIElement);
 			return true;
 		}
 		catch (Exception ex)
@@ -1676,6 +1685,22 @@ public sealed partial class MainWindow
 			return 1.0;
 		}
 		return 0.0;
+	}
+
+	private void ReleaseDocumentBackdrop()
+	{
+		++_mulBdGen;
+		_mulBdPending = false;
+		_mulBdFailUntil = DateTime.MinValue;
+		_mulBdPixels = null;
+		_mulBdBmp = null;
+		_mulBdPxPerPt = 0;
+		_mulBdCapped = false;
+		_lastMulSource = null;
+		_backdropSrc = null;
+		_backdropBuf = null;
+		_backdropW = _backdropH = 0;
+		InvalidateMultiplyPresentation();
 	}
 
 	private void SeedBackdrop(WriteableBitmap wb, byte[] enginePixels)
@@ -1921,14 +1946,15 @@ public sealed partial class MainWindow
 		}
 		finally
 		{
-			if (!ok)
+			// An old tab's completion must not clear the current tab's pending
+			// request or postpone a new render with its retry deadline.
+			if (gen == _mulBdGen)
 			{
-				_mulBdFailUntil = DateTime.Now + MulBdFailBackoff;
-			}
-			_mulBdPending = false;
-			if (ok && !_shutdownRequested && !doc.IsDisposed && doc == _doc)
-			{
-				RebuildAnnotLayer();
+				_mulBdPending = false;
+				if (!ok)
+					_mulBdFailUntil = DateTime.Now + MulBdFailBackoff;
+				else if (!_shutdownRequested && !doc.IsDisposed && doc == _doc && _page == page)
+					RebuildAnnotLayer();
 			}
 		}
 	}
@@ -2154,27 +2180,6 @@ public sealed partial class MainWindow
 			Logger.Info($"[MUL] pid={Environment.ProcessId} 图案层栅格化不支持的图元（图案 {s.FillStyle}）⇒ 该类图元在高亮层不显示；普通填充路径不受影响");
 		}
 		return array;
-	}
-
-	private void FinalizeSpecElements(AnnotSpec s, int firstNew, bool draft)
-	{
-		int count = AnnotLayer.Children.Count;
-		if (firstNew >= count)
-		{
-			return;
-		}
-		bool flag = !draft && _selSpec == s && !HasMultipleAnnotationSelection;
-		for (int i = firstNew; i < count; i++)
-		{
-			if (AnnotLayer.Children[i] is FrameworkElement frameworkElement)
-			{
-				frameworkElement.Tag = "hl-band:" + s.Id;
-			}
-		}
-		if (flag && s.Pts.Count != 0)
-		{
-			DrawSelectionAdornments(s);
-		}
 	}
 
 	private List<Shape> RenderedHighlightBands(string specId)

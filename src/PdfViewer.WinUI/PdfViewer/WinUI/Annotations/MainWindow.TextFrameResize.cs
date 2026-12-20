@@ -219,7 +219,7 @@ public sealed partial class MainWindow
 	{
 		const double dip = 96.0 / 72;
 		var grip = TextRotationGrip(text);
-		AnnotLayer.Children.Add(new Line
+		AppendAnnotationElement(new Line
 		{
 			X1 = top.X * dip, Y1 = top.Y * dip, X2 = grip.X * dip, Y2 = grip.Y * dip,
 			Stroke = stroke, StrokeThickness = scale, IsHitTestVisible = false, Tag = "hl-band:seladorn"
@@ -232,7 +232,7 @@ public sealed partial class MainWindow
 		};
 		Canvas.SetLeft(knob, grip.X * dip - r);
 		Canvas.SetTop(knob, grip.Y * dip - r);
-		AnnotLayer.Children.Add(knob);
+		AppendAnnotationElement(knob);
 	}
 
 	private void PropTextRotation_Changed(NumberBox sender, NumberBoxValueChangedEventArgs e)

@@ -127,7 +127,11 @@ public sealed partial class MainWindow
 				}
 			}
 
-			foreach (TabSession session in targets)
+			// Keep the visible tab until the end. Closing it early promotes the
+			// next tab, starting a fresh layout and raster just to discard them.
+			// Leave prompt/save ordering above unchanged.
+			TabSession? visible = _book.Active;
+			foreach (TabSession session in targets.OrderBy(session => session == visible))
 			{
 				if (_book.Sessions.Contains(session))
 				{

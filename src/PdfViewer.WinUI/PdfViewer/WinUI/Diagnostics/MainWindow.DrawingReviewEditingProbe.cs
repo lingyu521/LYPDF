@@ -44,6 +44,7 @@ public sealed partial class MainWindow
 		Check(!DialogHost.IsOpen && w.Editing && Scroller.IsLoaded && Scroller.Visibility==Visibility.Visible &&
 			TglAnnotRectCloud.IsEnabled && DocumentWorkspace.Children.Contains(w.Surface),"reader and toolbar available");
 		var expected=new List<(string Path,int Page,string Id,double X,double Y,bool Cloud)>();
+		var highlights=new List<(string Path,int Page,string Id,bool Value)>();
 		var notes=new List<(string Path,int Page,string Id,string Text)>();
 		var tool=DraftingSymbols.ToolbarTools.Single(t=>t.Kind==DraftKind.Level);
 		var draft=_draftButtons.Single(btn=>Equals(btn.Tag,tool.Key));
@@ -69,11 +70,14 @@ public sealed partial class MainWindow
 		{
 			foreach (var mode in Enum.GetValues<ReviewMode>())
 			{
+				string sharedId=Guid.NewGuid().ToString("N");
 				w.Switch(mode);
 				if (mode==ReviewMode.Overlay) w.ProbeScale(125);
 				await frame(w);
 				w.Fit();
 				await frame(w);
+				if (mode == ReviewMode.Overlay && label == "workflow")
+					await ProbeReviewLayerRoundtripAsync(w, Check, frame, capture);
 				w.Pan(7,-5,true);
 				w.Pan(-8,6,false);
 				HandleReadingWheel(120,0,new Point(w.A.Host.ActualWidth/2,w.A.Host.ActualHeight/2));
@@ -109,6 +113,16 @@ public sealed partial class MainWindow
 					Check(DraftSelection(GetSelectedAnnotationSet(),out var members)?.Tool.Kind==DraftKind.Level &&
 						members.Length>=2 && PropGroupEdit.IsEnabled,part+" level group and property panel");
 					foreach (var mark in members) expected.Add((path,_page,mark.Id,0,0,false));
+					if (mode == ReviewMode.Overlay && side == w.A && label == "workflow" &&
+						Environment.GetEnvironmentVariable("LYPDF_WORKFLOW_EXPECT_STACKING") == "1")
+					{
+						// Keep all three original overlaps and add a separate clear control.
+						if (_annotTool != tool.Key) AnnotTool_Click(draft, new RoutedEventArgs());
+						Press(side, sheet.W * .45, sheet.H * .40);
+						Check(DraftSelection(GetSelectedAnnotationSet(), out var clear)?.Tool.Kind == DraftKind.Level &&
+							clear.Length >= 2 && clear[0].GroupId != members[0].GroupId, "separate control symbol");
+						foreach (var mark in clear) expected.Add((path,_page,mark.Id,0,0,false));
+					}
 					if (mode==ReviewMode.Split)
 					{
 						await ChangeHistoryAsync(false);
@@ -150,7 +164,14 @@ public sealed partial class MainWindow
 						notes.Add((path,_page,note.Id,text+" V"));
 						SelectAnnot(null);
 						SetCursorMode(CursorMode.Select);
-						Check(TryBeginGeomDrag(ToDip(center)) && _geomDrag==GeomDrag.Move,part+" start text drag");
+						// Committing the longer label can resize its box and queue an
+						// overlay refresh. Drag the new centre in the settled view.
+						await frame(w);
+						RootGrid.UpdateLayout();
+						var edited = AnnotsHere.Single(a => a.Id == note.Id);
+						center = new PdfPoint((edited.Pts[0].X+edited.Pts[1].X)/2,(edited.Pts[0].Y+edited.Pts[1].Y)/2);
+						Check(TryBeginGeomDrag(ToDip(center)) && _geomDrag==GeomDrag.Move && _selSpec?.Id==edited.Id,
+							part+" start text drag");
 						var start=note.Pts[0];
 						var end=ToDip(center.Offset(18,12));
 						UpdateGeomDrag(end);
@@ -163,7 +184,30 @@ public sealed partial class MainWindow
 						await frame(w);
 					}
 					Check(w._lens.Visibility!=Visibility.Visible && w.Active==side,part+" edit target preserved");
+					// Deliberately reuse the same name on both sides. A ends on, B ends off.
+					SetAnnotTool(null);
+					var fill = new AnnotSpec { Id=sharedId, Type="rect", FillColor=0xffcc7744,
+						IsFillHighlight=side.Second, Pts=[new(x,y),new(x+40,y+25)] };
+					CommitSpec(fill);
+					SelectAnnot(fill);
+					int depth=session.Undo.UndoCount;
+					Check(PropFillHighlight.IsEnabled && PropFillHighlight.IsChecked==side.Second,part+" initial highlight");
+					PropFillHighlight.IsChecked=!side.Second;
+					Check(fill.IsFillHighlight!=side.Second && session.Undo.UndoCount==depth+1,part+" one highlight command");
+					ApplyFillHighlight(!side.Second);
+					Check(session.Undo.UndoCount==depth+1,part+" repeated highlight is a no-op");
+					highlights.Add((path,_page,sharedId,!side.Second));
+					await frame(w);
 					Check(w.Activate(other),part+" switch to reference");
+					await frame(w);
+					var otherMark=AnnotsHere.FirstOrDefault(mark=>mark.Id==sharedId);
+					bool? otherValue=otherMark?.IsFillHighlight;
+					await session.Undo.UndoAsync();
+					Check(fill.IsFillHighlight==side.Second && otherMark?.IsFillHighlight==otherValue &&
+						_s==other.Current!.Source.Session && _page==other.Index,part+" undo original page after side change");
+					await session.Undo.RedoAsync();
+					Check(fill.IsFillHighlight!=side.Second && otherMark?.IsFillHighlight==otherValue,
+						part+" redo leaves other page unchanged");
 					await frame(w);
 					var reference=side==w.A?w.Last!.First:w.Last!.Second;
 					Check(!reference.Key.Editing && side.Revision==session.AnnotationPreviewRevision &&
@@ -199,6 +243,12 @@ public sealed partial class MainWindow
 				if (entry.Cloud ? !RevisionCloudGeometry.IsCloud(mark) ||
 					Math.Abs(mark.Pts.Min(p=>p.X)-entry.X)>.05 || Math.Abs(mark.Pts.Min(p=>p.Y)-entry.Y)>.05 :
 					mark.Draft?.Kind!=DraftKind.Level) throw new InvalidOperationException("Reopened geometry mismatch "+entry.Id);
+			}
+			foreach (var entry in highlights.Where(e=>e.Path==path))
+			{
+				var saved=data[entry.Page].Single(mark=>mark.Id==entry.Id);
+				Check(saved.IsFillHighlight==entry.Value && saved.FillColor==0xffcc7744,
+					"reopened page-local highlight "+entry.Page+" "+entry.Value);
 			}
 			foreach (var note in notes)
 			{

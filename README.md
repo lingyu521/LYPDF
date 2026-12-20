@@ -31,6 +31,8 @@
 
 <a name="paddleocr-ly-特训版"></a>
 
+开发资料　[产品策划](docs/MASTER.md) · [开发进度与验证范围](docs/STATUS.md) · [研发修订](docs/CHANGELOG.md) · [离线阅读版生成方法](docs/development/publishing.md)
+
 ## 1 PaddleOCR LY 特训版
 
 <a name="cad-图纸的-shx-字形识别"></a>

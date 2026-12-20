@@ -128,6 +128,7 @@ public sealed partial class MainWindow
 		int num3 = list.Max((SharpCell cell) => cell.X + cell.Width);
 		int num4 = list.Max((SharpCell cell) => cell.Y + cell.Height);
 		Rect rect2 = new Rect((double)num / sharpPageKey.Scale, (double)num2 / sharpPageKey.Scale, (double)(num3 - num) / sharpPageKey.Scale, (double)(num4 - num2) / sharpPageKey.Scale);
+		_fittedWarmCancel?.Cancel();
 		_sharpRenderCancel?.Cancel();
 		CancellationTokenSource cancel = (_sharpRenderCancel = new CancellationTokenSource());
 		int generation = ++_sharpGeneration;
@@ -141,10 +142,13 @@ public sealed partial class MainWindow
 		return _sharpRenderTask = RenderCachedSharpPageAsync(sharpPageKey, generation, rect2, list, cancel);
 	}
 
-	private List<SharpCell> SharpVisibleCells(SharpPageKey key, Rect visible)
+	private List<SharpCell> SharpVisibleCells(SharpPageKey key, Rect visible) =>
+		SharpCellsForSize(key, visible, ContentHost.Width, ContentHost.Height);
+
+	private static List<SharpCell> SharpCellsForSize(SharpPageKey key, Rect visible, double width, double height)
 	{
-		double num = Math.Ceiling(ContentHost.Width * key.Scale);
-		double num2 = Math.Ceiling(ContentHost.Height * key.Scale);
+		double num = Math.Ceiling(width * key.Scale);
+		double num2 = Math.Ceiling(height * key.Scale);
 		if (!double.IsFinite(num + num2) || num <= 0.0 || num2 <= 0.0 || num > 2147483391.0 || num2 > 2147483391.0)
 		{
 			return new List<SharpCell>();
@@ -315,8 +319,7 @@ public sealed partial class MainWindow
 		_sharpInFlight++;
 		bool complete = false;
 		bool firstPiece = false;
-		double batchNativeMs = 0.0;
-		ulong pageObjects = ulong.MaxValue;
+		double batchNativeMs = 0;
 		try
 		{
 			if (!Current())
@@ -394,11 +397,7 @@ public sealed partial class MainWindow
 								{
 									rendered = renderedBitmap2;
 									return false;
-								}, stats =>
-								{
-									RecordSharpIndexStatistics(stats);
-									pageObjects = stats.TotalObjects;
-								}, nativeCancellation, showExternalAnnotations: true);
+								}, RecordSharpIndexStatistics, nativeCancellation, showExternalAnnotations: true);
 							}
 							else
 							{
@@ -465,10 +464,7 @@ public sealed partial class MainWindow
 			_sharpCompletedBatches++;
 			DeferBackgroundRaster();
 			FinishInitialPdfView(key.Document);
-			if (batchNativeMs > 0 && pageObjects != ulong.MaxValue)
-			{
-				_lastWheelPageDraw = (key, batchNativeMs, pageObjects);
-			}
+			_lastSharpBatchMs = batchNativeMs;
 			MeasureSharpVisual(key, full: true);
 			complete = true;
 			if (CurrentPageHasMultiplyFill())

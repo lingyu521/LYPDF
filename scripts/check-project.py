@@ -11,6 +11,8 @@ import subprocess
 from urllib.parse import unquote
 import xml.etree.ElementTree as ET
 
+from handbook import validate as validate_handbook
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -35,7 +37,7 @@ def inputs():
             ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT
         ).decode().split("\0")
         return [ROOT / name for name in names if name and (ROOT / name).is_file()]
-    roots = ["src", "build", "docs", "installer", "licenses", "native", "Resources", "scripts"]
+    roots = ["src", "build", "docs", "examples", "installer", "licenses", "native", "Resources", "scripts"]
     excluded = {"bin", "obj", "dist", "__pycache__"}
     return [f for f in ROOT.iterdir() if f.is_file()] + [
         f for name in roots for f in (ROOT / name).rglob("*")
@@ -124,6 +126,9 @@ def main():
 
     graph = projects(files)
     decisions, links = documentation()
+    handbook = validate_handbook(ROOT, files)
+    print(f"Handbook {handbook['revision']}: {handbook['modules']} modules, "
+          f"{handbook['requirements']} requirements, {handbook['links']} local references.")
     mcp = data(ROOT / "docs/mcp/version.json")
     tools = re.findall(r'yield return Tool\("([^"]+)"', text(ROOT / "src/PdfViewer.Mcp/PdfViewer/Mcp/ToolCatalog.cs"))
     check(sorted(tools) == sorted(mcp["publicTools"]) and len(set(tools)) == len(tools) > 0,
@@ -141,7 +146,7 @@ def main():
     check(photos == set(graphics), "Source images and reviewed file list differ")
     for name, digest in graphics.items():
         check(hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, f"Changed image: {name}")
-    result = dict(checkedFiles=len(files), extensions=stats, projectReferences=graph,
+    result = dict(checkedFiles=len(files), extensions=stats, projectReferences=graph, handbook=handbook,
                   csharpFiles=len(sizes), csharpLines=sum(sizes.values()),
                   largestSources=sorted(sizes.items(), key=lambda pair: -pair[1])[:10],
                   decisions=decisions, localLinks=links, tools=len(tools),

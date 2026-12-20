@@ -129,6 +129,12 @@
       "file": "dotnet.txt"
     },
     {
+      "component": ".NET 10.0.16 runtime",
+      "file": "dotnet-10.0.16-NOTICES.txt",
+      "sha256": "30223b42688d7bd349b4dcf0008ee14b4f2364a6a7fc504ee2e4276f873c7e20",
+      "nuget_file": "microsoft.netcore.app.runtime.win-x64/10.0.16/THIRD-PARTY-NOTICES.TXT"
+    },
+    {
       "component": "libtiff",
       "upstream_file": "third_party/libtiff/LICENSE.md",
       "sha256": "0780558a8bfba0af1160ec1ff11ade4f41c0d7deafd6ecfc796b492a788e380d",

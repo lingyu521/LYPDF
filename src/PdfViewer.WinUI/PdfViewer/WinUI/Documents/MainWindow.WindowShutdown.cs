@@ -297,7 +297,7 @@ public sealed partial class MainWindow
 		_bookmarkDialog?.Hide();
 		CancelPageRenderWork();
 		_wheelSharpRequest = null;
-		_lastWheelPageDraw = null;
+		_lastSharpWheelTime = 0;
 		_thumbGen++;
 		_warmGen++;
 		_overlayDocBGen++;
@@ -344,15 +344,7 @@ public sealed partial class MainWindow
 			_continuousSnapshot?.Dispose();
 			_continuousSnapshot = null;
 			_continuousSnapshotSource = null;
-			foreach (var vectorDocument in _vectorDocuments)
-			{
-				vectorDocument.Document.Dispose();
-			}
-			_vectorDocuments.Clear();
-			_snapshotTiles.Clear();
-			_snapshotTileComposites.Clear();
-			_vectorSnapshotCache.Clear();
-			_snapshotRasterCache.Clear();
+			ReleaseSnapshotDocumentsUnderGate();
 			_docB?.Dispose();
 			_docB = null;
 			foreach (StagedEdit value in _stagedEdits.Values)

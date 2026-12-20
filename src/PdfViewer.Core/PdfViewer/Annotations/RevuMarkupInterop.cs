@@ -53,7 +53,7 @@ internal static class RevuMarkupInterop
 					children.Add(i);
 				}
 				if (string.IsNullOrWhiteSpace(id) || id.Any(char.IsControl) ||
-					usage.Native.Contains(i) || usage.SharedShapeParts.Contains(i) ||
+					(usage.Native.Contains(i) && !usage.RevisedGroupOvals.Contains(i)) || usage.SharedShapeParts.Contains(i) ||
 					usage.SharedHatches.Contains(i) || usage.SharedShapes.ContainsKey(i) ||
 					(PdfiumNative.FPDFAnnot_GetFlags(a) & (AnnotPdfWriter.ANNOT_INVISIBLE | AnnotPdfWriter.ANNOT_HIDDEN |
 						AnnotPdfWriter.ANNOT_NOVIEW | AnnotPdfWriter.ANNOT_READONLY | AnnotPdfWriter.ANNOT_LOCKED |
@@ -75,8 +75,9 @@ internal static class RevuMarkupInterop
 				children.Count > 1024 || children.Any(i => groups.ContainsKey(i) ||
 					!items.TryGetValue(i, out var child) || child.Nested)) continue;
 			string group = GroupPrefix + primary.Id;
+			if (usage.RevisedGroupOvals.Contains(parent) && children.Count != 1) continue;
 			// Reject the entire set when even one child is locked, unsupported or a reply target.
-			if (!Readable(parent, group) || !children.All(i => Readable(i, group))) continue;
+			if (!Readable(parent, group) || !children.All(i => Readable(i, group, usage.RevisedGroupOvals.Contains(parent)))) continue;
 			Register(parent, group);
 			foreach (int child in children) Register(child, group);
 		}
@@ -84,7 +85,7 @@ internal static class RevuMarkupInterop
 			if (candidate.Standalone && !groups.ContainsKey(slot) && Readable(slot, null))
 				Register(slot, null);
 
-		bool Readable(int slot, string? group)
+		bool Readable(int slot, string? group, bool requireText = false)
 		{
 			var item = items[slot];
 			if (referenced.Contains(slot) || ambiguous.Contains(item.Id)) return false;
@@ -92,6 +93,10 @@ internal static class RevuMarkupInterop
 			if (a == 0) return false;
 			try
 			{
+				if (usage.RevisedGroupOvals.Contains(slot))
+					return item.Owned && ReadRevisedOval(a, height, group) is { } oval && oval.Id == item.Id;
+				if (requireText && (PdfiumNative.FPDFAnnot_GetSubtype(a) != PdfiumNative.FPDF_ANNOT_FREETEXT ||
+					PdfiumNative.FPDFAnnot_HasKey(a, "CL") != 0)) return false;
 				if (item.Owned) return AnnotPdfReader.ReadOwnedAnnotation(a)?.GroupId == group;
 				if (group == null && PdfiumNative.FPDFAnnot_HasKey(a, "Image") != 0)
 				{
@@ -109,10 +114,42 @@ internal static class RevuMarkupInterop
 
 		void Register(int slot, string? group)
 		{
+			if (usage.RevisedGroupOvals.Contains(slot))
+			{
+				usage.Native.Remove(slot);
+				usage.SharedShapes.Add(slot, -1);
+				return;
+			}
 			if (items[slot].Owned) return;
 			usage.DirectMarkups.Add(slot, group);
 			usage.SharedShapes.Add(slot, -1);
 		}
+	}
+
+	internal static bool MatchesRevisedOval(AnnotSpec? prior, string id, string? group) =>
+		prior is { Type: "ellipse", Rotation: 0, Draft: null, Measurement: null, PageMeasurementScale: null, ParentId: null, Locked: false,
+			FillStyle: FillStyles.Solid, ExternalPattern: null } && prior.Id == id && prior.GroupId == group &&
+		group == GroupPrefix + id && id.Length == 16 && id.All(c => c is >= 'A' and <= 'Z');
+
+	internal static AnnotSpec? ReadRevisedOval(nint a, double height, string? group)
+	{
+		var previous = AnnotPdfReader.ReadOwnedAnnotation(a);
+		if (!MatchesRevisedOval(previous, AnnotPdfReader.StringValue(a, "NM", 512), group) ||
+			!IsUnrotated(a,"Rotation") || !IsUnrotated(a,"Rotate") ||
+			PdfiumNative.FPDFAnnot_HasKey(a,"OC") != 0 || PdfiumNative.FPDFAnnot_HasKey(a,"Image") != 0 ||
+			ExternalMarkupColors.ReadNormalAppearance(a) is not { } appearance ||
+			!BluebeamShapeInterop.IsRevuFillAppearance(AnnotPdfReader.StringValue(a, "BM", 64), appearance))
+			return null;
+		var current = BluebeamShapeInterop.Read(a, height, previous, allowBasic: true, inGroup: true);
+		if (current is not { Type: "ellipse", Locked: false, FillStyle: FillStyles.Solid }) return null;
+		// Revu writes the latest description to /Contents. Keep an explicit clear
+		// distinct from legacy text and retain the original, separate note.
+		if (previous?.IssueDescription != null)
+		{
+			current.IssueDescription = current.Note;
+			current.Note = previous.Note;
+		}
+		return current;
 	}
 
 	private static bool HasRevuSubject(nint a) =>

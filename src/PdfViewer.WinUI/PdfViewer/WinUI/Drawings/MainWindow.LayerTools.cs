@@ -90,6 +90,9 @@ public sealed partial class MainWindow
 			if (row.Children.OfType<CheckBox>().FirstOrDefault() is not { Content:TextBlock text } check) continue;
 			string prefix=!only && used?.Contains(id)==true ? DraftText("本页 · ","Page · ") : "";
 			text.Text=prefix+label;
+			AutomationProperties.SetName(check, text.Text + (layer.Visible
+				? DraftText(" · 可见，单击隐藏", " · Visible, click to hide")
+				: DraftText(" · 已隐藏，单击显示", " · Hidden, click to show")));
 			if (!layer.ViewReadOnly) ToolTipService.SetToolTip(check,text.Text);
 		}
 		ApplyLayerSearch();
@@ -136,7 +139,7 @@ public sealed partial class MainWindow
 		LayerMessage.Text=byPage
 			? DraftText($"第 {_page+1} 页 {count} 层 · 全文 {total} 层",$"Page {_page+1}: {count} of {total} layers")
 			: only ? DraftText($"无法识别本页图层，显示全部 {total} 层",$"Page layers unavailable. Showing all {total} layers.")
-			: UiText.LF($"{total} 个图层 · 勾选控制显示 · 保存后外部阅读器可读取");
+			: UiText.LF($"{total} 个图层 · 单击眼睛切换显隐 · 保存后外部阅读器可读取");
 	}
 
 	private void MarkReviewPageLayers()
@@ -197,6 +200,79 @@ public sealed partial class MainWindow
 		}
 	}
 
+	private const int LayerTintBoxDip = 14;
+	private bool PickingTintLayers => _annotTool == "layer-tint";
+	private readonly List<PdfLayer> _pickedTintLayers = new();
+	private (PdfDocument? Document, int Version, int Page) _tintSource;
+	private Task _pendingTintPick = Task.CompletedTask;
+	private int _tintGeneration;
+	private bool _completingTint;
+
+	private void ResetTintPick()
+	{
+		_tintGeneration++;
+		_pickedTintLayers.Clear();
+		_tintSource = default;
+		_completingTint = false;
+		_layerPickCancellation?.Cancel();
+		HideCrosshair();
+	}
+
+	private void ShowTintSelection(string note = "")
+	{
+		int count = _pickedTintLayers.Count;
+		string state = count == 0 ? DraftText("方框点选图层", "Pick layers with the box") :
+			DraftText($"已选 {count} 层", $"{count} selected") + " · " +
+			string.Join("、", _pickedTintLayers.TakeLast(3).Select(l => l.Name));
+		TxtStatus.Text = state + DraftText(" · 继续点选，Enter 或右键染色，退格撤回，Esc 取消",
+			" · Pick more, Enter or right-click to recolor, Backspace to remove last, Esc to cancel") + note;
+	}
+
+	private Task QueueTintPickAsync(PdfPoint point)
+	{
+		if (_completingTint || !PickingTintLayers || _doc == null) return Task.CompletedTask;
+		var key = (_doc, _doc.ContentVersion, _page);
+		if (_tintSource != key)
+		{
+			ResetTintPick();
+			_tintSource = key;
+		}
+		int generation = _tintGeneration;
+		double radius = LayerTintBoxDip / (2 * ViewportZoomMath.PtToDip(Math.Max(.01, _zoom)));
+		var previous = _pendingTintPick;
+		return _pendingTintPick = PickAsync();
+
+		async Task PickAsync()
+		{
+			await previous;
+			if (generation == _tintGeneration && PickingTintLayers && key == (_doc, _doc?.ContentVersion, _page))
+				await ApplyLayerToolAsync("layer-tint", point, radius);
+		}
+	}
+
+	private async Task CompleteTintPickAsync()
+	{
+		if (!PickingTintLayers || _completingTint) return;
+		int generation = _tintGeneration;
+		_completingTint = true;
+		try
+		{
+			await _pendingTintPick;
+			if (generation != _tintGeneration || !PickingTintLayers) return;
+			if (_pickedTintLayers.Count == 0 || _doc == null || _tintSource != (_doc, _doc.ContentVersion, _page))
+			{
+				ResetTintPick();
+				ShowTintSelection();
+				return;
+			}
+			var picked = _pickedTintLayers.ToArray();
+			FinishDrawingAndSelect();
+			await ColorProcessAsync(layerScope: picked.Select(l => l.Index).ToArray(),
+				layerName: string.Join("、", picked.Select(l => l.Name)));
+		}
+		finally { if (generation == _tintGeneration) _completingTint = false; }
+	}
+
 	private bool _pickingLayer;
 	private CancellationTokenSource? _layerPickCancellation;
 	private static bool IsLayerPick(string? tool) => tool is "layer-hide" or "layer-isolate" or "layer-tint";
@@ -219,6 +295,7 @@ public sealed partial class MainWindow
 		BtnLayerHide.IsChecked = tool == "layer-hide";
 		BtnLayerIsolate.IsChecked = tool == "layer-isolate";
 		BtnLayerTint.IsChecked = tool == "layer-tint";
+		if (tool != "layer-tint" && _tintSource.Document != null) ResetTintPick();
 		if (!IsLayerPick(tool))
 		{
 			_layerPickCancellation?.Cancel();
@@ -226,6 +303,15 @@ public sealed partial class MainWindow
 		}
 		string action = tool == "layer-hide" ? MenuLayerHide.Text : tool == "layer-isolate" ? MenuLayerIsolate.Text : MenuLayerTint.Text;
 		TxtStatus.Text = action + DraftText(" · 单击图纸中的对象，Esc 取消", " · Click an object on the drawing or Esc to cancel");
+		if (tool == "layer-tint" && _doc != null)
+		{
+			if (_tintSource != (_doc, _doc.ContentVersion, _page))
+			{
+				ResetTintPick();
+				_tintSource = (_doc, _doc.ContentVersion, _page);
+			}
+			ShowTintSelection();
+		}
 		Scroller.Focus(FocusState.Programmatic);
 	}
 
@@ -239,7 +325,12 @@ public sealed partial class MainWindow
 		}
 		if (IsLayerPick(tool))
 		{
-			if (_annotTool == tool) { FinishDrawingAndSelect(); return; }
+			if (_annotTool == tool)
+			{
+				if (PickingTintLayers && _pickedTintLayers.Count > 0) RunWindowCommand(CompleteTintPickAsync);
+				else FinishDrawingAndSelect();
+				return;
+			}
 			FinishDrawingAndSelect();
 			SetAnnotTool(tool);
 			return;
@@ -248,7 +339,7 @@ public sealed partial class MainWindow
 		RunWindowCommand(() => ApplyLayerToolAsync(tool, null));
 	}
 
-	private async Task ApplyLayerToolAsync(string tool, PdfPoint? point)
+	private async Task ApplyLayerToolAsync(string tool, PdfPoint? point, double? tintRadius = null)
 	{
 		if (_doc is not { IsDisposed: false } doc || _pickingLayer || _layerEditBusy || _overlayOn ||
 			_saveRunning || _pageEditInFlight || _historyRunning || _colorWorkflowRunning || SignedDocumentEditingBlocked()) return;
@@ -262,6 +353,7 @@ public sealed partial class MainWindow
 		{
 			List<PdfLayer> layers;
 			LayerObjectHit? hit;
+			IReadOnlyList<LayerObjectHit>? touched = null;
 			using var cancel = _layerPickCancellation = new CancellationTokenSource();
 			using (await PdfiumGate.EnterAsync(cancel.Token))
 			{
@@ -269,6 +361,11 @@ public sealed partial class MainWindow
 				(layers,hit) = await Task.Run(() =>
 				{
 					var list = PdfLayers.Read(doc);
+					if (tool == "layer-tint" && point is { } center && tintRadius.HasValue)
+					{
+						touched = LayerObjectPicker.PickAll(doc, page, center, tintRadius.Value, list, cancel.Token);
+						return (list, (LayerObjectHit?)null);
+					}
 					return (list, point is { } p ? LayerObjectPicker.Pick(doc, page, p, tolerance, list, cancel.Token) : null);
 				});
 			}
@@ -277,6 +374,18 @@ public sealed partial class MainWindow
 			{
 				FinishDrawingAndSelect();
 				TxtStatus.Text = DraftText("此 PDF 没有可用图层。", "This PDF has no layers.");
+				return;
+			}
+			if (tool == "layer-tint")
+			{
+				if (touched == null || cancel.IsCancellationRequested) return;
+				int before = _pickedTintLayers.Count;
+				foreach (var item in touched)
+					if (!item.Locked && !_pickedTintLayers.Any(l => l.Index == item.Layer.Index))
+						_pickedTintLayers.Add(item.Layer);
+				ShowTintSelection(touched.Count == 0 ? DraftText(" · 未命中", " · No hit") :
+					touched.All(h => h.Locked) ? DraftText(" · 图层已锁定", " · Locked layers") :
+					before == _pickedTintLayers.Count ? DraftText(" · 已选过", " · Already selected") : "");
 				return;
 			}
 			if (point.HasValue && hit == null)
@@ -291,11 +400,6 @@ public sealed partial class MainWindow
 			}
 			_layerPickCancellation = null;
 			if (point.HasValue) FinishDrawingAndSelect();
-			if (tool == "layer-tint" && hit != null)
-			{
-				await ColorProcessAsync(initialModeIndex: 3, layerScope: [hit.Layer.Index], layerName: hit.Layer.Name);
-				return;
-			}
 			bool show = tool == "all-on";
 			var keep = tool == "layer-isolate" ? hit!.Membership : null;
 			int[] targets = tool == "layer-hide" ? [hit!.Layer.Index] : LayerObjectPicker.VisibilityTargets(layers, show, keep);

@@ -74,21 +74,37 @@ public sealed partial class MainWindow
 		AnnotationSceneMatchesPage(scene) && scene.Zoom == _zoom &&
 		scene.Viewport?.Deferred.Count is not > 0;
 
-	private UIElement[] AnnotationElementsAddedSince(int start)
+	// Keep managed references from creation through tagging and scene registration.
+	// Reading newly added children back via WinRT GetAt can fail under sustained tab churn.
+	private List<UIElement>? _appendedAnnotationElements;
+
+	private void AppendAnnotationElement(UIElement element) => AppendAnnotationElement(AnnotLayer, element);
+
+	private void AppendAnnotationElement(Canvas layer, UIElement element)
 	{
-		var children = AnnotLayer.Children;
-		int count = children.Count - start;
-		if (count == 0)
-			return [];
-		var added = new UIElement[count];
-		for (int index = 0; index < count; index++)
-			added[index] = children[start + index];
-		return added;
+		layer.Children.Add(element);
+		if (ReferenceEquals(layer, AnnotLayer))
+			_appendedAnnotationElements?.Add(element);
 	}
 
-	private UIElement[] MoveAppendedAnnotationElements(int start, int destination)
+	private UIElement[] CaptureAnnotationElements(Action<List<UIElement>> draw)
 	{
-		var added = AnnotationElementsAddedSince(start);
+		var previous = _appendedAnnotationElements;
+		var elements = new List<UIElement>(4);
+		_appendedAnnotationElements = elements;
+		try
+		{
+			draw(elements);
+			return elements.ToArray();
+		}
+		finally
+		{
+			_appendedAnnotationElements = previous;
+		}
+	}
+
+	private UIElement[] MoveAppendedAnnotationElements(int start, int destination, UIElement[] added)
+	{
 		if (start != destination)
 		{
 			var children = AnnotLayer.Children;
@@ -118,7 +134,7 @@ public sealed partial class MainWindow
 				if (first < 0 || first + old.Length > children.Count)
 					return false;
 				for (int index = 1; index < old.Length; index++)
-					if (!ReferenceEquals(children[first + index], old[index]))
+					if (children.IndexOf(old[index]) != first + index)
 						return false;
 			}
 		}
@@ -132,16 +148,15 @@ public sealed partial class MainWindow
 			for (int index = old.Length - 1; index >= 0; index--)
 				children.RemoveAt(destination + index);
 			int start = children.Count;
-			DrawSpec(target);
-			scene.Objects[target] = MoveAppendedAnnotationElements(start, destination);
+			scene.Objects[target] = MoveAppendedAnnotationElements(start, destination, DrawSpec(target));
 		}
 
 		foreach (var element in scene.GroupSelection)
 			children.Remove(element);
 		int firstGroup = children.Count;
 		int beforeSnap = _drawingSnapVisual is { } marker ? children.IndexOf(marker) : -1;
-		DrawAnnotationGroupSelection();
-		scene.GroupSelection = MoveAppendedAnnotationElements(firstGroup, beforeSnap >= 0 ? beforeSnap : firstGroup);
+		var selection = CaptureAnnotationElements(_ => DrawAnnotationGroupSelection());
+		scene.GroupSelection = MoveAppendedAnnotationElements(firstGroup, beforeSnap >= 0 ? beforeSnap : firstGroup, selection);
 		return true;
 	}
 
@@ -218,11 +233,12 @@ public sealed partial class MainWindow
 		int multiplyFragments = _multiplyFragmentCount;
 		long multiplyPixels = _multiplyPixelCount;
 		int firstGhost = children.Count;
+		var ghosts = new List<UIElement>();
 		try
 		{
 			_selSpec = null;
 			foreach (var member in move.Members)
-				DrawSpec(member.Spec);
+				ghosts.AddRange(DrawSpec(member.Spec));
 		}
 		finally
 		{
@@ -232,7 +248,7 @@ public sealed partial class MainWindow
 			_multiplyFragmentCount = multiplyFragments;
 			_multiplyPixelCount = multiplyPixels;
 		}
-		foreach (var ghost in MoveAppendedAnnotationElements(firstGhost, 0))
+		foreach (var ghost in MoveAppendedAnnotationElements(firstGhost, 0, ghosts.ToArray()))
 		{
 			if (ghost is FrameworkElement ghostElement)
 			{
@@ -285,8 +301,9 @@ public sealed partial class MainWindow
 
 	private void RemoveMultiplyFragment(AnnotSpec spec, UIElement element)
 	{
-		if (IsAnnotationMultiplyFragment(spec, element) && element is Image
-			{ Source: Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap bitmap })
+		// The model may already have highlighter mode switched off. Inspect the old visual.
+		if (spec.Type is ("rect" or "ellipse" or "polygon") && element is Image
+			{ RenderTransform: MatrixTransform, Source: Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap bitmap })
 		{
 			_multiplyFragmentCount = Math.Max(0, _multiplyFragmentCount - 1);
 			_multiplyPixelCount = Math.Max(0, _multiplyPixelCount - (long)bitmap.PixelWidth * bitmap.PixelHeight);

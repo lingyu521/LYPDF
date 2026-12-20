@@ -92,6 +92,7 @@ public sealed partial class MainWindow
 
 	private void CancelPageRenderWork()
 	{
+		_fittedWarmCancel?.Cancel();
 		Interlocked.Increment(ref _tileGen);
 		_pendingRender = false;
 		CancellationTokenSource? previous = _pageRenderCancellation;
@@ -232,6 +233,9 @@ public sealed partial class MainWindow
 			if (gen == _tileGen)
 			{
 				_pendingRender = false;
+				if (DenseRasterP2Enabled && _lastSharpBatchMs >= 90 &&
+					CurrentSharpPageKey() is { } source && source == _sharpPresentedKey)
+					QueueFittedZoomWarmup(source);
 			}
 		}
 		async Task RenderAndRecordAsync()
@@ -725,35 +729,51 @@ public sealed partial class MainWindow
 
 	// A wheel zoom uses a deadline from the input event. Anchor/layout events may
 	// rearm the same timer without restarting the full scroll debounce.
-	private const long WheelSharpQuietMs = 48;
-	private (SharpPageKey Key, long InputTime)? _wheelSharpRequest;
-	private (SharpPageKey Key, double NativeMs, ulong Objects)? _lastWheelPageDraw;
+	// The first tick only inspects the live viewport after the anchor has settled.
+	// A complete hit needs no native work. During a burst, postpone misses until
+	// the last notch, keeping the regular render as the fallback.
+	private (SharpPageKey Key, long InputTime, long QuietMs)? _wheelSharpRequest;
+	private long _lastSharpWheelTime;
 
 	private void ScheduleWheelSharpPreview(long inputTime)
 	{
-		if (CurrentSharpPageKey() is { } key
-			&& _lastWheelPageDraw is { } previous && previous.Key.Document == key.Document
-			&& previous.Key.Page == key.Page && previous.Key.Version == key.Version
-			&& previous.Key.Scale == key.Scale && previous.Key.Rotation == key.Rotation
-			&& previous.Key.DisableLineWeights == key.DisableLineWeights
-			&& previous.NativeMs <= 60.0 && previous.Objects <= 350_000)
+		if (!DenseRasterP2Enabled || CurrentSharpPageKey() is not { } key)
+			return;
+		bool burst = _lastSharpWheelTime != 0 && inputTime - _lastSharpWheelTime <= 110;
+		_lastSharpWheelTime = inputTime;
+		_wheelSharpRequest = (key, inputTime, burst ? 44 : 24);
+		ScheduleTileFill();
+		// A dispatcher tick can cost an extra display frame on a cache hit.
+		// Check after layout, never from inside a ScrollViewer change callback.
+		DispatcherQueue.TryEnqueue(() =>
 		{
-			_wheelSharpRequest = (key, inputTime);
-			ScheduleTileFill();
-		}
+			if (_wheelSharpRequest?.InputTime != inputTime || !TryGetWheelSharpRequest(out _) ||
+				_anchorPending || ReadingViewportResizePending || !WheelViewportCached())
+				return;
+			_wheelSharpRequest = null;
+			TrackPageRender(ObserveReaderWorkAsync(EnsureSharpPageAsync(), "SHARP-CACHE"));
+		});
 	}
 
 	private bool TryGetWheelSharpRequest(out long wait)
 	{
 		if (_wheelSharpRequest is { } request && CurrentSharpPageKey() == request.Key
-			&& !_continuousReading && !_facingPages && Environment.TickCount64 - request.InputTime <= 120)
+			&& !_facingPages && Environment.TickCount64 - request.InputTime <= 120)
 		{
-			wait = WheelSharpQuietMs - (Environment.TickCount64 - request.InputTime);
+			wait = request.QuietMs - (Environment.TickCount64 - request.InputTime);
 			return true;
 		}
 		_wheelSharpRequest = null;
 		wait = 0;
 		return false;
+	}
+
+	private bool WheelViewportCached()
+	{
+		if (_wheelSharpRequest is not { } request || _sharpRegionCache.Count == 0)
+			return false;
+		var cells = SharpVisibleCells(request.Key, VisiblePageRectangle());
+		return cells.Count != 0 && cells.All(cell => _sharpRegionCache.Contains(SharpCacheKey(request.Key, cell)));
 	}
 
 	private void ScheduleTileFill()
@@ -766,9 +786,7 @@ public sealed partial class MainWindow
 				_tileScrollTimer = CreateTileScrollTimer();
 			}
 			_tileScrollTimer.Stop();
-			long delay = TryGetWheelSharpRequest(out long wait)
-				? Math.Max(1L, wait)
-				: 60L;
+			long delay = TryGetWheelSharpRequest(out _) ? 1L : 60L;
 			_tileScrollTimer.Interval = TimeSpan.FromMilliseconds(delay);
 			_tileScrollTimer.Start();
 		}
@@ -793,7 +811,7 @@ public sealed partial class MainWindow
 				}
 				if (TryGetWheelSharpRequest(out long wait))
 				{
-					if (wait > 0 || _anchorPending || ReadingViewportResizePending)
+					if (_anchorPending || ReadingViewportResizePending || (wait > 0 && !WheelViewportCached()))
 					{
 						sender.Interval = TimeSpan.FromMilliseconds(Math.Max(8L, wait));
 						sender.Start();
@@ -1058,6 +1076,7 @@ public sealed partial class MainWindow
 
 	private void InvalidateSharpPage()
 	{
+		_fittedWarmCancel?.Cancel();
 		_sharpRenderCancel?.Cancel();
 		_sharpGeneration++;
 		_sharpPresentedKey = null;

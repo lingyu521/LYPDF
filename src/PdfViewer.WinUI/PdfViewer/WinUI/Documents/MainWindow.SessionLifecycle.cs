@@ -203,10 +203,24 @@ public sealed partial class MainWindow
 			if (startup != null)
 			{
 				await startup.Ready;
-				// An already prepared file may arrive before the first window layout.
-				// Give Fit a real viewport before scheduling bookmarks and side panels.
+				// Activate can return before the first measure. Avoid building the
+				// page and side panels in a zero-size layout, then fitting a second
+				// time. A hidden/minimized shell must still be able to open a file.
 				if (!_shutdownRequested && (Scroller.ViewportWidth < 1 || Scroller.ViewportHeight < 1))
-					RootGrid.UpdateLayout();
+				{
+					var measured = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+					void OnLayout(object? sender, object args)
+					{
+						if (_shutdownRequested || (Scroller.ViewportWidth >= 1 && Scroller.ViewportHeight >= 1))
+							measured.TrySetResult(true);
+					}
+					Scroller.LayoutUpdated += OnLayout;
+					try { await Task.WhenAny(measured.Task, Task.Delay(250)); }
+					finally { Scroller.LayoutUpdated -= OnLayout; }
+					if (!_shutdownRequested && !measured.Task.IsCompleted)
+						RootGrid.UpdateLayout();
+				}
+				ReadingSpeedProbe.Mark("layout");
 			}
 			await _gate.WaitAsync();
 			PdfDocument pdfDocument;
@@ -281,6 +295,7 @@ public sealed partial class MainWindow
 			{
 				_gate.Release();
 			}
+			ReadingSpeedProbe.Mark("session");
 			_viewSession = _book.Active;
 			_page = 0;
 			_textSnap = null;
@@ -298,7 +313,9 @@ public sealed partial class MainWindow
 			{
 				SelectPanelTab(0);
 			}
+			ReadingSpeedProbe.Mark("fit");
 			Fit(wholePage: true, force: true);
+			ReadingSpeedProbe.Mark("fitted");
 			HideStartPage();
 			SyncTabs();
 			RefreshThumbList();
@@ -316,7 +333,8 @@ public sealed partial class MainWindow
 			TxtStatus.Text = fromRecent && ex is (FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
 				? UiText.LF($"文件不存在或当前无法访问：{path}。最近记录已保留。")
 				: UiText.L("打开失败：") + ex.Message;
-			Logger.Warn("[OPEN] " + path + ": " + ex.Message);
+			_reportTabOpenFailure?.Invoke(ex);
+			Logger.Warn($"[OPEN] {ex.GetType().Name} 0x{ex.HResult:X8}: {ex.Message}");
 			return false;
 		}
 		finally
@@ -434,6 +452,12 @@ public sealed partial class MainWindow
 		int activation = _tabActivationGeneration;
 		// Remove the tab before waiting on disk so it cannot be activated or edited during cleanup.
 		TabSession? next = _book.Close(s);
+		if (_annotationSelectionSession == s)
+		{
+			_annotationSelectionSession = null;
+			_annotationSelectedIds.Clear();
+			_annotationListCrossPageSelection = false;
+		}
 		SyncTabs();
 		await ObserveReaderWorkAsync(EndDocumentRecoveryAsync(s), "TAB-RECOVERY-CLEANUP");
 		await _gate.WaitAsync();
@@ -445,11 +469,14 @@ public sealed partial class MainWindow
 			}
 			s.Doc?.Dispose();
 			s.Doc = null;
+			if (_book.Count == 0)
+				ReleaseSnapshotDocumentsUnderGate();
 		}
 		finally
 		{
 			_gate.Release();
 		}
+		s.ReleaseClosedAnnotationState();
 		PruneSharpRegionCache();
 		if (_ownedBaseRaster is { Key.Document.IsDisposed: true })
 		{
@@ -470,10 +497,34 @@ public sealed partial class MainWindow
 		}
 	}
 
+	// Vector previews open their own native documents. They are window caches,
+	// not part of a tab's PDF or the cross-document clipboard.
+	private void ReleaseSnapshotDocumentsUnderGate()
+	{
+		foreach (var vector in _vectorDocuments)
+			vector.Document.Dispose();
+		_vectorDocuments.Clear();
+		_snapshotTiles.Clear();
+		_snapshotTileComposites.Clear();
+		_vectorSnapshotCache.Clear();
+		_snapshotRasterCache.Clear();
+	}
+
 	private void ResetCanvasForNoDocument()
 	{
 		CancelTabViewRestore();
 		_viewSession = null;
+		// Unlike the per-tab caches, these last-document keys belong to the window.
+		_fitDiagLogged = null;
+		_thumbAnnotationDoc = null;
+		_lastExternalAnnotationRequest = null;
+		_textSnap = null;
+		_textSnapKey = (null, -1, -1);
+		_contentSnap = null;
+		_contentSnapKey = (null, -1, -1);
+		_vectorRefreshTimer?.Stop();
+		_tileCache.Clear();
+		ReleaseDocumentBackdrop();
 		UpdatePdfLoadingNotice();
 		ClearEmbeddedImageContext();
 		_anchorPending = false;

@@ -52,6 +52,7 @@ public sealed partial class MainWindow
 
 	private void MeasureSharpWork(SharpPageKey key)
 	{
+		ReadingSpeedProbe.Mark("sharpWork");
 		if (_zoomTiming is { Work: 0 } timing && timing.IsFor(key))
 		{
 			timing.Work = Stopwatch.GetTimestamp();
@@ -60,6 +61,7 @@ public sealed partial class MainWindow
 
 	private void MeasureSharpVisual(SharpPageKey key, bool full)
 	{
+		if (full) ReadingSpeedProbe.Mark("sharpReady");
 		if (_zoomTiming is { } timing && timing.IsFor(key))
 		{
 			long stamp = Stopwatch.GetTimestamp();

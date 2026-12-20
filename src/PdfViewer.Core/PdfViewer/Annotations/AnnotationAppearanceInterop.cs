@@ -11,6 +11,7 @@ internal sealed record AnnotationAppearanceUsage(HashSet<int> Native, HashSet<in
 	// Only immutable membership data is cached. Each document snapshot gets independent specs.
 	internal Dictionary<int, string?> DirectMarkups { get; } = new();
 	internal Dictionary<int, RevuImageInterop> Images { get; } = new();
+	internal HashSet<int> RevisedGroupOvals { get; } = new();
 }
 
 internal static class AnnotationAppearanceInterop
@@ -69,6 +70,7 @@ internal static class AnnotationAppearanceInterop
 		var sharedHatches = new HashSet<int>();
 		var sharedShapes = new Dictionary<int, int>();
 		var sharedShapeParts = new HashSet<int>();
+		var usage = new AnnotationAppearanceUsage(result, sharedHatches, sharedShapes, sharedShapeParts);
 		var upperAppearances = new List<PdfiumNative.FS_RECTF>();
 		SharedConstraints? sharedConstraints = null;
 		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
@@ -165,6 +167,11 @@ internal static class AnnotationAppearanceInterop
 				if (!owned || (!revised && !overlapsNative))
 					continue;
 				result.Add(index);
+				// Leave these native unless the entire original Revu group passes validation.
+				if (visible && revised && hasRect && !overlapsNative &&
+					PdfiumNative.FPDFAnnot_GetSubtype(annotation) == PdfiumNative.FPDF_ANNOT_CIRCLE &&
+					PdfiumNative.FPDFAnnot_HasKey(annotation,"GroupNesting") != 0)
+					usage.RevisedGroupOvals.Add(index);
 				// If a native mark is above a local mark they must render in the
 				// same PDF pass where their appearances overlap.
 				if (visible && hasRect)
@@ -172,7 +179,7 @@ internal static class AnnotationAppearanceInterop
 			}
 			finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
 		}
-		return new(result, sharedHatches, sharedShapes, sharedShapeParts);
+		return usage;
 
 		bool OverlapsForeign(PdfiumNative.FS_RECTF rect, int first, int index, int partIndex,
 			SharedConstraints constraints) => constraints.Foreign.Any(upper =>

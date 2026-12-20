@@ -28,6 +28,8 @@ public sealed class ColorProcessingResult
 
 	public long LockedObjectsSkipped;
 
+	public int AmbiguousLayerPages;
+
 	public long FormStreamsRewritten;
 
 	public long SetColorFailed;

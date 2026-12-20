@@ -85,19 +85,20 @@ namespace PdfViewer.WinUI;
 
 public sealed partial class MainWindow
 {
+	private void CancelTabDragOnEscape(object sender, KeyRoutedEventArgs e)
+	{
+		if (e.Key != VirtualKey.Escape || _tabDragSession == null) return;
+		CancelTabDrag();
+		e.Handled = true;
+	}
+
 	private void AttachTabDrag(Border host, TabSession session)
 	{
 		if (!_tabDragKeysRegistered)
 		{
 			_tabDragKeysRegistered = true;
-			RootGrid.PreviewKeyDown += (object _, KeyRoutedEventArgs e) =>
-			{
-				if (e.Key == VirtualKey.Escape && _tabDragSession != null)
-				{
-					CancelTabDrag();
-					e.Handled = true;
-				}
-			};
+			// A window-lifetime handler must not capture the first tab or its host.
+			RootGrid.PreviewKeyDown += CancelTabDragOnEscape;
 		}
 		host.AddHandler(UIElement.PointerPressedEvent, (PointerEventHandler)((object _, PointerRoutedEventArgs e) =>
 		{
@@ -260,6 +261,9 @@ public sealed partial class MainWindow
 		return true;
 	}
 
+	private (int Palette, ElementTheme Theme, string Font, string Language)? _tabVisualContext;
+	private int _tabVisualsCreated;
+
 	internal void SyncTabs()
 	{
 		SyncDocumentFindSession();
@@ -273,10 +277,18 @@ public sealed partial class MainWindow
 			ResetContinuousDocument();
 		}
 		SyncViewToolbar();
-		_tabHosts.Clear();
-		TabStrip.Children.Clear();
-		TabStrip.ColumnDefinitions.Clear();
 		TabBarArea.Visibility = Visibility.Visible;
+		// A tab owns one visual tree while its session is open. Do not rebuild
+		// every button, flyout and name scope on every activation or edit.
+		var context = (CmbTheme.SelectedIndex, EffectiveTabTheme(),
+			((Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["UiFontFamily"]).Source, UiText.L("关闭"));
+		if (_book.Count == 0 || _tabHosts.Count == 0 || context != _tabVisualContext)
+		{
+			_tabHosts.Clear();
+			TabStrip.Children.Clear();
+			TabStrip.ColumnDefinitions.Clear();
+		}
+		_tabVisualContext = context;
 		if (_book.Count == 0)
 		{
 			TabStrip.Children.Add(new TextBlock
@@ -288,17 +300,39 @@ public sealed partial class MainWindow
 			});
 			return;
 		}
+		var retained = new Dictionary<TabSession, Border>();
+		foreach (var (session, host) in _tabHosts)
+		{
+			// Save As and page-count changes also affect the tooltip and path commands.
+			if (_book.Sessions.Contains(session) && ToolTipService.GetToolTip(host) is string tooltip &&
+				string.Equals(tooltip, session.TabTooltip, StringComparison.Ordinal))
+				retained.Add(session, host);
+			else
+				TabStrip.Children.Remove(host);
+		}
+		_tabHosts.Clear();
+		while (TabStrip.ColumnDefinitions.Count > _book.Count)
+			TabStrip.ColumnDefinitions.RemoveAt(TabStrip.ColumnDefinitions.Count - 1);
 		foreach (TabSession session in _book.Sessions)
 		{
 			bool active = session == _book.Active;
-			Border border = BuildTabVisual(session, active);
-			Grid.SetColumn(border, TabStrip.ColumnDefinitions.Count);
-			TabStrip.ColumnDefinitions.Add(new ColumnDefinition
+			int index = _tabHosts.Count;
+			if (TabStrip.ColumnDefinitions.Count <= index)
+				TabStrip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 260 });
+			if (!retained.TryGetValue(session, out var border))
 			{
-				Width = new GridLength(1.0, GridUnitType.Star),
-				MaxWidth = 260.0
-			});
-			TabStrip.Children.Add(border);
+				border = BuildTabVisual(session);
+				_tabVisualsCreated++;
+			}
+			SetTabDirtyIndicator(ReaderXaml.Element<TextBlock>(border, "TabDirtyIndicator"), session.HasUnsavedChanges);
+			if (border.Tag is not bool wasActive || wasActive != active)
+				SetTabActive(border, active);
+			if (Grid.GetColumn(border) != index) Grid.SetColumn(border, index);
+			if (index >= TabStrip.Children.Count || TabStrip.Children[index] != border)
+			{
+				if (border.Parent == TabStrip) TabStrip.Children.Remove(border);
+				TabStrip.Children.Insert(index, border);
+			}
 			_tabHosts.Add((session, border));
 		}
 	}
@@ -316,44 +350,50 @@ public sealed partial class MainWindow
 				SetTabDirtyIndicator(ReaderXaml.Element<TextBlock>(host, "TabDirtyIndicator"), session.HasUnsavedChanges);
 	}
 
-	private Border BuildTabVisual(TabSession s, bool active)
+	private void SetTabActive(Border host, bool active)
+	{
+		host.Tag = active;
+		var glyph = ReaderXaml.Element<Microsoft.UI.Xaml.Shapes.Rectangle>(host, "DocumentGlyph");
+		glyph.Fill = ContractBrush(active ? "Accent" : "MutedFg");
+		glyph.Opacity = active ? 0.9 : 0.7;
+		var title = ReaderXaml.Element<TextBlock>(host, "TabTitle");
+		title.Style = (Style)RootGrid.Resources[active ? "TabTitleActiveStyle" : "TabTitleStyle"];
+		if (active) title.ClearValue(TextBlock.ForegroundProperty);
+		else title.Foreground = ContractBrush("MutedFg");
+		var close = ReaderXaml.Element<Button>(host, "TabClose");
+		close.Opacity = active ? 0.85 : 0.55;
+		UpdateTabCloseVisibility(close, host.ActualWidth, active);
+		host.Background = active ? ContractBrush("CardBg") : new SolidColorBrush(Colors.Transparent);
+		host.BorderBrush = active ? ContractBrush("Accent") : new SolidColorBrush(Colors.Transparent);
+	}
+
+	private static void UpdateTabCloseVisibility(Button close, double width, bool active) =>
+		close.Visibility = width >= 70 || (active && width >= 24) ? Visibility.Visible : Visibility.Collapsed;
+
+	private Border BuildTabVisual(TabSession s)
 	{
 		ElementTheme theme = EffectiveTabTheme();
 		Border host = ReaderXaml.Load<Border>(ReaderView.DocumentTab, theme);
 		Grid row = ReaderXaml.Element<Grid>(host, "TabLayout");
 		var glyph = ReaderXaml.Element<Microsoft.UI.Xaml.Shapes.Rectangle>(host, "DocumentGlyph");
-		glyph.Fill = ContractBrush(active ? "Accent" : "MutedFg");
-		glyph.Opacity = active ? 0.9 : 0.7;
 		TextBlock title = ReaderXaml.Element<TextBlock>(host, "TabTitle");
 		title.Text = s.DisplayName;
-		title.Style = (Style)RootGrid.Resources[active ? "TabTitleActiveStyle" : "TabTitleStyle"];
 		title.MaxWidth = double.PositiveInfinity;
-		if (!active)
-		{
-			title.Foreground = LoadThemed<TextBlock>("<TextBlock xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Foreground='{ThemeResource MutedFg}'/>", theme).Foreground;
-		}
 		TextBlock dirty = ReaderXaml.Element<TextBlock>(host, "TabDirtyIndicator");
 		dirty.Style = (Style)RootGrid.Resources["TabDirtyDotStyle"];
-		SetTabDirtyIndicator(dirty, s.HasUnsavedChanges);
 		Button close = ReaderXaml.Element<Button>(host, "TabClose");
 		close.Style = (Style)RootGrid.Resources["TabCloseButtonStyle"];
-		close.Opacity = active ? 0.85 : 0.55;
 		ToolTipService.SetToolTip(close, UiText.LF($"关闭「{s.DisplayName}」（Ctrl+W）"));
 		AutomationProperties.SetName(close, UiText.LF($"关闭 {s.DisplayName}"));
 		close.Click += (object _, RoutedEventArgs _) =>
 		{
 			_ = ObserveReaderWorkAsync(CloseSessionAsync(s, activateAfter: true), "TAB-CLOSE");
 		};
-		if (active)
-		{
-			host.BorderBrush = ContractBrush("Accent");
-			host.Background = ContractBrush("CardBg");
-		}
 		host.SizeChanged += (object _, SizeChangedEventArgs _) =>
 		{
 			double actualWidth = host.ActualWidth;
 			glyph.Visibility = ((!(actualWidth >= 100.0)) ? Visibility.Collapsed : Visibility.Visible);
-			close.Visibility = ((!(actualWidth >= 70.0) && (!active || !(actualWidth >= 24.0))) ? Visibility.Collapsed : Visibility.Visible);
+			UpdateTabCloseVisibility(close, actualWidth, s == _book.Active);
 			row.ColumnSpacing = ((actualWidth >= 100.0) ? 6 : ((actualWidth >= 45.0) ? 2 : 0));
 			Border border = host;
 			Thickness padding = ((actualWidth >= 100.0) ? new Thickness(9.0, 4.0, 7.0, 4.0) : ((actualWidth >= 45.0) ? new Thickness(4.0, 4.0, 3.0, 4.0) : new Thickness(1.0, 4.0, 1.0, 4.0)));

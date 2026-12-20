@@ -67,6 +67,11 @@ public sealed partial class MainWindow
 
 			TabSession inactive = _book.FindByPath(drawings[2])!;
 			PdfDocument inactiveDocument = inactive.Doc!;
+			byte[] previewSource = await File.ReadAllBytesAsync(drawings[0]);
+			PdfDocument previewDocument;
+			await _gate.WaitAsync();
+			try { previewDocument = CachedVectorDocument(previewSource); }
+			finally { _gate.Release(); }
 			RegionCheck(_recoverable.TryGetValue(inactive, out var recovery), "inactive drawing has recovery tracking");
 			var releaseCheckpoint = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			recovery!.Write = releaseCheckpoint.Task;
@@ -88,6 +93,7 @@ public sealed partial class MainWindow
 			}
 			await Task.WhenAll(closingInactive, repeatedClose).WaitAsync(TimeSpan.FromSeconds(12));
 			RegionCheck(inactiveDocument.IsDisposed && _book.Active == second && _viewSession == second, "close inactive tab without moving focus");
+			RegionCheck(!previewDocument.IsDisposed, "closing an inactive tab preserves shared previews");
 
 			await ActivateSessionAsync(first);
 			// Activation itself queues a draw. Drain it first so its completion
@@ -119,9 +125,16 @@ public sealed partial class MainWindow
 			RegionCheck(_sharpPresentedKey?.Document != firstDocument, "closed document cannot present a sharp layer");
 
 			PdfDocument[] remaining = _book.Sessions.Select(session => session.Doc!).ToArray();
+			var preview = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(2, 2);
+			SeedBackdrop(preview, new byte[16]);
+			_snapshotTiles["probe"] = (previewSource, preview);
+			_vectorSnapshotCache["probe"] = (previewSource, 2, 2, preview);
 			await CloseAllAsync().WaitAsync(TimeSpan.FromSeconds(25));
 			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(15));
 			RegionCheck(_book.Count == 0 && remaining.All(doc => doc.IsDisposed), "all document handles released");
+			RegionCheck(previewDocument.IsDisposed && _vectorDocuments.Count == 0 && _snapshotTiles.Count == 0 &&
+				_vectorSnapshotCache.Count == 0 && _backdropSrc == null && _backdropBuf == null && _lastMulSource == null &&
+				_mulBdPixels == null && _mulBdBmp == null, "previews and image surfaces released before window shutdown");
 			RegionCheck(_doc == null && _viewSession == null && !_pendingRender && PageImage.Source == null && SharpPageLayer.Children.Count == 0 && _tileRasterReservations.Count == 0, "empty canvas and no pending render reservations");
 			RegionCheck(PdfLoadingNotice.Visibility == Visibility.Collapsed && !PdfLoadingRing.IsActive,
 				"closing tabs removes the loading notice");
@@ -144,6 +157,8 @@ public sealed partial class MainWindow
 				InactiveClose = true,
 				ActiveCloseDuringNativeDraw = true,
 				AllDocumentsDisposed = true,
+				ClosedSnapshotDocuments = true,
+				ReleasedPageBackdrops = true,
 				StaleRasterRejected = true,
 				GateReleased = true
 			}));

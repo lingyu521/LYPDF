@@ -17,6 +17,8 @@ internal sealed class SharpRegionCache<TKey> where TKey : notnull
 
 	public int Count => _entries.Count;
 
+	public bool Contains(TKey key) => _entries.ContainsKey(key);
+
 	public long Evictions { get; private set; }
 
 	public SharpRegionCache(long budgetBytes)

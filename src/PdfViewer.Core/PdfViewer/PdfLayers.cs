@@ -231,7 +231,7 @@ public static partial class PdfLayers
 		CheckDeletion(FPDFLayer_PrepareDelete(doc.DocPtr, array, array.Length));
 		List<int>[] array2 = new List<int>[doc.PageCount];
 		int[] array3 = new int[doc.PageCount];
-		HashSet<string> hashSet = new HashSet<string>(StringComparer.Ordinal);
+		var removedByPage = new Dictionary<int, HashSet<string>>();
 		int arg = checked(doc.PageCount * 2);
 		int num = 0;
 		progress?.Invoke(0, arg);
@@ -262,7 +262,9 @@ public static partial class PdfLayers
 						string text = AnnotationName(num3);
 						if (!string.IsNullOrEmpty(text))
 						{
-							hashSet.Add(text);
+							if (!removedByPage.TryGetValue(i, out var names))
+								removedByPage.Add(i, names = new(StringComparer.Ordinal));
+							names.Add(text);
 						}
 					}
 					finally
@@ -323,7 +325,7 @@ public static partial class PdfLayers
 			throw new IOException("删除图层定义失败。");
 		}
 		doc.InvalidatePageHandle();
-		return new PdfLayerDeletionResult(num7, num4, num5, hashSet);
+		return new PdfLayerDeletionResult(num7, num4, num5, removedByPage);
 	}
 
 	[DllImport("pdfium.dll")]

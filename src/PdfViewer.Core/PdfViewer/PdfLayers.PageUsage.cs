@@ -29,7 +29,7 @@ public static partial class PdfLayers
 		finally { if (temporary) doc.ClosePage(page); }
 	}
 
-	private static IReadOnlySet<int>? CollectUsage(PdfDocument doc, nint page,
+	internal static IReadOnlySet<int>? CollectUsage(PdfDocument doc, nint page,
 		IReadOnlyList<PdfLayer> layers, CancellationToken token)
 	{
 		var used = new HashSet<int>();

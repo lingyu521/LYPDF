@@ -972,9 +972,9 @@ public sealed partial class FileAutomationBackend : IAutomationBackend, IDisposa
 	{
 		DocumentEntry entry = GetDocument(args, context);
 		string query = String(args, "query");
-		if (query.Length > 512)
+		if (query.Length > AutomationProtocol.MaximumSearchQueryUtf16)
 		{
-			throw Error("invalid_arguments", "搜索文字最多 512 个字符。");
+			throw Error("invalid_arguments", $"搜索文字最多 {AutomationProtocol.MaximumSearchQueryUtf16} 个 UTF-16 代码单元。");
 		}
 		int max = Integer(args, "maxResults", 50, 1, 200);
 		int skip = Integer(args, "offset", 0, 0, 100000);

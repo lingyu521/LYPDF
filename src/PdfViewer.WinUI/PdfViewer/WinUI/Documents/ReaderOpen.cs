@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using PdfViewer.Annotations;
 using PdfViewer.Drawings;
+using PdfViewer.Services.Annotations;
 using PdfViewer.WinUI.Dialogs;
 
 namespace PdfViewer.WinUI;
@@ -20,7 +21,9 @@ internal sealed record ReaderOpen(PdfDocument Document, bool UseHandCursor,
 	{
 		using var lease = path == null || held != null ? null :
 			File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+		ReadingSpeedProbe.Mark("open");
 		var document = load();
+		ReadingSpeedProbe.Mark("document");
 		try
 		{
 			AssemblyMergeDestination.Approval? diskVersion = path == null ? null :
@@ -31,9 +34,46 @@ internal sealed record ReaderOpen(PdfDocument Document, bool UseHandCursor,
 			{
 				Logger.Info("[PAGE] Paper metadata unavailable: " + error.Message);
 			}
+			ReadingSpeedProbe.Mark("geometry");
 			bool handCursor = document.PageCount > 1 && !DrawingPdfClassifier.IsDrawing(document);
+			ReadingSpeedProbe.Mark("readMarks");
 			var annotations = AnnotPdfReader.Read(document);
-			return new(document, handCursor, annotations, AnnotationSaveState.Capture(annotations), diskVersion);
+			ReadingSpeedProbe.Mark("capture");
+			// A file worker owns the admitted read lease. Its stable
+			// annotation values can be fingerprinted while this thread alone prepares
+			// the native page under the PDFium gate. Join before publishing the session.
+			if (path == null)
+				return new(document, handCursor, annotations, AnnotationSaveState.Capture(annotations), diskVersion);
+			var snapshot = annotations.Count == 0 ? null : Task.Run(() =>
+			{
+				// Only the single-file startup can overlap first-use font resolution with
+				// page parsing. Use the same worker as the immutable annotation snapshot.
+				if (held != null && annotations.TryGetValue(0, out var first) &&
+					first.Find(a => a.Type == "text" && !string.IsNullOrEmpty(a.Text)) is { } label)
+				{
+					try { _ = AnnotationTypeface.Primary(label); }
+					catch (Exception error) { Logger.Info("[FONT] Initial typeface lookup unavailable: " + error.GetType().Name); }
+					ReadingSpeedProbe.Mark("firstTypeface");
+				}
+				return AnnotationSaveState.Capture(annotations);
+			});
+			AnnotationSaveState saved;
+			ReadingSpeedProbe.Mark("preparePage");
+			try
+			{
+				document.PrepareFirstReaderPage();
+				ReadingSpeedProbe.Mark("pageReady");
+			}
+			catch (Exception error) when (error is IOException or NotSupportedException or InvalidOperationException or EntryPointNotFoundException)
+			{
+				Logger.Info("[PAGE] First page preparation unavailable: " + error.Message);
+			}
+			finally
+			{
+				saved = snapshot?.GetAwaiter().GetResult() ?? AnnotationSaveState.Empty;
+			}
+			ReadingSpeedProbe.Mark("startupReady");
+			return new(document, handCursor, annotations, saved, diskVersion);
 		}
 		catch
 		{
@@ -59,11 +99,6 @@ internal sealed class StartupPdfRead : IAsyncDisposable
 			using var gate = PdfiumGate.Enter();
 			_lease = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 			_result = ReaderOpen.Read(path, () => PdfDocument.OpenReaderFile(path), _lease);
-			try { _result.Document.PrepareFirstReaderPage(); }
-			catch (Exception error) when (error is IOException or NotSupportedException or InvalidOperationException or EntryPointNotFoundException)
-			{
-				Logger.Info("[PAGE] First page preparation unavailable: " + error.Message);
-			}
 		});
 	}
 

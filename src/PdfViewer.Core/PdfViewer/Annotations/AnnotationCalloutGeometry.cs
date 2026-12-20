@@ -219,7 +219,7 @@ public static class AnnotationCalloutGeometry
 	{
 		frame ??= TextAnnotationGeometry.Frame(spec);
 		var side = NearestSide(frame, tip);
-		if (!spec.PrimaryLeaderRemoved && GetPort(spec, frame).Side == side)
+		if (UsesSharedLanding(spec) || !spec.PrimaryLeaderRemoved && GetPort(spec, frame).Side == side)
 		{
 			var primary = GetLanding(spec, frame);
 			return [primary.Port, primary.Elbow, tip];
@@ -264,6 +264,9 @@ public static class AnnotationCalloutGeometry
 		return ClosestBoundaryPoint(boundary, elbow);
 	}
 
+	internal static bool UsesSharedLanding(AnnotSpec spec) =>
+		spec.Callout == AnnotationCallout.Arrow && PreservePdfPort(spec) && spec.ImportedCallout is { Valid: true };
+
 	private static bool PreservePdfPort(AnnotSpec spec) =>
 		spec.CalloutAttachment == CalloutAttachment.Automatic && spec.CalloutPortPosition.HasValue;
 
@@ -279,6 +282,7 @@ public static class AnnotationCalloutGeometry
 	private static (PdfPoint Port, PdfPoint Elbow) GetLanding(AnnotSpec spec, IReadOnlyList<PdfPoint> frame)
 	{
 		var (port, side) = GetPort(spec, frame);
+		if (UsesSharedLanding(spec)) return (port, spec.Pts[KneeIndex]);
 		var axis = LandingAxis(frame, side);
 		double length = ProjectLength(port, spec.Pts[KneeIndex], axis);
 		// A valid imported landing keeps its length, including short landings.
@@ -366,6 +370,9 @@ public static class AnnotationCalloutGeometry
 	{
 		if (spec.Callout != AnnotationCallout.Arrow || leader.Count < 2)
 			return [];
+		if (spec.Arrow == ArrowStyles.Hollow && spec.ImportedCallout is { Valid: true } layout &&
+			spec.CalloutArrowScale is double importedScale && importedScale is > 0 and <= 128)
+			return layout.OpenArrow(leader, importedScale);
 		var ending = AnnotationStrokeGeometry.Arrow(leader, spec.Arrow, spec.Thickness);
 		if (ending.Count != 0 && spec.CalloutArrowScale is double scale && scale is > 0 and <= 128)
 		{

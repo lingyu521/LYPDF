@@ -8,6 +8,8 @@
 
 ## 按任务查阅
 
+- 接手先看 [策划主稿](docs/MASTER.md) 与 [进度表](docs/STATUS.md)，定位需求编号、未测范围和下一步。架构评审或修改仍先按下条查阅 ADR。阅读 [标准](docs/standards/README.md)、对应模块细则和 [证据索引](docs/evidence/README.md) 后复核当前工作树。
+- 新增或修改需求时维护主稿和对应细则。进度变化更新状态及证据。重要迭代登记 [研发修订](docs/CHANGELOG.md)。用 `python -B scripts/handbook.py --write-html` 更新本机阅读版，再运行 `python -B scripts/check-project.py`。原始图纸和测试输出留在仓库外。
 - 架构设计、变更和审查先看 [ADR 索引](docs/adr/README.md)，再看对应决策和[架构概览](docs/architecture.md)。按当前源码、锁文件与实测复核历史结论。
 - 核心依赖、模块、并发、持久化、安全或发行流程发生变化时，同步更新对应 ADR 和索引。替换旧决策时保留原编号、注明替代关系和验收范围。
 - 构建、集成验收及交付见[开发与发布说明](docs/development/publishing.md)。保留现有脚本、数据、测试入口和 CI。开发侧验证 Windows 11，Windows 10 由用户验收。

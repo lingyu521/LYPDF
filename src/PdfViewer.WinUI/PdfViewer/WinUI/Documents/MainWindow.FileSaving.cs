@@ -138,8 +138,8 @@ public sealed partial class MainWindow
 					if (session != _s || session.Doc != document || document.IsDisposed || _shutdownRequested)
 						return false;
 				}
-				Exception? failure = null;
-				if (await SaveCurrentPdfAttemptAsync(session, document, target, error => failure = error, createNew))
+				var result = await SaveCurrentPdfAttemptAsync(session, document, target, createNew);
+				if (result.Completed || result.DiskPublished)
 				{
 					if (_book.Active == session)
 					{
@@ -148,9 +148,10 @@ public sealed partial class MainWindow
 					}
 					SyncTabs();
 					RememberOpened(session.FilePath);
-					return true;
+					// A warning must not trigger another write or allow an automatic close.
+					return result.Completed;
 				}
-				if (failure == null)
+				if (!result.OfferRecovery || result.Error is not { } failure)
 				{
 					return false;
 				}
@@ -158,31 +159,8 @@ public sealed partial class MainWindow
 				{
 					return false;
 				}
-				bool conflict = failure is AssemblyMergeDestination.VersionConflictException or AssemblyMergeDestination.RecoveryException;
-				bool occupied = createNew && failure is AssemblyMergeDestination.VersionConflictException;
-				StackPanel recoveryView = ReaderXaml.Load<StackPanel>(ReaderView.SaveRecovery, DialogTheme.ResolveTheme(RootGrid));
-				ReaderXaml.Element<TextBlock>(recoveryView, "TargetPath").Text = target;
-				ReaderXaml.Element<TextBlock>(recoveryView, "FailureExplanation").Text = occupied
-					? UiText.L("目标文件已存在，请选择新的 PDF 文件名。")
-					: conflict ? UiText.L("原文件已更改、移走或无法核对版本。没有覆盖磁盘文件，当前编辑仍然保留。")
-					: UiText.L("文件可能为只读、被其他软件占用，或没有写入权限。未保存的编辑仍保留在当前窗口。");
-				ReaderXaml.Element<TextBlock>(recoveryView, "RecoveryActions").Text = conflict
-					? UiText.L("请另存为新文件，或取消并继续编辑。")
-					: UiText.L("可另存到其他位置；也可解除只读或在其他软件中关闭文件后，点击“继续保存”。");
-				TextBlock details = ReaderXaml.Element<TextBlock>(recoveryView, "FailureDetails");
-				details.Text = failure is AssemblyMergeDestination.RecoveryException rollback
-					? UiText.L("保留了原文件的备份") + Environment.NewLine + rollback.BackupPath
-					: occupied ? "" : conflict ? UiText.L("保存时目标文件发生变化。") : failure.Message;
-				details.FontSize = UiTypography.Caption;
-				ContentDialog dialog = (_saveFailureDialog = new ContentDialog
-				{
-					Title = conflict && !occupied ? UiText.L("文件已在其他位置更改") : UiText.L("无法保存 PDF"),
-					Content = recoveryView,
-					PrimaryButtonText = UiText.L("另存为…"),
-					SecondaryButtonText = conflict ? "" : UiText.L("继续保存"),
-					CloseButtonText = UiText.L("取消"),
-					DefaultButton = ContentDialogButton.Close
-				});
+				ContentDialog dialog = _saveFailureDialog = BuildSaveFailureDialog(result, failure, target,
+					createNew, out bool retry, out bool localPicker);
 				ContentDialogResult choice;
 				try
 				{
@@ -192,13 +170,14 @@ public sealed partial class MainWindow
 				{
 					_saveFailureDialog = null;
 				}
-				if (choice == ContentDialogResult.None)
+				if (choice == ContentDialogResult.None || (choice == ContentDialogResult.Secondary && !retry))
 					return false;
 
 				if (choice == ContentDialogResult.Primary)
 				{
 					createNew = true;
-					string? selectedPath = PickNewPath(FilePickers.DirOf(target));
+					string? selectedPath = PickNewPath(localPicker
+						? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) : FilePickers.DirOf(target));
 					if (selectedPath == null)
 						return false;
 					target = Path.GetFullPath(selectedPath);
@@ -227,26 +206,82 @@ public sealed partial class MainWindow
 				UiText.L("另存为 PDF"));
 	}
 
-	private async Task<bool> SaveCurrentPdfAttemptAsync(TabSession session, PdfDocument document, string target, Action<Exception> onError, bool createNew = false)
+	private ContentDialog BuildSaveFailureDialog(SaveResult result, Exception failure, string target,
+		bool createNew, out bool retry, out bool localPicker)
 	{
-		using var operation = ReliabilityDiagnostics.Begin(DiagnosticKind.Save);
-		bool succeeded = await SaveCurrentPdfCoreAsync(session, document, target, error => { operation?.Fail(error.HResult); onError(error); }, createNew);
-		if (succeeded) operation?.Complete();
-		return succeeded;
+		bool conflict = failure is AssemblyMergeDestination.VersionConflictException or AssemblyMergeDestination.RecoveryException;
+		bool uncertain = result.State == SaveState.Unconfirmed;
+		retry = !conflict && !uncertain;
+		var io = SaveIoErrors.Classify(failure);
+		bool unavailable = io is SaveIoFailure.Unavailable or SaveIoFailure.Interrupted;
+		localPicker = unavailable || uncertain;
+		bool occupied = createNew && failure is AssemblyMergeDestination.VersionConflictException;
+		StackPanel recoveryView = ReaderXaml.Load<StackPanel>(ReaderView.SaveRecovery, DialogTheme.ResolveTheme(RootGrid));
+		ReaderXaml.Element<TextBlock>(recoveryView, "TargetPath").Text = target;
+		ReaderXaml.Element<TextBlock>(recoveryView, "FailureExplanation").Text = failure switch
+		{
+			AssemblyMergeDestination.UnconfirmedSaveException => UiText.L(failure.Message),
+			AssemblyMergeDestination.RecoveryException => UiText.L("原文件未能恢复到原路径，请先核对下方备份。当前编辑可另存到新文件。"),
+			_ when occupied => UiText.L("目标文件已存在，请选择新的 PDF 文件名。"),
+			_ when conflict => UiText.L("原文件已更改、移走或无法核对版本。没有覆盖磁盘文件，当前编辑仍然保留。"),
+			_ when unavailable => UiText.L("目标位置暂时无法访问。当前编辑已保留。"),
+			_ when io == SaveIoFailure.NoSpace => UiText.L("目标位置的可用空间或存储配额不足。当前编辑已保留。"),
+			_ when io == SaveIoFailure.InUse => UiText.L("文件正被其他程序占用。当前编辑已保留。"),
+			_ when io == SaveIoFailure.AccessDenied => UiText.L("目标文件只读或没有写入权限。当前编辑已保留。"),
+			_ => UiText.L("文件可能为只读、被其他软件占用，或没有写入权限。未保存的编辑仍保留在当前窗口。")
+		};
+		ReaderXaml.Element<TextBlock>(recoveryView, "RecoveryActions").Text = uncertain
+			? UiText.L("请先将当前编辑另存到其他位置。以下文件可能仍在原目录中。")
+			: conflict ? UiText.L("请另存为新文件，或取消并继续编辑。")
+			: unavailable ? UiText.L("检查连接后继续保存，或将副本另存到本机。重试时会重新核对原文件。")
+			: io == SaveIoFailure.NoSpace ? UiText.L("释放空间后继续保存，或另存到其他磁盘。")
+			: UiText.L("可另存到其他位置；也可解除只读或在其他软件中关闭文件后，点击“继续保存”。");
+		TextBlock details = ReaderXaml.Element<TextBlock>(recoveryView, "FailureDetails");
+		details.Text = failure is AssemblyMergeDestination.UnconfirmedSaveException pending
+			? PendingSavePaths(pending)
+			: failure is AssemblyMergeDestination.RecoveryException rollback
+			? UiText.L("保留了原文件的备份") + Environment.NewLine + rollback.BackupPath
+			: occupied ? "" : conflict ? UiText.L("保存时目标文件发生变化。")
+			: io == SaveIoFailure.Unknown ? failure.Message : "";
+		details.FontSize = UiTypography.Caption;
+		return new ContentDialog
+		{
+			Title = uncertain ? UiText.L("保存结果待核对") : conflict && !occupied ? UiText.L("文件已在其他位置更改") : UiText.L("无法保存 PDF"),
+			Content = recoveryView,
+			PrimaryButtonText = UiText.L("另存为…"),
+			SecondaryButtonText = retry ? UiText.L("继续保存") : "",
+			CloseButtonText = UiText.L("取消"),
+			DefaultButton = ContentDialogButton.Close
+		};
 	}
 
-	private async Task<bool> SaveCurrentPdfCoreAsync(TabSession session, PdfDocument doc, string target, Action<Exception> onError, bool createNew)
+	private static string PendingSavePaths(AssemblyMergeDestination.UnconfirmedSaveException failure) =>
+		failure.PossibleBackup is { } backup ? backup + Environment.NewLine + failure.StagingPath : failure.StagingPath;
+
+	private static string UnconfirmedSaveDetails(AssemblyMergeDestination.UnconfirmedSaveException failure) =>
+		UiText.L(failure.Message) + Environment.NewLine + PendingSavePaths(failure);
+
+	private async Task<SaveResult> SaveCurrentPdfAttemptAsync(TabSession session, PdfDocument document, string target, bool createNew = false)
+	{
+		using var operation = ReliabilityDiagnostics.Begin(DiagnosticKind.Save);
+		var result = await SaveCurrentPdfCoreAsync(session, document, target, createNew);
+		if (result.Completed) operation?.Complete();
+		else if (result.Error != null) operation?.Fail(result.Error.HResult);
+		return result;
+	}
+
+	private async Task<SaveResult> SaveCurrentPdfCoreAsync(TabSession session, PdfDocument doc, string target, bool createNew)
 	{
 		FinishInlineText();
 		if (_contentTextEditor != null && !await CompleteContentTextAsync())
-			return false;
+			return default;
 
 		// The editor can await native work. Recheck the session before using the original output path.
 		if (_shutdownRequested || _book.Active != session || session.Doc != doc || doc.IsDisposed ||
 			_contentEditBusy || _documentOutputBusy || _pageEditInFlight || _saveRunning || _historyRunning ||
 			_eraseInFlight || _colorWorkflowRunning || _flattenInFlight)
 		{
-			return false;
+			return default;
 		}
 		if (doc.HasSignatures && !createNew)
 		{
@@ -254,15 +289,15 @@ public sealed partial class MainWindow
 			{
 				if (doc.IsDisposed || session.Doc != doc || session != _book.Active)
 				{
-					return false;
+					return default;
 				}
 				if (session.HasUnsavedAnnotations || doc.ContentVersion != 0 || _stagedEdits.ContainsKey(doc))
 				{
 					SignedDocumentEditingBlocked(doc);
-					return false;
+					return default;
 				}
 				TxtStatus.Text = UiText.L("已签名原件未修改，无需重写；原始签名字节保持不变。");
-				return true;
+				return new(SaveState.Unchanged);
 			}
 		}
 		CommitMeasurementPanelText(refresh: false);
@@ -273,12 +308,9 @@ public sealed partial class MainWindow
 		TxtStatus.Text = UiText.L("正在保存 PDF…");
 		Task<ContentDialogResult>? showing = null;
 		bool progressCanClose = false;
-		bool saved = false;
+		SaveResult result = default;
 		var previousVersion = session.DiskVersion;
-		var upgradedDimensions = new List<(MeasurementSpec Measurement, int PreviousVersion)>();
-		var restyledPaths = new List<MeasurementSpec>();
-		var restyledClouds = new List<AnnotSpec>();
-		var upgradedMarkup = new List<(AnnotSpec Annotation, bool Ink, bool Shared)>();
+		var upgrades = new AnnotationSaveUpgrades();
 		try
 		{
 			try
@@ -331,70 +363,30 @@ public sealed partial class MainWindow
 				// Changed identity or length already proves a conflict. Reject it before
 				// building a large snapshot. The commit still checks identity and hash under lease.
 				if (!createNew && previousVersion?.Identity is { } expected &&
-					await Task.Run(() => AssemblyMergeDestination.ExistingIdentity(target, previousVersion.Length)) != expected)
+					await Task.Run(() => AssemblyMergeDestination.ExistingIdentity(target, previousVersion.Length, forSave: true)) != expected)
 					throw new AssemblyMergeDestination.VersionConflictException();
 				if (doc.HasSignatures)
 				{
-					saved = await PersistAndReloadAsync(UiText.L("另存为 PDF"), doc, target, onError, createNew: true);
-					if (saved)
+					result = await PersistDocumentAsync(UiText.L("另存为 PDF"), doc, target, createNew: true);
+					if (result.Completed)
 					{
 						RefreshSignaturePanel();
 						TxtStatus.Text = UiText.L("已另存原始副本，全部字节与已加载原件一致；未重新验证签名。");
 					}
-					return saved;
+					return result;
 				}
 				await _gate.WaitAsync();
 				PdfDocument? snapshot = null;
 				try
 				{
 					if (doc.IsDisposed || session.Doc != doc || session != _book.Active)
-						return false;
+						return default;
 
-					// Regenerate earlier appearances through the normal delta writer on explicit save.
-					foreach (var annotation in session.AnnotsByPage.Values.SelectMany(page => page))
-					{
-						if (annotation.HasLegacyInkLine || annotation.RequiresSharedMarkupSave)
-						{
-							upgradedMarkup.Add((annotation, annotation.HasLegacyInkLine, annotation.RequiresSharedMarkupSave));
-							annotation.HasLegacyInkLine = false;
-							annotation.RequiresSharedMarkupSave = false;
-						}
-						if (RevisionCloudGeometry.IsCloud(annotation) && !annotation.HasOutlineOnlyCloudAppearance)
-						{
-							restyledClouds.Add(annotation);
-							annotation.HasOutlineOnlyCloudAppearance = true;
-						}
-						if (annotation.Measurement is not { } measurement)
-							continue;
-						bool upgradeDimension = measurement.Version < MeasurementSpec.AlignedDimensionVersion &&
-							MeasurementGeometry.IsLinearDimension(measurement.Kind);
-						bool restylePath = !measurement.HasStyledPathAppearance && (measurement.Kind switch
-						{
-							MeasurementKind.Area => annotation.HasFillContent || annotation.LineStyle != LineStyles.Solid,
-								MeasurementKind.Polylength => annotation.Arrow != ArrowStyles.None || annotation.ArrowTail != ArrowStyles.None ||
-									annotation.LineStyle != LineStyles.Solid,
-							_ => false
-						});
-						if ((!upgradeDimension && !restylePath) ||
-							measurement.LabelOutline is not { Count: > 0 } ||
-							!MeasurementGeometry.Valid(annotation.Pts, measurement.Kind) ||
-							measurement.LabelCacheKey != MeasurementGeometry.LabelCacheKey(annotation))
-							continue;
-						if (upgradeDimension)
-						{
-							upgradedDimensions.Add((measurement, measurement.Version));
-							measurement.Version = MeasurementSpec.AlignedDimensionVersion;
-						}
-						if (restylePath)
-						{
-							restyledPaths.Add(measurement);
-							measurement.HasStyledPathAppearance = true;
-						}
-					}
+					upgrades.Apply(session.AnnotsByPage.Values.SelectMany(page => page));
 					var prepared = await Task.Run(() => BuildEditableSnapshot(doc, session));
 					snapshot = prepared.Document;
 					if (doc.IsDisposed || session.Doc != doc || session != _book.Active)
-						return false;
+						return default;
 
 					List<OutlineItem>? pendingBookmarks = session.PendingBookmarks;
 					List<OutlineItem>? persistedBookmarks = pendingBookmarks != null
@@ -406,7 +398,7 @@ public sealed partial class MainWindow
 						previous.Document.Dispose();
 					_stagedEdits[doc] = new StagedEdit(snapshot, new HashSet<string>(), null,
 						pendingBookmarks != null || session.Undo.ContainsCommand<LayerStateCommand>(), null, persistedBookmarks,
-						prepared.AnnotationState);
+						prepared.AnnotationState, ReuseSerializedBytes: prepared.Delta.Pages == 0 && pendingBookmarks == null);
 					Logger.Info($"[SAVE-ANNOTATIONS] added={prepared.Delta.Added} modified={prepared.Delta.Modified} removed={prepared.Delta.Removed} pages={prepared.Delta.Pages}");
 					snapshot = null; // The staged edit now owns this document.
 				}
@@ -417,39 +409,26 @@ public sealed partial class MainWindow
 				}
 
 				stage.Text = UiText.L("正在写入文件…");
-				saved = await PersistAndReloadAsync(UiText.L("保存"), doc, target, onError, createNew);
-				if (saved)
+				result = await PersistDocumentAsync(UiText.L("保存"), doc, target, createNew);
+				if (result.Completed)
 					TxtStatus.Text = UiText.L("已保存 PDF（包含批注、书签和页面内容修改）");
-				return saved;
+				return result;
 			}
 			catch (Exception error)
 			{
 				if (!ReferenceEquals(previousVersion, session.DiskVersion))
 				{
 					WarnCommittedSave(error);
-					return false;
+					return new(SaveState.PublishedNeedsReload, error, result.BackupPath);
 				}
-				onError(error);
 				TxtStatus.Text = UiText.L("保存失败，编辑已保留：") + error.Message;
-				return false;
+				return SaveResult.Failure(error);
 			}
 		}
 		finally
 		{
-			if (!saved && ReferenceEquals(previousVersion, session.DiskVersion))
-			{
-				foreach (var (measurement, oldVersion) in upgradedDimensions)
-					measurement.Version = oldVersion;
-				foreach (var measurement in restyledPaths)
-					measurement.HasStyledPathAppearance = false;
-				foreach (var annotation in restyledClouds)
-					annotation.HasOutlineOnlyCloudAppearance = false;
-				foreach (var (annotation, ink, shared) in upgradedMarkup)
-				{
-					annotation.HasLegacyInkLine = ink;
-					annotation.RequiresSharedMarkupSave = shared;
-				}
-			}
+			if (!result.DiskPublished && ReferenceEquals(previousVersion, session.DiskVersion))
+				upgrades.Rollback();
 			progressCanClose = true;
 			_saveProgressDialog?.Hide();
 			try

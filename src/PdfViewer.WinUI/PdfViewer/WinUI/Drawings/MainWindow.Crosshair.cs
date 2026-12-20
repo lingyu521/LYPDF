@@ -62,7 +62,7 @@ public sealed partial class MainWindow
 
 	private void TrackCrosshair(object sender, PointerRoutedEventArgs e)
 	{
-		if (!_viewerPreferences.CrosshairVisible) return;
+		if (!_viewerPreferences.CrosshairVisible && !PickingTintLayers) return;
 		var point = e.GetCurrentPoint(CrosshairLayer);
 		if (point.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch) HideCrosshair();
 		else PositionCrosshair(point.Position);
@@ -80,7 +80,7 @@ public sealed partial class MainWindow
 
 	private void PositionCrosshair(Point position)
 	{
-		if (!_viewerPreferences.CrosshairVisible || _shutdownRequested || _doc is not { IsDisposed:false } ||
+		if ((!_viewerPreferences.CrosshairVisible && !PickingTintLayers) || _shutdownRequested || _doc is not { IsDisposed:false } ||
 			DialogHost.IsOpen || !UseCadCursor(_pendingCursor))
 		{
 			HideCrosshair();
@@ -105,7 +105,8 @@ public sealed partial class MainWindow
 		// The sheet transforms already include B's alignment and scale. Both panes
 		// render the same review coordinates at the same local screen offset.
 		var local = new Point(position.X - source.X, position.Y - source.Y);
-		int length = _viewerPreferences.CrosshairLengthPercent, box = _viewerPreferences.CrosshairBoxSize;
+		int length = PickingTintLayers ? 0 : _viewerPreferences.CrosshairLengthPercent;
+		int box = PickingTintLayers ? LayerTintBoxDip : _viewerPreferences.CrosshairBoxSize;
 		(_primaryCrosshair ??= new(CrosshairLayer, _viewerPreferences.CrosshairColor)).Show(left, local, length, box);
 		if (second == null) _linkedCrosshair?.Hide();
 		else (_linkedCrosshair ??= new(CrosshairLayer, _viewerPreferences.CrosshairColor)).Show(right, local, length, box);
@@ -177,10 +178,13 @@ public sealed partial class MainWindow
 				PathGeometry Arms()
 				{
 					var shape = new PathGeometry();
-					AddGuideLine(shape, w - dx, h, w - half, h);
-					AddGuideLine(shape, w + half, h, w + dx, h);
-					AddGuideLine(shape, w, h - dy, w, h - half);
-					AddGuideLine(shape, w, h + half, w, h + dy);
+					if (lengthPercent > 0)
+					{
+						AddGuideLine(shape, w - dx, h, w - half, h);
+						AddGuideLine(shape, w + half, h, w + dx, h);
+						AddGuideLine(shape, w, h - dy, w, h - half);
+						AddGuideLine(shape, w, h + half, w, h + dy);
+					}
 					var box = new PathFigure { StartPoint = new Point(w - half, h - half), IsClosed = true, IsFilled = false };
 					box.Segments.Add(new LineSegment { Point = new Point(w + half, h - half) });
 					box.Segments.Add(new LineSegment { Point = new Point(w + half, h + half) });

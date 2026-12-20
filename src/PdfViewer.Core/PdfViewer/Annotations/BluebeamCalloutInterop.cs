@@ -158,6 +158,8 @@ internal static partial class BluebeamCalloutInterop
 				spec.Pts.Add(new PdfPoint(tips[i], pageHeight - tips[i + 1]));
 			spec.ExtraLeaderCount = tips.Length / 2;
 		}
+		if (leader.Length == 6)
+			spec.ImportedCallout = RevuCalloutLayout.Read(annotation, spec, port, pageHeight);
 		return !cloud || AttachCloud(spec, companion, tip, pageHeight, previous?.HasPolygonCloud == true) ? spec : null;
 	}
 

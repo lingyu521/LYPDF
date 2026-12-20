@@ -1,8 +1,10 @@
 # LYPDF 主线架构
 
-适用于 Windows x64 的 1.0.0-beta.7 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
+适用于 Windows x64 的 1.0.0-beta.8 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
 
 ## 工程边界
+
+从 [产品主稿](MASTER.md) 查看需求和验收条件，从 [进度表](STATUS.md) 查找适用版本和未覆盖范围。编号关联规则见 [ADR-0028](adr/0028-engineering-handbook.md)。
 
 [解决方案](../LYPDF.slnx) 包含十个工程。文件夹名沿用 `PdfViewer`，可执行文件使用 `LYPDF` 前缀。
 
@@ -19,7 +21,15 @@
 | Cad.Worker | 在独立进程中写 DWG、DXF 并隔离失败 | Services、Core |
 | Tests | 纯逻辑回归，链接少量不依赖 UI 的生产源码 | Core、Automation |
 
-四个可执行宿主共享固定的 .NET 补丁版本，分别交付运行时。Windows App Runtime 按共享框架检测。原生输入由 `build-inputs.lock.json` 确认，重建和复用是两种不同的验收范围。
+默认构建的四个可执行宿主共享固定的 .NET 补丁版本，分别交付运行时。beta.8 仅在显式启用[本地首启对照](adr/0014-framework-dependent-setup.md)时，桌面端可复用系统已安装的同系列 x64 .NET。Windows App Runtime 按共享框架检测。原生输入由 `build-inputs.lock.json` 确认，重建和复用是两种不同的验收范围。
+
+## 批注样式与历史
+
+[ADR-0024](adr/0024-page-annotation-identity-and-fill.md) 规定按帧页码和页内标识恢复批注。填充高亮由 Core 计算可改成员和差量，WinUI 绑定会话、编辑侧与页码并登记一条历史命令。其余样式继续使用现有入口。
+
+[ADR-0025](adr/0025-save-outcomes-history-and-redraw.md) 区分未提交、仅在内存应用、文件已发布及后续警告。文档撤销以 UTF-8 保存批注元数据，每个标签单独管理不可变图片和矢量副本。普通形状的样式请求可在同一页面合并，按原层次替换视觉元素。文档换入、复杂对象或场景不确定时沿用完整刷新。
+
+[ADR-0026](adr/0026-flatten-selection.md) 将扁平化范围和保护规则放入 Core。桌面四个入口复用同一份预检决定，私有候选在绘制前按页核对组和回复。批量输出逐份提交，重试时只重新预检失败文件。启动专项的试验边界见[暂停记录](development/beta8-startup-review.md)。
 
 ## 必须保持的契约
 
@@ -30,6 +40,12 @@
 5. 常规另存批注也写副本，成功才标记保存点；保留批注继续编辑。PV_Spec 可恢复中性模型，NM 定义 Id upsert，未知外部批注不由读入器接管。
 6. 每会话独立撤销历史；dirty 使用修订身份及非空页批注指纹。颜色处理的撤销只恢复内存，不能隐式写盘。
 7. 关闭窗口先停调度、使代际过期、异步等待 native 门并释放，再关闭 Dispatcher。
+
+## 大图纸打开与缩放
+
+beta.8 在文件打开时并行计算托管批注的保存基线和准备首页。只有持有原生串行门的线程接触 PDFium，两个步骤均结束后才交付会话。属性面板首次需要颜色选项时再创建对应控件。图片、文字的后台索引让当前视口先绘制，主动选取仍可直接请求。
+
+单页和连续阅读共用高清调度。已缓存的可见区在滚轮锚点生效后优先显示。未命中时合并连续输入，按最终倍率和实际视口绘制。适合窗口且原生绘制较慢的页面允许在空闲时预绘下一档，复用原有 96 MiB 缓存，详见 [ADR-0003](adr/0003-serial-rendering-and-tiles.md)。
 
 ## 拍图和图层
 

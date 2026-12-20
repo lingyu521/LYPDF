@@ -15,9 +15,10 @@ $sample=(Get-ChildItem -LiteralPath $FixtureDirectory -Filter '*.pdf' | Sort-Obj
 $baseHash=(Get-FileHash -LiteralPath $sample).Hash
 function Check($Condition,[string]$Message){if(!$Condition){throw $Message}}
 function Run-EditorProbe([string]$Path,[string]$Mode,[switch]$ForceClose) {
-    $env:LYPDF_RECOVERY_FIXTURES=$Path
-    $env:LYPDF_RECOVERY_MODE=$Mode
-    $p=Start-Process -FilePath $exe -ArgumentList '--selftest-ui-recovery' -WindowStyle Hidden -PassThru
+    # Never propagate a recovery session to another launch or an existing editor.
+    $environment=@{LYPDF_RECOVERY_FIXTURES=$Path; LYPDF_RECOVERY_MODE=$Mode}
+    $p=Start-Process -FilePath $exe -ArgumentList @('--new-window','--selftest-ui-recovery') -WindowStyle Hidden -PassThru -Environment $environment
+    $created=$p.StartTime
     try {
         $result=Join-Path $Path "$Mode.result"
         for($i=0;$i -lt 350 -and !(Test-Path -LiteralPath $result) -and !$p.HasExited;$i++){Start-Sleep -Milliseconds 150}
@@ -25,7 +26,7 @@ function Run-EditorProbe([string]$Path,[string]$Mode,[switch]$ForceClose) {
         $actual=Get-Content -LiteralPath $result -Raw
         Check ($actual -eq 'PASS') "$Mode failed: $actual"
         if ($ForceClose) {
-            Check (!$p.HasExited) "Editor unexpectedly exited before force-close: $Mode"
+            Check (!$p.HasExited -and $p.Path -eq $exe -and $p.StartTime -eq $created) "Unexpected test process: $Mode"
             $p.Kill()
             Check ($p.WaitForExit(15000)) 'Could not force-terminate test editor'
             Check ($p.ExitCode -ne 0) 'Unexpected exit code for forced shutdown'
@@ -34,8 +35,8 @@ function Run-EditorProbe([string]$Path,[string]$Mode,[switch]$ForceClose) {
         }
         "PASS $Mode$(if ($ForceClose) {' (process terminated)'})"
     } finally {
-        if (!$p.HasExited -and $p.Path -eq $exe) {$p.Kill();[void]$p.WaitForExit(10000)}
-        Remove-Item Env:LYPDF_RECOVERY_FIXTURES,Env:LYPDF_RECOVERY_MODE -ErrorAction SilentlyContinue
+        if (!$p.HasExited -and $p.Path -eq $exe -and $p.StartTime -eq $created) {$p.Kill();[void]$p.WaitForExit(10000)}
+        $p.Dispose()
     }
 }
 function New-Fixture([string]$Name,[string]$File=$sample) {

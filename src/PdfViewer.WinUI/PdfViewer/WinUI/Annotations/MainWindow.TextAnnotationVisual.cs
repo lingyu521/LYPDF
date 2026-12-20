@@ -242,9 +242,9 @@ public sealed partial class MainWindow
 		return CreateTextOutlineVisual(spec, preview.Glyphs, scale);
 	}
 
-	private static List<List<PdfPoint>> TextContours(AnnotSpec spec, TextOutline outline) =>
+	private static List<List<PdfPoint>> TextContours(AnnotSpec spec, TextOutline outline, double baselineOffset = 0) =>
 		outline.Polys.Select(poly => poly.Select(p => AnnotationPlacement.Rotate(
-			new PdfPoint(p.X / spec.FontSize, p.Y / spec.FontSize), default, spec.Rotation)).ToList()).ToList();
+			new PdfPoint(p.X / spec.FontSize, (p.Y + baselineOffset) / spec.FontSize), default, spec.Rotation)).ToList()).ToList();
 
 	private static TextBlock CreateFallbackTextVisual(AnnotSpec spec, double dipPerPoint)
 	{

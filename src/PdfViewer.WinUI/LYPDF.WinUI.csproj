@@ -19,6 +19,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <SelfContained Condition="'$(LYPdfSharedDesktop)' == 'true'">false</SelfContained>
   </PropertyGroup>
   <PropertyGroup>
     <LangVersion>14.0</LangVersion>

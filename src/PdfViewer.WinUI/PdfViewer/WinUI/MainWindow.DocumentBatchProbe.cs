@@ -18,6 +18,16 @@ public sealed partial class MainWindow
 {
 	private async Task RunDocumentCommandsProbeAsync(string directory)
 	{
+		if (Environment.GetEnvironmentVariable("LYPDF_SAVE_FAULT_PROBE") == "1")
+		{
+			await RunSaveFaultProbeAsync(directory);
+			return;
+		}
+		if (Environment.GetEnvironmentVariable("LYPDF_EDIT_PRESSURE") == "1")
+		{
+			await RunEditPressureAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_REVIEW_PROBE") == "1")
 		{
 			await RunDrawingReviewProbeAsync(directory);
@@ -41,6 +51,11 @@ public sealed partial class MainWindow
 		if (Environment.GetEnvironmentVariable("LYPDF_WETYPE_DRAFT_LIVE_PROBE") == "1")
 		{
 			await RunDraftWeTypeProbeAsync(directory);
+			return;
+		}
+		if (Environment.GetEnvironmentVariable("LYPDF_STYLE_REFRESH_PROBE") == "1")
+		{
+			await RunStyleRefreshProbeAsync(directory);
 			return;
 		}
 		if (Environment.GetEnvironmentVariable("LYPDF_REVU_FILL_PROBE") == "1")

@@ -74,8 +74,8 @@ public sealed partial class PdfDocument
 		finally { Marshal.FreeHGlobal(buffer); }
 	}
 
-	// A single-file process launch starts reading while WinUI creates its
-	// first window. Cache only the first page the reader is about to request.
+	// File opens prepare the initial page while the managed save baseline is
+	// computed. Cache only the first page the reader is about to request.
 	public void PrepareFirstReaderPage()
 	{
 		if (CanReuseOriginalForReading && PageCount > 0 && !_disableLineWeights)

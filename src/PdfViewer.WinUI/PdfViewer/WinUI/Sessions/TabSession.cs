@@ -75,7 +75,21 @@ public sealed class TabSession
 
 	public bool UseHandCursor { get; set; } = true;
 
-	public Dictionary<int, List<AnnotSpec>> AnnotsByPage { get; } = new Dictionary<int, List<AnnotSpec>>();
+	public Dictionary<int, List<AnnotSpec>> AnnotsByPage { get; private set; } = new();
+
+	// Called only after the close decision, recovery flush and document disposal.
+	// WinUI callbacks may outlive the tab. Detach the page map rather than mutating
+	// lists that an already-issued reader or clipboard snapshot can still own.
+	internal void ReleaseClosedAnnotationState()
+	{
+		if (Doc != null) throw new InvalidOperationException("The document is still attached.");
+		AnnotsByPage = new();
+		_savedAnnotations = AnnotationSaveState.Empty;
+		_annotationSource = null;
+		Undo.Clear();
+	}
+
+	internal AnnotationHistoryValues.Pool HistoryValues { get; } = new();
 
 	public UndoRedoManager Undo { get; } = new UndoRedoManager();
 	// Managed edits participate in undo history. Loads and page edits also change the

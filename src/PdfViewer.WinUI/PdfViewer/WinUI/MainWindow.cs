@@ -1786,7 +1786,7 @@ public sealed partial class MainWindow : Window
 
 	private sealed record DocumentFindState(WeakReference<PdfDocument> Document, int Version, string Query, DocumentFindHit[] Hits, int Index);
 
-	private sealed record DocumentHistoryFrame(byte[] Pdf, int Page, int Rotation, Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> Annotations, string Values, List<OutlineItem>? PendingBookmarks);
+	private sealed record DocumentHistoryFrame(byte[] Pdf, int Page, int Rotation, Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> Annotations, AnnotationHistoryValues Values, List<OutlineItem>? PendingBookmarks);
 
 	private sealed class FlattenSnapshotCommand : AsyncCommandBase
 	{
@@ -1912,7 +1912,7 @@ public sealed partial class MainWindow : Window
 		public readonly long Luma = l;
 	}
 
-	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null, Dictionary<int, HashSet<string>>? RemovedByPage = null, PdfShxTextLayer? ShxConversion = null);
+	private sealed record StagedEdit(PdfDocument Document, HashSet<string> RemovedIds, Dictionary<int, List<AnnotSpec>>? ReplacementAnnotations = null, bool ProtectDocumentHistory = false, DocumentHistoryFrame? FlattenBefore = null, List<OutlineItem>? PersistedBookmarks = null, AnnotationSaveState? PersistedAnnotations = null, Dictionary<int, HashSet<string>>? RemovedByPage = null, PdfShxTextLayer? ShxConversion = null, bool ReuseSerializedBytes = false);
 
 	private readonly record struct StyleSnapshot(uint Color, uint FillColor, uint HatchColor, double FillOpacity, double Thickness, ArrowStyles Arrow, ArrowStyles ArrowTail, LineStyles LineStyle, FillStyles FillStyle, bool UseCalibratedHatch, bool IsFillHighlight, bool Locked, string Note, double? FillScaleOverride, double? FillScaleAt100Percent, double FillLineWidth, double FillDotSize, bool ImageOutline, uint? TextFrameColor, double? CloudIntensity, HatchPattern? ExternalPattern, PolylineStroke? ImportedLineStroke, TextLinePattern? TextLine = null);
 
@@ -3190,7 +3190,6 @@ public sealed partial class MainWindow : Window
 
 	private const uint NoFillSentinel = 50331647u;
 
-	private bool _stylePresentationQueued;
 
 	private RgbColorDialog? _propertyColorDialog;
 
@@ -4557,6 +4556,11 @@ public sealed partial class MainWindow : Window
 
 	private async Task OpenStartupFilesAsync(StartupPdfRead? startup)
 	{
+		if (ReadingSpeedProbe.Steps != null)
+		{
+			ReadingSpeedProbe.Mark("window");
+			CompositionTarget.Rendering += ObserveFirstSharpFrame;
+		}
 		await using var preparation = startup;
 		IReadOnlyList<string>? paths = _pendingStartupFiles;
 		_pendingStartupFiles = null;
@@ -5616,7 +5620,7 @@ public sealed partial class MainWindow : Window
 				Microsoft.UI.Xaml.Shapes.Rectangle rectangle = CreateAnnotationSelectionFrame(num3, num4, x, y, editing);
 				Canvas.SetLeft(rectangle, num3 * num);
 				Canvas.SetTop(rectangle, num4 * num);
-				AnnotLayer.Children.Add(rectangle);
+				AppendAnnotationElement(rectangle);
 				if (editing)
 				{
 					TextBlock textBlock = new TextBlock
@@ -5629,7 +5633,7 @@ public sealed partial class MainWindow : Window
 					};
 					Canvas.SetLeft(textBlock, num3 * num);
 					Canvas.SetTop(textBlock, num4 * num - 18.0 * num2);
-					AnnotLayer.Children.Add(textBlock);
+					AppendAnnotationElement(textBlock);
 				}
 				if (item.Any((AnnotSpec a) => a.Locked))
 				{
@@ -9244,8 +9248,8 @@ public sealed partial class MainWindow : Window
 				ColorProcessDialog dialog = new ColorProcessDialog(page, doc.PageCount, null);
 				if (layerScope != null)
 				{
-					dialog.SetLayerScope(layerScope);
-					if (layerName != null) dialog.Title = DraftText("图层染色 · ", "Recolor layer · ") + layerName;
+					dialog.SetLayerScope(layerScope, layerName);
+					dialog.Title = DraftText($"图层染色 · {layerScope.Length} 个图层", $"Recolor layers · {layerScope.Length} selected");
 				}
 				_colorDialog = dialog;
 				if (initialModeIndex.HasValue)
@@ -9286,6 +9290,9 @@ public sealed partial class MainWindow : Window
 			{
 				ColorProcessingResult res = transaction.Result;
 				string lockedNote = ((res.LockedObjectsSkipped > 0) ? UiText.L(" · 已跳过锁定图层内容。") : "");
+				if (res.AmbiguousLayerPages > 0)
+					lockedNote += DraftText($" · {res.AmbiguousLayerPages} 页有无法确认的同名图层，已跳过这些匹配",
+						$" · Skipped uncertain layer matches on {res.AmbiguousLayerPages} page(s)");
 				if (res.ObjectsChanged == 0L)
 				{
 					TxtStatus.Text = UiText.LF($"没有需要变更的对象 · 图片跳过 {res.ImagesSkipped}、渐变跳过 {res.ShadingSkipped}") + lockedNote;
@@ -10868,7 +10875,6 @@ public sealed partial class MainWindow : Window
 			Width = 220.0,
 			IsEditable = false,
 			PlaceholderText = UiText.L("保留原字体"),
-			ItemsSource = new string[1] { UiText.L("保留原字体") }.Concat(FormattedTextOutlineProvider.InstalledFonts()).ToArray(),
 			Height = 32.0,
 			MinHeight = 32.0
 		};
@@ -11378,6 +11384,9 @@ public sealed partial class MainWindow : Window
 				_contentPropertyUpdating = true;
 				try
 				{
+					// The editor is collapsed while reading. Resolve GDI fonts on its first use.
+					_contentEditFont.ItemsSource ??= new[] { UiText.L("保留原字体") }
+						.Concat(FormattedTextOutlineProvider.InstalledFonts()).ToArray();
 					_contentEditFont.SelectedIndex = 0;
 					ToolTipService.SetToolTip(_contentEditFont, UiText.LF($"原字体：{pdfContentObject.FontFamily}；选择系统字体后会嵌入 PDF。"));
 					_contentEditFontSize.Minimum = Math.Min(1.0, pdfContentObject.EffectiveFontSize);
@@ -13268,10 +13277,8 @@ public sealed partial class MainWindow : Window
 		if (_stampGhost != null)
 		{
 			int count = AnnotLayer.Children.Count;
-			DrawSpec(_stampGhost);
-			while (AnnotLayer.Children.Count > count)
+			foreach (var item in DrawSpec(_stampGhost))
 			{
-				UIElement item = AnnotLayer.Children[count];
 				AnnotLayer.Children.RemoveAt(count);
 				StampGhostLayer.Children.Add(item);
 			}
@@ -14003,6 +14010,18 @@ public sealed partial class MainWindow : Window
 		if (e.Key == VirtualKey.Escape && _pendingLeader != null) { CancelAddLeader(); e.Handled = true; return; }
 		if (e.Handled || _doc == null || DocumentKeyboardEditingFocus())
 		{
+			return;
+		}
+		if (PickingTintLayers && e.Key is VirtualKey.Enter or VirtualKey.Escape or VirtualKey.Back)
+		{
+			e.Handled = true;
+			if (e.Key == VirtualKey.Enter) RunWindowCommand(CompleteTintPickAsync);
+			else if (e.Key == VirtualKey.Escape) FinishDrawingAndSelect();
+			else if (!_pickingLayer && _pickedTintLayers.Count != 0)
+			{
+				_pickedTintLayers.RemoveAt(_pickedTintLayers.Count - 1);
+				ShowTintSelection();
+			}
 			return;
 		}
 		if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End or VirtualKey.Insert)
@@ -15473,7 +15492,7 @@ public sealed partial class MainWindow : Window
 		var curves = selSpec.CurveSegments;
 		var cloudOutline = selSpec.ImportedCloudOutline;
 		AnnotSpec selSpec2 = _selSpec;
-		int count = AnnotLayer.Children.Count;
+		UIElement[] ghosts;
 		try
 		{
 			selSpec.Pts = _geomBefore;
@@ -15487,7 +15506,7 @@ public sealed partial class MainWindow : Window
 				selSpec.ImportedCloudOutline = oldGeometry.CloudOutlineBefore;
 			}
 			_selSpec = null;
-			DrawSpec(selSpec);
+			ghosts = DrawSpec(selSpec);
 		}
 		finally
 		{
@@ -15500,9 +15519,9 @@ public sealed partial class MainWindow : Window
 			selSpec.ImportedCloudOutline = cloudOutline;
 			_selSpec = selSpec2;
 		}
-		for (int i = count; i < AnnotLayer.Children.Count; i++)
+		foreach (var ghost in ghosts)
 		{
-			if (AnnotLayer.Children[i] is FrameworkElement frameworkElement)
+			if (ghost is FrameworkElement frameworkElement)
 			{
 				frameworkElement.Tag = "hl-band:ghost";
 				frameworkElement.Opacity = 0.3;
@@ -15879,7 +15898,7 @@ public sealed partial class MainWindow : Window
 				Canvas.SetTop(rectangle, frame[0].Y * num);
 				rectangle.RenderTransform = new RotateTransform { Angle = s.Rotation };
 			}
-			AnnotLayer.Children.Add(rectangle);
+			AppendAnnotationElement(rectangle);
 		}
 		if (s.Locked)
 		{
@@ -15909,7 +15928,7 @@ public sealed partial class MainWindow : Window
 				};
 				Canvas.SetLeft(ellipse, pt.X * num - num3 / 2.0);
 				Canvas.SetTop(ellipse, pt.Y * num - num3 / 2.0);
-				AnnotLayer.Children.Add(ellipse);
+				AppendAnnotationElement(ellipse);
 			}
 			return;
 		}
@@ -15932,7 +15951,7 @@ public sealed partial class MainWindow : Window
 			};
 			Canvas.SetLeft(rectangle2, pdfPoint.X * num - num4 / 2.0);
 			Canvas.SetTop(rectangle2, pdfPoint.Y * num - num4 / 2.0);
-			AnnotLayer.Children.Add(rectangle2);
+			AppendAnnotationElement(rectangle2);
 		}
 	}
 
@@ -15970,7 +15989,7 @@ public sealed partial class MainWindow : Window
 		};
 		Canvas.SetLeft(textBlock, x);
 		Canvas.SetTop(textBlock, Math.Max(0.0, y));
-		AnnotLayer.Children.Add(textBlock);
+		AppendAnnotationElement(textBlock);
 	}
 
 	private static void ApplyDash(Shape sh, LineStyles ls) => ApplyDash(sh, PdfContentOps.DashLengths(ls));
@@ -17679,14 +17698,8 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	internal static bool MatchesFilter(AnnotSpec a, HashSet<string>? selectedTypes, HashSet<string>? targetIds)
-	{
-		if ((selectedTypes != null || targetIds != null) && (selectedTypes == null || !selectedTypes.Contains(a.Type)))
-		{
-			return targetIds?.Contains(a.Id) ?? false;
-		}
-		return true;
-	}
+	internal static bool MatchesFilter(AnnotSpec a, HashSet<string>? selectedTypes, HashSet<string>? targetIds) =>
+		FlattenSelection.MatchesMember(a.Type, a.Id, selectedTypes, targetIds);
 
 	// Retain the selection command and diagnostics. All writes use the same page-scoped transaction.
 	internal async Task<(int Pages, int Count)> ExecuteFlattenAsync(HashSet<string>? selectedTypes = null, HashSet<string>? targetIds = null, int? targetPage = null)
@@ -17697,16 +17710,25 @@ public sealed partial class MainWindow : Window
 		try
 		{
 			FinishInlineText();
-			var file = await InspectFlattenAsync(_s.FilePath ?? "", _s);
-			var roots = _annotsByPage.ToDictionary(p => p.Key, p => p.Value
-				.Where(a => MatchesFilter(a, selectedTypes, targetIds)).Select(a => a.Id).ToHashSet());
-			var requested = file.Items.Where(i => roots.TryGetValue(i.Page, out var ids) &&
-				i.Members.Any(ids.Contains) && (!targetPage.HasValue || i.Page == targetPage)).ToArray();
-			var selected = requested.Where(i => i.Protection == FlattenProtection.None).ToArray();
-			_flatSkipped = requested.Length - selected.Length;
-			if (selected.Length == 0) return (0, 0);
-			await PrepareFlattenAsync(file, selected, null, null, default);
-			return (selected.Select(i => i.Page).Distinct().Count(), selected.Length);
+			var session = _s;
+			int? page = targetPage ?? (targetIds != null ? _page : null);
+			var file = await InspectFlattenAsync(session.FilePath ?? "", session);
+			var plan = FlattenSelection.ByMembers(file.Items, page, selectedTypes, targetIds);
+			_flatSkipped = plan.KeptCount;
+			if (plan.Selected.IsEmpty)
+			{
+				if (plan.Decisions.Length == 1)
+					_flatError = plan.Decisions[0].Reason switch
+					{
+						FlattenProtection.Locked => FlatText("批注、组成员或回复已锁定，已保留。", "A mark, group member or reply is locked. Nothing changed."),
+						FlattenProtection.Stacking => FlatText("下层批注未处理，已保留该组以免遮挡文字。", "The underlying mark was kept. This group remains editable to avoid overlap."),
+						FlattenProtection.Incomplete => FlatText("批注标识重复或组不完整，已保留。", "Ambiguous annotation ID or incomplete group. Nothing changed."),
+						_ => null
+					};
+				return (0, 0);
+			}
+			await PrepareFlattenAsync(file, plan, null, null, default);
+			return (plan.PageCount, plan.Selected.Length);
 		}
 		catch (Exception ex)
 		{
@@ -18534,7 +18556,7 @@ public sealed partial class MainWindow : Window
 
 	private DocumentHistoryFrame CaptureDocumentHistoryFrame(TabSession session, byte[] bytes)
 	{
-		return new DocumentHistoryFrame(bytes, session.CurrentPage, session.Rotation, session.AnnotsByPage.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (Value: p.Value, p.Value.ToList())), JsonSerializer.Serialize(session.AnnotsByPage, AnnotPdfReader.JsonOptions), session.PendingBookmarks);
+		return new DocumentHistoryFrame(bytes, session.CurrentPage, session.Rotation, session.AnnotsByPage.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (Value: p.Value, p.Value.ToList())), session.HistoryValues.Capture(session.AnnotsByPage), session.PendingBookmarks);
 	}
 
 	private async Task RestoreDocumentHistoryFrameAsync(TabSession session, DocumentHistoryFrame frame, PdfDocument? expectedDocument = null,
@@ -18558,21 +18580,17 @@ public sealed partial class MainWindow : Window
 				{
 					throw new IOException(UiText.L("原文档已改变。"));
 				}
-				Dictionary<string, AnnotSpec> dictionary = (JsonSerializer.Deserialize<Dictionary<int, List<AnnotSpec>>>(frame.Values, AnnotPdfReader.JsonOptions) ?? throw new IOException(UiText.L("批注快照无效。"))).Values.SelectMany((List<AnnotSpec> v) => v).ToDictionary((AnnotSpec a) => a.Id);
-				using PdfDocument pdfDocument = new PdfDocument(frame.Pdf, doc.FilePath);
-				if (pdfDocument.PageCount <= frame.Page)
-				{
-					throw new IOException(UiText.L("快照目标页无效。"));
-				}
-				PdfDocument pdfDocument2 = new PdfDocument(frame.Pdf, doc.FilePath)
-				{
-					DisableLineWeights = doc.DisableLineWeights
-				};
+				var pdfDocument2 = new PdfDocument(frame.Pdf, doc.FilePath);
+				Dictionary<AnnotSpec, AnnotSpec> bindings;
 				try
 				{
+					if ((uint)frame.Page >= (uint)pdfDocument2.PageCount)
+						throw new IOException(UiText.L("快照目标页无效。"));
+					bindings = frame.Values.Bind(frame.Annotations, pdfDocument2.PageCount);
+					pdfDocument2.DisableLineWeights = doc.DisableLineWeights;
 					cancellation.ThrowIfCancellationRequested();
 				}
-				catch (OperationCanceledException)
+				catch
 				{
 					pdfDocument2.Dispose();
 					throw;
@@ -18597,15 +18615,9 @@ public sealed partial class MainWindow : Window
 					tuple.Item1.Clear();
 					foreach (AnnotSpec item in tuple.Item2)
 					{
-						if (dictionary.TryGetValue(item.Id, out var value3))
-						{
-							PropertyInfo[] annotationProperties = AnnotationProperties;
-							for (key = 0; key < annotationProperties.Length; key++)
-							{
-								PropertyInfo propertyInfo = annotationProperties[key];
-								propertyInfo.SetValue(item, propertyInfo.GetValue(value3));
-							}
-						}
+						var saved = bindings[item];
+						foreach (var property in AnnotationProperties)
+							property.SetValue(item, property.GetValue(saved));
 						tuple.Item1.Add(item);
 					}
 					session.AnnotsByPage[key2] = tuple.Item1;
@@ -20155,10 +20167,8 @@ public sealed partial class MainWindow : Window
 		if (annotSpec != null)
 		{
 			int count = AnnotLayer.Children.Count;
-			DrawSpec(annotSpec);
-			while (AnnotLayer.Children.Count > count)
+			foreach (var item in DrawSpec(annotSpec))
 			{
-				UIElement item = AnnotLayer.Children[count];
 				AnnotLayer.Children.RemoveAt(count);
 				ImageLeaderLayer.Children.Add(item);
 			}
@@ -21090,25 +21100,21 @@ public sealed partial class MainWindow : Window
 				PdfLayerDeletionResult pdfLayerDeletionResult = PdfLayers.Delete(doc, indices, cancellation, progress);
 				cancellation.ThrowIfCancellationRequested();
 				byte[] pdf = SnapshotBytes(doc) ?? throw new IOException(UiText.L("无法序列化图层删除结果。"));
-				HashSet<string> removed = pdfLayerDeletionResult.RemovedAnnotationIds.ToHashSet(StringComparer.Ordinal);
-				foreach (var value in before.Annotations.Values)
+				var annotations = new Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)>(before.Annotations);
+				var dictionary = before.Values.Restore();
+				foreach (var (page, names) in pdfLayerDeletionResult.RemovedByPage)
 				{
-					foreach (AnnotSpec item in DiscussionReplies(value.Members, removed))
-					{
-						removed.Add(item.Id);
-					}
-				}
-				Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = before.Annotations.ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> pair) => pair.Key, (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> pair) => (List: pair.Value.List, pair.Value.Members.Where((AnnotSpec annotation) => !removed.Contains(annotation.Id)).ToList()));
-				Dictionary<int, List<AnnotSpec>> dictionary = JsonSerializer.Deserialize<Dictionary<int, List<AnnotSpec>>>(before.Values, AnnotPdfReader.JsonOptions) ?? throw new IOException(UiText.L("批注快照无效。"));
-				foreach (List<AnnotSpec> value2 in dictionary.Values)
-				{
-					value2.RemoveAll((AnnotSpec annotation) => removed.Contains(annotation.Id));
+					if (!annotations.TryGetValue(page, out var entry)) continue;
+					var removed = new HashSet<string>(names, StringComparer.Ordinal);
+					foreach (var reply in DiscussionReplies(entry.Members, removed)) removed.Add(reply.Id);
+					annotations[page] = (entry.List, entry.Members.Where(a => !removed.Contains(a.Id)).ToList());
+					dictionary[page].RemoveAll(a => removed.Contains(a.Id));
 				}
 				return (frame: before with
 				{
 					Pdf = pdf,
 					Annotations = annotations,
-					Values = JsonSerializer.Serialize(dictionary, AnnotPdfReader.JsonOptions)
+					Values = session.HistoryValues.Capture(dictionary)
 				}, deleted: pdfLayerDeletionResult);
 			}, cancellation);
 		}
@@ -21614,6 +21620,7 @@ public sealed partial class MainWindow : Window
 				select.Unchecked += ChangeSelection;
 				CheckBox visible = new CheckBox
 				{
+					Template = (ControlTemplate)RootGrid.Resources["LayerVisibilityEye"],
 					Content = new TextBlock
 					{
 						Text = layer.Name, FontSize = UiTypography.Compact,
@@ -21945,7 +21952,7 @@ public sealed partial class MainWindow : Window
 		}
 		MainWindow mainWindow = this;
 		int[] layerScope = array.Select((PdfLayer l) => l.Index).ToArray();
-		await mainWindow.ColorProcessAsync(null, null, null, layerScope);
+		await mainWindow.ColorProcessAsync(layerScope: layerScope, layerName: string.Join("、", array.Select(l => l.Name)));
 	}
 
 	private async void LayerExport_Click(object sender, RoutedEventArgs e)
@@ -22581,7 +22588,7 @@ public sealed partial class MainWindow : Window
 			{
 				polyline.Points.Add(new Windows.Foundation.Point(spec.Pts[0].X * k, spec.Pts[0].Y * k));
 			}
-			AnnotLayer.Children.Add(polyline);
+			AppendAnnotationElement(polyline);
 		}
 		DrawMeasurementSegments(AnnotLayer, spec, stroke, thickness);
 		if (spec.Pts.Count == 0)
@@ -22620,7 +22627,7 @@ public sealed partial class MainWindow : Window
 			}
 			pathGeometry.Figures.Add(pathFigure);
 		}
-		AnnotLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+		AppendAnnotationElement(new Microsoft.UI.Xaml.Shapes.Path
 		{
 			Data = pathGeometry,
 			Fill = stroke
@@ -22632,11 +22639,11 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private static void DrawMeasurementSegments(Canvas layer, AnnotSpec spec, Microsoft.UI.Xaml.Media.Brush stroke, double thickness)
+	private void DrawMeasurementSegments(Canvas layer, AnnotSpec spec, Microsoft.UI.Xaml.Media.Brush stroke, double thickness)
 	{
 		foreach (var (start, end) in MeasurementGeometry.DimensionSegments(spec))
 		{
-			layer.Children.Add(new Line
+			AppendAnnotationElement(layer, new Line
 			{
 				X1 = ViewportZoomMath.PtToDip(start.X),
 				Y1 = ViewportZoomMath.PtToDip(start.Y),
@@ -22788,6 +22795,13 @@ public sealed partial class MainWindow : Window
 
 	private async void Scroller_RightTapped(object sender, RightTappedRoutedEventArgs e)
 	{
+		if (PickingTintLayers)
+		{
+			e.Handled = true;
+			if (_pickedTintLayers.Count == 0 && !_pickingLayer) FinishDrawingAndSelect();
+			else RunWindowCommand(CompleteTintPickAsync);
+			return;
+		}
 		if (_pendingLeader != null) { CancelAddLeader(); e.Handled = true; return; }
 		_externalAnnotationOrder = null;
 		if (_doc == null)
@@ -23439,7 +23453,7 @@ public sealed partial class MainWindow : Window
 		};
 		Canvas.SetLeft(fill, ViewportZoomMath.PtToDip(x));
 		Canvas.SetTop(fill, ViewportZoomMath.PtToDip(y));
-		AnnotLayer.Children.Add(fill);
+		AppendAnnotationElement(fill);
 		return true;
 	}
 
@@ -23544,7 +23558,7 @@ public sealed partial class MainWindow : Window
 				};
 				Canvas.SetLeft(image, 0.0);
 				Canvas.SetTop(image, 0.0);
-				AnnotLayer.Children.Add(image);
+				AppendAnnotationElement(image);
 				_multiplyFragmentCount++;
 				_multiplyPixelCount += (long)num18 * (long)num19;
 			}
@@ -23745,7 +23759,7 @@ public sealed partial class MainWindow : Window
 			}
 			Canvas.SetLeft(rectangle, valueOrDefault.X * num - num2);
 			Canvas.SetTop(rectangle, valueOrDefault.Y * num - num2);
-			AnnotLayer.Children.Add(rectangle);
+			AppendAnnotationElement(rectangle);
 			_drawingSnapVisual = rectangle;
 		}
 	}
@@ -23757,7 +23771,7 @@ public sealed partial class MainWindow : Window
 			IsHitTestVisible = false
 		};
 		_multiPointPreview = layer;
-		AnnotLayer.Children.Add(layer);
+		AppendAnnotationElement(layer);
 		if (_polyPts.Count == 0)
 		{
 			return;
@@ -27166,14 +27180,8 @@ public sealed partial class MainWindow : Window
 		PropThickness.ThumbToolTipValueConverter = new ThicknessPresetToolTipConverter();
 		AutomationProperties.SetLabeledBy(PropThickness, PropThicknessLabel);
 		AutomationProperties.SetLabeledBy(PropThicknessBox, PropThicknessLabel);
-		FillColorCombo(PropLineColor);
-		InitGroupProperties();
 		InitStyledLinePropertyGroup();
 		InitTextLineProperties();
-		FillColorCombo(PropFillColor, withNoFill: true);
-		FillColorCombo(PropHatchColor);
-		FillColorCombo(PropTextBackgroundColor, withNoFill: true);
-		FillColorCombo(PropTextFrameColor);
 		PropTextBackgroundColor.Header = UiText.L("文本背景色");
 		PropTextFrameColor.Header = UiText.L("文本外框颜色");
 		InitTextVerticalProperties();
@@ -27314,25 +27322,41 @@ public sealed partial class MainWindow : Window
 		};
 	}
 
+	// Each palette creates dozens of XAML containers. The empty property
+	// panel needs none of them. Populate once, before the first selection.
+	private void EnsureAnnotationPalettes()
+	{
+		if (PropLineColor.Items.Count != 0) return;
+		FillColorCombo(PropLineColor);
+		FillColorCombo(PropFillColor, withNoFill: true);
+		FillColorCombo(PropHatchColor);
+		FillColorCombo(PropTextBackgroundColor, withNoFill: true);
+		FillColorCombo(PropTextFrameColor);
+	}
+
 	private void FillColorCombo(ComboBox cb, bool withNoFill = false)
 	{
+		bool updating = _propUpdating;
 		_propUpdating = true;
-		cb.Items.Clear();
-		if (withNoFill)
+		try
 		{
-			cb.Items.Add(MakeNoFillItem());
+			cb.Items.Clear();
+			if (withNoFill)
+			{
+				cb.Items.Add(MakeNoFillItem());
+			}
+			int[] commonAci = CommonAci;
+			foreach (int num in commonAci)
+			{
+				cb.Items.Add(ColorItem(num, AciPalette.GetRgb(num)));
+			}
+			cb.Items.Add(new ComboBoxItem
+			{
+				Content = UiText.L("选择颜色…（ACI / 真彩色）"),
+				Tag = 33554431u
+			});
 		}
-		int[] commonAci = CommonAci;
-		foreach (int num in commonAci)
-		{
-			cb.Items.Add(ColorItem(num, AciPalette.GetRgb(num)));
-		}
-		cb.Items.Add(new ComboBoxItem
-		{
-			Content = UiText.L("选择颜色…（ACI / 真彩色）"),
-			Tag = 33554431u
-		});
-		_propUpdating = false;
+		finally { _propUpdating = updating; }
 	}
 
 	private static ComboBoxItem MakeNoFillItem()
@@ -27667,13 +27691,11 @@ public sealed partial class MainWindow : Window
 			PropDelete.IsEnabled = !locked;
 			RefreshMeasurementPropertyGroup(HasMultipleAnnotationSelection ? null : selSpec);
 			if (RefreshGroupProperties(selectedAnnotationSet)) return;
+			EnsureAnnotationPalettes();
 			PropTextGroup.Visibility = ((!(selSpec.Type == "text")) ? Visibility.Collapsed : Visibility.Visible);
-			if (PropTextFont.ItemsSource == null)
-			{
-				PropTextFont.ItemsSource = FormattedTextOutlineProvider.InstalledFonts();
-			}
 			if (selSpec.Type == "text")
 			{
+				PropTextFont.ItemsSource ??= FormattedTextOutlineProvider.InstalledFonts();
 				var primary = AnnotationTypeface.Primary(selSpec);
 				PropTextFont.SelectedItem = FormattedTextOutlineProvider.InstalledName(primary.FontFamily);
 				PropTextSize.Value = primary.FontSize;
@@ -27915,7 +27937,6 @@ public sealed partial class MainWindow : Window
 			List<AnnotSpec> list2 = [selSpec];
 			list = list2;
 		}
-		bool groupAppearance = PropGroupAppearance.Visibility == Visibility.Visible;
 		Dictionary<string, StyleSnapshot> before = list.ToDictionary((AnnotSpec a) => a.Id, CaptureStyle);
 		Dictionary<string, StyleSnapshot> after = list.ToDictionary((AnnotSpec a) => a.Id, (AnnotSpec a) => (appliesTo != null && !appliesTo(a)) ? before[a.Id] : StyleForMember(a, before[a.Id], before[a.Id], mutate(before[a.Id])));
 		bool flag = list.Any((AnnotSpec a) => a.Locked) && list.All((AnnotSpec a) =>
@@ -27955,20 +27976,16 @@ public sealed partial class MainWindow : Window
 		{
 			if (session.AnnotsByPage.TryGetValue(page, out List<AnnotSpec> value))
 			{
+				var changed = new List<AnnotSpec>();
+				bool refreshRows = false;
 				foreach (AnnotSpec item in value)
 				{
-					if (values.TryGetValue(item.Id, out var value2))
-					{
-						ApplyStyle(item, value2);
-					}
+					if (!values.TryGetValue(item.Id, out var style)) continue;
+					refreshRows |= item.Locked != style.Locked || item.Note != style.Note || item.Color != style.Color;
+					ApplyStyle(item, style);
+					changed.Add(item);
 				}
-				if (groupAppearance)
-					RefreshMovedAnnotationThumbnail(session, page);
-				if (session == _s)
-				{
-					if (groupAppearance && _facingPages) QueueSpreadRender();
-					QueueStylePresentation();
-				}
+				PresentStyleChanges(session, page, changed, refreshRows);
 			}
 		}
 	}
@@ -28126,25 +28143,6 @@ public sealed partial class MainWindow : Window
 			};
 		}
 		return styleSnapshot;
-	}
-
-	private void QueueStylePresentation()
-	{
-		if (_stylePresentationQueued)
-		{
-			return;
-		}
-		_stylePresentationQueued = true;
-		DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-		{
-			_stylePresentationQueued = false;
-			if (!_shutdownRequested)
-			{
-				RebuildAnnotLayer();
-				ResizeInlineText();
-				RefreshPropPanel();
-			}
-		});
 	}
 
 	private void PropLineColor_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -28355,11 +28353,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (!_propUpdating && _selSpec != null)
 		{
-			bool on = PropFillHighlight.IsChecked == true;
-			ApplyStyleEdit((StyleSnapshot s) => s with
-			{
-				IsFillHighlight = on
-			}, UiText.L("高亮"));
+			ApplyFillHighlight(PropFillHighlight.IsChecked == true);
 		}
 	}
 
@@ -32004,7 +31998,7 @@ public sealed partial class MainWindow : Window
 		UpdatePdfLoadingNotice();
 		CancelPageRenderWork();
 		_wheelSharpRequest = null;
-		_lastWheelPageDraw = null;
+		_lastSharpWheelTime = 0;
 		_zoomDebounce?.Stop();
 		_zoomDebounceFirstMs = 0L;
 		_tileScrollTimer?.Stop();
@@ -32014,8 +32008,17 @@ public sealed partial class MainWindow : Window
 			ResetContinuousDocument();
 		}
 		_snapshotTileComposites.Clear();
+		ReleaseDocumentBackdrop();
 		try
 		{
+			// An outgoing Image can live until XAML has processed its removal.
+			// Drop its surface now, without changing caches used by live tabs.
+			foreach (var image in _sharpVisibleCells.Values)
+				image.Source = null;
+			foreach (var image in _tileImages.Values)
+				image.Source = null;
+			foreach (var image in _staleTiles)
+				image.Source = null;
 			InvalidateSharpPage();
 			TileLayer.Children.Clear();
 			_tileImages.Clear();
@@ -32126,6 +32129,15 @@ public sealed partial class MainWindow : Window
 			viewSession.ContinuousReading = _continuousReading;
 			viewSession.FacingPages = _facingPages;
 			viewSession.UseHandCursor = CursorModeNow == CursorMode.Hand;
+			// A tab can be replaced before its first layout correction. In that case
+			// the ScrollViewer may still describe the previous document.
+			if (_continuousReading && ContinuousPositionPending && _autoFit)
+			{
+				viewSession.HasViewState = false;
+				viewSession.AutoFit = true;
+				viewSession.FitWholePage = _autoFitWholePage;
+				return;
+			}
 			ReadingViewportState readingResizeState = _readingResizeState;
 			if ((object)readingResizeState != null && readingResizeState.Session == viewSession && readingResizeState.Document == viewSession.Doc && readingResizeState.Page == viewSession.CurrentPage)
 			{
@@ -33398,7 +33410,7 @@ public sealed partial class MainWindow : Window
 						}
 						Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = before.Annotations.Where((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew[p.Key], (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => p.Value);
 						Dictionary<int, List<AnnotSpec>> value = session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew[p.Key], (KeyValuePair<int, List<AnnotSpec>> p) => p.Value);
-						return new DocumentHistoryFrame(array, current, session.Rotation, annotations, JsonSerializer.Serialize(value, AnnotPdfReader.JsonOptions), list2);
+						return new DocumentHistoryFrame(array, current, session.Rotation, annotations, session.HistoryValues.Capture(value), list2);
 					}
 					string ExpectedLabel(int old)
 					{
@@ -33950,7 +33962,7 @@ public sealed partial class MainWindow : Window
 					}
 					Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = dictionary.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (List: p.Value, Members: p.Value.ToList()));
 					List<OutlineItem> pendingBookmarks = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument4.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-					return new DocumentHistoryFrame(array2, num2, session.Rotation, annotations, JsonSerializer.Serialize(dictionary, AnnotPdfReader.JsonOptions), pendingBookmarks);
+					return new DocumentHistoryFrame(array2, num2, session.Rotation, annotations, session.HistoryValues.Capture(dictionary), pendingBookmarks);
 				});
 				after = documentHistoryFrame;
 			}
@@ -34444,7 +34456,7 @@ public sealed partial class MainWindow : Window
 					Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = before.Annotations.ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => plan.OldToNew[p.Key], (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => p.Value);
 					Dictionary<int, List<AnnotSpec>> value = session.AnnotsByPage.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => plan.OldToNew[p.Key], (KeyValuePair<int, List<AnnotSpec>> p) => p.Value);
 					List<OutlineItem> pendingBookmarks = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-					return new DocumentHistoryFrame(pdfPageReorderResult.Pdf, afterView.Page, session.Rotation, annotations, JsonSerializer.Serialize(value, AnnotPdfReader.JsonOptions), pendingBookmarks);
+					return new DocumentHistoryFrame(pdfPageReorderResult.Pdf, afterView.Page, session.Rotation, annotations, session.HistoryValues.Capture(value), pendingBookmarks);
 				});
 				after = documentHistoryFrame;
 				editTime = operationClock.Elapsed.TotalMilliseconds - gateWait - beforeSnapshotTime;
@@ -36583,7 +36595,7 @@ public sealed partial class MainWindow : Window
 		};
 		Canvas.SetLeft(image, (num + num19) * num5);
 		Canvas.SetTop(image, (num2 + num20) * num5);
-		AnnotLayer.Children.Add(image);
+		AppendAnnotationElement(image);
 		return true;
 	}
 
@@ -38139,11 +38151,15 @@ public sealed partial class MainWindow : Window
 
 	public MainWindow(string[] args, IReadOnlyList<string>? startupFiles = null, bool deferStartupFiles = false)
 	{
+		ReadingSpeedProbe.Mark("constructor");
 		InitializeComponent();
+		ReadingSpeedProbe.Mark("xaml");
+		_book.ReportHistoryFailure = ReportHistoryNotificationFailure;
 		InitializeFindIme();
 		_homeSearchComposition = new TextInputComposition(HomeSearch);
 		Closed += (_, _) => _homeSearchComposition.Dispose();
 		ApplyProductIconScheme(updateAssociation: true);
+		ReadingSpeedProbe.Mark("icon");
 		SetPanelWidth(_viewerPreferences.PanelWidth);
 		PanelResizeHost.SetCursor(InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast));
 		AppWindow.Closing += OnWindowClosing;
@@ -38305,24 +38321,29 @@ public sealed partial class MainWindow : Window
 		};
 		Scroller.RightTapped += Scroller_RightTapped;
 		SetupSpacePan();
+		ReadingSpeedProbe.Mark("input");
 		InitPropPanel();
+		ReadingSpeedProbe.Mark("properties");
 		InitFileDrop();
 		InitPanels();
+		ReadingSpeedProbe.Mark("panels");
 		InitOcr();
 		InitializeRegionColor();
 		InitializeCommandMenus();
+		ReadingSpeedProbe.Mark("commands");
 		InitializeLinkMenu();
 		InitToolbarManagement();
+		ReadingSpeedProbe.Mark("toolbars");
 		InitializeSnapLineWeightOverride();
 		InitializeCadDrawingAssist();
 		InitializeStatusControls();
 		InitContentEditing();
 		InitializeImageAnnotationButton();
 		InitializeReviewedIcons();
+		ReadingSpeedProbe.Mark("icons");
 		InitializeAutomation(args);
-		UiCommand.Start(() => ApplyAnnotIconsAsync());
-		UiCommand.Start(() => ApplyMeasurementIconsAsync());
-		UiCommand.Start(() => ApplyToolbarCommandIconsAsync());
+		// RootGrid.Loaded applies all three icon sets once the actual theme is known.
+		// Starting them here too creates duplicate SVG loads and stale generations.
 		SyncMeasurementToolbar();
 		RefreshModeUi();
 		RootGrid.ActualThemeChanged += (FrameworkElement _, object _) =>
@@ -38363,6 +38384,7 @@ public sealed partial class MainWindow : Window
 		InitializeClipboardShortcuts();
 		InitializeAnnotationActions();
 		InitializeFormatPainter();
+		ReadingSpeedProbe.Mark("shortcuts");
 		KeyboardAccelerator keyboardAccelerator4 = new KeyboardAccelerator
 		{
 			Key = VirtualKey.Escape
@@ -38497,7 +38519,9 @@ public sealed partial class MainWindow : Window
 			RootGrid.KeyboardAccelerators.Add(keyboardAccelerator5);
 		}
 		InitializeSnapshotOutlineCommands();
+		ReadingSpeedProbe.Mark("snapshotCommands");
 		SetupAccessibility();
+		ReadingSpeedProbe.Mark("accessibility");
 		_pendingStartupFiles = (startupFiles ?? StartupArgs.CollectPdfFiles(args)).ToArray();
 		if (deferStartupFiles)
 		{
@@ -38527,14 +38551,15 @@ public sealed partial class MainWindow : Window
 			DeferBackgroundRaster();
 			long wheelTime = fromWheel ? Environment.TickCount64 : 0;
 			_wheelSharpRequest = null;
+			Windows.Foundation.Point point = anchorViewport ?? new Windows.Foundation.Point(Scroller.ViewportWidth / 2.0, Scroller.ViewportHeight / 2.0);
+			var restoring = PendingContinuousZoomPoint(point);
 			CancelTabViewRestore();
 			double num2 = num / _zoom;
 			_autoFit = false;
-			Windows.Foundation.Point point = anchorViewport ?? new Windows.Foundation.Point(Scroller.ViewportWidth / 2.0, Scroller.ViewportHeight / 2.0);
-			CaptureContinuousZoomAnchor(point);
+			CaptureContinuousZoomAnchor(point, restoring);
 			_anchorOldH = Scroller.HorizontalOffset;
 			_anchorOldV = Scroller.VerticalOffset;
-			Windows.Foundation.Point point2 = Scroller.TransformToVisual(ContentHost).TransformPoint(point);
+			Windows.Foundation.Point point2 = restoring ?? Scroller.TransformToVisual(ContentHost).TransformPoint(point);
 			_anchorContentX = point2.X;
 			_anchorContentY = point2.Y;
 			_anchorX = point.X;
@@ -38545,7 +38570,7 @@ public sealed partial class MainWindow : Window
 			_zoom = num;
 			ApplyGeometry(rebuildAnnotations: false);
 			ScheduleRender(120);
-			if (fromWheel && !_continuousReading && !_facingPages && !_overlayOn)
+			if (fromWheel && !_facingPages && !_overlayOn)
 			{
 				ScheduleWheelSharpPreview(wheelTime);
 			}
@@ -41072,7 +41097,8 @@ public sealed partial class MainWindow : Window
 			{
 				_tabsIntroDone = true;
 				_stTimer?.Stop();
-				await RunZoomLatencyProbeAsync(zoomFixtures);
+				if (ReadingSpeedProbe.Steps != null) await RunReadingSpeedProbeAsync(zoomFixtures);
+				else await RunZoomLatencyProbeAsync(zoomFixtures);
 				return;
 			}
 			string? lifecycleFixtures = Environment.GetEnvironmentVariable("LYPDF_RENDER_LIFECYCLE_FIXTURES");

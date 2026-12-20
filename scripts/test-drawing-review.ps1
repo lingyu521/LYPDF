@@ -24,7 +24,7 @@ function New-ReviewSheet([string]$Name, [int]$First, [bool]$Pair, [bool]$Duplica
         '<< /Type /OCG /Name (Equipment) >>'
     )
     $wall = '/OC /Walls BDC 0 G 2 w 40 40 520 320 re S 160 40 m 160 260 l 560 260 l S 40 145 m 330 145 l 330 40 l S 395 360 m 395 260 l S EMC '
-    $a = $wall + '/OC /Walls BDC 0 g 80 250 80 80 re f EMC /OC /Equip BDC q 1 0 0 1 390 80 cm /Fx Do Q EMC'
+    $a = $wall + '/OC /Walls BDC 0 g 80 250 80 80 re f EMC /OC /Equip BDC q 1 0 0 1 390 80 cm /Fx Do Q EMC /OC /Walls BDC 0 g 505 314 3 4 re f EMC /OC /Equip BDC 0 g 512 314 3 4 re f EMC'
     $b = $wall + '/OC /Equip BDC 0 g 270 170 60 60 re f 415 110 50 35 re f EMC'
     if ($Duplicates) {
         # Both pages inherit every resource. Only content membership identifies the right WALL.

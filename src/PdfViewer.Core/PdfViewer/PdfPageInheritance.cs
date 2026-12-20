@@ -15,7 +15,7 @@ public static class PdfPageInheritance
 
 	internal sealed record PreparedSnapshot(byte[] Pdf, StructureProof Proof);
 
-	private sealed class SnapshotReader
+	internal sealed class SnapshotReader
 	{
 		internal readonly record struct Ref(int Number, int Generation);
 

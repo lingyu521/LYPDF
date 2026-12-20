@@ -101,14 +101,34 @@ public sealed partial class MainWindow
 		return true;
 	}
 
-	private void CaptureContinuousZoomAnchor(Windows.Foundation.Point viewportPoint)
+	// The new tab owns the page layout immediately, but WinUI commits the old
+	// scroll offset asynchronously. Use the new tab's intended page-local point.
+	private Windows.Foundation.Point? PendingContinuousZoomPoint(Windows.Foundation.Point pointer)
+	{
+		if (!_continuousReading || _viewSession == null || _viewSession != _book.Active ||
+			_page < 0 || _page >= _continuousRects.Count ||
+			(_pendingTabRestore != _viewSession && !ContinuousPositionPending))
+			return null;
+		Rect page = _continuousRects[_page];
+		Rect viewport = ReadingViewportRectangle();
+		bool saved = _pendingTabRestore == _viewSession && _viewSession.HasViewState;
+		double x = saved ? _viewSession.ViewCenterX * _zoom : page.Width / 2;
+		double y = saved ? _viewSession.ViewCenterY * _zoom :
+			page.Height < viewport.Height ? page.Height / 2 : viewport.Height / 2 - 16;
+		return new Windows.Foundation.Point(x + pointer.X - viewport.X - viewport.Width / 2,
+			y + pointer.Y - viewport.Y - viewport.Height / 2);
+	}
+
+	private void CaptureContinuousZoomAnchor(Windows.Foundation.Point viewportPoint, Windows.Foundation.Point? restoring = null)
 	{
 		_continuousAnchorPage = -1;
 		if (!_continuousReading || _continuousRects.Count == 0)
 		{
 			return;
 		}
-		Windows.Foundation.Point point = Scroller.TransformToVisual(WorkspaceHost).TransformPoint(viewportPoint);
+		Windows.Foundation.Point point = restoring is { } local
+			? new Windows.Foundation.Point(_continuousRects[_page].X + local.X, _continuousRects[_page].Y + local.Y)
+			: Scroller.TransformToVisual(WorkspaceHost).TransformPoint(viewportPoint);
 		int num = _continuousRects.FindIndex((Rect r) => r.Contains(point));
 		if (num >= 0)
 		{

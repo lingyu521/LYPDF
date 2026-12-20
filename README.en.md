@@ -33,6 +33,8 @@ The beta installer is unsigned. For downloads from any source, check the version
 
 <a name="paddleocr-ly-fine-tuned-edition"></a>
 
+Developer documentation in Chinese · [Product requirements](docs/MASTER.md) · [Status and verification scope](docs/STATUS.md) · [Engineering changes](docs/CHANGELOG.md) · [Build the offline handbook](docs/development/publishing.md)
+
 ## 1 PaddleOCR LY Fine-Tuned Edition
 
 <a name="recognize-shx-lettering-in-cad-drawings"></a>

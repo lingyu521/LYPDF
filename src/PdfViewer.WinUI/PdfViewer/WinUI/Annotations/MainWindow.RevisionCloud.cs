@@ -33,7 +33,7 @@ public sealed partial class MainWindow
 			});
 		var geometry = new PathGeometry();
 		geometry.Figures.Add(figure);
-		AnnotLayer.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+		AppendAnnotationElement(new Microsoft.UI.Xaml.Shapes.Path
 		{
 			Data = geometry,
 			Stroke = new SolidColorBrush(ToColor(annotation.Color)),
@@ -109,7 +109,7 @@ public sealed partial class MainWindow
 		RevisionCloudGeometry.IsCloud(annotation) || annotation is { HasCallout: true, Callout: AnnotationCallout.Cloud };
 
 	private static bool HasShapeFillProperties(AnnotSpec annotation) =>
-		(annotation.Type is "rect" or "ellipse" or "polygon" or "arc") && !RevisionCloudGeometry.IsCloud(annotation);
+		AnnotationStylePolicy.SupportsFill(annotation.Type, RevisionCloudGeometry.IsCloud(annotation));
 
 	private static void ConfigureRevisionCloud(AnnotSpec annotation)
 	{

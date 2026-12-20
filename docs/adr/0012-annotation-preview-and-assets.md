@@ -458,3 +458,22 @@ Windows 11 使用 Revu 20.2.40.33 脚本引擎在测试页生成高亮与普通�
 - 清单统一显示问题描述，按当前语言的标题实测宽度和排序标志预留列宽。侧栏尺寸变化时仍保留最小值。Windows 11 合成样张验收覆盖两种新增工具、原自由绘制与 Ctrl 拖动、引注留白、撤销重做、保存重开及 13 个清单标题。参见[矩形云线及清单验证](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Diagnostics/MainWindow.RectangularCloudProbe.cs)。
 - 内置填充新建默认图案线宽统一为标准档 0.8，包括矩形和多边形。切换图案时保留用户主动选择的自定义档。校准线宽继续用于解读已嵌入的 PDF 图案，不再用于覆盖新建时的标准档。图案线宽与批注轮廓的毫米值相互独立。
 - 回归入口为 [迁移单元测试](../../src/PdfViewer.Tests/AnnotationMigrationTests.cs) 和 [Win11 合成双文档测试](../../scripts/test-annotation-migration.ps1)。
+
+## beta.8 内测 · 保留导入引线的折点和箭头
+
+2026-12-19。原逻辑把 PDF 指定的折点投影到文字框外侧，不满足朝外条件时生成默认长度。附加箭头按离目标最近的框边重新接线。部分 Revu 引线共用折点，还可能有朝内或长度为零的连接段，扁平化会改变路径。通用开口箭头的宽度也不同。
+
+- [读取器](../../src/PdfViewer.Core/PdfViewer/Annotations/BluebeamCalloutInterop.cs)核对六个数值的 CL、附加目标 CLEx 和正常外观内的矢量折线。将每个路径自身的变换作用于坐标，逐支核对框边连接点、折点、目标、箭翼对称性及线端、连接样式。允许 0.02 磅的数值误差。只接纳明确识别的连续实线和开口箭头。遇到其他外观仍按原规则处理，复杂的独立分支仍受原保护约束。
+- [RevuCalloutLayout](../../src/PdfViewer.Core/PdfViewer/Annotations/RevuCalloutLayout.cs) 只保存相对箭头深度、半宽、线端和连接样式。可选字段 ImportedCallout 跟随原有批注 JSON 保存，缺省时省略。原有坐标仍以 Pts 和 CalloutPortPosition 为准，不缓存原始外观流。旧文件无需迁移。旧版可能忽略新字段，重新保存时可能丢失这一提示。
+- [公用几何](../../src/PdfViewer.Core/PdfViewer/Annotations/AnnotationCalloutGeometry.cs)在自动连接时使用记录的折点和共用分支。显式改接其他边后服从新选择。按当前线段方向和箭头比例计算两翼。[写出器](../../src/PdfViewer.Core/PdfViewer/Annotations/AnnotPdfWriter.Callouts.cs)只描画一次共用连接段，沿用已校验的线端和连接样式。保留原有文字和云线绘制逻辑。
+- 没有直接移植整个原始外观。此做法会连同文字、填充与字体资源一起引入，可能覆盖用户刚完成的编辑。没有改变 LYpdfium、图层分配、筛选和事务边界。若发现其他厂商的路径被误识别，收窄识别条件，保留未匹配的原流程。
+
+有关实图核验见[扁平化预检与输出](0026-flatten-selection.md)。
+
+## 2026-12-19 组内文字与轮廓的扁平化
+
+beta.8 本地内测。Revu 的批注外接范围不等于字形基线或描边中心。统一偏移量无法兼顾无边框、不同线宽和页面旋转。沿用原字体和矩阵可以避免用本机字体重新排版。
+
+[组内外观处理](../../src/PdfViewer.Core/PdfViewer/Annotations/RevuGroupFlattening.cs)只处理当前事务副本中已由互通层确认的 Revu 原始组成员。按页、组和成员编号匹配。仅接受单矩形和单次文字绘制的文本框，以及由四段三次曲线围合的椭圆。逐项检查外观、原文、边界和字形范围。在同一文档中重新创建独立的页面对象，沿用字体、文字矩阵和路径。原批注持有的对象不会转交页面。写入失败时丢弃候选副本，避免重复绘制。
+
+已在 LYPDF 改写的成员仍使用当前编辑结果。未识别的外观继续沿用原处理规则。不复制任意源指令，不更改存储格式、引擎或图层策略。若遇到字体子集映射差异、复杂排版或非典型外观变换，需要用实际文件重新核对。相关实测和叠放限制见[扁平化输出](0026-flatten-selection.md)。

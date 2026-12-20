@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PdfViewer.Annotations;
 using PdfViewer.Localization;
+using PdfViewer.Services.Annotations;
 using PdfViewer.WinUI.Dialogs;
 using PdfViewer.WinUI.Sessions;
 
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
 					ShxAction.Clean => external.Count(PdfShxTextLayer.IsHelper),
 					_ => 0
 				};
-				var items = shx ? [] : AnnotationFlattenPlan.Inspect(annotations, external);
+				var items = shx ? [] : AnnotationFlattenPlan.InspectDocument(doc, annotations, external, token);
 				var layers = shx ? [] : PdfLayers.Read(doc).Where(l => l.Name == "LY-Marks").ToList();
 				if (layers.Count > 1 || layers.Any(l => l.Locked))
 					throw new InvalidOperationException(FlatText("LY-Marks 图层重名或已锁定", "Duplicate or locked LY-Marks layer"));
@@ -122,7 +123,7 @@ public sealed partial class MainWindow
 			if (await DialogHost.ShowAsync(dialog, RootGrid) != ContentDialogResult.Primary || file.Helpers == 0) return;
 			TxtStatus.Text = convert ? FlatText("正在写入 SHX 隐藏文字…", "Writing hidden SHX text…")
 				: FlatText("正在清理 SHX 辅助批注…", "Removing SHX comments…");
-			await PrepareFlattenAsync(file, [], null, null, default);
+			await PrepareFlattenAsync(file, null, null, null, default);
 			if (await PersistAndReloadAsync(title, file.Source))
 				TxtStatus.Text = convert
 					? FlatText($"已将 {file.Helpers} 条 SHX 辅助批注转换为隐藏文字。", $"Converted {file.Helpers} SHX comments to hidden text.")
@@ -143,10 +144,12 @@ public sealed partial class MainWindow
 	}
 
 	// Only session saves are staged. Independent copies never enter the tab book or its undo history.
-	private async Task PrepareFlattenAsync(FlattenFile file, FlattenItem[] selection, string? output,
+	private async Task PrepareFlattenAsync(FlattenFile file, FlattenSelection? selection, string? output,
 		IProgress<int>? progress, CancellationToken token)
 	{
-		if (selection.Length == 0 && file.Helpers == 0) throw FlattenSourceChanged();
+		if (file.Shx == ShxAction.None
+			? selection == null || !selection.IsFor(file.Items) || selection.Selected.IsEmpty
+			: selection != null || file.Helpers == 0) throw FlattenSourceChanged();
 		bool inPlace = output == null;
 		await _gate.WaitAsync(token);
 		PdfDocument? work = null;
@@ -158,8 +161,7 @@ public sealed partial class MainWindow
 			if (!work.AllowsEditRecovery || work.PageCount != file.Pages || file.Session == null &&
 				(work.GetOriginalSha256() != file.Hash || (AssemblyMergeDestination.ExistingIdentity(file.Path) ?? file.Path) != file.Identity))
 				throw FlattenSourceChanged();
-			var removed = selection.GroupBy(a => a.Page).ToDictionary(g => g.Key,
-				g => g.SelectMany(a => a.Members.Concat(a.Replies)).ToHashSet(StringComparer.Ordinal));
+			Dictionary<int, HashSet<string>> removed = [];
 			PdfShxTextLayer? conversion = null;
 			var before = inPlace ? CaptureDocumentHistoryFrame(file.Session!, SaveFlattenBytes(work)) : null;
 			await Task.Run(() =>
@@ -169,7 +171,7 @@ public sealed partial class MainWindow
 				else if (file.Shx == ShxAction.Clean)
 					RemoveShxHelpers(work, file.Helpers, token);
 				else
-					BurnFlattenSelection(work, selection, removed, progress, token);
+					removed = BurnFlattenSelection(work, selection!, progress, token);
 			}, token);
 			token.ThrowIfCancellationRequested();
 			CheckFlattenSource(file, inPlace);
@@ -221,37 +223,73 @@ public sealed partial class MainWindow
 		}
 	}
 
-	private void BurnFlattenSelection(PdfDocument doc, FlattenItem[] selection,
-		Dictionary<int, HashSet<string>> removed, IProgress<int>? progress, CancellationToken token)
+	private static bool RegenerateFlattenText(PdfDocument doc, int pageIndex, nint page, AnnotSpec mark)
 	{
+		if (!mark.HasCallout || !mark.WrapText || !mark.TextFrame)
+			return RegenerateText(mark, keepFrameSize: true);
+
+		var lines = new List<FormattedTextOutlineProvider.LinePlacement>();
+		var outline = FormattedTextOutlineProvider.Get(mark, lines);
+		if (outline == null || mark.Pts.Count == 0) return false;
+		// Translate the regenerated text in frame coordinates before rotation.
+		double offset = lines.Count == 0 ? 0 : RevuCalloutBaseline.Offset(doc, pageIndex, page, mark,
+			lines.Select(l => l.Start).ToArray(), lines[0].Baseline, outline.Polys);
+		SetTextFrameDimensions(mark, outline.MaxX, outline.MaxY, TextFrameDimensions(mark));
+		mark.TextOutline = TextContours(mark, outline, offset);
+		return true;
+	}
+
+	private Dictionary<int, HashSet<string>> BurnFlattenSelection(PdfDocument doc, FlattenSelection selection,
+		IProgress<int>? progress, CancellationToken token)
+	{
+		token.ThrowIfCancellationRequested();
 		var all = AnnotPdfReader.Read(doc);
+		var fills = new Dictionary<(int Page, string Id), FlattenPath>();
+		var current = AnnotationFlattenPlan.InspectDocument(doc, all, doc.ReadExternalAnnotations(token), token, fills);
+		if (!selection.TryResolve(current, out var removed)) throw FlattenSourceChanged();
+		var paths = selection.ResolvePaths(current).ToLookup(p => p.Page);
 		var before = AnnotationSaveState.Capture(all);
 		var keep = new Dictionary<int, List<AnnotSpec>>(all);
 		foreach (var (i, ids) in removed.OrderBy(p => p.Key))
 		{
 			token.ThrowIfCancellationRequested();
 			progress?.Report(i + 1);
-			if (!all.TryGetValue(i, out var marks) || marks.Count(a => ids.Contains(a.Id)) != ids.Count) throw FlattenSourceChanged();
+			var marks = all.GetValueOrDefault(i) ?? [];
+			var ordered = paths[i].ToArray();
+			foreach (var path in ordered)
+				if (!ids.Remove(path.Id)) throw FlattenSourceChanged();
+			if (marks.Count(a => ids.Contains(a.Id)) != ids.Count) throw FlattenSourceChanged();
 			var draw = marks.Where(a => ids.Contains(a.Id) && a.Type != "reply").ToArray();
-			if (draw.Length != selection.Where(a => a.Page == i).Sum(a => a.Members.Length) ||
-				marks.Any(a => ids.Contains(a.Id) && (a.Locked || a.PageMeasurementScale != null))) throw FlattenSourceChanged();
+			if (marks.Any(a => ids.Contains(a.Id) && (a.Locked || a.PageMeasurementScale != null))) throw FlattenSourceChanged();
 			var (width, height) = doc.GetMediaBox(i);
 			var page = PdfiumNative.FPDF_LoadPage(doc.DocPtr, i);
 			if (page == 0) throw FlattenSourceChanged();
 			try
 			{
+				var originals = RevuGroupFlattening.FindOriginals(doc, i, page, draw);
+				int next = 0;
 				foreach (var mark in draw)
 				{
 					token.ThrowIfCancellationRequested();
+					while (next < ordered.Length && ordered[next].Precedes(mark))
+						ordered[next++].Insert(doc.DocPtr, page);
+					if (fills.TryGetValue((i, mark.Id), out var fill))
+					{
+						fill.Insert(doc.DocPtr, page);
+						continue;
+					}
+					if (originals.TryGetValue(mark.Id, out int index) &&
+						RevuGroupFlattening.TryInsert(doc.DocPtr, page, index, mark)) continue;
 					// Revu can supply a FreeText box without the reader's cached glyph outlines.
 					// Regenerate only on the private snapshot, preserving the recorded frame.
 					if (mark.Type == "text" && mark.RasterBgra == null && mark.TextOutline is not { Count: > 0 } &&
-						!string.IsNullOrWhiteSpace(mark.Text) && !RegenerateText(mark, keepFrameSize: true))
+						!string.IsNullOrWhiteSpace(mark.Text) && !RegenerateFlattenText(doc, i, page, mark))
 						throw new IOException(FlatText($"第 {i+1} 页文字轮廓生成失败，已保留原件。", $"Cannot draw text on page {i+1}. Original preserved."));
 					if (mark.Measurement != null) PrepareMeasurementLabel(mark);
 					if (!FlattenAnnotation(page, doc.DocPtr, mark, width, height, 0))
 						throw new IOException(FlatText($"第 {i+1} 页写入失败，已保留整份文件。", $"Could not flatten page {i+1}. File unchanged."));
 				}
+				while (next < ordered.Length) ordered[next++].Insert(doc.DocPtr, page);
 				if (PdfiumNative.FPDFPage_GenerateContent(page) == 0)
 					throw new IOException(UiText.LF($"第 {i + 1} 页内容生成失败，未删除源注释。"));
 			}
@@ -262,5 +300,12 @@ public sealed partial class MainWindow
 		token.ThrowIfCancellationRequested();
 		var delta = before.Apply(doc, AnnotationSaveState.Capture(keep), keep);
 		if (delta.Removed != removed.Values.Sum(ids => ids.Count)) throw FlattenSourceChanged();
+		// Managed edits may renumber slots. Re-identify native paths by page, unique name and appearance.
+		foreach (var group in paths)
+		{
+			token.ThrowIfCancellationRequested();
+			FlattenPath.RemoveDrawn(doc, group.Key, group.ToArray());
+		}
+		return removed;
 	}
 }

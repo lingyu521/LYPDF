@@ -520,25 +520,20 @@ public sealed partial class MainWindow
 				Restore();
 			}
 		});
-		Microsoft.UI.Dispatching.DispatcherQueueTimer settle = DispatcherQueue.CreateTimer();
-		settle.Interval = TimeSpan.FromMilliseconds(32L);
-		int remaining = 2;
-		settle.Tick += (Microsoft.UI.Dispatching.DispatcherQueueTimer _, object _) =>
+		// Keep the two layout passes finite. A stopped WinRT timer can still
+		// retain its Tick handler, the bookmark rows and the closed session.
+		_ = ObserveReaderWorkAsync(SettleAsync(), "BOOKMARK-RESTORE");
+		async Task SettleAsync()
 		{
-			if (_shutdownRequested || generation != _bookmarkRefreshGeneration || inputGeneration != _bookmarkViewportInputGeneration || session != _s)
+			for (int pass = 0; pass < 2; pass++)
 			{
-				settle.Stop();
-			}
-			else
-			{
+				await Task.Delay(32);
+				if (_shutdownRequested || generation != _bookmarkRefreshGeneration ||
+					inputGeneration != _bookmarkViewportInputGeneration || session != _s)
+					return;
 				Restore();
-				if (--remaining == 0)
-				{
-					settle.Stop();
-				}
 			}
-		};
-		settle.Start();
+		}
 		void Restore()
 		{
 			if (!_shutdownRequested && generation == _bookmarkRefreshGeneration && session == _s)

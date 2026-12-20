@@ -309,7 +309,7 @@ public static class AnnotPdfReader
 				var appearance = doc.GetAnnotationAppearanceUsage(i, num);
 				double pageHeight = doc.GetMediaBox(i).Height;
 				List<AnnotSpec> list = new List<AnnotSpec>();
-				var ids = new HashSet<string>(StringComparer.Ordinal);
+				var ids = new Dictionary<string, AnnotSpec>(StringComparer.Ordinal);
 				for (int j = 0; j < PdfiumNative.FPDFPage_GetAnnotCount(num); j++)
 				{
 					if (appearance.Native.Contains(j) || appearance.SharedShapeParts.Contains(j))
@@ -324,6 +324,9 @@ public static class AnnotPdfReader
 						AnnotSpec? spec = ReadOwnedAnnotation(num2, assets);
 						if (appearance.Images.TryGetValue(j, out var image))
 							spec = image.Create(num2, pageHeight);
+						else if (appearance.RevisedGroupOvals.Contains(j))
+							spec = RevuMarkupInterop.ReadRevisedOval(num2, pageHeight, spec?.GroupId)
+								?? throw new IOException("The revised label changed during loading.");
 						else if (appearance.DirectMarkups.TryGetValue(j, out string? group))
 						{
 							spec = PdfDocument.ReadAdoptableMarkup(num2, pageHeight, inGroup: group != null)
@@ -334,9 +337,11 @@ public static class AnnotPdfReader
 							spec = AnnotationAppearanceInterop.ReadSharedShape(num, num2, partIndex, pageHeight, spec);
 						else if (appearance.SharedHatches.Contains(j))
 							spec = BluebeamHatchInterop.Read(num2, pageHeight, spec);
-						if (spec != null && ids.Add(spec.Id))
+						if (spec != null)
 						{
-							list.Add(spec);
+							spec.SourceSlot = j;
+							if (ids.TryAdd(spec.Id, spec)) list.Add(spec);
+							else ids[spec.Id].AmbiguousSourceId = true;
 						}
 					}
 					finally

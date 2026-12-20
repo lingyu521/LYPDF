@@ -379,7 +379,7 @@ public sealed partial class MainWindow
 		if (sector && !composed && PdfContentOps.A(spec.FillColor) > 0)
 			stroke.Fill = new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(spec.FillColor,
 				Math.Clamp(spec.FillOpacity, 0, 1) * PdfContentOps.A(spec.FillColor) / 255.0)));
-		AnnotLayer.Children.Add(stroke);
+		AppendAnnotationElement(stroke);
 		if (hatch && !composed)
 		{
 			var boundary = ArcSelectionPath(spec);
@@ -388,7 +388,7 @@ public sealed partial class MainWindow
 			double width = ViewportZoomMath.PtToDip(boundary.Max(p => p.X)) - left;
 			double height = ViewportZoomMath.PtToDip(boundary.Max(p => p.Y)) - top;
 			AddHatch(spec, left, top, width, height, opacity * Math.Clamp(spec.FillOpacity, 0, 1), ellipse: false);
-			AnnotLayer.Children.Add(CurveStroke(curves, spec, opacity, true, arc.Center));
+			AppendAnnotationElement(CurveStroke(curves, spec, opacity, true, arc.Center));
 		}
 	}
 
@@ -494,7 +494,7 @@ public sealed partial class MainWindow
 		for (int i = (int)ArcEditHandle.TopLeft; i <= (int)ArcEditHandle.BottomLeft; i++)
 			frame.Points.Add(CalloutDip(points[i]));
 		StyleAnnotationSelectionFrame(frame, scale);
-		AnnotLayer.Children.Add(frame);
+		AppendAnnotationElement(frame);
 
 		var stroke = new SolidColorBrush(Colors.DodgerBlue);
 		var fill = new SolidColorBrush(Colors.White);
@@ -542,7 +542,7 @@ public sealed partial class MainWindow
 	{
 		var from = CalloutDip(anchor);
 		var to = CalloutDip(point);
-		AnnotLayer.Children.Add(new Line
+		AppendAnnotationElement(new Line
 		{
 			X1 = from.X, Y1 = from.Y, X2 = to.X, Y2 = to.Y, Stroke = stroke, StrokeThickness = scale,
 			StrokeDashArray = new DoubleCollection { 2.5, 2.5 }, Opacity = .75,
@@ -550,7 +550,7 @@ public sealed partial class MainWindow
 		});
 	}
 
-	private static void DrawCurveGrip(Canvas layer, PdfPoint at, double size, Brush stroke, Brush fill, bool boxed)
+	private void DrawCurveGrip(Canvas layer, PdfPoint at, double size, Brush stroke, Brush fill, bool boxed)
 	{
 		Shape grip = boxed ? new Rectangle() : new Ellipse();
 		grip.Width = grip.Height = size;
@@ -562,6 +562,6 @@ public sealed partial class MainWindow
 		var point = CalloutDip(at);
 		Canvas.SetLeft(grip, point.X - size / 2);
 		Canvas.SetTop(grip, point.Y - size / 2);
-		layer.Children.Add(grip);
+		AppendAnnotationElement(layer, grip);
 	}
 }

@@ -125,8 +125,21 @@ public sealed partial class MainWindow
 				RefreshAnnotationRows();
 				if (_page != page || document.ContentVersion != version || CursorModeNow != CursorMode.Select)
 					return;
-				_ = ObserveReaderWorkAsync(EnsureTextSnapshotAsync(background: true), "FIRST-PAGE-TEXT");
-				_ = EnsureEmbeddedImageIndexAsync();
+				_ = ObserveReaderWorkAsync(WarmSelectionAsync(), "FIRST-PAGE-SELECTION");
+
+				async Task WarmSelectionAsync()
+				{
+					bool Current() => !_shutdownRequested && _viewSession == session && _doc == document &&
+						!document.IsDisposed && _page == page && document.ContentVersion == version &&
+						CursorModeNow == CursorMode.Select;
+					// Only speculative discovery yields. Clicks and tool requests bypass
+					// this wait and populate the same caches on demand.
+					while (Current() && BackgroundRasterDeferred) await Task.Delay(40);
+					if (!Current()) return;
+					await EnsureTextSnapshotAsync(background: true);
+					while (Current() && BackgroundRasterDeferred) await Task.Delay(40);
+					if (Current()) await EnsureEmbeddedImageIndexAsync();
+				}
 			});
 		}
 	}

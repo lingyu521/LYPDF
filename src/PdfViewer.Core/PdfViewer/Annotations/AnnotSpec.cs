@@ -6,6 +6,12 @@ namespace PdfViewer.Annotations;
 
 public sealed class AnnotSpec
 {
+	// Runtime-only flag for two editable source objects with an indistinguishable page-local name.
+	internal bool AmbiguousSourceId { get; set; }
+
+	// Read-only provenance for interleaving original appearances on a private flatten snapshot.
+	internal int SourceSlot { get; set; } = -1;
+
 	public bool IsImageAnnotation { get; set; }
 
 	public string Id { get; set; } = Guid.NewGuid().ToString();
@@ -199,6 +205,9 @@ public sealed class AnnotSpec
 
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public RevuTextLayout? ImportedLayout { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public RevuCalloutLayout? ImportedCallout { get; set; }
 
 	[JsonIgnore]
 	public bool WrapText => TextWrapLineScale is >= 0.5 and <= 4 && TextBoxMinWidth is > 4 and <= 100000;

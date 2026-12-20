@@ -9,6 +9,34 @@ namespace PdfViewer.Tests;
 
 public class TextAnnotationGeometryTests
 {
+    [Theory]
+    [InlineData("1 0 0 1 0 0", "A42", "A42", "B")]
+    [InlineData("0 1 -1 0 0 0", @"\0003\0001\0004\0000", "3140", "f")]
+    [InlineData("-1 0 0 -1 0 0", @"A\(2\)", "A(2)", "B")]
+    public void GroupLabelRequiresOneMatchingLiteralAndNoOtherPainting(string matrix, string literal, string text, string op)
+    {
+        var ap = $@"q {matrix} cm 1 1 1 rg 0 0 0 RG 1 w 10 10 40 18 re {op}
+            BT 0 0 0 rg /Label-1 12 Tf 1 0 0 1 12 14 Tm ({literal}) Tj ET Q ";
+        Assert.True(RevuGroupFlattening.Matches(ap, text));
+        Assert.False(RevuGroupFlattening.Matches(ap, text + "x"));
+        Assert.False(RevuGroupFlattening.Matches(ap, text + "\n"));
+        Assert.False(RevuGroupFlattening.Matches(ap + " /Other Do", text));
+        Assert.False(RevuGroupFlattening.Matches(ap.Replace("BT", "/GS gs BT"), text));
+        Assert.False(RevuGroupFlattening.Matches(ap.Replace("ET", "(X) Tj ET"), text));
+        Assert.False(RevuGroupFlattening.Matches(ap, null));
+    }
+
+    [Fact]
+    public void GroupOvalRequiresOneClosedFourCurvePath()
+    {
+        const string ap = @"0 0 0 RG 2.9 w 1 1 1 rg 10 0 m 16 0 20 4 20 10 c 20 16 16 20 10 20 c
+            4 20 0 16 0 10 c 0 4 4 0 10 0 c h B";
+        Assert.True(RevuGroupFlattening.Matches(ap, null));
+        Assert.False(RevuGroupFlattening.Matches(ap.Replace("h B", "S"), null));
+        Assert.False(RevuGroupFlattening.Matches("0 0 30 30 re W n " + ap, null));
+        Assert.False(RevuGroupFlattening.Matches(ap, "42"));
+    }
+
     [Fact]
     public void ImportedSoftBreaksPreserveParagraphsAndInvalidateOnReflow()
     {
@@ -191,6 +219,85 @@ public class TextAnnotationGeometryTests
         AssertPoint(leader[0].Offset(20, 10), moved[0]);
         AssertPoint(leader[1].Offset(20, 10), moved[1]);
         AssertPoint(leader[2], moved[2]);
+    }
+
+    private static AnnotSpec SharedCallout() => new()
+    {
+        Type = "text", Callout = AnnotationCallout.Arrow, TextBoxWidth = 100, TextBoxHeight = 30,
+        Pts = [new(200, 210), new(300, 240), new(222, 225), new(322, 225), new(280, 480)],
+        CalloutPortPosition = new(0, .5), ExtraLeaderCount = 1, Arrow = ArrowStyles.Hollow,
+        Thickness = 2, CalloutArrowScale = 2, ImportedCallout = new(7.8, 4.5, 0, 0)
+    };
+
+    [Fact]
+    public void ImportedInwardBendAndFarBranchKeepOneLandingAfterRoundTrip()
+    {
+        var spec = JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(SharedCallout()))!;
+        var lines = AnnotationCalloutGeometry.Leaders(spec).ToArray();
+        Assert.Equal(2, lines.Length);
+        Assert.All(lines, line =>
+        {
+            AssertPoint(new(200, 225), line[0]);
+            AssertPoint(new(222, 225), line[1]);
+        });
+        AssertPoint(new(322, 225), lines[0][2]);
+        AssertPoint(new(280, 480), lines[1][2]);
+        AssertPoint(lines[0][1], AnnotationCalloutGeometry.Controls(spec)[0]);
+        AnnotationCalloutGeometry.MoveTextFrame(spec, 10, -12);
+        var moved = AnnotationCalloutGeometry.Leaders(spec).ToArray();
+        for (int i = 0; i < 2; i++)
+        {
+            AssertPoint(new(210, 213), moved[i][0]);
+            AssertPoint(new(232, 213), moved[i][1]);
+            AssertPoint(lines[i][2], moved[i][2]);
+        }
+    }
+
+    [Fact]
+    public void ImportedOpenArrowUsesMeasuredWingsAlongCurrentDirection()
+    {
+        var spec = SharedCallout();
+        var wing = AnnotationCalloutGeometry.Arrow(spec, AnnotationCalloutGeometry.Leader(spec));
+        AssertPoint(new(306.4, 234), wing[0]);
+        AssertPoint(new(322, 225), wing[1]);
+        AssertPoint(new(306.4, 216), wing[2]);
+        spec.CalloutArrowScale = 1;
+        spec.Pts[3] = new(222, 325);
+        var turned = AnnotationCalloutGeometry.Arrow(spec, AnnotationCalloutGeometry.Leader(spec));
+        AssertPoint(new(217.5, 317.2), turned[0]);
+        AssertPoint(new(222, 325), turned[1]);
+        AssertPoint(new(226.5, 317.2), turned[2]);
+    }
+
+    [Fact]
+    public void ImportedZeroLengthLandingDoesNotGrowAndExplicitAttachmentWins()
+    {
+        var spec = SharedCallout();
+        spec.Pts[2] = new(200, 225);
+        AssertPoint(spec.Pts[2], AnnotationCalloutGeometry.Leader(spec)[1]);
+        Assert.True(AnnotationCalloutGeometry.RemoveLeader(spec, 0));
+        var branch = Assert.Single(AnnotationCalloutGeometry.Leaders(spec));
+        AssertPoint(spec.Pts[2], branch[1]);
+        AssertPoint(new(280, 480), branch[2]);
+        Assert.True(AnnotationCalloutGeometry.RemoveLeader(spec, 0));
+        Assert.True(AnnotationCalloutGeometry.AddLeader(spec, new(400, 225)));
+        AnnotationCalloutGeometry.SetAttachment(spec, CalloutAttachment.Right, 30);
+        Assert.False(AnnotationCalloutGeometry.UsesSharedLanding(spec));
+        AssertPoint(new(330, 225), AnnotationCalloutGeometry.Leader(spec)[1]);
+    }
+
+    [Fact]
+    public void UnverifiedAndInvalidLeaderHintsKeepAutomaticRouting()
+    {
+        var spec = SharedCallout();
+        spec.ImportedCallout = null;
+        var ordinary = AnnotationCalloutGeometry.Leaders(spec).ToArray();
+        Assert.NotEqual(ordinary[0][0], ordinary[1][0]);
+        Assert.DoesNotContain("ImportedCallout", JsonSerializer.Serialize(spec));
+        spec.ImportedCallout = new(0, 4, -1, 1);
+        Assert.False(AnnotationCalloutGeometry.UsesSharedLanding(spec));
+        Assert.Equal(ordinary[0], AnnotationCalloutGeometry.Leader(spec));
+        Assert.Equal(ordinary[1], AnnotationCalloutGeometry.Leaders(spec).Last());
     }
 
     [Fact]

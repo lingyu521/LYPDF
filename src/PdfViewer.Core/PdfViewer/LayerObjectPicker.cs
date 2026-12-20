@@ -13,55 +13,75 @@ public sealed record LayerObjectHit(PdfLayer Layer, int[] Membership, bool Locke
 public static class LayerObjectPicker
 {
 	public static LayerObjectHit? Pick(PdfDocument doc, int pageIndex, PdfPoint point, double tolerance,
-		IReadOnlyList<PdfLayer> layers, CancellationToken token = default)
+		IReadOnlyList<PdfLayer> layers, CancellationToken token = default) =>
+		Find(doc, pageIndex, point, tolerance, layers, firstOnly: true, token).FirstOrDefault();
+
+	public static IReadOnlyList<LayerObjectHit> PickAll(PdfDocument doc, int pageIndex, PdfPoint point, double radius,
+		IReadOnlyList<PdfLayer> layers, CancellationToken token = default) =>
+		Find(doc, pageIndex, point, radius, layers, firstOnly: false, token);
+
+	private static IReadOnlyList<LayerObjectHit> Find(PdfDocument doc, int pageIndex, PdfPoint point, double tolerance,
+		IReadOnlyList<PdfLayer> layers, bool firstOnly, CancellationToken token)
 	{
-		if (layers.Count == 0 || !double.IsFinite(point.X + point.Y + tolerance) || tolerance <= 0) return null;
+		if (layers.Count == 0 || !double.IsFinite(point.X + point.Y + tolerance) || tolerance <= 0) return [];
 		var box = doc.GetVisibleBox(pageIndex);
-		if (point.X < 0 || point.Y < 0 || point.X > box.Width || point.Y > box.Height) return null;
+		if (point.X < 0 || point.Y < 0 || point.X > box.Width || point.Y > box.Height) return [];
 		var target = box.ToPdf(point);
 		var geometry = new ColorProcessingEngine(doc);
 		var indices = layers.Select(x => x.Index).ToArray();
-		var page = doc.AcquirePage(pageIndex);
-		if (page == 0) return null;
-		// Prefer exact hits to a nearby line above them in painting order.
-		foreach (double r in new[] { Math.Min(.12, tolerance), tolerance })
+		// The thin-line display document does not own the OCG dictionaries.
+		bool temporary = doc.DisableLineWeights;
+		var page = temporary ? doc.OpenPage(pageIndex) : doc.AcquirePage(pageIndex);
+		if (page == 0) return [];
+		var hits = new Dictionary<int, LayerObjectHit>();
+		try
 		{
-			var region = new PdfRect(target.X-r, target.Y-r, 2*r, 2*r);
-			for (int i = PdfiumNative.FPDFPage_CountObjects(page) - 1; i >= 0; --i)
+			// Hide/isolate retain their exact-hit preference. Tint visits every
+			// painted object touching the entire visible pick box in a single pass.
+			double[] passes = firstOnly ? [Math.Min(.12, tolerance), tolerance] : [tolerance];
+			foreach (double r in passes)
 			{
-				token.ThrowIfCancellationRequested();
-				if (Visit(PdfiumNative.FPDFPage_GetObject(page,i),Matrix3x2.Identity,[],0,region) is { } hit)
-					return hit;
+				var region = new PdfRect(target.X-r, target.Y-r, 2*r, 2*r);
+				for (int i = PdfiumNative.FPDFPage_CountObjects(page) - 1; i >= 0; --i)
+				{
+					token.ThrowIfCancellationRequested();
+					if (Visit(PdfiumNative.FPDFPage_GetObject(page,i),Matrix3x2.Identity,[],0,region)) break;
+				}
+				if (hits.Count != 0) break;
 			}
+			return hits.Values.ToArray();
 		}
-		return null;
+		finally { if (temporary) doc.ClosePage(page); }
 
-		LayerObjectHit? Visit(nint obj, Matrix3x2 parent, PdfLayer[] inherited, int depth, PdfRect region)
+		bool Visit(nint obj, Matrix3x2 parent, PdfLayer[] inherited, int depth, PdfRect region)
 		{
 			if (obj == 0 || depth > 32 || PdfiumNative.FPDFPageObj_GetIsActive(obj, out var active) != 0 && active == 0)
-				return null;
-			if (!geometry.TouchesRegion(obj,parent,region)) return null;
+				return false;
+			if (!geometry.TouchesRegion(obj,parent,region)) return false;
 			var membership = inherited;
 			if (PdfLayers.Matches(doc, obj, indices))
 			{
 				var own = layers.Where(l => PdfLayers.Matches(doc,obj,[l.Index])).ToArray();
-				if (own.Any(l => !l.Visible)) return null;
+				if (own.Any(l => !l.Visible)) return false;
 				membership = [..inherited, ..own];
 			}
 			if (PdfiumNative.FPDFPageObj_GetType(obj) == 5)
 			{
-				if (PdfiumNative.FPDFPageObj_GetMatrix(obj,out var matrix) == 0) return null;
+				if (PdfiumNative.FPDFPageObj_GetMatrix(obj,out var matrix) == 0) return false;
 				var transform = new Matrix3x2(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f) * parent;
 				for (int j = PdfiumNative.FPDFFormObj_CountObjects(obj) - 1; j >= 0; --j)
 				{
 					token.ThrowIfCancellationRequested();
-					if (Visit(PdfiumNative.FPDFFormObj_GetObject(obj,(ulong)j),transform,membership,depth+1,region) is { } hit)
-						return hit;
+					if (Visit(PdfiumNative.FPDFFormObj_GetObject(obj,(ulong)j),transform,membership,depth+1,region)) return true;
 				}
-				return null;
+				return false;
 			}
-			return membership.Length == 0 ? null : new LayerObjectHit(membership[^1],
-				membership.Select(x => x.Index).Distinct().ToArray(), membership.Any(x => x.Locked));
+			if (membership.Length == 0) return false;
+			var layer = membership[^1];
+			if (!hits.TryGetValue(layer.Index, out var prior) || prior.Locked)
+				hits[layer.Index] = new LayerObjectHit(layer, membership.Select(x => x.Index).Distinct().ToArray(),
+					membership.Any(x => x.Locked));
+			return firstOnly;
 		}
 	}
 

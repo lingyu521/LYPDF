@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using PdfViewer.WinUI.Sessions;
+using PdfViewer.Annotations;
 using Windows.Foundation;
 
 namespace PdfViewer.WinUI;
@@ -26,6 +27,31 @@ public sealed partial class MainWindow
 			TabSession session = _s;
 			var sourcePath = session.FilePath!;
 			string originalHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(sourcePath)));
+			string? historySample = Environment.GetEnvironmentVariable("LYPDF_HISTORY_SAMPLE");
+			void VerifyHistory(bool firstOn)
+			{
+				var first = session.AnnotsByPage[0].Single();
+				var second = session.AnnotsByPage[1].Single();
+				RegionCheck(first.Id == "item" && second.Id == (historySample == "distinct" ? "other" : "item")
+					&& first.Pts[0].X == 12 && second.Pts[0].X == 27 &&
+					first.IsFillHighlight == firstOn && second.IsFillHighlight, "page-local history values");
+			}
+			if (historySample != null)
+			{
+				VerifyHistory(true);
+				int layer;
+				using (await PdfiumGate.EnterAsync())
+					layer = PdfLayers.Read(_doc).Single(l => l.Name == "First").Index;
+				await DeleteLayerContentAsync(session, _doc, _doc.ContentVersion, [layer], default);
+				RegionCheck(session.AnnotsByPage[0].Count == 0 && session.AnnotsByPage[1].Single().Pts[0].X == 27,
+					"layer deletion leaves same-named markup on the other page");
+				await session.Undo.UndoAsync();
+				VerifyHistory(true);
+				SelectAnnot(session.AnnotsByPage[0].Single());
+				PropFillHighlight.IsChecked = false;
+				VerifyHistory(false);
+				SelectAnnot(null);
+			}
 			var initial = await ReadPageAsync(0);
 			RegionCheck(initial.Length == 3, "existing links include URI, named destination and custom action");
 			RegionCheck(initial[0].Target.Address == "https://example.org/original" &&
@@ -61,6 +87,20 @@ public sealed partial class MainWindow
 				Math.Abs(withNew[^1].Area.X - 145) < .2 && Math.Abs(withNew[^1].Area.Y - 75) < .2 &&
 				Math.Abs(withNew[^1].Area.Width - 48) < .2 && Math.Abs(withNew[^1].Area.Height - 22) < .2,
 				"new Link annotation resolves and writes rectangle in cropped rotated coordinates");
+
+			if (historySample != null)
+			{
+				VerifyHistory(false);
+				var first = session.AnnotsByPage[0].Single();
+				await session.Undo.UndoAsync();
+				VerifyHistory(false);
+				await session.Undo.UndoAsync();
+				VerifyHistory(true);
+				await session.Undo.RedoAsync();
+				await session.Undo.RedoAsync();
+				VerifyHistory(false);
+				RegionCheck(ReferenceEquals(first, session.AnnotsByPage[0].Single()), "restored original object reference");
+			}
 
 			using (await PdfiumGate.EnterAsync())
 			{
@@ -133,6 +173,12 @@ public sealed partial class MainWindow
 			using (await PdfiumGate.EnterAsync())
 			{
 				using var reopened = new PdfDocument(sourcePath);
+				if (historySample != null)
+				{
+					var marks = AnnotPdfReader.Read(reopened);
+					RegionCheck(!marks[0].Single().IsFillHighlight && marks[1].Single().IsFillHighlight &&
+						marks[0].Single().Pts[0].X == 12 && marks[1].Single().Pts[0].X == 27, "reopened history values");
+				}
 				var saved = PdfLinks.ReadPage(reopened, 0);
 				RegionCheck(saved.Count == 3 && saved[^1].Target.Address == "https://example.org/updated?q=1" &&
 					PdfLinks.ReadPage(reopened, 1).Single().Target.Address == "https://example.org/other-page",
@@ -182,7 +228,7 @@ public sealed partial class MainWindow
 
 			File.WriteAllText(resultPath, JsonSerializer.Serialize(new
 			{
-				Passed = true, CroppedRotatedArea = true, ExistingNamedDestination = true, QuadHitTest = true,
+				Passed = true, HistorySample = historySample, CroppedRotatedArea = true, ExistingNamedDestination = true, QuadHitTest = true,
 				InvalidTargetRejected = true, UriValidation = true, MenuCreate = true, ManagerEdit = true, ManagerRedraw = true,
 				ManagerDelete = true, ContextDelete = true, CurrentPageFilter = true, UndoRedo = true,
 				BatchDeleteAcrossPages = true, BatchUndoRedo = true, NativeExtendedSelection = true,

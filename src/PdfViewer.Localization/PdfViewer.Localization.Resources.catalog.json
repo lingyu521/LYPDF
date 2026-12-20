@@ -1,5 +1,55 @@
 [
   {
+    "key": "S_ff605717ba91",
+    "zhCN": "保存结果待核对",
+    "enUS": "Check the save result"
+  },
+  {
+    "key": "S_f012022c08c2",
+    "zhCN": "连接中断，无法确认文件是否已写入。请重新连接并核对目标文件。",
+    "enUS": "The connection was interrupted. Reconnect and check the destination to see whether the file was saved."
+  },
+  {
+    "key": "S_1d29f67ae2ee",
+    "zhCN": "请先将当前编辑另存到其他位置。以下文件可能仍在原目录中。",
+    "enUS": "Save your edits to a new file in another location. The following files may still be in the original folder."
+  },
+  {
+    "key": "S_78a121dc6a45",
+    "zhCN": "目标位置暂时无法访问。当前编辑已保留。",
+    "enUS": "The destination is unavailable. Your edits are still open."
+  },
+  {
+    "key": "S_38525668e9a3",
+    "zhCN": "检查连接后继续保存，或将副本另存到本机。重试时会重新核对原文件。",
+    "enUS": "Check the connection and continue saving, or save a local copy. The original will be checked again before retrying."
+  },
+  {
+    "key": "S_1bc353d71bb7",
+    "zhCN": "目标位置的可用空间或存储配额不足。当前编辑已保留。",
+    "enUS": "Insufficient free space or storage quota at the destination. Your edits are still open."
+  },
+  {
+    "key": "S_b4378ee9f2fd",
+    "zhCN": "释放空间后继续保存，或另存到其他磁盘。",
+    "enUS": "Free some space and continue saving, or save to another drive."
+  },
+  {
+    "key": "S_515993f8433b",
+    "zhCN": "文件正被其他程序占用。当前编辑已保留。",
+    "enUS": "Another application is using the file. Your edits are still open."
+  },
+  {
+    "key": "S_a8451b3bf3b5",
+    "zhCN": "目标文件只读或没有写入权限。当前编辑已保留。",
+    "enUS": "The destination is read-only or you do not have write access. Your edits are still open."
+  },
+  {
+    "key": "S_7111977c6b8d",
+    "zhCN": "原文件未能恢复到原路径，请先核对下方备份。当前编辑可另存到新文件。",
+    "enUS": "The original could not be restored. Check the backup below before saving to a new file."
+  },
+  {
     "key": "S_b4feacc3f125",
     "zhCN": "按 Ctrl+O 打开文件，或将 PDF 拖入窗口",
     "enUS": "Press Ctrl+O or drop a PDF here"
@@ -2710,9 +2760,9 @@
     "enUS": "Export Layer Definitions (No Object Associations)"
   },
   {
-    "key": "S_257615fd64f3",
-    "zhCN": "左侧选择颜色处理范围；名称前勾选控制显示。导入/导出仅含图层定义，不携带图形关联。Ctrl+S 保存，Ctrl+Z 撤销。",
-    "enUS": "Select layers on the left for color processing; use the checkbox beside each name to control visibility. Import/export includes layer definitions only, without object associations. Ctrl+S to save, Ctrl+Z to undo."
+    "key": "S_f7c9ad78c66d",
+    "zhCN": "左侧方框选择颜色处理范围，点击眼睛切换显隐。导入和导出仅含图层定义，不含图形关联。Ctrl+S 保存，Ctrl+Z 撤销。",
+    "enUS": "Select layers on the left for color processing. Click an eye to show or hide a layer. Import/export includes layer definitions only, without object associations. Ctrl+S to save, Ctrl+Z to undo."
   },
   {
     "key": "S_d57f4e30864c",
@@ -3740,9 +3790,9 @@
     "enUS": "This file has no PDF optional content layers (OCGs)."
   },
   {
-    "key": "S_a86acaa4238b",
-    "zhCN": "{0} 个图层 · 勾选控制显示 · 保存后外部阅读器可读取",
-    "enUS": "{0} layers · Check to show · External readers can read changes after saving"
+    "key": "S_e6ff0dc01bd0",
+    "zhCN": "{0} 个图层 · 单击眼睛切换显隐 · 保存后外部阅读器可读取",
+    "enUS": "{0} layers · Click an eye to toggle visibility · Save to view changes in other readers"
   },
   {
     "key": "S_e82c9906585f",
@@ -13650,9 +13700,9 @@
     "enUS": "Tinting…"
   },
   {
-    "key": "S_0dae28a99527",
-    "zhCN": "左侧选择染色范围；名称前勾选控制显示。导入/导出仅含图层定义，不携带图形关联。Ctrl+S 保存，Ctrl+Z 撤销。",
-    "enUS": "Select layers on the left for tinting; use the checkbox beside each name to control visibility. Import/export includes layer definitions only, without object associations. Ctrl+S to save, Ctrl+Z to undo."
+    "key": "S_9a2de288bf56",
+    "zhCN": "左侧方框选择染色范围，点击眼睛切换显隐。导入和导出仅含图层定义，不含图形关联。Ctrl+S 保存，Ctrl+Z 撤销。",
+    "enUS": "Select layers on the left for tinting. Click an eye to show or hide a layer. Import/export includes layer definitions only, without object associations. Ctrl+S to save, Ctrl+Z to undo."
   },
   {
     "key": "S_f05a0a26a4c1",

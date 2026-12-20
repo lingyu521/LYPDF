@@ -4,19 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 
 namespace PdfViewer;
-
-public sealed record DocumentCheckpoint(Guid Id, int Pid, long ProcessStart, DateTimeOffset Updated, string Source,
-	string Sha256, int Pages, string? Annotations, string? Bookmarks)
-{
-	public int Schema { get; init; } = 1;
-
-	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-	public bool StartupReminderDismissed { get; init; }
-}
 
 public enum RecoveryTargetProblem
 {
@@ -34,7 +24,7 @@ public sealed class RecoveryTargetException(RecoveryTargetProblem problem, Excep
 
 public sealed class DocumentRecoveryStore
 {
-	public const int MaxCheckpointBytes = 32 * 1024 * 1024;
+	public const int MaxCheckpointBytes = DocumentCheckpoint.MaxBytes;
 	private const long StorageLimit = 128L * 1024 * 1024;
 	private const int MaxRecords = 80;
 	private static readonly long ProcessStart = GetProcessStart();
@@ -49,8 +39,7 @@ public sealed class DocumentRecoveryStore
 	{
 		var checkpoint = new DocumentCheckpoint(id, Environment.ProcessId, ProcessStart, DateTimeOffset.UtcNow,
 			Path.GetFullPath(original.FilePath), original.GetOriginalSha256(), original.PageCount, annotations, bookmarks) { Schema = schema };
-		byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(checkpoint);
-		if (bytes.Length > MaxCheckpointBytes) throw new IOException("Recovery checkpoint exceeds its size limit.");
+		using var bytes = checkpoint.Encode();
 		Directory.CreateDirectory(_directory);
 		using var gate = LockStorage();
 		try
@@ -58,9 +47,9 @@ public sealed class DocumentRecoveryStore
 			string path = PathFor(id);
 			PruneExpired(DateTime.UtcNow);
 			FileInfo[] retained = new DirectoryInfo(_directory).GetFiles("*.lyrecover").Where(f => f.FullName != path).ToArray();
-			if (retained.Length >= MaxRecords || retained.Sum(f => f.Length) + bytes.LongLength > StorageLimit)
+			if (retained.Length >= MaxRecords || retained.Sum(f => f.Length) + bytes.Length > StorageLimit)
 				throw new IOException("Recovery storage limit reached.");
-			AtomicFile.Write(path, bytes);
+			AtomicFile.Write(path, bytes.WriteTo);
 		}
 		finally { gate.ReleaseMutex(); }
 	}
@@ -128,7 +117,8 @@ public sealed class DocumentRecoveryStore
 					continue;
 
 				DateTime previousWriteTime = file.LastWriteTimeUtc;
-				AtomicFile.Write(file.FullName, JsonSerializer.SerializeToUtf8Bytes(current with { StartupReminderDismissed = true }));
+				using var bytes = (current with { StartupReminderDismissed = true }).Encode();
+				AtomicFile.Write(file.FullName, bytes.WriteTo);
 				File.SetLastWriteTimeUtc(file.FullName, previousWriteTime);
 			}
 		}

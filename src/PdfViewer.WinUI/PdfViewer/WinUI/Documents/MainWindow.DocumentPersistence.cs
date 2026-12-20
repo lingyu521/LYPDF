@@ -16,6 +16,7 @@ namespace PdfViewer.WinUI;
 public sealed partial class MainWindow
 {
 	private Action<string>? _saveAfterWriteProbe;
+	private Action<bool>? _saveSnapshotProbe;
 
 	private void WarnCommittedSave(Exception error)
 	{
@@ -23,52 +24,76 @@ public sealed partial class MainWindow
 		Logger.Warn("[SAVE-POSTCOMMIT] " + error);
 	}
 
-	private async Task<bool> PersistAndReloadAsync(string reason, PdfDocument? expectedDocument = null, string? outputPath = null, Action<Exception>? onError = null, bool createNew = false)
+	private enum SaveState { Stopped, Unchanged, AppliedInMemory, Published, PublishedWithBackup, PublishedNeedsReload, Failed, RestoreBackup, Unconfirmed }
+
+	private readonly record struct SaveResult(SaveState State, Exception? Error = null, string? BackupPath = null)
+	{
+		internal bool Completed => State is SaveState.Published or SaveState.Unchanged or SaveState.AppliedInMemory;
+		internal bool DiskPublished => State is SaveState.Published or SaveState.PublishedWithBackup or SaveState.PublishedNeedsReload;
+		internal bool OfferRecovery => State is SaveState.Failed or SaveState.RestoreBackup or SaveState.Unconfirmed;
+
+		internal static SaveResult Failure(Exception error) => error switch
+		{
+			AssemblyMergeDestination.RecoveryException rollback => new(SaveState.RestoreBackup, error, rollback.BackupPath),
+			AssemblyMergeDestination.UnconfirmedSaveException uncertain => new(SaveState.Unconfirmed, error, uncertain.PossibleBackup),
+			_ => new(SaveState.Failed, error)
+		};
+	}
+
+	private async Task<bool> PersistAndReloadAsync(string reason, PdfDocument? expectedDocument = null) =>
+		(await PersistDocumentAsync(reason, expectedDocument)).Completed;
+
+	private async Task<SaveResult> PersistDocumentAsync(string reason, PdfDocument? expectedDocument = null, string? outputPath = null, bool createNew = false)
 	{
 		PdfDocument source = expectedDocument ?? _doc;
 		if (source == null)
 		{
-			return false;
+			return default;
 		}
 		TabSession session = _book.Sessions.FirstOrDefault((TabSession s) => s.Doc == source);
 		if (session == null)
 		{
-			return false;
+			return default;
 		}
-		bool diskCommitted = false;
+		AssemblyMergeDestination.Approval? published = null;
 		string? retainedBackup = null;
-		bool committed = false;
+		DocumentHistoryFrame? flattenAfter = null;
 		bool keptBookmarkTree = false;
 		bool firstSave = session.RequiresSaveAs;
 		bool cacheOnly = firstSave && outputPath == null;
 		string target = outputPath ?? source.FilePath;
 		if (!cacheOnly && string.IsNullOrEmpty(target))
-			return false;
+			return default;
 		await _gate.WaitAsync();
 		try
 		{
 			if (source.IsDisposed || session.Doc != source)
 			{
-				return false;
+				return default;
 			}
 			bool signedCopy = source.HasSignatures && createNew && !_stagedEdits.ContainsKey(source);
 			if (!signedCopy && SignedDocumentEditingBlocked(source))
 			{
-				return false;
+				return default;
 			}
 			_stagedEdits.TryGetValue(source, out StagedEdit staged);
 			PdfDocument document = staged?.Document ?? source;
 			var savedBookmarks = staged?.PersistedBookmarks is { } items ? JsonSerializer.Serialize(items) : null;
 			var approval = session.DiskVersion;
-			var (historyBytes, pdfDocument) = !_saveRunning ? Prepare() : await Task.Run(Prepare);
+			var (savedState, pdfDocument) = !_saveRunning ? Prepare() : await Task.Run(Prepare);
 			try
 			{
+				if (published != null) session.DiskVersion = published;
 				session.Doc = pdfDocument;
 				session.FilePath = cacheOnly ? null : target;
 				session.PageCount = pdfDocument.PageCount;
 				session.CurrentPage = Math.Clamp(session.CurrentPage, 0, pdfDocument.PageCount - 1);
 				pdfDocument = null;
-				if (diskCommitted) _saveAfterWriteProbe?.Invoke("history");
+				if (published != null)
+				{
+					_saveSnapshotProbe?.Invoke(staged?.ReuseSerializedBytes == true);
+					_saveAfterWriteProbe?.Invoke("history");
+				}
 				if (staged != null)
 				{
 					if (staged.ProtectDocumentHistory && session.Undo.ContainsCommand<DocumentSnapshotCommand>())
@@ -100,7 +125,7 @@ public sealed partial class MainWindow
 					DocumentHistoryFrame before = staged.FlattenBefore;
 					if ((object)before != null)
 					{
-						DocumentHistoryFrame after = CaptureDocumentHistoryFrame(session, historyBytes!);
+						DocumentHistoryFrame after = flattenAfter!;
 						session.Undo.RegisterHeavyType(typeof(FlattenSnapshotCommand));
 						session.Undo.Push(new FlattenSnapshotCommand(() => RestoreDocumentHistoryFrameAsync(session, after), () => RestoreDocumentHistoryFrameAsync(session, before)));
 					}
@@ -109,11 +134,8 @@ public sealed partial class MainWindow
 						session.Undo.Clear();
 					}
 				}
-				if (staged?.PersistedAnnotations is { } savedAnnotations)
-					session.MarkAnnotationsSaved(savedAnnotations);
-				else
-					session.MarkAnnotationsSaved(AnnotPdfReader.Read(session.Doc));
-				if (diskCommitted) _saveAfterWriteProbe?.Invoke("bookmarks");
+				session.MarkAnnotationsSaved(savedState);
+				if (published != null) _saveAfterWriteProbe?.Invoke("bookmarks");
 				if (savedBookmarks != null)
 				{
 					keptBookmarkTree = session == _book.Active;
@@ -126,34 +148,47 @@ public sealed partial class MainWindow
 				_thumbGen++;
 				_warmGen++;
 				_tileGen++;
-				if (diskCommitted) _saveAfterWriteProbe?.Invoke("release");
-				committed = true;
+				if (published != null) _saveAfterWriteProbe?.Invoke("release");
 			}
 			finally
 			{
 				pdfDocument?.Dispose();
 				if (session.Doc != source) source.Dispose();
 			}
-			(byte[]? HistoryBytes, PdfDocument Replacement) Prepare()
+			(AnnotationSaveState SavedState, PdfDocument Replacement) Prepare()
 			{
 				if (signedCopy)
 					EnsureSignedOriginal(source, session);
-				PdfDocument pdfDocument2 = signedCopy
-					? source.CreateOriginalSnapshot(target)
+				// The editable snapshot is already serialized. Only reuse its bytes when neither
+				// the annotation writer nor the bookmark writer touched it after reopening.
+				PdfDocument pdfDocument2 = signedCopy || staged?.ReuseSerializedBytes == true
+					? document.CreateOriginalSnapshot(target)
 					: document.CreateSavedSnapshot(target, UiText.L("PDFium 无法写入，编辑状态已保留。"));
 				try
 				{
 					staged?.ShxConversion?.Verify(pdfDocument2);
 					pdfDocument2.DisableLineWeights = source.DisableLineWeights;
-					// Only flatten undo needs a separate mutable array. Prepare it before the disk commit.
-					byte[]? history = staged?.FlattenBefore == null ? null : pdfDocument2.GetOriginalBytes();
+					// PageCount describes the opened revision. Insertions can change the native count in place.
+					if (pdfDocument2.PageCount != PdfiumNative.FPDF_GetPageCount(document.DocPtr))
+						throw new IOException("Saved page count changed.");
+					var state = staged?.PersistedAnnotations ?? AnnotationSaveState.Capture(AnnotPdfReader.Read(pdfDocument2));
+					if (staged?.FlattenBefore != null)
+					{
+						// Prepare both the validated baseline and undo payload before replacing the file.
+						var pages = session.AnnotsByPage.ToDictionary(pair => pair.Key, pair =>
+						{
+							var removed = staged.RemovedByPage?.GetValueOrDefault(pair.Key) ?? staged.RemovedIds;
+							return (List: pair.Value, Members: pair.Value.Where(a => !removed.Contains(a.Id)).ToList());
+						});
+						flattenAfter = new(pdfDocument2.GetOriginalBytes(), session.CurrentPage, session.Rotation, pages,
+							session.HistoryValues.Capture(pages.ToDictionary(p => p.Key, p => p.Value.Members)), session.PendingBookmarks);
+					}
 					if (!cacheOnly)
 					{
-						session.DiskVersion = AssemblyMergeDestination.SaveDocument(approval, target, firstSave || createNew,
+						published = AssemblyMergeDestination.SaveDocument(approval, target, firstSave || createNew,
 							pdfDocument2, path => retainedBackup = path);
-						diskCommitted = true;
 					}
-					return (HistoryBytes: history, Replacement: pdfDocument2);
+					return (state, pdfDocument2);
 				}
 				catch
 				{
@@ -164,35 +199,34 @@ public sealed partial class MainWindow
 		}
 		catch (Exception ex)
 		{
-			if (diskCommitted)
+			if (published != null)
 			{
-				WarnCommittedSave(ex);
-				return false;
+				return NeedsReload(ex);
 			}
-			onError?.Invoke(ex);
-			Logger.Warn($"[{reason}] 保存未提交：{ex}");
-			TxtStatus.Text = ex is AssemblyMergeDestination.RecoveryException rollback
+			Logger.Warn($"[{reason}] 保存未确认：{ex}");
+			TxtStatus.Text = ex is AssemblyMergeDestination.UnconfirmedSaveException uncertain
+				? UnconfirmedSaveDetails(uncertain)
+				: ex is AssemblyMergeDestination.RecoveryException rollback
 				? UiText.L("保留了原文件的备份") + " " + rollback.BackupPath
 				: ex is AssemblyMergeDestination.VersionConflictException
 					? UiText.L("文件已更改，已停止保存。请另存为新 PDF。")
 					: UiText.LF($"{reason} 保存失败，原文档和批注已保留：{ex.Message}");
+			return SaveResult.Failure(ex);
 		}
 		finally
 		{
-			if (_stagedEdits.Remove(source, out StagedEdit value))
+			try
 			{
-				value.Document.Dispose();
+				if (_stagedEdits.Remove(source, out StagedEdit value))
+					value.Document.Dispose();
 			}
-			_gate.Release();
-		}
-		if (!committed)
-		{
-			return false;
+			finally { _gate.Release(); }
 		}
 		try
 		{
 			if (!cacheOnly)
 			{
+				_saveAfterWriteProbe?.Invoke("presentation");
 				await EndDocumentRecoveryAsync(session);
 				if (_book.Sessions.Contains(session)) TrackDocumentRecovery(session);
 			}
@@ -220,14 +254,21 @@ public sealed partial class MainWindow
 			if (retainedBackup != null)
 			{
 				TxtStatus.Text = UiText.L("保留了原文件的备份") + " " + retainedBackup;
-				return false;
+				return new(SaveState.PublishedWithBackup, BackupPath: retainedBackup);
 			}
 		}
-		catch (Exception error) when (diskCommitted)
+		catch (Exception error) when (published != null)
+		{
+			return NeedsReload(error);
+		}
+		return new(cacheOnly ? SaveState.AppliedInMemory : SaveState.Published);
+
+		SaveResult NeedsReload(Exception error)
 		{
 			WarnCommittedSave(error);
-			return false;
+			if (retainedBackup != null)
+				TxtStatus.Text += " " + UiText.L("保留了原文件的备份") + " " + retainedBackup;
+			return new(SaveState.PublishedNeedsReload, error, retainedBackup);
 		}
-		return true;
 	}
 }
