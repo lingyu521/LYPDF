@@ -146,6 +146,11 @@ Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [InstallDelete]
 #include RetiredFrameworkDelete
+; Retire only the four original .NET 10.0.8 diagnostic modules on an in-place upgrade.
+Type: files; Name: "{app}\mscordaccore_amd64_amd64_10.0.826.23019.dll"; Check: IsRetiredBundledFile('mscordaccore_amd64_amd64_10.0.826.23019.dll', '20ec1a3a31e5287c4de606aad2eae7d0ccbe5c2e1d17db44f543b556a3166b8a', '')
+Type: files; Name: "{app}\Automation\mscordaccore_amd64_amd64_10.0.826.23019.dll"; Check: IsRetiredBundledFile('Automation\mscordaccore_amd64_amd64_10.0.826.23019.dll', '20ec1a3a31e5287c4de606aad2eae7d0ccbe5c2e1d17db44f543b556a3166b8a', '')
+Type: files; Name: "{app}\Automation\worker\mscordaccore_amd64_amd64_10.0.826.23019.dll"; Check: IsRetiredBundledFile('Automation\worker\mscordaccore_amd64_amd64_10.0.826.23019.dll', '20ec1a3a31e5287c4de606aad2eae7d0ccbe5c2e1d17db44f543b556a3166b8a', '')
+Type: files; Name: "{app}\Automation\cad-worker\mscordaccore_amd64_amd64_10.0.826.23019.dll"; Check: IsRetiredBundledFile('Automation\cad-worker\mscordaccore_amd64_amd64_10.0.826.23019.dll', '20ec1a3a31e5287c4de606aad2eae7d0ccbe5c2e1d17db44f543b556a3166b8a', '')
 ; Obsolete binaries owned by a previous LYPDF installation at this path.
 Type: files; Name: "{app}\pdfium.dll"; Check: IsUpgradeInPlace
 Type: files; Name: "{app}\Automation\worker\pdfium.dll"; Check: IsUpgradeInPlace
