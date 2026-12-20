@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [Parameter(Mandatory)][string]$Drawing,
+    # Optional PDF editing compatibility test using a separately licensed local scripting installation.
     [string]$RevuScriptEngine,
     [ValidatePattern('^[A-Za-z0-9_-]{1,80}$')][string]$PeerMarkupId,
     [ValidatePattern('^[0-9]{1,10}$')][string]$PeerText

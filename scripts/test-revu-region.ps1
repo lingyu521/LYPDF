@@ -1,6 +1,7 @@
 #Requires -Version 7.4
 # SPDX-License-Identifier: GPL-3.0-only
-# Optional desktop Revu check. Coordinates are in the exported bitmap, from the top left.
+# Optional PDF display comparison with a separately licensed Revu scripting installation.
+# Coordinates are in the exported bitmap, measured from the top left.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$RevuDirectory,

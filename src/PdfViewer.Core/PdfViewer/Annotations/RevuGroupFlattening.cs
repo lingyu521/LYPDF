@@ -24,7 +24,7 @@ public static class RevuGroupFlattening
 			.SelectMany(e => RevuLabelUnderlays.Members(e.item).Select(m => (e.item.Page, m.Id, e.i)))
 			.ToLookup(e => e.Page);
 		if (labels.Count == 0) return;
-		// Locked Revu groups stay native, including every unlocked sibling.
+		// Locked external groups stay native, including every unlocked sibling.
 		// Keep these bounds out of the vector path importer.
 		var parents = external.Where(a => a.GroupParentIndex >= 0)
 			.Select(a => (a.Page, a.GroupParentIndex)).ToHashSet();

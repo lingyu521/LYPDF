@@ -13,7 +13,7 @@
 
 测试版安装包尚未签名。无论从哪个渠道下载，运行前请确认版本，并用 GitHub 对应构建的 `SHA256SUMS.txt` 核对安装包。
 
-**[beta.7 → beta.8 升级说明](docs/releases/1.0.0-beta.8.md)**　改进批注撤销、Bluebeam 填充高亮、扁平化与跨页图层染色。保存时检查外部修改，优化连续阅读和大图片恢复。
+**[beta.7 → beta.8 升级说明](docs/releases/1.0.0-beta.8.md)**　改进批注撤销、扁平化与跨页图层染色。修复部分外部 PDF 批注填充高亮状态的识别与编辑问题。保存时检查外部修改，优化连续阅读和大图片恢复。
 
 **面向建筑、工程与施工（AEC）的 Windows PDF 阅读器。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
 
@@ -373,9 +373,9 @@
 
 #### 5.1.9 线型与填充图案
 
-通过属性面板调整线宽、虚实和颜色。矩形、椭圆、多边形等可设实色或斜线、方格、砖墙、点阵等图案，并调整适用的图案颜色、比例和填充透明度。图案填充便于区分铺装、地垫和修补范围。已与 Bluebeam Revu 20 双向复测 11 种标准填充。 [版本验收记录](docs/releases/1.0.0-beta.2.md)
+通过属性面板调整线宽、虚实和颜色。矩形、椭圆、多边形等可设实色或斜线、方格、砖墙、点阵等图案，并调整适用的图案颜色、比例和填充透明度。图案填充便于区分铺装、地垫和修补范围。已在 LYPDF 与 Bluebeam Revu 20 之间复测 11 种标准填充的显示和往返编辑。 [版本验收记录](docs/releases/1.0.0-beta.2.md)
 
-选中支持编辑的 Bluebeam Revu 填充图形，可在「属性」中查看或取消「高亮」。取消后恢复普通填充。通过标注工具箱放置的符号，可以分别修改符号颜色和文字颜色。
+对于由 Bluebeam Revu 创建且 LYPDF 支持编辑的 PDF 填充图形，可在「属性」中查看或取消「高亮」。取消后恢复普通填充。通过标注工具箱放置的符号，可以分别修改符号颜色和文字颜色。
 
 ![A-102 矩形框出门槛，多边形斜线填充勾画入口地垫边界。](docs/assets/lypdf-architect-floor-finishes.zh.svg)
 
@@ -673,7 +673,9 @@
 
 ### 14.1 图纸、字体与阅读器兼容性
 
-图框 OCR 结果要核对图号与版次，测量前用已知尺寸校准，CAD 转换后检查比例、字形和图层。在 Bluebeam Revu 20 的专项复测覆盖了 11 种标准填充、圆弧和部分曲线控制点，也验证了 GAS、HW 和「给水」文字线型的端点编辑、保存和重开。外部软件重新生成批注外观时，结果取决于批注类型、阅读器版本和字体环境。[文字线型复测](docs/development/sarasa-text-line-compatibility.md) · [版本记录](docs/releases/1.0.0-beta.8.md)
+图框 OCR 结果要核对图号与版次，测量前用已知尺寸校准，CAD 转换后检查比例、字形和图层。
+
+LYPDF 可显示和编辑部分由 Bluebeam Revu 创建的 PDF 批注。与 Revu 20.2.40.33 的兼容性测试覆盖 11 种标准填充、圆弧和部分曲线控制点，也验证了 GAS、HW 和「给水」文字线型的端点编辑、保存和重开。实际效果取决于批注结构、阅读器版本和可用字体。[文字线型复测](docs/development/sarasa-text-line-compatibility.md) · [版本记录](docs/releases/1.0.0-beta.8.md)
 
 <a name="交付前复核与原件保留"></a>
 
@@ -695,6 +697,8 @@
 <a name="软件许可与第三方声明"></a>
 
 ### 15.2 软件许可与第三方声明
+
+Bluebeam 和 Revu 是 [Bluebeam LLC 的商标](https://www.bluebeam.com/legal/intellectual-property/)，在美国及其他国家注册。LYPDF 为独立项目。兼容性说明仅涉及 PDF 批注的显示和编辑，不表示双方存在合作、认证或背书关系。
 
 官方桌面版对个人、单位和组织免费，允许商用。LYPDF 有权授权的原创桌面代码采用 GPL-3.0-only。分发受 GPL 覆盖的二进制时，应按 GPLv3 提供对应源码或符合条款的获取方式。第三方材料及历史副本适用各自的许可。[GPLv3 原文](LICENSE) · [对应源码与校验](docs/legal/SOURCE-AVAILABILITY.md) · [项目许可](docs/legal/PROJECT-LICENSING.md) · [第三方许可](docs/legal/THIRD-PARTY-NOTICES.md) · [源码构建](docs/development/publishing.md) · [架构决策](docs/adr/README.md)
 

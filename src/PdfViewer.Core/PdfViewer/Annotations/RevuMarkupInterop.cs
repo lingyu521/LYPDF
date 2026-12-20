@@ -4,7 +4,9 @@ using System.Linq;
 
 namespace PdfViewer.Annotations;
 
-// Revu stores a flat group as a primary annotation plus /IRT links with /RT /Group.
+// For PDF display and editing compatibility, recognize the flat group structure
+// tested with Revu. /GroupNesting and /IRT links with /RT /Group identify the
+// structure only. The creating application is unknown. Keep the existing ID prefix.
 // The primary need not paint first and may itself be the label. Never infer membership
 // from adjacent indices, coincident rectangles or a matching title.
 internal static class RevuMarkupInterop

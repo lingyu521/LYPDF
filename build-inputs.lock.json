@@ -4,7 +4,7 @@
   "native": {
     "directory": "native/dist/LYpdfium-1.0.0-2026-12-backports.1-groups.1/windows-x64",
     "version": "1.0.0",
-    "sourceCommit": "df80e0ff77a603ca076def27bd26373ca27640c8",
+    "sourceCommit": "b2eb88f162ce84107652afee1b565c4f5ea2a7aa",
     "sha256": {
       "LYpdfium.dll": "B4181F5C4664A7C2A900144013DCD44911C2B2CB4D27FA20A83CAA115C135062",
       "skia.dll": "A8FC7819658704D03E2ED1DC342CDC2484F63EFC009D6B6B1070D4E65C2D1725",

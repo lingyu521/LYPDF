@@ -863,8 +863,8 @@ public static class HatchLibrary
 
 	public static double? SharedScaleAt100Percent(FillStyles style)
 	{
-		// Match the repeat spacing at Revu's 100% setting. Keep the local vectors
-		// and the legacy default for annotations saved before this setting existed.
+		// Preserve hatch spacing when displaying and editing PDFs at 100% pattern scale.
+		// Keep local vectors and the default used by earlier LYPDF annotations.
 		double spacing = style switch
 		{
 			FillStyles.Horizontal or FillStyles.Vertical or FillStyles.Diag135 or FillStyles.Hatch or

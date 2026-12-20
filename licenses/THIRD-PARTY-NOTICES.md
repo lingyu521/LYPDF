@@ -19,7 +19,7 @@
 
 嵌入依赖还包括 FreeType、Brotli、libjpeg-turbo、OpenJPEG、libtiff、LCMS、simdutf、fast_float，原文以同名 txt 保存。所有文本保留上游版权、许可和免责，不用拼接版权人的简化许可证替代。不能仅按 DLL 名推断全部静态组件；公开版本须结合实际 GN 链接配置核对完整静态依赖和字体。
 
-PDFium 构建基线：1348385bb7c8dbc0d667d4b00f038a1d4684a196。原文来源与 SHA256 见 license-manifest.json。维护分支的基线、上游移植记录见对应源码中 native/LYpdfium-df80e0ff77a6.zip 内的 LYpdfium/lypdfium-manifest.json、LYpdfium/LYPDFIUM.md 与项目 LYPDF/native/patches/；覆盖擦除、矢量快照、图案外观、透明 Form、内容流生成及生命周期守护、页面元数据读取、标准 OCG 图层编辑、按图层筛选改色与共享资源隔离。修改属于 LYPDF，不代表上游官方功能保证。不得以 PDFium、Google、Microsoft 或其他作者的名称为项目背书。
+PDFium 构建基线：1348385bb7c8dbc0d667d4b00f038a1d4684a196。原文来源与 SHA256 见 license-manifest.json。维护分支的基线、上游移植记录见对应源码中 native/LYpdfium-b2eb88f162ce.zip 内的 LYpdfium/lypdfium-manifest.json、LYpdfium/LYPDFIUM.md 与项目 LYPDF/native/patches/；覆盖擦除、矢量快照、图案外观、透明 Form、内容流生成及生命周期守护、页面元数据读取、标准 OCG 图层编辑、按图层筛选改色与共享资源隔离。修改属于 LYPDF，不代表上游官方功能保证。不得以 PDFium、Google、Microsoft 或其他作者的名称为项目背书。
 
 ## 托管、平台与资源
 

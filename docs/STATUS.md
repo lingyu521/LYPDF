@@ -22,7 +22,7 @@ beta.8 在第十一阶段收尾。Windows x64 预发行构建 1797781880904 对�
 | 四 | 扁平化预检、引线及组内文本 | [输出复核](adr/0026-flatten-selection.md) 保留原外观对照 |
 | 五 | 图层显隐、连续点选与跨页染色 | [范围与匹配](adr/0023-editable-drawing-review.md) 分开验证当前页、指定页及整册 |
 | 六 | 扁平化叠放、缺字与文字基线 | [遮挡记录](adr/0026-flatten-selection.md) 区分原文件缺字与转换差异 |
-| 七 | 强制退出恢复、批处理与 Revu 往返 | [恢复](adr/0025-save-outcomes-history-and-redraw.md) 与 [互通](adr/0024-page-annotation-identity-and-fill.md) 在授权副本上验证 |
+| 七 | 强制退出恢复、批处理与 PDF 批注往返编辑 | [恢复](adr/0025-save-outcomes-history-and-redraw.md) 与 [互通](adr/0024-page-annotation-identity-and-fill.md) 在授权副本上验证 |
 | 八 | 多标签内存、双侧编辑及标高迁移 | [联测](adr/0023-editable-drawing-review.md) 与 [区域像素复核](adr/0026-flatten-selection.md) 仅覆盖所列样本 |
 | 九 | 主稿、进度、规范、证据与一致性检查 | [本轮验证范围](evidence/R001.md) 沿用历史实测，分开登记本次检查 |
 | 十 | 运行库隔离试验、连续阅读、图片内存与批注交付 | [第十阶段证据](evidence/R002.md) 分开记录运行试验、产品修改和待发行事项 |
@@ -39,7 +39,7 @@ beta.8 在第十一阶段收尾。Windows x64 预发行构建 1797781880904 对�
 | GEOM-01 | 坐标与选区 | 自动通过 | [R001](evidence/R001.md) | 补充非零原点的实体打印与链接落点抽检。 |
 | EDIT-01 | 页面与内容编辑 | 本机实测 | [R001](evidence/R001.md) | 补做跨页链接、水印、页眉页脚与拆合组合回归。 |
 | ANN-01 | 批注与问题回复 | 本机实测 | [R001](evidence/R001.md) | 补充多用户嵌套回复和跨标签剪贴板往返。 |
-| ANN-02 | 填充高亮与互通 | 本机实测 | [R002](evidence/R002.md) | 扩大到不同字体子集、旋转组和混合填充。 |
+| ANN-02 | 填充高亮的显示和编辑兼容性 | 本机实测 | [R002](evidence/R002.md) | 扩大到不同字体子集、旋转组和混合填充。 |
 | MARK-01 | 制图符号 | 自动通过 | [R001](evidence/R001.md) | 抽测空白方向、长中文图名和旋转后打印。 |
 | MEAS-01 | 测量与校准 | 自动通过 | [R001](evidence/R001.md) | 补充两页不同校准比例的交互与打印核对。 |
 | PAIR-01 | 双图编辑 | 本机实测 | [R002](evidence/R002.md) | 补充触控板连续缩放和实体键鼠取消对齐。 |

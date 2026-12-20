@@ -52,6 +52,10 @@ public sealed partial class MainWindow
 				ApplyUiTheme();
 				await Task.Delay(120);
 				string prefix = $"{locale}-{choice}-";
+				var externalGroup = FlattenLabel("revu");
+				check(externalGroup.Category == FlattenLabel("group").Category &&
+					externalGroup.Label == (locale == "zh-CN" ? "外部批注组" : "External markup group"),
+					prefix + "external group filter label and category");
 				var panel = new FlattenPanel(this, choice == 2 ? FlattenScope.Page : FlattenScope.Document);
 				var show = panel.ShowAsync();
 				var dialog = await find(choice == 2 ? "flattenPage" : "flattenDocument");

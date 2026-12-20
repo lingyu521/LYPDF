@@ -15,7 +15,7 @@
 
 The beta installer is unsigned. For downloads from any source, check the version and verify the installer against `SHA256SUMS.txt` for the same build on GitHub.
 
-**[What’s new in beta.8](docs/releases/1.0.0-beta.8.md)**  More reliable annotation undo, Bluebeam fill highlighting, flattening and layer recoloring across pages. This update also improves handling of save conflicts, continuous reading and large-image recovery.
+**[What’s new in beta.8](docs/releases/1.0.0-beta.8.md)**  Improved annotation undo, flattening and layer recoloring across pages. LYPDF now reads and edits fill highlighting more reliably in supported PDF markups from other editors. This update also improves handling of save conflicts, continuous reading and large-image recovery.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -377,9 +377,9 @@ Use a text callout to point to a door threshold or other precise location, or a 
 
 #### 5.1.9 Line styles and hatch patterns
 
-Use the properties pane to adjust line width, dash style, and color. Shapes such as rectangles, ellipses, and polygons can use solid fills or patterns such as hatching, grids, brick, and dots. Adjust applicable pattern colors, scales, and fill opacity to distinguish finishes, mats, and areas needing rework. Round-trip testing with Bluebeam Revu 20 covered 11 standard hatch patterns. [Release test notes in Chinese](docs/releases/1.0.0-beta.2.md)
+Use the properties pane to adjust line width, dash style, and color. Shapes such as rectangles, ellipses, and polygons can use solid fills or patterns such as hatching, grids, brick, and dots. Adjust applicable pattern colors, scales, and fill opacity to distinguish finishes, mats, and areas needing rework. Tests with Bluebeam Revu 20 covered display and round-trip editing of 11 standard hatch patterns. [Release test notes in Chinese](docs/releases/1.0.0-beta.2.md)
 
-Select a supported filled shape from Bluebeam Revu to inspect or change **Highlight**. Turning it off restores normal fill behavior. For symbols placed from the drafting toolbox, change the symbol color and text color independently in Properties.
+Select a supported PDF shape created in Bluebeam Revu to view or change its fill **Highlight** setting. Turning it off restores normal fill behavior. For symbols placed from the drafting toolbox, change the symbol color and text color independently in Properties.
 
 ![On A-102, a rectangle encloses the threshold and a hatched polygon traces the entrance mat.](docs/assets/lypdf-architect-floor-finishes.en.svg)
 
@@ -679,7 +679,9 @@ If an older build asks for a token, download the new installer directly from [Gi
 
 ### 14.1 Drawing, font, and viewer compatibility
 
-Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export. Bluebeam Revu 20 interoperability checks covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving, and reopening of GAS, HW, and a Chinese text line. When a viewer regenerates a markup appearance, the result depends on the markup type, viewer version, and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.8.md)
+Review OCR results for drawing numbers and revisions, calibrate before measuring, and inspect scale, text, and layers after CAD export.
+
+LYPDF can display and edit selected PDF markups created in Bluebeam Revu. Tests with Revu 20.2.40.33 covered 11 standard hatches, arcs, selected curve controls, and endpoint editing, saving and reopening of the GAS, HW and 给水 text line styles. Results depend on the markup structure, viewer version and available fonts. [Text line test record in Simplified Chinese](docs/development/sarasa-text-line-compatibility.md) · [Release notes](docs/releases/1.0.0-beta.8.md)
 
 <a name="verify-deliverables-and-retain-originals"></a>
 
@@ -701,6 +703,8 @@ Open **Help → About → Report an issue**. Issues and attachments are public. 
 <a name="software-license-and-third-party-notices"></a>
 
 ### 15.2 Software license and third-party notices
+
+Bluebeam and Revu are [trademarks of Bluebeam LLC](https://www.bluebeam.com/legal/intellectual-property/), registered in the U.S. and other countries. LYPDF is an independent project. Compatibility statements cover PDF markup display and editing only and imply no affiliation, certification or endorsement.
 
 The official desktop edition is free for personal, organizational, and commercial use. Original desktop code the rights holder can license is offered under GPL-3.0-only. Distributors of covered binaries must provide corresponding source or a qualifying means of obtaining it under GPLv3. Third-party materials and historical copies retain their respective terms. [GNU GPLv3 text](LICENSE) · [Corresponding source](docs/legal/SOURCE-AVAILABILITY.md) · [Project licensing](docs/legal/PROJECT-LICENSING.md) · [Third-party notices](docs/legal/THIRD-PARTY-NOTICES.md) · [Build instructions](docs/development/publishing.md) · [Architecture decisions](docs/adr/README.md)
 

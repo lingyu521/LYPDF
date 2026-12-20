@@ -33,7 +33,7 @@ if ($LASTEXITCODE -ne 0) { throw "Source input preparation failed" }
 
 ## 原生补丁的精确应用
 
-请在独立的原生构建副本中运行 [native/build.ps1](../../native/build.ps1)。源码 ZIP 的原生基线 df80e0ff77a6 中，fpdfsdk/lypdf_overlay.inc 使用 CRLF，重合灰显补丁使用 LF。[补丁助手](../../native/apply-render-patches.ps1)先核对项目补丁摘要，仅对匹配已知 SHA-256 的这份原始文件转换换行，再验证转换后的 SHA-256。随后执行 Git 正向预检、应用和反向验证。已完整应用的补丁可再次验证。未改写原始 ZIP 和补丁，未放宽其他空白匹配。若解包位置嵌套在另一 Git 工作树，脚本显式指定引擎工作目录，避免 Git 跳过补丁。
+请在独立的原生构建副本中运行 [native/build.ps1](../../native/build.ps1)。beta.8 原生基线 df80e0ff77a6 及后续注释修订 b2eb88f162ce 中，fpdfsdk/lypdf_overlay.inc 使用 CRLF，重合灰显补丁使用 LF。[补丁助手](../../native/apply-render-patches.ps1)先核对项目补丁摘要，仅对匹配已知 SHA-256 的这份原始文件转换换行，再验证转换后的 SHA-256。随后执行 Git 正向预检、应用和反向验证。已完整应用的补丁可再次验证。未改写原始 ZIP 和补丁，未放宽其他空白匹配。若解包位置嵌套在另一 Git 工作树，脚本显式指定引擎工作目录，避免 Git 跳过补丁。
 
 ## 2026-12-backports.1 回归
 

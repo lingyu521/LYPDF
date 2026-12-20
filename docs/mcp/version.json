@@ -2899,7 +2899,7 @@
     "debugStageResultsIncludedInActualArtifactTotal": false,
     "designReference": {
       "url": "https://support.bluebeam.com/user-manual/menus/window/window-panel.html",
-      "scope": "panel organization and visibility management only; LYPDF layout sizes, overflow and state restoration are its own implementation"
+      "scope": "Historical documentation reference for panel organization and visibility. LYPDF defines its own layout, overflow and state restoration. PDF display and editing compatibility is tested separately."
     },
     "prototypeNumber": 326,
     "actualPrototypeVersion": {

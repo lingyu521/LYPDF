@@ -13,7 +13,8 @@ public static class RevuHatchSet
 {
 	public const string Title = "LYPDF Fill Patterns";
 
-	/// <summary>Exports line-and-dot tiles under the exact names saved in the PDF.</summary>
+	/// <summary>Writes line-and-dot tiles for PDF display and editing compatibility tests.
+	/// The BHX root name is a format identifier. Keep the pattern names stored in the PDF.</summary>
 	public static (byte[] Data, int Omitted) Create(IEnumerable<AnnotSpec> annotations)
 	{
 		var variants = annotations.Where(BluebeamHatchInterop.Supports)

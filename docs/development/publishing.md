@@ -64,7 +64,7 @@ WinUI 编译器直接编译 `src/PdfViewer.WinUI/` 中的 12 份 XAML，包含�
 
 ### 准备独立依赖
 
-- **原生引擎**。按 `native/active-runtime.json` 的目录和 `build-inputs.lock.json` 的逐文件哈希准备活动 LYpdfium 运行包。批注持久化构建以原生源码 `df80e0ff77a603ca076def27bd26373ca27640c8` 为基线。可运行 `native/build.ps1 -SourceDirectory <已准备的原生源码>` 应用同仓两份补丁并重建。测试其他引擎时可显式传入 `-PdfiumBuildDirectory`，目录内应有对应的一整套 DLL。
+- **原生引擎**。按 `native/active-runtime.json` 的目录和 `build-inputs.lock.json` 的逐文件哈希准备活动 LYpdfium 运行包。主线配套源码使用 `b2eb88f162ce84107652afee1b565c4f5ea2a7aa`，与 beta.8 发布基线 `df80e0ff77a6` 仅注释不同。可运行 `native/build.ps1 -SourceDirectory <已准备的原生源码>` 应用同仓两份补丁并重建。测试其他引擎时可显式传入 `-PdfiumBuildDirectory`，目录内应有对应的一整套 DLL。
 - **NuGet 离线包源**。在可信包源或已核验的本地缓存中收齐应用和测试项目的锁文件列出的精确版本及运行时包。把原始 `.nupkg` 放进同一目录，并以 `-NuGetSource` 指定。用 `-PackagesDirectory` 指向另一个空目录，可以检查离线包源是否齐备。第一阶段的应用包源包含 63 个 `.nupkg`。第二阶段包源另含测试 SDK、xUnit、运行器及其传递依赖。
 - **字体**。把 `Resources/Fonts/font-package.json` 的 `SourceUrl` 指向的 Sarasa 归档放在依赖目录的 `fonts/SarasaFixedSC-TTF-1.0.42.7z`。字体清单固定源字体与最终 TTC 的哈希。
 - **OCR 模型**。当前发行仅打包 PaddleOCR LY 特训版 0.4.0。把经过校验的发行文件放在依赖目录的 `OcrPacks/ppocrv6-shx-small.lyocr`。`licenses/ocr-model-lock.json` 记录模型来源、发行包与逐文件哈希。从同路径的固定历史训练导出复现时，先用 `--repack-trained-ocr` 离线生成本版发布包；该入口也可只核验本版发行包。标准 Small／Tiny 仅见于历史发行与来源记录。

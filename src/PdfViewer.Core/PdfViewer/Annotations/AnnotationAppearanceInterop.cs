@@ -167,7 +167,7 @@ internal static class AnnotationAppearanceInterop
 				if (!owned || (!revised && !overlapsNative))
 					continue;
 				result.Add(index);
-				// Leave these native unless the entire original Revu group passes validation.
+				// Leave these native unless the entire external markup group passes validation.
 				if (visible && revised && hasRect && !overlapsNative &&
 					PdfiumNative.FPDFAnnot_GetSubtype(annotation) == PdfiumNative.FPDF_ANNOT_CIRCLE &&
 					PdfiumNative.FPDFAnnot_HasKey(annotation,"GroupNesting") != 0)
