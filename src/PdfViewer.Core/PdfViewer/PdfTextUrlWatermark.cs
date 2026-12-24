@@ -38,15 +38,59 @@ public static class PdfTextUrlWatermark
 	public static bool CanModifyPageContent(PdfDocument document) =>
 		PdfiumNative.CanModifyPageContent(document.DocPtr);
 
+	// Per-document, short-lived lookup for the link manager and its verified
+	// copy command. Ordinary links and protected documents stay on the old path.
+	public sealed class CoveredLookup(PdfDocument document)
+	{
+		private Dictionary<int,string>? pages;
+
+		internal string? Find(int index, nint page, CancellationToken token)
+		{
+			if (!document.AllowsEditRecovery || !CanModifyPageContent(document) || !WatermarkReview.MayCoverUrl(page))
+				return null;
+			if (pages == null)
+			{
+				var found = new Dictionary<int,string>();
+				try
+				{
+					var review = WatermarkReview.Capture(document, token);
+					foreach (var item in review.Scan(token).Items)
+						if (item.Kind == MarkKind.HiddenUrl && item.CanRemove && TryAddress(item.Detail, out var uri))
+							found.Add(item.Page, uri!.AbsoluteUri);
+				}
+				catch (IOException) { found.Clear(); }
+				pages = found;
+			}
+			return pages.GetValueOrDefault(index);
+		}
+
+		public IReadOnlyList<PdfLinkAnnotation> ReadLinks(int index, CancellationToken token)
+		{
+			token.ThrowIfCancellationRequested();
+			var links = PdfLinks.ReadPageWithText(document, index);
+			if (!links.Any(link => link.Visible && !link.IsAnnotation)) return links;
+			nint page = document.OpenPage(index);
+			if (page == 0) return links;
+			try
+			{
+				string? address = Find(index, page, token);
+				return address == null ? links : links.Select(link =>
+					!link.IsAnnotation && link.Target.Address == address ? link with { Visible = false } : link).ToArray();
+			}
+			finally { PdfiumNative.FPDF_ClosePage(page); }
+		}
+	}
+
 	// Call through the PDFium gate. Inspection is read-only even on protected documents.
 	public static int CountMatchingPages(PdfDocument document, Uri address, CancellationToken token = default)
 	{
 		int matched = 0;
+		var covered = new CoveredLookup(document);
 		for (int index = 0; index < document.PageCount; index++)
 		{
 			token.ThrowIfCancellationRequested();
 			using var page = new PageText(document, index);
-			if (FindForms(page, address).Count != 0)
+			if (FindForms(page, address).Count != 0 || covered.Find(index, page.Page, token) == address.AbsoluteUri)
 			{
 				matched++;
 			}
@@ -78,17 +122,25 @@ public static class PdfTextUrlWatermark
 			var sourceProof = new PageProof[count];
 			int occurrences = 0;
 			int matchedPages = 0;
+			var covered = new CoveredLookup(document);
+			var coveredPages = new HashSet<int>();
 			for (int index = 0; index < count; index++)
 			{
 				token.ThrowIfCancellationRequested();
 				using var page = new PageText(document, index);
 				var forms = FindForms(page, address);
-				if (forms.Count != 0)
+				var excluded = forms.Select(form => form.Text).ToHashSet();
+				if (covered.Find(index, page.Page, token) == address.AbsoluteUri)
+				{
+					coveredPages.Add(index);
+					excluded.Add(PdfiumNative.FPDFPage_GetObject(page.Page, 0));
+				}
+				if (excluded.Count != 0)
 				{
 					matchedPages++;
-					occurrences += forms.Count;
+					occurrences += excluded.Count;
 				}
-				sourceProof[index] = CaptureProof(document, index, page, forms.Select(form => form.Text).ToHashSet());
+				sourceProof[index] = CaptureProof(document, index, page, excluded);
 				progress?.Invoke(Phase.Inspect, index + 1, count);
 			}
 			if (matchedPages == 0)
@@ -115,12 +167,25 @@ public static class PdfTextUrlWatermark
 			}
 
 			token.ThrowIfCancellationRequested();
-			using var buffer = new MemoryStream();
-			if (!PdfiumSave.SaveTo(document.DocPtr, buffer).ok)
+			byte[] bytes;
+			if (coveredPages.Count > 0)
 			{
-				throw new IOException("无法生成去水印 PDF 副本。");
+				var review = WatermarkReview.Capture(document, token);
+				var plan = review.Scan(token);
+				var urls = plan.Items.Where(i => i.Kind == MarkKind.HiddenUrl && i.CanRemove &&
+					TryAddress(i.Detail, out var uri) && uri!.AbsoluteUri == address.AbsoluteUri).ToArray();
+				if (!coveredPages.SetEquals(urls.Select(i => i.Page))) throw new IOException("网址水印预检已变化。");
+				bytes = review.Apply(plan, urls.Select(i => i.Id), token);
 			}
-			byte[] bytes = buffer.ToArray();
+			else
+			{
+				using var buffer = new MemoryStream();
+				if (!PdfiumSave.SaveTo(document.DocPtr, buffer).ok)
+				{
+					throw new IOException("无法生成去水印 PDF 副本。");
+				}
+				bytes = buffer.ToArray();
+			}
 			using var reopened = OpenWithPermission(bytes, password);
 			if (reopened.PageCount != count || PdfiumNative.FPDF_GetSecurityHandlerRevision(reopened.DocPtr) != revision ||
 				PdfiumNative.FPDF_GetDocUserPermissions(reopened.DocPtr) != permissions || !BookmarkHash(reopened).AsSpan().SequenceEqual(bookmarkHash))

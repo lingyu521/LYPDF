@@ -11,6 +11,25 @@ namespace PdfViewer.WinUI;
 
 public sealed partial class MainWindow
 {
+	private void VerifyAnnotationSwatches()
+	{
+		var row = new AnnoRow { SwatchColor = 0x90123456 };
+		RegionCheck(!row.HasMaterializedSwatch, "unbound annotation rows have no XAML brush");
+		var cell = (Microsoft.UI.Xaml.Controls.Grid)AnnotationNameCell(row);
+		var swatch = cell.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Single();
+		var first = swatch.Fill;
+		RegionCheck(row.HasMaterializedSwatch && first is Microsoft.UI.Xaml.Media.SolidColorBrush brush &&
+			brush.Color.Equals(ToColor(0x90123456)), "the bound name cell preserves ARGB");
+		row.SwatchColor = 0x90123456;
+		row.Refresh();
+		RegionCheck(ReferenceEquals(first, swatch.Fill) && ReferenceEquals(first, row.Swatch), "refresh with unchanged color reuses the brush");
+		row.SwatchColor = 0xff987654;
+		RegionCheck(!row.HasMaterializedSwatch, "a color edit invalidates the cached brush");
+		row.Refresh();
+		RegionCheck(swatch.Fill is Microsoft.UI.Xaml.Media.SolidColorBrush changed && changed.Color.Equals(ToColor(0xff987654)),
+			"the bound name cell displays the edited color");
+	}
+
 	private async Task RunRenderLifecycleProbeAsync(string directory)
 	{
 		try
@@ -37,6 +56,7 @@ public sealed partial class MainWindow
 			TabSession first = _book.FindByPath(drawings[0])!;
 			TabSession second = _book.FindByPath(drawings[1])!;
 			RegionCheck(_book.Count == drawings.Length && first != null && second != null, "distinct tabs");
+			VerifyAnnotationSwatches();
 			int switches = 0;
 			for (int iteration = 0; iteration < 4; iteration++)
 			{
@@ -65,6 +85,11 @@ public sealed partial class MainWindow
 			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(25));
 			RegionCheck(PageImage.Source != null && _ownedBaseRaster?.Key.Document == second.Doc, "new tab receives its own bitmap");
 
+			bool wasCollapsed = _annotationPaneCollapsed;
+			SetAnnotationPaneCollapsed(false);
+			SetAnnotationPaneCollapsed(true);
+			if (!wasCollapsed) SetAnnotationPaneCollapsed(false);
+			RegionCheck(_annotationPaneViewport?.Session == second, "collapsed list remembers the visible tab");
 			TabSession inactive = _book.FindByPath(drawings[2])!;
 			PdfDocument inactiveDocument = inactive.Doc!;
 			byte[] previewSource = await File.ReadAllBytesAsync(drawings[0]);
@@ -93,7 +118,8 @@ public sealed partial class MainWindow
 			}
 			await Task.WhenAll(closingInactive, repeatedClose).WaitAsync(TimeSpan.FromSeconds(12));
 			RegionCheck(inactiveDocument.IsDisposed && _book.Active == second && _viewSession == second, "close inactive tab without moving focus");
-			RegionCheck(!previewDocument.IsDisposed, "closing an inactive tab preserves shared previews");
+			RegionCheck(!previewDocument.IsDisposed && _annotationPaneViewport?.Session == second,
+				"closing an inactive tab preserves shared previews and the active list position");
 
 			await ActivateSessionAsync(first);
 			// Activation itself queues a draw. Drain it first so its completion
@@ -129,7 +155,37 @@ public sealed partial class MainWindow
 			SeedBackdrop(preview, new byte[16]);
 			_snapshotTiles["probe"] = (previewSource, preview);
 			_vectorSnapshotCache["probe"] = (previewSource, 2, 2, preview);
-			await CloseAllAsync().WaitAsync(TimeSpan.FromSeconds(25));
+			_snapshotRasterCache[(new byte[16], 2, 2)] = (preview, ++_snapshotRasterUse);
+			RegionCheck(_recoverable.TryGetValue(surviving, out var activeRecovery), "active tab has recovery tracking");
+			await activeRecovery!.Write;
+			var flush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			activeRecovery.Write = flush.Task;
+			Task closingAll;
+			try
+			{
+				await _gate.WaitAsync();
+				try
+				{
+					SetZoom(1.63);
+					ScheduleRender(0);
+					var obsolete = PageRenderToken;
+					RegionCheck(_pendingRender && !obsolete.IsCancellationRequested, "the last tab has a queued zoom");
+					closingAll = CloseAllAsync();
+					await RegionWaitAsync(() => obsolete.IsCancellationRequested,
+						"confirmed batch close cancels the queued zoom before background tabs drain");
+				}
+				finally { _gate.Release(); }
+				await RegionWaitAsync(() => _book.Count == 0, "last tab detaches during the pending recovery flush");
+				RegionCheck(!closingAll.IsCompleted && surviving.Doc is { IsDisposed: false } && !previewDocument.IsDisposed,
+					"recovery still owns its document until the write finishes");
+				RegionCheck(PageImage.Source == null && _ownedBaseRaster == null && _annotationVisualScene == null &&
+					_snapshotRasterCache.Count == 0 && _snapshotTiles.Count == 0 && _snapshotTileComposites.Count == 0 &&
+					_vectorSnapshotCache.Count == 0 && _annotationRowSession != surviving && _annotationPaneViewport == null &&
+					_annotationRows.Count == 0 && _allAnnotationRows.Count == 0 && _annotationRowExternalItems is not { Count: > 0 },
+					"bitmap caches and annotation rows released before waiting for recovery");
+			}
+			finally { flush.SetResult(); }
+			await closingAll.WaitAsync(TimeSpan.FromSeconds(25));
 			await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(15));
 			RegionCheck(_book.Count == 0 && remaining.All(doc => doc.IsDisposed), "all document handles released");
 			RegionCheck(previewDocument.IsDisposed && _vectorDocuments.Count == 0 && _snapshotTiles.Count == 0 &&
@@ -153,6 +209,10 @@ public sealed partial class MainWindow
 				OpenFeedbackVisibleWhileWaiting = true,
 				OpenFeedbackClearsOnFirstPageAndFailure = true,
 				OpenFeedbackClearsOnFirstComparison = true,
+				CancelledObsoleteBatchRender = true,
+				DeferredAnnotationSwatches = true,
+				ClosedAnnotationViewportReleased = true,
+				RetiredVisualsReleasedBeforeRecovery = true,
 				DuplicateCloseAwaitsRecoveryFlush = true,
 				InactiveClose = true,
 				ActiveCloseDuringNativeDraw = true,

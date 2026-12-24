@@ -330,16 +330,6 @@
     "enUS": "Beta Test Release"
   },
   {
-    "key": "S_83876d1ad2ea",
-    "zhCN": "另存未签名副本并编辑",
-    "enUS": "Save an unsigned copy and edit"
-  },
-  {
-    "key": "S_5002591ac79e",
-    "zhCN": "此 PDF 含证书签名。可另存未签名副本后编辑。",
-    "enUS": "This PDF has certificate signatures. Save an unsigned copy to edit."
-  },
-  {
     "key": "S_ba8ab4ae9fe5",
     "zhCN": "签名原件保留供验签。副本会清除证书签名和对应的签章外观，普通图章和批注随图纸保留。",
     "enUS": "Keep the signed original for verification. The copy removes certificate signatures and their appearances and keeps regular stamps and annotations."
@@ -8465,9 +8455,9 @@
     "enUS": "Add watermark…"
   },
   {
-    "key": "S_c37ff1f85fb4",
-    "zhCN": "删除水印…",
-    "enUS": "Remove watermark…"
+    "key": "S_0259178cc9aa",
+    "zhCN": "识别与删除水印…",
+    "enUS": "Find and remove watermarks…"
   },
   {
     "key": "S_2e9c6adeb097",

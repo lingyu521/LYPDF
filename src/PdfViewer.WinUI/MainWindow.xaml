@@ -481,7 +481,7 @@
                             </MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="CmdMenuRemoveWatermark" Click="MenuRemoveWatermark_Click">
                                 <MenuFlyoutItem.Text>
-                                    <loc:TextExtension Key="S_c37ff1f85fb4" />
+                                    <loc:TextExtension Key="S_0259178cc9aa" />
                                 </MenuFlyoutItem.Text>
                             </MenuFlyoutItem>
                         </MenuFlyoutSubItem.Items>
@@ -2172,15 +2172,6 @@
                                 Grid.Row="2"
                                 Margin="0,8,0,0"
                                 Spacing="4">
-                                <Button
-                                    x:Name="SignatureUnsignedCopyButton"
-                                    Click="SignatureUnsignedCopy_Click"
-                                    HorizontalAlignment="Stretch"
-                                    IsEnabled="False">
-                                    <TextBlock TextWrapping="Wrap">
-                                        <TextBlock.Text><loc:TextExtension Key="S_83876d1ad2ea" /></TextBlock.Text>
-                                    </TextBlock>
-                                </Button>
                                 <Button
                                     x:Name="SignatureOriginalCopyButton"
                                     Click="SignatureOriginalCopy_Click"

@@ -86,6 +86,7 @@ public sealed partial class MainWindow
 		}
 
 		_documentBatchRunning = true;
+		TabSession? interruptedView = null;
 		try
 		{
 			if (!await PrepareDocumentBatchAsync())
@@ -131,6 +132,15 @@ public sealed partial class MainWindow
 			// next tab, starting a fresh layout and raster just to discard them.
 			// Leave prompt/save ordering above unchanged.
 			TabSession? visible = _book.Active;
+			// The last tab can still be rasterizing a fresh zoom while background
+			// tabs drain. Keep its displayed pixels, but stop the obsolete request
+			// only after confirming the batch and completing any requested saves.
+			if (targets.Length > 1 && visible != null && visible == _viewSession && targets.Contains(visible) &&
+				!visible.WaitingForFirstPage && _pendingRender && EditingReview == null)
+			{
+				interruptedView = visible;
+				CancelPageRenderWork();
+			}
 			foreach (TabSession session in targets.OrderBy(session => session == visible))
 			{
 				if (_book.Sessions.Contains(session))
@@ -146,6 +156,11 @@ public sealed partial class MainWindow
 		finally
 		{
 			_documentBatchRunning = false;
+			// A later close can still be declined or fail. Resume only that view
+			// if nothing newer has taken ownership of rendering.
+			if (interruptedView != null && _book.Active == interruptedView && _viewSession == interruptedView &&
+				_pageRenderCancellation == null && !_shutdownRequested)
+				ScheduleRender(0);
 		}
 	}
 }

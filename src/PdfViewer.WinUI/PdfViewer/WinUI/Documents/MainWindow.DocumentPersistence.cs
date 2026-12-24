@@ -43,7 +43,8 @@ public sealed partial class MainWindow
 	private async Task<bool> PersistAndReloadAsync(string reason, PdfDocument? expectedDocument = null) =>
 		(await PersistDocumentAsync(reason, expectedDocument)).Completed;
 
-	private async Task<SaveResult> PersistDocumentAsync(string reason, PdfDocument? expectedDocument = null, string? outputPath = null, bool createNew = false)
+	private async Task<SaveResult> PersistDocumentAsync(string reason, PdfDocument? expectedDocument = null, string? outputPath = null, bool createNew = false,
+		Func<Task<StagedEdit>>? prepareEdit = null)
 	{
 		PdfDocument source = expectedDocument ?? _doc;
 		if (source == null)
@@ -76,14 +77,25 @@ public sealed partial class MainWindow
 			{
 				return default;
 			}
+			// Keep preparation and publication on one gate lease so old previews
+			// cannot start another full-document snapshot between the two steps.
+			if (prepareEdit != null)
+			{
+				var edit = await prepareEdit();
+				if (_stagedEdits.Remove(source, out var previous))
+					previous.Document.Dispose();
+				_stagedEdits[source] = edit;
+			}
 			_stagedEdits.TryGetValue(source, out StagedEdit staged);
 			PdfDocument document = staged?.Document ?? source;
 			var savedBookmarks = staged?.PersistedBookmarks is { } items ? JsonSerializer.Serialize(items) : null;
 			var approval = session.DiskVersion;
-			var (savedState, pdfDocument) = !_saveRunning ? Prepare() : await Task.Run(Prepare);
+			// Blank-page insertion publishes immediately with input locked, just like an explicit save.
+			var (savedState, pdfDocument) = _saveRunning || prepareEdit != null ? await Task.Run(Prepare) : Prepare();
 			try
 			{
 				if (published != null) session.DiskVersion = published;
+				_pageCommandProgressProbe?.Invoke("persisted");
 				session.Doc = pdfDocument;
 				session.FilePath = cacheOnly ? null : target;
 				session.PageCount = pdfDocument.PageCount;
@@ -166,6 +178,7 @@ public sealed partial class MainWindow
 					: document.CreateSavedSnapshot(target, UiText.L("PDFium 无法写入，编辑状态已保留。"));
 				try
 				{
+					_pageCommandProgressProbe?.Invoke("serializedAndOpened");
 					staged?.ShxConversion?.Verify(pdfDocument2);
 					pdfDocument2.DisableLineWeights = source.DisableLineWeights;
 					// PageCount describes the opened revision. Insertions can change the native count in place.
@@ -185,6 +198,7 @@ public sealed partial class MainWindow
 					}
 					if (!cacheOnly)
 					{
+						_pageCommandProgressProbe?.Invoke("saveValidated");
 						published = AssemblyMergeDestination.SaveDocument(approval, target, firstSave || createNew,
 							pdfDocument2, path => retainedBackup = path);
 					}

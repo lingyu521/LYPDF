@@ -454,23 +454,40 @@ public static class PdfPageLabels
 	{
 		try
 		{
-			byte[] array = File.ReadAllBytes(pdfPath);
+			var updated = WithPageLabels(File.ReadAllBytes(pdfPath), rules, pageCount);
+			if (updated == null)
+				return false;
+			File.WriteAllBytes(pdfPath, updated);
+			return true;
+		}
+		catch (Exception ex)
+		{
+			Log("WritePageLabels error: " + ex.Message);
+			return false;
+		}
+	}
+
+	/// <summary>Append the label revision in memory. The original bytes may belong to an undo frame.</summary>
+	public static byte[]? WithPageLabels(byte[] array, List<PageLabelRule>? rules, int pageCount)
+	{
+		try
+		{
 			int num = LastIndexOfBytes(array, "startxref");
 			if (num < 0)
 			{
 				Log("no startxref found");
-				return false;
+				return null;
 			}
 			long num2 = ReadLongAscii(array, num + 9);
 			if (num2 < 0 || num2 >= array.Length)
 			{
 				Log("bad startxref offset");
-				return false;
+				return null;
 			}
 			if (!TryParseXrefTable(array, (int)num2, out Dictionary<int, long> objOffsets, out int rootObjNum, out int size))
 			{
 				Log("not a traditional xref table (xref stream?) — skipping");
-				return false;
+				return null;
 			}
 			List<PageLabelRule> list = Normalize(rules, pageCount);
 			string value = BuildNumsContent(list);
@@ -478,26 +495,22 @@ public static class PdfPageLabels
 			if (!objOffsets.TryGetValue(rootObjNum, out var value2))
 			{
 				Log("catalog object not in xref");
-				return false;
+				return null;
 			}
 			string text = ReadObjectString(array, (int)value2);
 			if (string.IsNullOrEmpty(text))
 			{
 				Log("catalog object empty");
-				return false;
+				return null;
 			}
 			string valueRef = $"{num3} 0 R";
 			string text2 = ReplaceOrInsertKey(text, "PageLabels", valueRef);
-			using MemoryStream memoryStream = new MemoryStream();
-			memoryStream.Write(array, 0, array.Length);
-			long length = memoryStream.Length;
+			long length = array.LongLength;
 			string s = $"{num3} 0 obj\n{value}\nendobj\n";
 			byte[] bytes = Encoding.ASCII.GetBytes(s);
-			memoryStream.Write(bytes, 0, bytes.Length);
-			long length2 = memoryStream.Length;
+			long length2 = length + bytes.Length;
 			byte[] bytes2 = Encoding.ASCII.GetBytes(text2 + "\n");
-			memoryStream.Write(bytes2, 0, bytes2.Length);
-			long length3 = memoryStream.Length;
+			long length3 = length2 + bytes2.Length;
 			int value3 = Math.Max(size, num3 + 1);
 			StringBuilder stringBuilder = new StringBuilder();
 			stringBuilder.Append("xref\n");
@@ -515,16 +528,18 @@ public static class PdfPageLabels
 				.Append(length3)
 				.Append("\n%%EOF");
 			byte[] bytes3 = Encoding.ASCII.GetBytes(stringBuilder.ToString());
-			memoryStream.Write(bytes3, 0, bytes3.Length);
-			using (var output = new FileStream(pdfPath, FileMode.Create, FileAccess.Write, FileShare.None))
-				memoryStream.WriteTo(output);
+			var output = GC.AllocateUninitializedArray<byte>(checked((int)length3 + bytes3.Length));
+			array.CopyTo(output, 0);
+			bytes.CopyTo(output, length);
+			bytes2.CopyTo(output, length2);
+			bytes3.CopyTo(output, length3);
 			Log($"wrote {list.Count} page-label rules as obj#{num3}, catalog updated as obj#{rootObjNum}, xref@{length3}");
-			return true;
+			return output;
 		}
 		catch (Exception ex)
 		{
 			Log("WritePageLabels error: " + ex.Message);
-			return false;
+			return null;
 		}
 	}
 
@@ -627,8 +642,7 @@ public static class PdfPageLabels
 				{
 					return false;
 				}
-				string text = Encoding.ASCII.GetString(pdf, num, 20);
-				if (text.Length >= 18 && long.TryParse(text.Substring(0, 10), out var result) && text.Length > 17 && text[17] == 'n')
+				if (pdf[num + 17] == 'n' && long.TryParse(pdf.AsSpan(num, 10), NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
 				{
 					objOffsets[val + i] = result;
 				}

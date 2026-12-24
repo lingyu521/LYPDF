@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using PdfViewer.Annotations;
 using PdfViewer.Localization;
-using Windows.UI;
 
 namespace PdfViewer.WinUI;
 
@@ -14,7 +13,9 @@ public sealed class AnnoRow : INotifyPropertyChanged
 {
 	public string Key { get; set; } = "";
 
-	public AnnotSpec Spec { get; set; } = new AnnotSpec();
+	// External rows have no editable model. Only create a fallback if requested.
+	private AnnotSpec? _spec;
+	public AnnotSpec Spec { get => _spec ??= new AnnotSpec(); set => _spec = value; }
 
 	public ExternalPdfAnnotation? External { get; init; }
 
@@ -112,7 +113,23 @@ public sealed class AnnoRow : INotifyPropertyChanged
 
 	public Geometry LockGeometry => (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), MainWindow.AnnotationLockPath(Locked));
 
-	public Brush Swatch { get; set; } = new SolidColorBrush(Color.FromArgb(byte.MaxValue, 128, 128, 128));
+	// The list is virtualized. Keep only the color until XAML binds a visible cell.
+	private uint _swatchColor = 0xff808080;
+	private Brush? _swatch;
+	internal uint SwatchColor
+	{
+		get => _swatchColor;
+		set
+		{
+			if (_swatchColor == value) return;
+			_swatchColor = value;
+			_swatch = null;
+		}
+	}
+
+	internal bool HasMaterializedSwatch => _swatch != null;
+
+	public Brush Swatch => _swatch ??= MainWindow.BrushFromArgb(_swatchColor);
 
 	public event PropertyChangedEventHandler? PropertyChanged;
 

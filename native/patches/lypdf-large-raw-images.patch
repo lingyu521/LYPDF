@@ -1,0 +1,161 @@
+diff --git a/core/fpdfapi/parser/cpdf_stream.cpp b/core/fpdfapi/parser/cpdf_stream.cpp
+--- a/core/fpdfapi/parser/cpdf_stream.cpp
++++ b/core/fpdfapi/parser/cpdf_stream.cpp
+@@ -25,4 +25,5 @@
+ #include "core/fxcrt/containers/contains.h"
+ #include "core/fxcrt/data_vector.h"
++#include "core/fxcodec/flate/flatemodule.h"
+ #include "core/fxcrt/fx_stream.h"
+ #include "core/fxcrt/numerics/safe_conversions.h"
+@@ -35,4 +36,41 @@
+   return ValidateDictType(dict, "Metadata") &&
+          dict->GetNameFor("Subtype") == "XML";
++}
++
++// Full saves also write the untouched pages. Avoid repeated deflation of
++// large, incompressible raw images. Sampling only chooses the encoding:
++// the original bytes and the normal dictionary writer are always used.
++bool KeepRawImage(const CPDF_Stream& stream) {
++  constexpr size_t kMinBytes = 64 * 1024;
++  constexpr size_t kChunk = 2048;
++  if (stream.IsInline() || stream.HasFilter() ||
++      stream.GetRawSize() < kMinBytes) {
++    return false;
++  }
++  auto dict = stream.GetDict();
++  if (dict->GetNameFor("Type") != "XObject" ||
++      dict->GetNameFor("Subtype") != "Image" || dict->KeyExist("F") ||
++      dict->KeyExist("FFilter") || dict->KeyExist("FDecodeParms")) {
++    return false;
++  }
++  // Accept explicit null and empty dictionaries emitted without a filter.
++  const auto params = dict->GetObjectFor("DecodeParms");
++  if (params && !params->IsNull() &&
++      (!params->IsDictionary() || !params->AsDictionary()->IsEmpty())) {
++    return false;
++  }
++  const auto snapshot = stream.SnapshotData();
++  if (!snapshot || snapshot->span().size() < kMinBytes) {
++    return false;
++  }
++  const auto data = snapshot->span();
++  DataVector<uint8_t> sample;
++  sample.reserve(3 * kChunk);
++  for (const auto part : {data.first(kChunk),
++                          data.subspan((data.size() - kChunk) / 2, kChunk),
++                          data.last(kChunk)}) {
++    sample.insert(sample.end(), part.begin(), part.end());
++  }
++  return fxcodec::FlateModule::Encode(sample).size() >= sample.size();
+ }
+ 
+@@ -180,5 +218,7 @@
+                           const CPDF_Encryptor* encryptor) const {
+   const bool is_metadata = IsMetaDataStreamDictionary(GetDict().Get());
+-  CPDF_FlateEncoder encoder(pdfium::WrapRetain(this), !is_metadata);
++  const bool keep_raw = !encryptor && data_->IsReadOnlySpanStream() &&
++                        KeepRawImage(*this);
++  CPDF_FlateEncoder encoder(pdfium::WrapRetain(this), !is_metadata && !keep_raw);
+ 
+   DataVector<uint8_t> encrypted_data;
+diff --git a/core/fpdfapi/parser/cpdf_object_unittest.cpp b/core/fpdfapi/parser/cpdf_object_unittest.cpp
+--- a/core/fpdfapi/parser/cpdf_object_unittest.cpp
++++ b/core/fpdfapi/parser/cpdf_object_unittest.cpp
+@@ -981,4 +981,97 @@
+ }
+ 
++namespace {
++
++class ImageArchive final : public IFX_ArchiveStream {
++ public:
++  bool WriteBlock(pdfium::span<const uint8_t> bytes) override {
++    contents.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
++    return true;
++  }
++  FX_FILESIZE CurrentOffset() const override { return contents.size(); }
++  std::string contents;
++};
++
++DataVector<uint8_t> ImageNoise(size_t size) {
++  DataVector<uint8_t> data(size);
++  uint32_t state = 1;
++  for (auto& value : data) {
++    state = state * 1664525u + 1013904223u;
++    value = static_cast<uint8_t>(state >> 24);
++  }
++  return data;
++}
++
++RetainPtr<CPDF_Dictionary> ImageDictionary() {
++  auto dict = pdfium::MakeRetain<CPDF_Dictionary>();
++  dict->SetNewFor<CPDF_Name>("Type", "XObject");
++  dict->SetNewFor<CPDF_Name>("Subtype", "Image");
++  return dict;
++}
++
++}  // namespace
++
++TEST(PDFStreamTest, LYpdfiumLargeRawImage) {
++  CPDF_IndirectObjectHolder holder;
++  auto data = ImageNoise(65536);
++  auto stream = holder.NewIndirect<CPDF_Stream>(data, ImageDictionary());
++  ImageArchive out;
++  ASSERT_TRUE(stream->WriteTo(&out, nullptr));
++  EXPECT_EQ(std::string::npos, out.contents.find("/Filter"));
++  auto offset = out.contents.find("stream\r\n");
++  ASSERT_NE(std::string::npos, offset);
++  EXPECT_EQ(std::string(data.begin(), data.end()),
++            out.contents.substr(offset + 8, data.size()));
++  EXPECT_FALSE(stream->HasFilter());
++  EXPECT_EQ(65536, stream->GetDict()->GetIntegerFor("Length"));
++
++  stream->GetMutableDict()->SetNewFor<CPDF_Null>("DecodeParms");
++  ImageArchive null_params;
++  ASSERT_TRUE(stream->WriteTo(&null_params, nullptr));
++  EXPECT_EQ(std::string::npos, null_params.contents.find("/Filter"));
++
++  auto params = stream->GetMutableDict()->SetNewFor<CPDF_Dictionary>(
++      "DecodeParms");
++  ImageArchive empty;
++  ASSERT_TRUE(stream->WriteTo(&empty, nullptr));
++  EXPECT_EQ(std::string::npos, empty.contents.find("/Filter"));
++  EXPECT_NE(std::string::npos, empty.contents.find("/DecodeParms"));
++  params->SetNewFor<CPDF_Number>("Predictor", 12);
++  ImageArchive predictor;
++  ASSERT_TRUE(stream->WriteTo(&predictor, nullptr));
++  EXPECT_NE(std::string::npos, predictor.contents.find("/FlateDecode"));
++}
++
++TEST(PDFStreamTest, LYpdfiumRawImageFallbacks) {
++  CPDF_IndirectObjectHolder holder;
++  auto check_flate = [&holder](DataVector<uint8_t> bytes,
++                               RetainPtr<CPDF_Dictionary> dict) {
++    auto stream = holder.NewIndirect<CPDF_Stream>(std::move(bytes),
++                                                 std::move(dict));
++    ImageArchive out;
++    ASSERT_TRUE(stream->WriteTo(&out, nullptr));
++    EXPECT_NE(std::string::npos, out.contents.find("/FlateDecode"));
++    EXPECT_FALSE(stream->HasFilter());
++  };
++  check_flate(ImageNoise(65535), ImageDictionary());
++  check_flate(DataVector<uint8_t>(65536), ImageDictionary());
++  auto form = ImageDictionary();
++  form->SetNewFor<CPDF_Name>("Subtype", "Form");
++  check_flate(ImageNoise(65536), std::move(form));
++  for (const char* key : {"F", "DecodeParms", "FFilter", "FDecodeParms"}) {
++    auto dict = ImageDictionary();
++    dict->SetNewFor<CPDF_Number>(key, 1);
++    check_flate(ImageNoise(65536), std::move(dict));
++  }
++  auto filtered = ImageDictionary();
++  filtered->SetNewFor<CPDF_Name>("Filter", "DCTDecode");
++  auto stream = holder.NewIndirect<CPDF_Stream>(ImageNoise(65536),
++                                               std::move(filtered));
++  ImageArchive out;
++  ASSERT_TRUE(stream->WriteTo(&out, nullptr));
++  EXPECT_NE(std::string::npos, out.contents.find("/DCTDecode"));
++  EXPECT_EQ(std::string::npos, out.contents.find("/FlateDecode"));
++}
++
+ TEST(PDFDictionaryTest, CloneDirectObject) {
+   CPDF_IndirectObjectHolder objects_holder;

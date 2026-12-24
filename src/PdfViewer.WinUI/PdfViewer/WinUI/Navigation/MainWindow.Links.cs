@@ -327,6 +327,7 @@ public sealed partial class MainWindow
 		async Task LoadAsync()
 		{
 			CancellationToken token = cancel.Token;
+			var coverage = new PdfTextUrlWatermark.CoveredLookup(document);
 			try
 			{
 				if (ignoreStore != null)
@@ -348,7 +349,7 @@ public sealed partial class MainWindow
 							return;
 						}
 						int reading = index;
-						links = await Task.Run(() => PdfLinks.ReadPageWithText(document, reading), token);
+						links = await Task.Run(() => coverage.ReadLinks(reading, token), token);
 					}
 					all.AddRange(links.Select(link => new LinkRow(link, LinkRowLabel(link),
 						link.IsAnnotation ? null : TextLinkIgnoreStore.Key(link))));

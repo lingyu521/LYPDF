@@ -415,8 +415,10 @@ public static class PdfiumNative
 
 	internal static bool CanModifyPageContent(nint document) => (FPDF_GetDocPermissions(document) & (1u << 3)) != 0;
 
+#if DEBUG
 	[DllImport("pdfium")]
 	public static extern int FPDFDoc_RemoveSignaturesFromEditCopy(nint document);
+#endif
 
 	[DllImport("pdfium")]
 	public static extern int FPDF_GetSignatureCount(nint document);

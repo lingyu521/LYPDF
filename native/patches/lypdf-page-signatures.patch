@@ -1,0 +1,190 @@
+diff --git a/fpdfsdk/fpdf_signature.cpp b/fpdfsdk/fpdf_signature.cpp
+--- a/fpdfsdk/fpdf_signature.cpp
++++ b/fpdfsdk/fpdf_signature.cpp
+@@ -57,18 +57,6 @@
+     }
+     active_.insert(identity);
+-    if (type == pdfium::form_fields::kSig && value_owner) {
+-      RetainPtr<const CPDF_Dictionary> value =
+-          value_owner->GetDictFor(pdfium::form_fields::kV);
+-      RetainPtr<const CPDF_Array> range = value->GetArrayFor("ByteRange");
+-      bool has_data = !value->GetByteStringFor("Contents").IsEmpty() ||
+-                      (range && !range->IsEmpty());
+-      if (has_data && values_.insert(value.Get()).second) {
+-        if (signatures.size() >= 10000) {
+-          return false;
+-        }
+-        // Existing FPDFSignatureObj_Get* APIs expect a field dictionary with its
+-        // own /V. Returning the value owner preserves that ABI for inherited /V.
+-        signatures.push_back(value_owner);
+-      }
++    if (type == pdfium::form_fields::kSig && !Record(value_owner)) {
++      return false;
+     }
+     if (field->KeyExist("Kids")) {
+@@ -88,7 +76,81 @@
+   }
+ 
++  // Some assembled PDFs retain the signed page widgets and their normal
++  // appearances but omit the catalog field tree. Inspect only dictionaries,
++  // never page contents. Keep the order of registered signatures unchanged.
++  bool VisitPageWidgets(CPDF_Document* doc) {
++    const int count = doc->GetPageCount();
++    for (int i = 0; i < count; ++i) {
++      auto page = doc->GetPageDictionary(i);
++      auto annots = page ? page->GetArrayFor("Annots") : nullptr;
++      if (!annots) {
++        continue;
++      }
++      for (size_t j = 0; j < annots->size(); ++j) {
++        auto widget = annots->GetDictAt(j);
++        if (!widget || widget->GetNameFor("Subtype") != "Widget" ||
++            visited_.contains(widget.Get())) {
++          continue;
++        }
++        if (!VisitWidget(std::move(widget))) {
++          return false;
++        }
++      }
++    }
++    return true;
++  }
++
+   std::vector<RetainPtr<const CPDF_Dictionary>> signatures;
+ 
+  private:
++  bool VisitWidget(RetainPtr<const CPDF_Dictionary> node) {
++    RetainPtr<const CPDF_Dictionary> owner;
++    bool signature = false;
++    std::set<const CPDF_Dictionary*> path;
++    while (node) {
++      if (path.size() > 128 || !path.insert(node.Get()).second ||
++          ++visits_ > 100000) {
++        return false;
++      }
++      if (!signature && node->KeyExist("FT")) {
++        if (node->GetNameFor("FT") != "Sig") {
++          return true;
++        }
++        signature = true;
++      }
++      if (!owner && node->KeyExist("V")) {
++        // An explicit empty value must not inherit another field's value.
++        if (!node->GetDictFor("V")) {
++          return true;
++        }
++        owner = node;
++      }
++      if (signature && owner) {
++        return Record(owner);
++      }
++      node = node->GetDictFor("Parent");
++    }
++    return true;
++  }
++
++  bool Record(const RetainPtr<const CPDF_Dictionary>& owner) {
++    if (!owner) {
++      return true;
++    }
++    auto value = owner->GetDictFor("V");
++    auto range = value->GetArrayFor("ByteRange");
++    if ((range && !range->IsEmpty()) ||
++        !value->GetByteStringFor("Contents").IsEmpty()) {
++      if (values_.insert(value.Get()).second) {
++        if (signatures.size() >= 10000) {
++          return false;
++        }
++        // FPDFSignatureObj_Get* expects the field that owns /V.
++        signatures.push_back(owner);
++      }
++    }
++    return true;
++  }
++
+   size_t visits_ = 0;
+   std::set<const CPDF_Dictionary*> active_;
+@@ -107,20 +169,23 @@
+   RetainPtr<const CPDF_Dictionary> acro_form =
+       root->GetDictFor(pdfium::catalog::kAcroForm);
+-  if (!acro_form) {
+-    return root->KeyExist(pdfium::catalog::kAcroForm)
+-               ? std::nullopt
+-               : std::make_optional(std::move(collector.signatures));
+-  }
+-  RetainPtr<const CPDF_Array> fields = acro_form->GetArrayFor("Fields");
+-  if (!fields) {
+-    return acro_form->KeyExist("Fields")
+-               ? std::nullopt
+-               : std::make_optional(std::move(collector.signatures));
+-  }
+-  CPDF_ArrayLocker locker(std::move(fields));
+-  for (auto& field : locker) {
+-    if (!collector.Visit(field->GetDict(), ByteString(), nullptr, 0)) {
++  if (!acro_form && root->KeyExist(pdfium::catalog::kAcroForm)) {
++    return std::nullopt;
++  }
++  if (acro_form) {
++    auto fields = acro_form->GetArrayFor("Fields");
++    if (!fields && acro_form->KeyExist("Fields")) {
+       return std::nullopt;
+     }
++    if (fields) {
++      CPDF_ArrayLocker locker(std::move(fields));
++      for (auto& field : locker) {
++        if (!collector.Visit(field->GetDict(), ByteString(), nullptr, 0)) {
++          return std::nullopt;
++        }
++      }
++    }
++  }
++  if (!collector.VisitPageWidgets(doc)) {
++    return std::nullopt;
+   }
+   return std::move(collector.signatures);
+diff --git a/fpdfsdk/fpdf_annot.cpp b/fpdfsdk/fpdf_annot.cpp
+--- a/fpdfsdk/fpdf_annot.cpp
++++ b/fpdfsdk/fpdf_annot.cpp
+@@ -294,4 +294,16 @@
+ }
+ 
++// The form environment reconciles unregistered widgets on first paint.
++// Signature inspection can happen earlier, including on a metadata-only page.
++const CPDF_Dictionary* GetPageSignatureWidget(FPDF_FORMHANDLE handle,
++                                               FPDF_ANNOTATION annot) {
++  const CPDF_Dictionary* dict = GetAnnotDictFromFPDFAnnotation(annot);
++  if (!handle || !dict || dict->GetNameFor("Subtype") != "Widget") {
++    return nullptr;
++  }
++  auto type = CPDF_FormField::GetFieldAttrForDict(dict, "FT");
++  return type && type->IsName() && type->GetString() == "Sig" ? dict : nullptr;
++}
++
+ CPDF_FormField* GetFormField(FPDF_FORMHANDLE hHandle, FPDF_ANNOTATION annot) {
+   const CPDF_Dictionary* pAnnotDict = GetAnnotDictFromFPDFAnnotation(annot);
+@@ -1555,10 +1567,13 @@
+                            unsigned long buflen) {
+   const CPDF_FormField* pFormField = GetFormField(hHandle, annot);
+-  if (!pFormField) {
++  const auto* widget =
++      pFormField ? nullptr : GetPageSignatureWidget(hHandle, annot);
++  if (!pFormField && !widget) {
+     return 0;
+   }
+   // SAFETY: required from caller.
+   return Utf16EncodeMaybeCopyAndReturnLength(
+-      pFormField->GetFullName(),
++      pFormField ? pFormField->GetFullName()
++                 : CPDF_FormField::GetFullNameForDict(widget),
+       UNSAFE_BUFFERS(SpanFromFPDFApiArgs(buffer, buflen)));
+ }
+@@ -1567,5 +1582,8 @@
+ FPDFAnnot_GetFormFieldType(FPDF_FORMHANDLE hHandle, FPDF_ANNOTATION annot) {
+   const CPDF_FormField* pFormField = GetFormField(hHandle, annot);
+-  return pFormField ? static_cast<int>(pFormField->GetFieldType()) : -1;
++  if (pFormField) {
++    return static_cast<int>(pFormField->GetFieldType());
++  }
++  return GetPageSignatureWidget(hHandle, annot) ? FPDF_FORMFIELD_SIGNATURE : -1;
+ }
+ 

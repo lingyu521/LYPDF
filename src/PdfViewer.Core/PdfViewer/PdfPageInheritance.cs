@@ -532,7 +532,9 @@ public static class PdfPageInheritance
 			FormattableString.Invariant($"{reference.Number} {reference.Generation} R");
 
 
-		private string ObjectValue(Ref reference)
+		private string ObjectValue(Ref reference) => ObjectValue(reference, out _);
+
+		private string ObjectValue(Ref reference, out int end)
 		{
 			if (!_offsets.TryGetValue(reference.Number, out (int, int) value) || value.Item2 != reference.Generation)
 			{
@@ -543,7 +545,23 @@ public static class PdfPageInheritance
 			{
 				throw Invalid();
 			}
-			return ReadValue(ref position, 0);
+			string result = ReadValue(ref position, 0);
+			end = position;
+			return result;
+		}
+
+		// Only on PDFium-normalized snapshots. Never look for "endstream" in binary data.
+		internal ReadOnlyMemory<byte> StreamBytes(Ref reference, out Dictionary<string, string> dictionary)
+		{
+			dictionary = ParseDictionary(ObjectValue(reference, out int offset));
+			if (Token(ref offset) != "stream" || !dictionary.TryGetValue("Length", out string? raw) ||
+				!int.TryParse(Resolve(raw), NumberStyles.None, CultureInfo.InvariantCulture, out int length))
+				throw Invalid();
+			if (offset < _text.Length && _text[offset] == '\r') offset++;
+			if (offset >= _text.Length || _text[offset++] != '\n' || length > _bytes.Length - offset) throw Invalid();
+			int end = offset + length;
+			if (Token(ref end) != "endstream") throw Invalid();
+			return _bytes.AsMemory(offset, length);
 		}
 
 		internal static Dictionary<string, string> ParseDictionary(string value)
@@ -575,7 +593,7 @@ public static class PdfPageInheritance
 			throw Invalid();
 		}
 
-		private static string DecodeName(string name)
+		internal static string DecodeName(string name)
 		{
 			StringBuilder stringBuilder = new StringBuilder();
 			for (int i = 0; i < name.Length; i++)
@@ -602,12 +620,13 @@ public static class PdfPageInheritance
 			return string.Concat(name.Select((char c) => (c > ' ' && c < '\u007f' && !"()<>[]{}/%#".Contains(c)) ? c.ToString() : ("#" + ((byte)c).ToString("X2", CultureInfo.InvariantCulture))));
 		}
 
-		private static string Serialize(Dictionary<string, string> value)
+		internal static string Serialize(Dictionary<string, string> value)
 		{
 			return "<<\n" + string.Join("\n", value.Select((KeyValuePair<string, string> p) => "/" + EncodeName(p.Key) + " " + p.Value)) + "\n>>";
 		}
 
-		internal byte[] Append(SortedDictionary<int, Dictionary<string, string>> changes)
+		internal byte[] Append(SortedDictionary<int, Dictionary<string, string>> changes,
+			IReadOnlyDictionary<int, byte[]>? newStreams = null)
 		{
 			MemoryStream output = new MemoryStream();
 			try
@@ -622,7 +641,15 @@ public static class PdfPageInheritance
 					int num = key;
 					Dictionary<string, string> value2 = value;
 					sortedDictionary[num] = output.Position;
-					Write(FormattableString.Invariant($"{num} {Generation(num)} obj\n{Serialize(value2)}\nendobj\n"));
+					Write(FormattableString.Invariant($"{num} {Generation(num)} obj\n{Serialize(value2)}\n"));
+					if (newStreams != null && newStreams.TryGetValue(num, out var data))
+					{
+						if (num < _size || value2["Length"] != data.Length.ToString(CultureInfo.InvariantCulture)) throw Invalid();
+						Write("stream\n");
+						output.Write(data);
+						Write("\nendstream\n");
+					}
+					Write("endobj\n");
 				}
 				long position = output.Position;
 				Write("xref\n");
@@ -695,7 +722,7 @@ public static class PdfPageInheritance
 		}
 	}
 
-	private sealed class ValueReader(string text)
+	internal sealed class ValueReader(string text)
 	{
 		internal int Position;
 

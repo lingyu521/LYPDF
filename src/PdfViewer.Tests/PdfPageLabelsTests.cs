@@ -8,6 +8,35 @@ namespace PdfViewer.Tests
     public class PdfPageLabelsTests
     {
         [Fact]
+        public void InMemoryLabelRevision_PreservesOriginalAndLinksBothXrefs()
+        {
+            const string root = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+            var pdf = System.Text.Encoding.ASCII.GetBytes(root +
+                "xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Root 1 0 R /Size 2 >>\n" +
+                $"startxref\n{root.Length}\n%%EOF\n");
+            var before = pdf.ToArray();
+            var output = PdfPageLabels.WithPageLabels(pdf, [new PageLabelRule { PageIndex = 0, Prefix = "A-1" }], 1);
+            Assert.NotNull(output);
+            Assert.Equal(before, pdf);
+            Assert.Equal(before, output[..before.Length]);
+            string text = System.Text.Encoding.ASCII.GetString(output);
+            Assert.Contains($"/Prev {root.Length}", text);
+            Assert.Contains("/PageLabels 2 0 R", text);
+            int start = int.Parse(text.Split("startxref\n")[^1].Split('\n')[0]);
+            Assert.StartsWith("xref\n", text[start..]);
+            Assert.Equal(text.IndexOf("2 0 obj", StringComparison.Ordinal), int.Parse(text[start..].Split('\n')[3][..10]));
+        }
+
+        [Fact]
+        public void InMemoryLabelRevision_UnsupportedInputDoesNotMutateUndoData()
+        {
+            byte[] bytes = "%PDF-1.7\nstartxref\n9\n%%EOF"u8.ToArray();
+            var before = bytes.ToArray();
+            Assert.Null(PdfPageLabels.WithPageLabels(bytes, null, 3));
+            Assert.Equal(before, bytes);
+        }
+
+        [Fact]
         public void GetLabelForPage_NoRules_ReturnsDefaultNumber()
         {
             Assert.Equal("1", PdfPageLabels.GetLabelForPage(null, 0));

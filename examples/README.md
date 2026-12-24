@@ -6,6 +6,9 @@
 | --- | --- | --- |
 | ANN-01 | [页内历史](../scripts/test-page-history.ps1) | 同名组、撤销、重做、重开后页码 |
 | MOVE-01 | [跨页迁移](../scripts/test-annotation-migration.ps1) | 按页码、图号和自定义关系匹配 |
+| WM-01 | [对话框和保存](../scripts/test-watermarks.ps1) | 检查明确标记、独立外链及干净对照。 |
+| WM-02 | [合成匹配](../scripts/test-watermark-core.ps1) | 图片外观、共享 Form、路径组合与单次调用。 |
+| WM-03 | [批次与重试](../scripts/test-watermark-core.ps1) | 输出隔离、源文件变更和同名文件。 |
 | FLAT-01 | [扁平化](../scripts/test-annotation-flatten.ps1) | 组、回复、已保护对象和取消 |
 | LAYER-01 | [双图与图层](../scripts/test-drawing-review.ps1) | 两个单页与同册多页，重复图层另加 DuplicateLayers |
 | SHX-01 | [文字定位](../scripts/test-shx-search.ps1) | 无文字层、裁剪、旋转与辅助批注 |

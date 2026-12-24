@@ -3124,7 +3124,7 @@ public sealed partial class MainWindow : Window
 
 	private byte[]? _stOverlaySelfInk;
 
-	private readonly ViewerPreferences _viewerPreferences = ViewerPreferences.Load();
+	private readonly ViewerPreferences _viewerPreferences = WatermarkProbeMode ? new ViewerPreferences() : ViewerPreferences.Load();
 
 	private double _panelResizeWidth;
 
@@ -5741,6 +5741,38 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	private void ReleaseClosedAnnotationRows(TabSession closed)
+	{
+		// A collapsed list can remember a different (background) tab.
+		if (_annotationPaneViewport?.Session == closed)
+		{
+			_annotationPaneViewport = null;
+			_annotationPaneViewportGeneration++;
+		}
+		if (closed.Doc != null && _lastExternalAnnotationRequest == closed.Doc)
+		{
+			_externalAnnotationReadCancel?.Cancel();
+			_lastExternalAnnotationRequest = null;
+		}
+		if (_annotationRowSession != closed)
+			return;
+
+		_annotationFilterTimer?.Stop();
+		AnnoListPanel?.ReleaseViewportPreservation();
+		_annotationRowSession = null;
+		_annotationRowExternalItems = null;
+		_annotationRowSignature = "";
+		_allAnnotationRows.Clear();
+		bool updating = _annoPanelUpdating;
+		_annoPanelUpdating = true;
+		try
+		{
+			if (_annotationRows.Count != 0)
+				_annotationRows.Clear();
+		}
+		finally { _annoPanelUpdating = updating; }
+	}
+
 	private void RefreshAnnotationRows()
 	{
 		// Defer an empty list until the page presents. Existing rows must
@@ -5850,7 +5882,7 @@ public sealed partial class MainWindow : Window
 				annoRow.IsGroup = group;
 				annoRow.Expanded = expanded;
 				annoRow.Locked = members.Any((AnnotSpec a) => a.Locked);
-				annoRow.Swatch = BrushFromArgb(spec.Color);
+				annoRow.SwatchColor = spec.Color;
 				HashSet<string> roots = members.Select((AnnotSpec a) => a.Id).ToHashSet(StringComparer.Ordinal);
 				List<AnnotSpec> list3 = DiscussionReplies(annotations, roots);
 				annoRow.ReplyCount = list3.Count;
@@ -7134,6 +7166,10 @@ public sealed partial class MainWindow : Window
 	private void SynchronizeAnnotationTableRows(IReadOnlyList<AnnoRow> desired)
 	{
 		HashSet<object> hashSet = desired.ToHashSet(ReferenceEqualityComparer.Instance);
+		// A new document has no reusable rows. Send one reset instead of hundreds
+		// of separate removal notifications to the grid and its selection model.
+		if (_annotationRows.Count != 0 && !_annotationRows.Any(hashSet.Contains))
+			_annotationRows.Clear();
 		for (int num = _annotationRows.Count - 1; num >= 0; num--)
 		{
 			if (!hashSet.Contains(_annotationRows[num]))
@@ -18559,9 +18595,19 @@ public sealed partial class MainWindow : Window
 		return new DocumentHistoryFrame(bytes, session.CurrentPage, session.Rotation, session.AnnotsByPage.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (Value: p.Value, p.Value.ToList())), session.HistoryValues.Capture(session.AnnotsByPage), session.PendingBookmarks);
 	}
 
-	private async Task RestoreDocumentHistoryFrameAsync(TabSession session, DocumentHistoryFrame frame, PdfDocument? expectedDocument = null,
+	private Task RestoreDocumentHistoryFrameAsync(TabSession session, DocumentHistoryFrame frame, PdfDocument? expectedDocument = null,
 		int? expectedVersion = null, Action? onCommitted = null, CancellationToken cancellation = default,
-		CancellationTokenSource? preserveRegionWorkflow = null, bool preserveCurrentPage = false)
+		CancellationTokenSource? preserveRegionWorkflow = null, bool preserveCurrentPage = false) =>
+		RestoreHistoryCoreAsync(session, doc => Task.FromResult((frame, new PdfDocument(frame.Pdf, doc.FilePath))),
+			expectedDocument, expectedVersion, onCommitted, cancellation, preserveRegionWorkflow, preserveCurrentPage);
+
+	// Prepare, validate and adopt the same handle under one gate lease. Never retain a
+	// native handle in history: subsequent undo and redo reopen the frame bytes.
+	private async Task RestoreHistoryCoreAsync(TabSession session,
+		Func<PdfDocument, Task<(DocumentHistoryFrame Frame, PdfDocument Document)>> prepare,
+		PdfDocument? expectedDocument, int? expectedVersion, Action? onCommitted = null,
+		CancellationToken cancellation = default, CancellationTokenSource? preserveRegionWorkflow = null,
+		bool preserveCurrentPage = false)
 	{
 		RegionViewport view = ((session == _book.Active) ? CaptureRegionViewport() : null);
 		_restoreInFlight++;
@@ -18580,10 +18626,14 @@ public sealed partial class MainWindow : Window
 				{
 					throw new IOException(UiText.L("原文档已改变。"));
 				}
-				var pdfDocument2 = new PdfDocument(frame.Pdf, doc.FilePath);
+				var (frame, pdfDocument2) = await prepare(doc);
 				Dictionary<AnnotSpec, AnnotSpec> bindings;
 				try
 				{
+					if (session.Doc != doc || doc.IsDisposed || !_book.Sessions.Contains(session) ||
+						(expectedDocument != null && (session != _book.Active || _shutdownRequested ||
+							(expectedVersion.HasValue && doc.ContentVersion != expectedVersion.Value))))
+						throw new IOException(UiText.L("原文档已改变。"));
 					if ((uint)frame.Page >= (uint)pdfDocument2.PageCount)
 						throw new IOException(UiText.L("快照目标页无效。"));
 					bindings = frame.Values.Bind(frame.Annotations, pdfDocument2.PageCount);
@@ -26203,58 +26253,68 @@ public sealed partial class MainWindow : Window
 
 	private async Task<bool> InsertBlankPagesAsync(int pos, double wPt, double hPt, int count, string sizeName)
 	{
-		if (SignedDocumentEditingBlocked())
-		{
+		if (SignedDocumentEditingBlocked() || _doc is not { IsDisposed: false } doc || count <= 0 ||
+			_pageEditInFlight || _historyRunning || _saveRunning || _eraseInFlight || _flattenInFlight || _colorWorkflowRunning)
 			return false;
-		}
-		PdfDocument doc = _doc;
-		if (doc == null || count <= 0)
-		{
-			return false;
-		}
 		pos = Math.Clamp(pos, 0, doc.PageCount);
 		TabSession session = _s;
-		PdfDocument copy = null;
-		await _gate.WaitAsync();
+		int version = doc.ContentVersion;
+		var images = CaptureThumbnailImageCache(session, doc);
+		_pageEditInFlight = true;
+		_thumbGen++;
+		nint window = WindowNative.GetWindowHandle(this);
+		bool enabled = SaveWindowIsEnabled(window);
+		SaveEnableWindow(window, enabled: false);
 		try
 		{
-			if (doc.IsDisposed || session.Doc != doc)
-			{
+			TxtStatus.Text = UiText.L("正在保存 PDF…");
+			var save = await PersistDocumentAsync(UiText.L("插入页"), doc, prepareEdit: PrepareInsertAsync);
+			if (!save.Completed)
 				return false;
-			}
-			copy = EditableSnapshot(doc, session);
-			for (int i = 0; i < count; i++)
-			{
-				if (!copy.InsertBlankPage(pos + i, wPt, hPt))
-				{
-					throw new IOException(UiText.L("PDFium 无法创建页面。"));
-				}
-			}
-			Dictionary<int, List<AnnotSpec>> replacementAnnotations = session.AnnotsByPage.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => (p.Key < pos) ? p.Key : (p.Key + count), (KeyValuePair<int, List<AnnotSpec>> p) => p.Value.ToList());
-			if (_stagedEdits.Remove(doc, out StagedEdit value))
-			{
-				value.Document.Dispose();
-			}
-			_stagedEdits[doc] = new StagedEdit(copy, new HashSet<string>(), replacementAnnotations);
-			copy = null;
-		}
-		catch (Exception ex)
-		{
-			TxtStatus.Text = UiText.L("插入失败：") + ex.Message;
-			return false;
+			Logger.Info($"[InsertPages] pos={pos} count={count} size={wPt:0}x{hPt:0} ({sizeName})");
+			RestoreThumbnailImageCache(session, images.ToDictionary(p => p.Key < pos ? p.Key : p.Key + count, p => p.Value));
+			TxtStatus.Text = UiText.LF($"已插入 {count} 个空白页（{sizeName}）—— 此操作不可撤销");
+			return true;
 		}
 		finally
 		{
-			copy?.Dispose();
-			_gate.Release();
+			_pageEditInFlight = false;
+			SaveEnableWindow(window, enabled);
+			QueueVisibleThumbRender();
 		}
-		Logger.Info($"[InsertPages] pos={pos} count={count} size={wPt:0}x{hPt:0} ({sizeName})");
-		if (!(await PersistAndReloadAsync(UiText.L("插入页"), doc)))
+
+		async Task<StagedEdit> PrepareInsertAsync()
 		{
-			return false;
+			CheckSource();
+			_pageCommandProgressProbe?.Invoke("gate");
+			var shifted = session.AnnotsByPage.ToDictionary(p => p.Key < pos ? p.Key : p.Key + count, p => p.Value.ToList());
+			PdfDocument? working = null;
+			try
+			{
+				await Task.Run(() =>
+				{
+					working = PageEditCopy(doc, session);
+					for (int i = 0; i < count; i++)
+						if (!working.InsertBlankPage(pos + i, wPt, hPt))
+							throw new IOException(UiText.L("PDFium 无法创建页面。"));
+				});
+				_pageCommandProgressProbe?.Invoke("copy");
+				CheckSource();
+				return new StagedEdit(working!, new HashSet<string>(), shifted);
+			}
+			catch
+			{
+				working?.Dispose();
+				throw;
+			}
 		}
-		TxtStatus.Text = UiText.LF($"已插入 {count} 个空白页（{sizeName}）—— 此操作不可撤销");
-		return true;
+
+		void CheckSource()
+		{
+			if (_shutdownRequested || session != _book.Active || session.Doc != doc ||
+				doc.IsDisposed || doc.ContentVersion != version)
+				throw new IOException(UiText.L("原文档已改变。"));
+		}
 	}
 
 	private void RefreshBookmarkList(bool force = false)
@@ -26564,7 +26624,7 @@ public sealed partial class MainWindow : Window
 		RefreshAnnotationRows();
 	}
 
-	private static Microsoft.UI.Xaml.Media.Brush BrushFromArgb(uint argb)
+	internal static Microsoft.UI.Xaml.Media.Brush BrushFromArgb(uint argb)
 	{
 		return new SolidColorBrush(Windows.UI.Color.FromArgb((byte)((argb >> 24) & 0xFF), (byte)((argb >> 16) & 0xFF), (byte)((argb >> 8) & 0xFF), (byte)(argb & 0xFF)));
 	}
@@ -26924,18 +26984,69 @@ public sealed partial class MainWindow : Window
 		return source.CreateSavedSnapshot(source.FilePath, UiText.L("无法创建编辑快照。"));
 	}
 
+	private async Task<(DocumentHistoryFrame Before, DocumentHistoryFrame After)> ApplyPageEditAsync(
+		TabSession session, PdfDocument source, int version,
+		Func<DocumentHistoryFrame, Func<byte[], PdfDocument>, DocumentHistoryFrame> edit)
+	{
+		DocumentHistoryFrame before = null!, after = null!;
+		await RestoreHistoryCoreAsync(session, async document =>
+		{
+			if (_shutdownRequested)
+				throw new IOException(UiText.L("原文档已关闭。"));
+			_pageCommandProgressProbe?.Invoke("gate");
+			var bytes = await Task.Run(() => PageEditBaseline(document));
+			before = CaptureDocumentHistoryFrame(session, bytes);
+			_pageCommandProgressProbe?.Invoke("before");
+			PdfDocument? result = null;
+			try
+			{
+				after = await Task.Run(() => edit(before, OpenResult));
+				_pageCommandProgressProbe?.Invoke("validated");
+				return (after, result ?? throw new IOException(UiText.L("原文档已改变。")));
+			}
+			catch
+			{
+				result?.Dispose();
+				throw;
+			}
+
+			PdfDocument OpenResult(byte[] output)
+			{
+				if (result != null) throw new InvalidOperationException();
+				return result = new PdfDocument(output, document.FilePath);
+			}
+		}, source, version);
+		return (before, after);
+	}
+
+	// Only untouched reader handles are eligible. Managed annotations and bookmarks
+	// are captured separately for undo and always applied to the private working copy.
+	private static byte[] PageEditBaseline(PdfDocument source) =>
+		source.CanReuseOriginalForReading ? source.GetOriginalBytes()
+			: source.SerializeSnapshot(UiText.L("无法创建页面编辑快照。"));
+
+	private PdfDocument PageEditCopy(PdfDocument source, TabSession session, byte[]? baseline = null) =>
+		source.CanReuseOriginalForReading
+			? BuildEditableSnapshot(source, session, useReaderBytes: true).Document
+			: EditableSnapshot(source, session, baseline);
+
+	private PdfDocument PageImportSource(PdfDocument source, TabSession session) =>
+		source.HasSignatures ? ReadOnlySnapshot(source, session) : PageEditCopy(source, session);
+
 	private PdfDocument EditableSnapshot(PdfDocument source, TabSession session, byte[]? serializedSnapshot = null) =>
 		BuildEditableSnapshot(source, session, serializedSnapshot).Document;
 
 	private (PdfDocument Document, AnnotationSaveState AnnotationState, AnnotationSaveState.Delta Delta) BuildEditableSnapshot(
 		PdfDocument source, TabSession session, byte[]? serializedSnapshot = null,
-		AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets)
+		AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets, bool useReaderBytes = false)
 	{
 		if (source.HasSignatures)
 		{
 			throw new SignedDocumentProtectedException();
 		}
-		PdfDocument pdfDocument = ((serializedSnapshot == null) ? SnapshotDocument(source) : new PdfDocument(serializedSnapshot, source.FilePath));
+		PdfDocument pdfDocument = useReaderBytes && source.CanReuseOriginalForReading
+			? source.CreateOriginalSnapshot(source.FilePath)
+			: serializedSnapshot == null ? SnapshotDocument(source) : new PdfDocument(serializedSnapshot, source.FilePath);
 		try
 		{
 			var persisted = (serializedSnapshot == null ? session.SavedAnnotationsFor(source) : null) ??
@@ -31001,16 +31112,14 @@ public sealed partial class MainWindow : Window
 		return SnapshotBytes(document) ?? throw new IOException(UiText.L("无法建立预览快照。"));
 	}
 
-	private bool SignedDocumentEditingBlocked(PdfDocument? document = null, bool offerCopy = true)
+	private bool SignedDocumentEditingBlocked(PdfDocument? document = null)
 	{
 		PdfDocument pdfDocument = document ?? _doc;
 		if (pdfDocument == null || !pdfDocument.HasSignatures)
 		{
 			return false;
 		}
-		TxtStatus.Text = UiText.L("此 PDF 含证书签名。可另存未签名副本后编辑。");
-		if (offerCopy)
-			OfferUnsignedEditCopy(pdfDocument);
+		TxtStatus.Text = UiText.L("已签名原件受保护。显示签章不代表已验证签名。");
 		return true;
 	}
 
@@ -31080,7 +31189,7 @@ public sealed partial class MainWindow : Window
 		}
 		catch (SignedDocumentProtectedException)
 		{
-			SignedDocumentEditingBlocked(document, offerCopy: false);
+			SignedDocumentEditingBlocked(document);
 		}
 		catch (Exception ex2)
 		{
@@ -31116,7 +31225,6 @@ public sealed partial class MainWindow : Window
 		SignatureWidgetRows.Children.Clear();
 		SignatureClickedLocation.Visibility = Visibility.Collapsed;
 		SignatureOriginalCopyButton.IsEnabled = document != null && document.HasSignatures;
-		SignatureUnsignedCopyButton.IsEnabled = SignatureOriginalCopyButton.IsEnabled;
 		InitializeSignatureVerificationControls(hasSignatures: false);
 		TextBlock signatureStatus = SignatureStatus;
 		string text;
@@ -33153,7 +33261,10 @@ public sealed partial class MainWindow : Window
 				}
 				pdf = await Task.Run(() =>
 				{
-					using PdfDocument document2 = ReadOnlySnapshot(document, session);
+					if (document.CanReuseOriginalForReading && session.SavedAnnotationsFor(document) != null &&
+						!session.HasManagedAnnotationChanges && session.PendingBookmarks == null)
+						return document.GetOriginalBytes();
+					using PdfDocument document2 = PageImportSource(document, session);
 					return ReadOnlySnapshotBytes(document2);
 				});
 			}
@@ -33304,7 +33415,9 @@ public sealed partial class MainWindow : Window
 		{
 			Page = current
 		};
-		string temporary = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lypdf-page-delete-" + Guid.NewGuid().ToString("N") + ".pdf");
+		var images = CaptureThumbnailImageCache(session, document);
+		_thumbGen++;
+		TxtStatus.Text = UiText.L("正在处理…");
 		_pageEditInFlight = true;
 		nint window = WindowNative.GetWindowHandle(this);
 		bool enabled = SaveWindowIsEnabled(window);
@@ -33315,144 +33428,105 @@ public sealed partial class MainWindow : Window
 			{
 				await ExitOverlayAsync();
 			}
-			await _gate.WaitAsync();
-			DocumentHistoryFrame before;
-			DocumentHistoryFrame after;
-			try
+			var (before, after) = await ApplyPageEditAsync(session, document, version, (previous, openResult) =>
 			{
-				if (_shutdownRequested || document.IsDisposed || session != _book.Active || document != session.Doc || document.ContentVersion != version)
+				bool removedBookmark;
+				bool hasLabels;
+				using (PdfDocument pdfDocument = PageEditCopy(document, session, previous.Pdf))
 				{
-					return false;
+					_pageCommandProgressProbe?.Invoke("copy");
+					for (int i = 0; i < originalCount; i++)
+						if (pdfDocument.HasWidgetOnPage(i))
+							throw new IOException(UiText.L("文档包含交互表单或签名域，当前不能安全删除页面。"));
+					List<OutlineItem> nodes = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
+					removedBookmark = false;
+					_pageCommandProgressProbe?.Invoke("forms");
+					List<OutlineItem> list = KeepBookmarks(nodes);
+					if (removedBookmark)
+					{
+						BookmarkObjects.Write(pdfDocument.DocPtr, list, originalCount);
+					}
+					hasLabels = Enumerable.Range(0, originalCount).Any((int p) => !string.IsNullOrEmpty(document.GetPageLabel(p)));
+					foreach (int item in targets.Reverse())
+					{
+						if (!pdfDocument.DeletePage(item))
+						{
+							throw new IOException(UiText.L("PDFium 无法删除页面。"));
+						}
+					}
+					byte[] array = pdfDocument.SerializeSnapshot(UiText.L("无法创建页面编辑快照。"));
+					_pageCommandProgressProbe?.Invoke("serialize");
+					if (hasLabels)
+					{
+						List<PageLabelRule> rules = retained.Select(ExpectedLabel).Select((string label, int index) => new PageLabelRule
+						{
+							PageIndex = index,
+							Prefix = label
+						}).ToList();
+						array = PdfPageLabels.WithPageLabels(array, rules, retained.Length)
+							?? throw new IOException(UiText.L("PDF 页面标签写入失败。"));
+					}
+					PdfDocument pdfDocument2 = openResult(array);
+					_pageCommandProgressProbe?.Invoke("labelsOpen");
+					if (pdfDocument2.PageCount != retained.Length)
+					{
+						throw new IOException(UiText.L("页面编辑结果页数不符。"));
+					}
+					for (int num = 0; num < retained.Length; num++)
+					{
+						(double, double) pageSize = document.GetPageSize(retained[num]);
+						(double, double) pageSize2 = pdfDocument2.GetPageSize(num);
+						if (Math.Abs(pageSize.Item1 - pageSize2.Item1) > 0.01 || Math.Abs(pageSize.Item2 - pageSize2.Item2) > 0.01 || document.GetPageRotation(retained[num]) != pdfDocument2.GetPageRotation(num) || ExpectedLabel(retained[num]) != pdfDocument2.GetPageLabel(num))
+						{
+							throw new IOException(UiText.L("删除后的页面尺寸、旋转或标签校验失败。"));
+						}
+					}
+					List<OutlineItem> list2 = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument2.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
+					if (!VerifyBookmarks(list, list2, oldToNew))
+					{
+						throw new IOException(UiText.L("删除后的书签校验失败，原文档未更改。"));
+					}
+					Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = previous.Annotations.Where((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew[p.Key], (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => p.Value);
+					Dictionary<int, List<AnnotSpec>> value = session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew[p.Key], (KeyValuePair<int, List<AnnotSpec>> p) => p.Value);
+					return new DocumentHistoryFrame(array, current, session.Rotation, annotations, session.HistoryValues.Capture(value), list2);
 				}
-				byte[] original = SnapshotBytes(document) ?? throw new IOException(UiText.L("无法创建页面编辑快照。"));
-				before = CaptureDocumentHistoryFrame(session, original);
-				DocumentHistoryFrame documentHistoryFrame = await Task.Run((Func<DocumentHistoryFrame>)(() =>
+				string ExpectedLabel(int old)
 				{
-					bool removedBookmark;
-					bool hasLabels;
-					using (PdfDocument pdfDocument = EditableSnapshot(document, session, original))
+					if (!hasLabels || !string.IsNullOrEmpty(document.GetPageLabel(old)))
 					{
-						for (int i = 0; i < originalCount; i++)
-						{
-							nint page = pdfDocument.OpenPage(i);
-							try
-							{
-								for (int j = 0; j < PdfiumNative.FPDFPage_GetAnnotCount(page); j++)
-								{
-									nint annot = PdfiumNative.FPDFPage_GetAnnot(page, j);
-									try
-									{
-										if (PdfiumNative.FPDFAnnot_GetSubtype(annot) == 20)
-										{
-											throw new IOException(UiText.L("文档包含交互表单或签名域，当前不能安全删除页面。"));
-										}
-									}
-									finally
-									{
-										PdfiumNative.FPDFPage_CloseAnnot(annot);
-									}
-								}
-							}
-							finally
-							{
-								pdfDocument.ClosePage(page);
-							}
-						}
-						List<OutlineItem> nodes = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-						removedBookmark = false;
-						List<OutlineItem> list = KeepBookmarks(nodes);
-						if (removedBookmark)
-						{
-							BookmarkObjects.Write(pdfDocument.DocPtr, list, originalCount);
-						}
-						hasLabels = Enumerable.Range(0, originalCount).Any((int p) => !string.IsNullOrEmpty(document.GetPageLabel(p)));
-						string[] source = retained.Select(ExpectedLabel).ToArray();
-						foreach (int item in targets.Reverse())
-						{
-							if (!pdfDocument.DeletePage(item))
-							{
-								throw new IOException(UiText.L("PDFium 无法删除页面。"));
-							}
-						}
-						byte[] array = SnapshotBytes(pdfDocument) ?? throw new IOException(UiText.L("无法创建页面编辑快照。"));
-						if (hasLabels)
-						{
-							List<PageLabelRule> rules = source.Select((string label, int index) => new PageLabelRule
-							{
-								PageIndex = index,
-								Prefix = label
-							}).ToList();
-							AtomicFile.Write(temporary, array);
-							if (!PdfPageLabels.WritePageLabels(temporary, rules, retained.Length))
-							{
-								throw new IOException(UiText.L("PDF 页面标签写入失败。"));
-							}
-							array = File.ReadAllBytes(temporary);
-						}
-						using PdfDocument pdfDocument2 = new PdfDocument(array, document.FilePath);
-						if (pdfDocument2.PageCount != retained.Length)
-						{
-							throw new IOException(UiText.L("页面编辑结果页数不符。"));
-						}
-						for (int num = 0; num < retained.Length; num++)
-						{
-							(double, double) pageSize = document.GetPageSize(retained[num]);
-							(double, double) pageSize2 = pdfDocument2.GetPageSize(num);
-							if (Math.Abs(pageSize.Item1 - pageSize2.Item1) > 0.01 || Math.Abs(pageSize.Item2 - pageSize2.Item2) > 0.01 || document.GetPageRotation(retained[num]) != pdfDocument2.GetPageRotation(num) || ExpectedLabel(retained[num]) != pdfDocument2.GetPageLabel(num))
-							{
-								throw new IOException(UiText.L("删除后的页面尺寸、旋转或标签校验失败。"));
-							}
-						}
-						List<OutlineItem> list2 = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument2.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-						if (!VerifyBookmarks(list, list2, oldToNew))
-						{
-							throw new IOException(UiText.L("删除后的书签校验失败，原文档未更改。"));
-						}
-						Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = before.Annotations.Where((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew[p.Key], (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => p.Value);
-						Dictionary<int, List<AnnotSpec>> value = session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew[p.Key], (KeyValuePair<int, List<AnnotSpec>> p) => p.Value);
-						return new DocumentHistoryFrame(array, current, session.Rotation, annotations, session.HistoryValues.Capture(value), list2);
+						return document.GetPageLabel(old);
 					}
-					string ExpectedLabel(int old)
+					return (old + 1).ToString(CultureInfo.InvariantCulture);
+				}
+				List<OutlineItem> KeepBookmarks(IEnumerable<OutlineItem> enumerable)
+				{
+					List<OutlineItem> list3 = new List<OutlineItem>();
+					foreach (OutlineItem item2 in enumerable)
 					{
-						if (!hasLabels || !string.IsNullOrEmpty(document.GetPageLabel(old)))
+						item2.Children = KeepBookmarks(item2.Children);
+						bool flag2 = item2.Page >= 0 && selected.Contains(item2.Page);
+						if (flag2)
 						{
-							return document.GetPageLabel(old);
+							string actionType = item2.ActionType;
+							bool flag3 = (((actionType != null && actionType.Length == 0) || actionType == "GoTo"));
+							flag2 = flag3;
 						}
-						return (old + 1).ToString(CultureInfo.InvariantCulture);
-					}
-					List<OutlineItem> KeepBookmarks(IEnumerable<OutlineItem> enumerable)
-					{
-						List<OutlineItem> list3 = new List<OutlineItem>();
-						foreach (OutlineItem item2 in enumerable)
+						if (flag2)
 						{
-							item2.Children = KeepBookmarks(item2.Children);
-							bool flag2 = item2.Page >= 0 && selected.Contains(item2.Page);
-							if (flag2)
-							{
-								string actionType = item2.ActionType;
-								bool flag3 = (((actionType != null && actionType.Length == 0) || actionType == "GoTo"));
-								flag2 = flag3;
-							}
-							if (flag2)
-							{
-								removedBookmark = true;
-								list3.AddRange(item2.Children);
-							}
-							else
-							{
-								list3.Add(item2);
-							}
+							removedBookmark = true;
+							list3.AddRange(item2.Children);
 						}
-						return list3;
+						else
+						{
+							list3.Add(item2);
+						}
 					}
-				}));
-				after = documentHistoryFrame;
-			}
-			finally
-			{
-				_gate.Release();
-			}
-			await RestoreAsync(after, new int[1] { current }, afterView, afterTextSelections, document, version);
+					return list3;
+				}
+			});
+			RestoreSelection([current], afterView, afterTextSelections);
+			RestoreThumbnailImageCache(session, images.Where(p => oldToNew.ContainsKey(p.Key))
+				.ToDictionary(p => oldToNew[p.Key], p => p.Value));
 			session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
 			session.Undo.Push(new PageMutationCommand(UiText.L("删除页"), () => RestoreAsync(after, new int[1] { current }, afterView, afterTextSelections), () => RestoreAsync(before, previousSelection, beforeView, beforeTextSelections)));
 			TxtStatus.Text = UiText.LF($"已删除 {targets.Length} 页，可撤销；Ctrl+S 保存。");
@@ -33467,22 +33541,18 @@ public sealed partial class MainWindow : Window
 		}
 		finally
 		{
-			try
-			{
-				if (File.Exists(temporary))
-				{
-					File.Delete(temporary);
-				}
-			}
-			catch (IOException)
-			{
-			}
 			_pageEditInFlight = false;
 			SaveEnableWindow(window, enabled);
+			QueueVisibleThumbRender();
 		}
-		async Task RestoreAsync(DocumentHistoryFrame frame, int[] selection, RegionViewport view, Dictionary<int, (int Start, int Length)> textSelections, PdfDocument? expected = null, int? expectedVersion = null)
+		async Task RestoreAsync(DocumentHistoryFrame frame, int[] selection, RegionViewport view, Dictionary<int, (int Start, int Length)> textSelections)
 		{
-			await RestoreDocumentHistoryFrameAsync(session, frame, expected, expectedVersion);
+			await RestoreDocumentHistoryFrameAsync(session, frame);
+			RestoreSelection(selection, view, textSelections);
+		}
+
+		void RestoreSelection(int[] selection, RegionViewport view, Dictionary<int, (int Start, int Length)> textSelections)
+		{
 			session.TextSelections.Clear();
 			foreach (KeyValuePair<int, (int, int)> textSelection in textSelections)
 			{
@@ -33832,145 +33902,135 @@ public sealed partial class MainWindow : Window
 		}
 		int[] previousSelection = (from t in ThumbList.SelectedItems.OfType<ThumbItem>()
 			select t.Page).ToArray();
-		_pageEditInFlight = true;
 		int version = document.ContentVersion;
+		int oldCount = document.PageCount;
+		var images = importing && replacementTargets == null ? CaptureThumbnailImageCache(session, document) : null;
+		_thumbGen++;
+		TxtStatus.Text = UiText.L("正在处理…");
+		_pageEditInFlight = true;
 		nint window = WindowNative.GetWindowHandle(this);
 		bool enabled = SaveWindowIsEnabled(window);
 		SaveEnableWindow(window, enabled: false);
-		string temporary = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "lypdf-insert-" + Guid.NewGuid().ToString("N") + ".pdf");
 		try
 		{
 			if (_overlayOn)
 			{
 				await ExitOverlayAsync();
 			}
-			await _gate.WaitAsync();
-			DocumentHistoryFrame before;
-			DocumentHistoryFrame after;
-			try
+			var selectedSources = sources.Select(source =>
+				(Source: source, Session: source.Bytes == null ? _book.FindByPath(source.Path) : null)).ToArray();
+			var (before, after) = await ApplyPageEditAsync(session, document, version, (previous, openResult) =>
 			{
-				if (_shutdownRequested || document.IsDisposed || session != _s || document != session.Doc || document.ContentVersion != version)
+				using PdfDocument pdfDocument = PageEditCopy(document, session, previous.Pdf);
+				int num = document.PageCount;
+				_pageCommandProgressProbe?.Invoke("copy");
+				int num2 = session.CurrentPage;
+				int insertedCount = 0;
+				byte[] array2;
+				if (rotationPages != null)
 				{
-					return false;
-				}
-				byte[] bytes = SnapshotBytes(document) ?? throw new IOException(UiText.L("无法创建页面编辑快照。"));
-				before = CaptureDocumentHistoryFrame(session, bytes);
-				var selectedSources = sources.Select(source =>
-					(Source: source, Session: source.Bytes == null ? _book.FindByPath(source.Path) : null)).ToArray();
-				DocumentHistoryFrame documentHistoryFrame = await Task.Run(() =>
-				{
-					using PdfDocument pdfDocument = EditableSnapshot(document, session);
-					int num = document.PageCount;
-					int num2 = session.CurrentPage;
-					int insertedCount = 0;
-					byte[] array2;
-					if (rotationPages != null)
+					int[] array = rotationPages;
+					foreach (int index in array)
 					{
-						int[] array = rotationPages;
-						foreach (int index in array)
+						pdfDocument.SetPageRotation(index, (pdfDocument.GetPageRotation(index) + quarterTurns) % 4);
+					}
+					if (!rotationPages.Contains(num2))
+					{
+						num2 = rotationPages[0];
+					}
+					array2 = SnapshotBytes(pdfDocument) ?? throw new IOException(UiText.L("旋转页面失败。"));
+				}
+				else
+				{
+					num2 = page;
+					var importedLabels = new List<string>();
+					byte[]? replacement = null;
+					foreach (var (source, sourceSession) in selectedSources)
+					{
+						using PdfDocument sourceDocument = source.Bytes is { } sourcePdf
+							? new PdfDocument(sourcePdf)
+							: sourceSession?.Doc is { IsDisposed: false } openDocument
+								? PageImportSource(openDocument, sourceSession)
+								: new PdfDocument(source.Path);
+						string name = System.IO.Path.GetFileName(source.Path);
+						int[] pages = PdfAssembly.ParsePages(source.Range ?? "全部", sourceDocument.PageCount);
+						if (pages.Length == 0)
+							throw new IOException(UiText.L("所选范围中没有可插入的页面。") + " " + name);
+						ValidateExternalPages(sourceDocument, pages, name);
+						var input = new PdfAssemblyInput(sourceDocument, pages, name);
+						if (replacementTargets != null)
 						{
-							pdfDocument.SetPageRotation(index, (pdfDocument.GetPageRotation(index) + quarterTurns) % 4);
+							if (replacementTargets.Length != pages.Length)
+								throw new IOException(UiText.LF($"目标 {replacementTargets.Length} 页，来源 {pages.Length} 页；替换页数必须相同。"));
+							replacement = PdfPageReplacement.Replace(pdfDocument, input, replacementTargets);
+							break;
 						}
-						if (!rotationPages.Contains(num2))
-						{
-							num2 = rotationPages[0];
-						}
-						array2 = SnapshotBytes(pdfDocument) ?? throw new IOException(UiText.L("旋转页面失败。"));
+						PdfAssembly.ImportPages(pdfDocument, input, page + importedLabels.Count);
+						importedLabels.AddRange(pages.Select(sourceDocument.GetPageLabel));
+					}
+					if (replacement != null)
+					{
+						array2 = replacement;
 					}
 					else
 					{
-						num2 = page;
-						var importedLabels = new List<string>();
-						byte[]? replacement = null;
-						foreach (var (source, sourceSession) in selectedSources)
+						insertedCount = importedLabels.Count;
+						_pageCommandProgressProbe?.Invoke("import");
+						num += insertedCount;
+						var pageLabels = new List<PageLabelRule>(num);
+						for (int index = 0; index < num; index++)
 						{
-							using PdfDocument sourceDocument = source.Bytes is { } sourcePdf
-								? new PdfDocument(sourcePdf)
-								: sourceSession?.Doc is { IsDisposed: false } openDocument
-									? ReadOnlySnapshot(openDocument, sourceSession)
-									: new PdfDocument(source.Path);
-							string name = System.IO.Path.GetFileName(source.Path);
-							int[] pages = PdfAssembly.ParsePages(source.Range ?? "全部", sourceDocument.PageCount);
-							if (pages.Length == 0)
-								throw new IOException(UiText.L("所选范围中没有可插入的页面。") + " " + name);
-
-							ValidateExternalPages(sourceDocument, pages, name);
-							var input = new PdfAssemblyInput(sourceDocument, pages, name);
-							if (replacementTargets != null)
+							string label = index < page ? document.GetPageLabel(index)
+								: index < page + insertedCount ? importedLabels[index - page]
+								: document.GetPageLabel(index - insertedCount);
+							pageLabels.Add(new PageLabelRule
 							{
-								if (replacementTargets.Length != pages.Length)
-									throw new IOException(UiText.LF($"目标 {replacementTargets.Length} 页，来源 {pages.Length} 页；替换页数必须相同。"));
-								replacement = PdfPageReplacement.Replace(pdfDocument, input, replacementTargets);
-								break;
-							}
-
-							PdfAssembly.ImportPages(pdfDocument, input, page + importedLabels.Count);
-							importedLabels.AddRange(pages.Select(sourceDocument.GetPageLabel));
+								PageIndex = index,
+								Prefix = string.IsNullOrEmpty(label) ? (index + 1).ToString() : label
+							});
 						}
-						if (replacement != null)
-						{
-							array2 = replacement;
-						}
-						else
-						{
-							insertedCount = importedLabels.Count;
-							num += insertedCount;
-							var pageLabels = new List<PageLabelRule>(num);
-							for (int index = 0; index < num; index++)
-							{
-								string label = index < page ? document.GetPageLabel(index)
-									: index < page + insertedCount ? importedLabels[index - page]
-									: document.GetPageLabel(index - insertedCount);
-								pageLabels.Add(new PageLabelRule
-								{
-									PageIndex = index,
-									Prefix = string.IsNullOrEmpty(label) ? (index + 1).ToString() : label
-								});
-							}
-							AtomicFile.Write(temporary, SnapshotBytes(pdfDocument) ?? throw new IOException(UiText.L("插页序列化失败。")));
-							if (!PdfPageLabels.WritePageLabels(temporary, pageLabels, num))
-							{
-								throw new IOException(UiText.L("插页标签保存失败。"));
-							}
-							array2 = File.ReadAllBytes(temporary);
-						}
+						array2 = pdfDocument.SerializeSnapshot(UiText.L("插页序列化失败。"));
+						_pageCommandProgressProbe?.Invoke("serialize");
+						array2 = PdfPageLabels.WithPageLabels(array2, pageLabels, num)
+							?? throw new IOException(UiText.L("插页标签保存失败。"));
 					}
-					using PdfDocument pdfDocument4 = new PdfDocument(array2, document.FilePath);
-					if (pdfDocument4.PageCount != num)
+				}
+				PdfDocument pdfDocument4 = openResult(array2);
+				_pageCommandProgressProbe?.Invoke("labelsOpen");
+				if (pdfDocument4.PageCount != num)
+				{
+					throw new IOException(UiText.L("页面编辑结果页数不符。"));
+				}
+				Dictionary<int, List<AnnotSpec>> dictionary = AnnotPdfReader.Read(pdfDocument4);
+				_pageCommandProgressProbe?.Invoke("annots");
+				foreach (List<AnnotSpec> item2 in from p in dictionary
+					where replacementTargets == null && p.Key >= page && p.Key < page + insertedCount
+					select p.Value)
+				{
+					Dictionary<string, string> dictionary2 = item2.ToDictionary((AnnotSpec a) => a.Id, (AnnotSpec _) => Guid.NewGuid().ToString("N"));
+					var groups = new Dictionary<string, string>(StringComparer.Ordinal);
+					foreach (AnnotSpec item3 in item2)
 					{
-						throw new IOException(UiText.L("页面编辑结果页数不符。"));
-					}
-					Dictionary<int, List<AnnotSpec>> dictionary = AnnotPdfReader.Read(pdfDocument4);
-					foreach (List<AnnotSpec> item2 in from p in dictionary
-						where replacementTargets == null && p.Key >= page && p.Key < page + insertedCount
-						select p.Value)
-					{
-						Dictionary<string, string> dictionary2 = item2.ToDictionary((AnnotSpec a) => a.Id, (AnnotSpec _) => Guid.NewGuid().ToString("N"));
-						var groups = new Dictionary<string, string>(StringComparer.Ordinal);
-						foreach (AnnotSpec item3 in item2)
+						string id = item3.Id;
+						item3.Id = dictionary2[id];
+						item3.ParentId = ((item3.ParentId != null && dictionary2.TryGetValue(item3.ParentId, out var value)) ? value : null);
+						if (item3.GroupId is { Length: > 0 } oldGroup)
 						{
-							string id = item3.Id;
-							item3.Id = dictionary2[id];
-							item3.ParentId = ((item3.ParentId != null && dictionary2.TryGetValue(item3.ParentId, out var value)) ? value : null);
-							if (item3.GroupId is { Length: > 0 } oldGroup)
-							{
-								if (!groups.TryGetValue(oldGroup, out string? group))
-									groups.Add(oldGroup, group = Guid.NewGuid().ToString("N"));
-								item3.GroupId = group;
-							}
+							if (!groups.TryGetValue(oldGroup, out string? group))
+								groups.Add(oldGroup, group = Guid.NewGuid().ToString("N"));
+							item3.GroupId = group;
 						}
 					}
-					Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = dictionary.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (List: p.Value, Members: p.Value.ToList()));
-					List<OutlineItem> pendingBookmarks = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument4.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-					return new DocumentHistoryFrame(array2, num2, session.Rotation, annotations, session.HistoryValues.Capture(dictionary), pendingBookmarks);
-				});
-				after = documentHistoryFrame;
-			}
-			finally
-			{
-				_gate.Release();
-			}
-			await RestorePageMutationAsync(after, rotationPages ?? previousSelection, document, version);
+				}
+				Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = dictionary.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (List: p.Value, Members: p.Value.ToList()));
+				List<OutlineItem> pendingBookmarks = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument4.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
+				return new DocumentHistoryFrame(array2, num2, session.Rotation, annotations, session.HistoryValues.Capture(dictionary), pendingBookmarks);
+			});
+			if (rotationPages != null)
+				RestoreThumbnailSelection(session, rotationPages);
+			if (images != null)
+				RestoreThumbnailImageCache(session, images.ToDictionary(
+					p => p.Key < page ? p.Key : p.Key + session.PageCount - oldCount, p => p.Value));
 			session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
 			session.Undo.Push(new PageMutationCommand(description, () => RestorePageMutationAsync(after, rotationPages ?? previousSelection), () => RestorePageMutationAsync(before, previousSelection)));
 			TxtStatus.Text = description + UiText.L("完成，可撤销；Ctrl+S 保存。");
@@ -33988,26 +34048,13 @@ public sealed partial class MainWindow : Window
 		}
 		finally
 		{
-			try
-			{
-				if (File.Exists(temporary))
-				{
-					File.Delete(temporary);
-				}
-			}
-			catch (Exception ex2)
-			{
-				Logger.Warn("[PAGE-EDIT] Temporary file cleanup failed: " + ex2.Message);
-			}
-			finally
-			{
-				_pageEditInFlight = false;
-				SaveEnableWindow(window, enabled);
-			}
+			_pageEditInFlight = false;
+			SaveEnableWindow(window, enabled);
+			QueueVisibleThumbRender();
 		}
-		async Task RestorePageMutationAsync(DocumentHistoryFrame frame, int[] selection, PdfDocument? expectedDocument = null, int? expectedVersion = null)
+		async Task RestorePageMutationAsync(DocumentHistoryFrame frame, int[] selection)
 		{
-			await RestoreDocumentHistoryFrameAsync(session, frame, expectedDocument, expectedVersion);
+			await RestoreDocumentHistoryFrameAsync(session, frame);
 			if (rotationPages != null)
 			{
 				RestoreThumbnailSelection(session, selection);
@@ -34018,30 +34065,8 @@ public sealed partial class MainWindow : Window
 	private static void ValidateExternalPages(PdfDocument source, int[] pages, string name)
 	{
 		foreach (int index in pages.Distinct())
-		{
-			nint page = source.OpenPage(index);
-			try
-			{
-				int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
-				for (int i = 0; i < count; i++)
-				{
-					nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, i);
-					try
-					{
-						if (PdfiumNative.FPDFAnnot_GetSubtype(annotation) == 20)
-							throw new IOException(UiText.L("源页含交互表单或签名域，不能无损插入；请先准备静态副本。") + " " + name);
-					}
-					finally
-					{
-						PdfiumNative.FPDFPage_CloseAnnot(annotation);
-					}
-				}
-			}
-			finally
-			{
-				source.ClosePage(page);
-			}
-		}
+			if (source.HasWidgetOnPage(index))
+				throw new IOException(UiText.L("源页含交互表单或签名域，不能无损插入；请先准备静态副本。") + " " + name);
 	}
 
 	private static string ThumbnailOrderError(Exception error)
@@ -34800,6 +34825,11 @@ public sealed partial class MainWindow : Window
 
 	private void RenderVisibleThumbnails()
 	{
+		if (_pageEditInFlight && !_shutdownRequested)
+		{
+			QueueVisibleThumbRender();
+			return;
+		}
 		if (_shutdownRequested || _sidePanelCollapsed || PanelPageHost.Visibility != Visibility.Visible || _doc == null)
 		{
 			return;
@@ -34925,7 +34955,7 @@ public sealed partial class MainWindow : Window
 			if (!annotations.TryGetValue(index, out List<AnnotSpec>? pageAnnotations))
 				return Read(doc);
 
-			using PdfDocument snapshot = SnapshotDocument(doc);
+			using PdfDocument snapshot = doc.CanReuseOriginalForReading ? doc.CreateOriginalSnapshot(doc.FilePath) : SnapshotDocument(doc);
 			if (shouldYield())
 				return default;
 			nint page = PdfiumNative.FPDF_LoadPage(snapshot.DocPtr, index);
@@ -37628,211 +37658,6 @@ public sealed partial class MainWindow : Window
 		session.Undo.Push(new WatermarkHistoryCommand(() => RestoreDocumentHistoryFrameAsync(session, after), () => RestoreDocumentHistoryFrameAsync(session, before)));
 		SyncTabs();
 		TxtStatus.Text = UiText.LF($"已为 {pages.Length} 页添加水印，可撤销；Ctrl+S 保存。");
-	}
-
-	private async Task ShowRemoveWatermarkAsync()
-	{
-		if (SignedDocumentEditingBlocked())
-		{
-			return;
-		}
-		if (_doc == null)
-		{
-			TxtStatus.Text = UiText.L("请先打开 PDF。");
-		}
-		else
-		{
-			if (DialogHost.IsOpen || _documentOutputBusy)
-			{
-				return;
-			}
-			FinishInlineText();
-			PdfDocument doc = _doc;
-			TabSession session = _s;
-			int current = _page;
-			ComboBox scope = OutputChoice(UiText.L("应用页面"), UiText.L("所有页"), UiText.L("当前页"), UiText.L("指定页"), UiText.L("缩略图选中页"));
-			scope.Name = "RemoveWatermarkScope";
-			TextBox range = new TextBox
-			{
-				Name = "RemoveWatermarkRange",
-				Header = UiText.L("页序号（如 1-3,5）"),
-				Text = (current + 1).ToString(),
-				IsEnabled = false
-			};
-			scope.SelectionChanged += (object _, SelectionChangedEventArgs _) =>
-			{
-				range.IsEnabled = scope.SelectedIndex == 2;
-			};
-			TextBlock item = new TextBlock
-			{
-				Text = UiText.L("删除 LYPDF 新增的可识别水印，以及标准 PDF 水印批注。不会按颜色、透明度或文字猜测并删除正文。旧版无标记水印及其他外部水印可通过撤销添加操作或编辑模式选择删除。"),
-				MaxWidth = 580.0,
-				TextWrapping = TextWrapping.Wrap,
-				FontSize = UiTypography.Caption
-			};
-			TextBlock status = new TextBlock
-			{
-				Name = "RemoveWatermarkStatus",
-				Text = UiText.L("删除后可撤销；Ctrl+S 保存。"),
-				TextWrapping = TextWrapping.Wrap
-			};
-			StackPanel body = new StackPanel
-			{
-				Spacing = 12.0
-			};
-			body.Children.Add(OutputRow(scope, range));
-			body.Children.Add(item);
-			body.Children.Add(status);
-			ContentDialog dialog = new ContentDialog
-			{
-				Content = body,
-				PrimaryButtonText = UiText.L("删除水印"),
-				CloseButtonText = UiText.L("关闭对话框"),
-				DefaultButton = ContentDialogButton.Close
-			};
-			MovableDialog.Enable(dialog, UiText.L("删除页面水印"));
-			CancellationTokenSource cancellation = new CancellationTokenSource();
-			try
-			{
-				_documentOutputDialog = dialog;
-				_documentOutputCancel = cancellation;
-				bool running = false;
-				dialog.Closing += (ContentDialog _, ContentDialogClosingEventArgs e) =>
-				{
-					if (running)
-					{
-						e.Cancel = true;
-						cancellation.Cancel();
-						status.Text = UiText.L("正在取消…");
-					}
-				};
-				dialog.PrimaryButtonClick += async (ContentDialog _, ContentDialogButtonClickEventArgs e) =>
-				{
-					e.Cancel = true;
-					if (running)
-					{
-						return;
-					}
-					ContentDialogButtonClickDeferral deferral = e.GetDeferral();
-					bool removed = false;
-					try
-					{
-						int[] pages = OutputPages(scope, range, current, doc.PageCount);
-						running = true;
-						_documentOutputBusy = true;
-						dialog.IsPrimaryButtonEnabled = false;
-						body.IsHitTestVisible = false;
-						Task<int> task = RemoveWatermarksAsync(doc, session, pages, cancellation.Token);
-						_documentOutputTask = task;
-						int num = await task;
-						if (num == 0)
-						{
-							status.Text = UiText.L("所选页面未发现可安全识别的水印。未修改文档；旧版无标记水印请使用撤销或编辑模式选择删除。");
-						}
-						else
-						{
-							TxtStatus.Text = UiText.LF($"已删除 {num} 个水印对象，可撤销；Ctrl+S 保存。");
-							removed = true;
-						}
-					}
-					catch (OperationCanceledException)
-					{
-						status.Text = UiText.L("已取消，原文档未删除水印。");
-					}
-					catch (Exception ex2)
-					{
-						status.Text = UiText.L("删除水印未完成：") + ex2.Message;
-					}
-					finally
-					{
-						running = false;
-						_documentOutputBusy = false;
-						_documentOutputTask = null;
-						body.IsHitTestVisible = true;
-						dialog.IsPrimaryButtonEnabled = !cancellation.IsCancellationRequested;
-						deferral.Complete();
-						if (removed)
-						{
-							dialog.Hide();
-						}
-					}
-				};
-				try
-				{
-					await DialogHost.ShowAsync(dialog, RootGrid);
-				}
-				finally
-				{
-					_documentOutputDialog = null;
-					_documentOutputCancel = null;
-				}
-			}
-			finally
-			{
-				if (cancellation != null)
-				{
-					((IDisposable)cancellation).Dispose();
-				}
-			}
-		}
-	}
-
-	private async Task<int> RemoveWatermarksAsync(PdfDocument doc, TabSession session, int[] pages, CancellationToken cancellation)
-	{
-		if (SignedDocumentEditingBlocked(doc))
-		{
-			return 0;
-		}
-		int removed = 0;
-		await _gate.WaitAsync(cancellation);
-		DocumentHistoryFrame before;
-		DocumentHistoryFrame after;
-		try
-		{
-			if (doc.IsDisposed || doc != session.Doc || session != _s || _shutdownRequested)
-			{
-				throw new IOException(UiText.L("原文档已改变。"));
-			}
-			before = CaptureDocumentHistoryFrame(session, SnapshotBytes(doc) ?? throw new IOException(UiText.L("无法建立水印撤销快照。")));
-			after = await Task.Run(() =>
-			{
-				using PdfDocument pdfDocument = SnapshotDocument(doc);
-				int[] array = pages;
-				foreach (int pageIndex in array)
-				{
-					cancellation.ThrowIfCancellationRequested();
-					PageDecorationTags.ValidateRemoval(pdfDocument, pageIndex, "LYPDF_Watermark");
-				}
-				array = pages;
-				foreach (int pageIndex2 in array)
-				{
-					cancellation.ThrowIfCancellationRequested();
-					removed += PageDecorationTags.Remove(pdfDocument, pageIndex2, "LYPDF_Watermark");
-				}
-				return before with
-				{
-					Pdf = ((removed == 0) ? before.Pdf : (SnapshotBytes(pdfDocument) ?? throw new IOException(UiText.L("无法序列化水印结果。"))))
-				};
-			}, cancellation);
-		}
-		finally
-		{
-			_gate.Release();
-		}
-		cancellation.ThrowIfCancellationRequested();
-		if (doc != session.Doc || session != _s)
-		{
-			throw new IOException(UiText.L("原文档已改变。"));
-		}
-		if (removed == 0)
-		{
-			return 0;
-		}
-		await RestoreDocumentHistoryFrameAsync(session, after);
-		session.Undo.RegisterHeavyType(typeof(WatermarkHistoryCommand));
-		session.Undo.Push(new WatermarkHistoryCommand(() => RestoreDocumentHistoryFrameAsync(session, after), () => RestoreDocumentHistoryFrameAsync(session, before), removing: true));
-		SyncTabs();
-		return removed;
 	}
 
 	private void UpdateReadingAreaClips()
@@ -41106,7 +40931,11 @@ public sealed partial class MainWindow : Window
 			{
 				_tabsIntroDone = true;
 				_stTimer?.Stop();
-				if (int.TryParse(Environment.GetEnvironmentVariable("LYPDF_TAB_MEMORY_MINUTES"), out int minutes) && minutes is >= 1 and <= 180)
+				if (WatermarkProbeMode)
+				{
+					await RunWatermarkProbeAsync(lifecycleFixtures);
+				}
+				else if (int.TryParse(Environment.GetEnvironmentVariable("LYPDF_TAB_MEMORY_MINUTES"), out int minutes) && minutes is >= 1 and <= 180)
 				{
 					await RunTabMemoryProbeAsync(lifecycleFixtures, minutes);
 				}

@@ -1,8 +1,10 @@
 # LYPDF 主线架构
 
-适用于 Windows x64 的 1.0.0-beta.8 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
+适用于 Windows x64 的 1.0.0-beta.9 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
 
 ## 工程边界
+
+水印审阅由 Core 解析不可变页面快照、匹配实例并核验删除结果。Services 逐文件预检和写入新副本。WinUI 管理选择、原图和结果预览以及会话历史。[ADR-0030](adr/0030-watermark-review.md) 说明保护条件和执行边界。
 
 从 [产品主稿](MASTER.md) 查看需求和验收条件，从 [进度表](STATUS.md) 查找适用版本和未覆盖范围。编号关联规则见 [ADR-0028](adr/0028-engineering-handbook.md)。
 

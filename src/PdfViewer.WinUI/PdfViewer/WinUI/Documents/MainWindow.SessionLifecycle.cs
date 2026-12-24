@@ -452,6 +452,14 @@ public sealed partial class MainWindow
 		int activation = _tabActivationGeneration;
 		// Remove the tab before waiting on disk so it cannot be activated or edited during cleanup.
 		TabSession? next = _book.Close(s);
+		// The detached tab cannot be reactivated. Drop window-owned UI data now,
+		// but keep the recovery writer's model and native documents alive until drained.
+		ReleaseClosedAnnotationRows(s);
+		if (_book.Count == 0)
+		{
+			_vectorRefreshTimer?.Stop();
+			ReleaseSnapshotBitmaps();
+		}
 		if (_annotationSelectionSession == s)
 		{
 			_annotationSelectionSession = null;
@@ -504,6 +512,12 @@ public sealed partial class MainWindow
 		foreach (var vector in _vectorDocuments)
 			vector.Document.Dispose();
 		_vectorDocuments.Clear();
+		// A pending tile may have finished during recovery or gate acquisition.
+		ReleaseSnapshotBitmaps();
+	}
+
+	private void ReleaseSnapshotBitmaps()
+	{
 		_snapshotTiles.Clear();
 		_snapshotTileComposites.Clear();
 		_vectorSnapshotCache.Clear();

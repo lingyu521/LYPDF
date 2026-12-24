@@ -9,7 +9,8 @@ $lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../build-inputs.lock.
 $gitArgs = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source", 'apply')
 $patches = @('lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch',
              'lypdf-inline-encrypt-trailer.patch', 'lypdf-disable-splice-dump.patch',
-             'pdfium-2026-12-backports.1.patch')
+             'pdfium-2026-12-backports.1.patch', 'lypdf-large-raw-images.patch',
+             'lypdf-page-signatures.patch')
 if ($IncludeTests) { $patches += 'lypdf-beta4-regression-tests.patch' }
 foreach ($patchName in $patches) {
     $patchPath = Join-Path $PSScriptRoot "patches/$patchName"

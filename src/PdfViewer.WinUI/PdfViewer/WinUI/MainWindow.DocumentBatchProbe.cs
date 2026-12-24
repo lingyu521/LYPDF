@@ -18,6 +18,16 @@ public sealed partial class MainWindow
 {
 	private async Task RunDocumentCommandsProbeAsync(string directory)
 	{
+		if (int.TryParse(Environment.GetEnvironmentVariable("LYPDF_SIGNATURE_DISPLAY_PROBE"), out int expected) && expected > 0)
+		{
+			await RunSignatureDisplayProbeAsync(directory, expected);
+			return;
+		}
+		if (Environment.GetEnvironmentVariable("LYPDF_PAGE_COMMAND_PROBE") is "delete" or "insert" or "blank" or "paste" or "widget")
+		{
+			await RunPageCommandProbeAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_SAVE_FAULT_PROBE") == "1")
 		{
 			await RunSaveFaultProbeAsync(directory);

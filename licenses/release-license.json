@@ -13,8 +13,8 @@
   "organizationUseRequiresPaidLicense": false,
   "commercialUseRequiresPaidLicense": false,
   "worldwide": true,
-  "version": "1.0.0-beta.8",
-  "fileVersion": "1.0.0.8",
+  "version": "1.0.0-beta.9",
+  "fileVersion": "1.0.0.9",
   "releaseChannel": "internal-beta",
   "stage": "internal-test"
 }

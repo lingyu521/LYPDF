@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import re
 import struct
 import sys
@@ -51,6 +52,10 @@ def main() -> int:
     parser.add_argument('--baseline', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--expect-upgrade', action='store_true')
+    parser.add_argument('--expect-large-raw-images', action='store_true',
+                        help='Verify lossless image encoding decisions on a full save')
+    parser.add_argument('--expect-page-signatures', action='store_true',
+                        help='Verify page-only, inherited, registered and empty signature fields')
     parser.add_argument('--source-directory', type=Path,
                         help='Extracted LYpdfium source with guard and upstream fixtures')
     parser.add_argument('--expect-maintenance', help='Require this LYpdfium maintenance series')
@@ -188,6 +193,75 @@ def main() -> int:
         token = bytes(int(value, 16) for value in re.findall(r'0x([0-9a-fA-F]{2})', token_body))
         token_buffer = c.create_string_buffer(token)
         check('custom_engine_handshake', guard(token_buffer, len(token)) == 1)
+
+        if args.expect_page_signatures:
+            sig_count = bind('FPDF_GetSignatureCount', integer, pointer)
+            sig_at = bind('FPDF_GetSignatureObject', pointer, pointer, integer)
+            permission = bind('FPDFSignatureObj_GetDocMDPPermission', c.c_uint, pointer)
+
+            # Synthetic field structure only. These bytes are not a signed payload.
+            for case, expected in [('page-widgets', [1, 2]), ('mixed-fields', [2, 1]),
+                                   ('unsigned-fields', []), ('cyclic-parent', None)]:
+                path = output / (case + '.pdf')
+                with fitz.open() as sample:
+                    sheet = sample.new_page(width=400, height=180)
+
+                    def obj(definition):
+                        xref = sample.get_new_xref()
+                        sample.update_object(xref, '<< ' + definition + ' >>')
+                        return f'{xref} 0 R'
+
+                    def value(level, data='/Contents <010203> /ByteRange [0 1 3 1]'):
+                        return obj(f'/Type /Sig {data} /Reference [<< /Type /SigRef '
+                                   f'/TransformMethod /DocMDP /TransformParams << '
+                                   f'/Type /TransformParams /P {level} >> >>]')
+
+                    ap = obj('/Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources <<>>')
+                    sample.update_stream(int(ap.split()[0]), b'1 0 0 rg 5 5 40 40 re f')
+                    annotations = []
+
+                    def widget(x, attrs, flags=4):
+                        field = obj(f'/Type /Annot /Subtype /Widget /Rect [{x} 10 {x+50} 60] '
+                                    f'/AP << /N {ap} >> /F {flags} {attrs}')
+                        annotations.append(field)
+                        return field
+
+                    if case == 'unsigned-fields':
+                        widget(10, '/FT /Sig /T (Empty)')
+                        widget(80, '/FT /Sig /T (ReferenceOnly) /V ' + value(1, ''))
+                        widget(150, '/FT /Tx /T (Text) /V (Regular text)')
+                        annotations.append(obj('/Subtype /Stamp /Rect [220 10 270 60] '
+                                               f'/AP << /N {ap} >> /V {value(1)}'))
+                    elif case == 'cyclic-parent':
+                        parent = obj('/T (Cycle)')
+                        sample.xref_set_key(int(parent.split()[0]), 'Parent', parent)
+                        widget(10, f'/Parent {parent}')
+                    else:
+                        shared = value(1)
+                        widget(10, f'/FT /Sig /T (Visible) /V {shared}')
+                        widget(80, f'/FT /Sig /T (Repeated) /V {shared}')
+                        parent = obj(f'/FT /Sig /T (Inherited) /V {value(2)}')
+                        child = widget(150, f'/Parent {parent}')
+                        sample.xref_set_key(int(parent.split()[0]), 'Kids', f'[{child}]')
+                        widget(220, f'/FT /Sig /T (Hidden) /V {shared}', flags=6)
+                        widget(290, f'/FT /Sig /T (NoView) /V {shared}', flags=36)
+                        if case == 'mixed-fields':
+                            sample.xref_set_key(sample.pdf_catalog(), 'AcroForm',
+                                                f'<< /Fields [{parent}] >>')
+                    sample.xref_set_key(sheet.xref, 'Annots', '[' + ' '.join(annotations) + ']')
+                    sample.save(path)
+                signed = load(str(path).encode('utf-8'), None)
+                check(case + '_load', signed)
+                try:
+                    count = sig_count(signed)
+                    check(case + '_count', count == (-1 if expected is None else len(expected)),
+                          actual=count)
+                    if expected is not None:
+                        levels = [permission(sig_at(signed, i)) for i in range(count)]
+                        check(case + '_permissions', levels == expected, actual=levels)
+                        check(case + '_end', not sig_at(signed, count))
+                finally:
+                    close(signed)
 
         document = create()
         page = new_page(document, 0, 200, 200)
@@ -330,6 +404,41 @@ def main() -> int:
         if args.baseline_report and engineering:
             check('engineering_pixels_match_preserved_runtime',
                   engineering == previous['observations']['engineering'])
+
+        if args.expect_large_raw_images:
+            # Reopen in an independent reader and compare both payload and paint.
+            raw_path = output / 'image-encodings.pdf'
+            saved_path = output / 'image-encodings-saved.pdf'
+            rng = random.Random(2412)
+            with fitz.open() as source:
+                for kind in ('empty', 'null', 'solid', 'filtered'):
+                    data = bytes(256 * 128 * 3) if kind == 'solid' else rng.randbytes(256 * 128 * 3)
+                    sheet = source.new_page(width=256, height=128)
+                    obj = sheet.insert_image(sheet.rect, pixmap=fitz.Pixmap(fitz.csRGB, 256, 128, data, False))
+                    if kind == 'filtered':
+                        source.update_stream(obj, zlib.compress(data, 1), compress=False)
+                        source.xref_set_key(obj, 'Filter', '/FlateDecode')
+                    else:
+                        source.xref_set_key(obj, 'DecodeParms', 'null' if kind == 'null' else '<<>>')
+                source.save(raw_path, deflate=False)
+            document, page = open_pdf(raw_path)
+            close_page(page)
+            try:
+                save(document, saved_path)
+            finally:
+                close(document)
+            with fitz.open(raw_path) as before, fitz.open(saved_path) as after:
+                check('image_encoding_page_count', len(before) == len(after) == 4)
+                for index, kind in enumerate(('empty', 'null', 'solid', 'filtered')):
+                    a, b = before[index], after[index]
+                    original, result = a.get_images()[0], b.get_images()[0]
+                    check('image_pixels_' + kind, a.get_pixmap().samples == b.get_pixmap().samples)
+                    check('image_lossless_' + kind, before.xref_stream(original[0]) == after.xref_stream(result[0]))
+                    expected_filter = 'FlateDecode' if kind in ('solid', 'filtered') else ''
+                    check('image_filter_' + kind, result[8] == expected_filter)
+                    if kind != 'solid':
+                        check('image_bytes_' + kind,
+                              before.xref_stream_raw(original[0]) == after.xref_stream_raw(result[0]))
 
         # A full save must remove filters only when the XMP payload is decoded.
         # Record both outcomes for historical DLLs to allow a before/after run.

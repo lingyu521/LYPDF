@@ -207,7 +207,7 @@ public sealed partial class MainWindow
 			Text = string.Join(" · ", new[] { name, annotation.Author, UiText.L("外部批注"), annotation.Contents }
 				.Where(value => !string.IsNullOrWhiteSpace(value))),
 			Locked = annotation.IsLocked,
-			Swatch = BrushFromArgb(annotation.Color)
+			SwatchColor = annotation.Color
 		};
 	}
 

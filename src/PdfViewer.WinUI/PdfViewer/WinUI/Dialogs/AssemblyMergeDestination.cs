@@ -56,7 +56,10 @@ internal static class AssemblyMergeDestination
 					throw new IOException("输出文件为只读，请修改权限或更改输出位置。");
 				}
 				Identity = $"{information.VolumeSerialNumber:x8}:{information.FileIndexHigh:x8}{information.FileIndexLow:x8}";
-				Stream = new FileStream(handle, (!write) ? FileAccess.Read : FileAccess.ReadWrite, 4096, isAsync: false);
+				// The read lease hashes the entire original under the same handle.
+				// Batch small reads without changing the durable staging write.
+				Stream = new FileStream(handle, write ? FileAccess.ReadWrite : FileAccess.Read,
+					write ? 4096 : 64 * 1024, isAsync: false);
 			}
 			catch
 			{

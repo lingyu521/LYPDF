@@ -1,8 +1,8 @@
 <h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
-**[直接下载 LYPDF 1.0.0-beta.8 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.8-build.1797781880904/LYPDF-1.0.0-beta.8-setup.exe)**
+**[下载 LYPDF 1.0.0-beta.9 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases)**
 
-[构建 1797781880904](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.8-build.1797781880904) · [对应源码 ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.8-build.1797781880904/LYPDF-1.0.0-beta.8-GPLv3-33f140e0f1ef-source.zip) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.8-build.1797781880904/SHA256SUMS.txt) · [上一版 beta.7](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.7-build.1797603231577)
+[对应源码和校验清单](https://github.com/lingyu521/LYPDF/releases) · [上一版 beta.8](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.8-build.1797781880904)
 
 **作者维护的固定下载地址**
 
@@ -13,7 +13,7 @@
 
 测试版安装包尚未签名。无论从哪个渠道下载，运行前请确认版本，并用 GitHub 对应构建的 `SHA256SUMS.txt` 核对安装包。
 
-**[beta.7 → beta.8 升级说明](docs/releases/1.0.0-beta.8.md)**　改进批注撤销、扁平化与跨页图层染色。修复部分外部 PDF 批注填充高亮状态的识别与编辑问题。保存时检查外部修改，优化连续阅读和大图片恢复。
+**[beta.8 → beta.9 升级说明](docs/releases/1.0.0-beta.9.md)**　可预览水印删除效果，框选样本查找全文匹配项，按文件夹批量处理。加快大文档单页删除和插入，修复部分图纸数字章不显示的问题。
 
 **面向建筑、工程与施工（AEC）的 Windows PDF 阅读器。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
 
@@ -208,9 +208,11 @@
 
 <a name="添加水印"></a>
 
-### 3.8 添加水印
+### 3.8 添加、识别与删除水印
 
 给指定页面添加文字或图片水印，调整尺寸、方向、透明度与位置。可设置平铺或置于页面内容下方。确认预览后应用并保存。工程文件可用「送审」或「作废」等文字标记当前用途。
+
+处理有权修改的文件时，打开 **文档 → 水印 → 识别与删除水印…**。对照原图与预览，逐项核对对象和关联外链。可框选样本查找相似对象，也可预检多份文档后分别另存。已签名文档保持只读，普通另存完整保留原始文件与签名。
 
 <a name="添加页眉页脚"></a>
 
@@ -654,7 +656,7 @@
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.8-build.1797781880904)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases)
 
 <a name="检查更新"></a>
 
@@ -675,7 +677,7 @@
 
 图框 OCR 结果要核对图号与版次，测量前用已知尺寸校准，CAD 转换后检查比例、字形和图层。
 
-LYPDF 可显示和编辑部分由 Bluebeam Revu 创建的 PDF 批注。与 Revu 20.2.40.33 的兼容性测试覆盖 11 种标准填充、圆弧和部分曲线控制点，也验证了 GAS、HW 和「给水」文字线型的端点编辑、保存和重开。实际效果取决于批注结构、阅读器版本和可用字体。[文字线型复测](docs/development/sarasa-text-line-compatibility.md) · [版本记录](docs/releases/1.0.0-beta.8.md)
+LYPDF 可显示和编辑部分由 Bluebeam Revu 创建的 PDF 批注。与 Revu 20.2.40.33 的兼容性测试覆盖 11 种标准填充、圆弧和部分曲线控制点，也验证了 GAS、HW 和「给水」文字线型的端点编辑、保存和重开。实际效果取决于批注结构、阅读器版本和可用字体。[文字线型复测](docs/development/sarasa-text-line-compatibility.md) · [版本记录](docs/releases/1.0.0-beta.9.md)
 
 <a name="交付前复核与原件保留"></a>
 

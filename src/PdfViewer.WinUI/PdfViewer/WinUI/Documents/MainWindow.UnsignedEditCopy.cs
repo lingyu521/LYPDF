@@ -1,3 +1,5 @@
+#if DEBUG
+// Legacy test fixture only. No production command opens this dialog.
 using System;
 using System.IO;
 using System.Threading;
@@ -244,10 +246,5 @@ public sealed partial class MainWindow
 			progress.Visibility = saving ? Visibility.Visible : Visibility.Collapsed;
 		}
 	}
-
-	private void SignatureUnsignedCopy_Click(object sender, RoutedEventArgs e)
-	{
-		if (_doc is { HasSignatures: true } document)
-			OfferUnsignedEditCopy(document);
-	}
 }
+#endif

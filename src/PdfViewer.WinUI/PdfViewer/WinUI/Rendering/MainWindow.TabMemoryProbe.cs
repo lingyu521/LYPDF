@@ -40,6 +40,8 @@ public sealed partial class MainWindow
 		int nativeDrawCancellations = 0;
 		int cycles = 0;
 		int peakTabs = 0;
+		int interruptedBatchDraws = 0;
+		int rowsObserved = 0, swatchesObserved = 0, detachedImages = 0;
 		DispatcherQueueTimer? sampler = null;
 		Exception? samplerFailure = null;
 		Exception? lastOpenFailure = null;
@@ -116,6 +118,8 @@ public sealed partial class MainWindow
 				FirstClosedPrivateBytes = firstPrivate, LastClosedPrivateBytes = lastPrivate, FinalPrivateBytes = final.PrivateBytes,
 				PeakWorkingSet = final.PeakWorkingSet, FirstClosedHandles = firstHandles, LastClosedHandles = lastHandles,
 				AllowedClosedPrivateGrowth = privateBudget, AllowedClosedHandleGrowth = handleBudget,
+				AnnotationRowsObserved = rowsObserved, MaterializedSwatchesObserved = swatchesObserved,
+				DetachedAnnotationImages = detachedImages, InterruptedBatchDraws = interruptedBatchDraws,
 				AllDocumentsDisposed = true, GateReleased = true,
 				RetainedSessions = closedSessions.Count(r => r.TryGetTarget(out _)),
 				RetainedDocuments = closedDocuments.Count(r => r.TryGetTarget(out _))
@@ -187,6 +191,8 @@ public sealed partial class MainWindow
 					}
 					++switches;
 				}
+				rowsObserved += _allAnnotationRows.Count;
+				swatchesObserved += _allAnnotationRows.Count(row => row.HasMaterializedSwatch);
 				Sample("open-rendered");
 				await CancelDuringSwitchAsync(sessions[0], sessions[1]);
 				RegionCheck(_tabVisualsCreated - visualsBefore <= fixtures.Length, "reused live tab controls during activation");
@@ -194,12 +200,19 @@ public sealed partial class MainWindow
 				closedSessions.AddRange(sessions.Select(s => new WeakReference<TabSession>(s)));
 				closedDocuments.AddRange(documents.Select(d => new WeakReference<PdfDocument>(d)));
 				int beforeClose = _tabActivationGeneration;
-				await CloseAllAsync().WaitAsync(TimeSpan.FromSeconds(40));
+				var pending = _pendingRender ? _pageRenderCancellation?.Token : null;
+				Task closing = CloseAllAsync();
+				if (pending?.IsCancellationRequested == true) interruptedBatchDraws++;
+				await closing.WaitAsync(TimeSpan.FromSeconds(40));
 				RegionCheck(_tabActivationGeneration - beforeClose <= 1, "bulk close never activates intermediate drawings");
 				await _pageRenderTask.WaitAsync(TimeSpan.FromSeconds(30));
 				await _sharpRenderTask.WaitAsync(TimeSpan.FromSeconds(30));
 				RegionCheck(_book.Count == 0 && _tabHosts.Count == 0 && documents.All(document => document.IsDisposed),
 					"every closed tab visual and document was released");
+				RegionCheck(_annotationRows.Count == 0 && _allAnnotationRows.Count == 0 &&
+					_annotationRowExternalItems is not { Count: > 0 } && _annotationVisualScene == null && _annotationPaneViewport == null &&
+					(_annotationRowSession == null || _annotationRowSession == EmptySession),
+					"closing all tabs leaves no bound annotation rows, external rows or image scene");
 				RegionCheck(sessions.All(s => s.AnnotsByPage.Count == 0 && s.Undo.UndoCount == 0) &&
 					_snapshotRasterCache.Count == 0, "closed tabs release image payloads and undo history");
 				RegionCheck(_vectorDocuments.Count == 0 && _snapshotTiles.Count == 0 && _snapshotTileComposites.Count == 0 &&
@@ -215,7 +228,13 @@ public sealed partial class MainWindow
 
 			async Task CancelDuringSwitchAsync(TabSession target, TabSession next)
 			{
+				// The last zoomed tab is leaving. Only keep old controls through this switch.
+				var images = _annotationVisualScene?.Objects.Values.SelectMany(elements => elements)
+					.OfType<Image>().Where(image => image.Source != null).ToArray() ?? [];
 				await ActivateSessionAsync(target);
+				RegionCheck(images.All(image => image.Source == null), "retired annotation images release their sources on switch");
+				detachedImages += images.Length;
+				images = [];
 				++switches;
 				RegionCheck(await _gate.WaitAsync(TimeSpan.FromSeconds(20)), "acquire the serial gate for the queued drawing");
 				try

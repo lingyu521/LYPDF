@@ -9,7 +9,13 @@
 | VIEW-01 | [CancelPageRenderWork](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Rendering/MainWindow.Rendering.cs) | [test-tab-memory](../../scripts/test-tab-memory.ps1) | [ADR-0025](../adr/0025-save-outcomes-history-and-redraw.md) | 多轮切换四组副本并全关，等待空闲回收。对比首尾各三轮关闭后的私有内存及句柄中位数，按同一上限另查结束回收后的内存，并独立计数旧标签与待绘图块。 |
 | PERF-01 | [OpenPdfAsync](../../src/PdfViewer.WinUI/PdfViewer/WinUI/Documents/MainWindow.SessionLifecycle.cs) | [test-zoom-latency](../../scripts/test-zoom-latency.ps1) | [ADR-0003](../adr/0003-serial-rendering-and-tiles.md) | 同机固定图纸、视口、倍率和构建类型。对照画面摘要；另记冷暖条件、缓存和启动入口。 |
 | GEOM-01 | [PdfPageBox](../../src/PdfViewer.Core/PdfViewer/PdfPageGeometry.cs) | [PdfPageGeometryTests](../../src/PdfViewer.Tests/PdfPageGeometryTests.cs) | [ADR-0017](../adr/0017-page-geometry.md) | 将同一组四角和内部点从可见区换算到 PDF，再反算。比较裁剪偏移、横竖坐标与旋转后的选区。 |
-| EDIT-01 | [PdfDocument](../../src/PdfViewer.Core/PdfViewer/PdfDocument.cs) | [test-save-transactions](../../scripts/test-save-transactions.ps1) | [ADR-0025](../adr/0025-save-outcomes-history-and-redraw.md) | 在副本插页后首次保存，检查当前页数和重开页序。另对拆分输出、矢量快照与局部擦除逐页抽检。 |
+| EDIT-01 | [PdfDocument](../../src/PdfViewer.Core/PdfViewer/PdfDocument.cs) | [test-page-commands](../../scripts/test-page-commands.ps1) | [ADR-0025](../adr/0025-save-outcomes-history-and-redraw.md) | 在多页副本中部删除、插入 PDF 页和空白页，分别记录命令返回、目标页显示和手动保存时间。用带书签和页标签的大图文档覆盖无滤镜图片、纯色图片、JPEG、Flate 及待保存批注。核对对应页的图像解码字节与画面，未重新编码的图片还应逐字节一致。检查表单拦截、未保存批注、撤销重做、首次保存后重开页序和保留页外观。另对拆分输出、矢量快照与局部擦除逐页抽检。 |
+
+## 签章显示与原件保护
+
+VIEW-01、EDIT-01 使用[签章显示检查](../../scripts/test-signature-display.ps1)逐页核对未旋转图纸中带红色外观的控件。用同一副本核对整页、缩略图及放大区域，逐框检查并比较框外像素。缺少表单目录、仅部分登记、父字段继承和多位置共享签名值分别验证。隐藏控件不得显示。核对原件重写拦截和文件摘要，普通图章与空签名框不得计为已签名。此项不认定证书有效性。见 [ADR-0002](../adr/0002-lypdfium-native-engine.md) 和 [ADR-0004](../adr/0004-document-transactions-and-recovery.md)。
+
+已签名文件仅允许按原始字节另存，核对“文件 → 另存为 PDF…”与 Ctrl+Shift+S。签名面板、页面右键与受限编辑命令均不提供移除签名操作。验证未更改原件，已有目标、取消和原件版本冲突均不得写入。
 
 ## 结果记录
 

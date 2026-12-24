@@ -2,7 +2,8 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
-| [R003](R003.md) | beta.8 第十一阶段，.NET 补丁、连续阅读、大图恢复和共享保存 | [本轮记录](../development/beta8-phase11.md) · [进度表](../STATUS.md) |
+| [R004](R004.md) | beta.9 本机水印识别、全文匹配、批处理、大图片文档单页编辑及签章显示 | [签章验证](../development/beta9-signature-display.md) · [页面验证](../development/beta9-page-edits.md) · [水印验证](../development/beta9-watermark.md) · [状态](../STATUS.md) |
+| [R003](R003.md) | beta.8 第十一阶段，.NET 补丁、连续阅读、大图恢复、共享保存、12 标签两小时复测、事件创建栈、原生堆快照、位图和批注清单释放时序及优化后 83 轮长测 | [本轮记录](../development/beta8-phase11.md) · [进度表](../STATUS.md) · [P2 暂停记录](../development/beta8-resource-review.md) |
 | [R002](R002.md) | beta.8 第十阶段，运行库隔离试验、多标签压力及 PDF 显示和编辑兼容性 | [本轮记录](../development/beta8-phase10.md) · [进度表](../STATUS.md) |
 | [R001](R001.md) | beta.8 第九阶段，汇总既有模块验证和本轮研发标准化检查 | [进度表](../STATUS.md) · [合成场景](../../examples/README.md) |
 

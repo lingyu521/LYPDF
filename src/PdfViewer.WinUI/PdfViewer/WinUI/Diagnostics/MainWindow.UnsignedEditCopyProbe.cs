@@ -138,6 +138,8 @@ public sealed partial class MainWindow
 		{
 			SetAnnotTool("rect");
 			RegionCheck(_annotTool == null, "the signed original remains protected at the annotation tool entry point");
+			// Kept for the legacy Debug fixture only. User edit commands no longer open a copy prompt.
+			OfferUnsignedEditCopy(_doc);
 			ContentDialog? dialog = null;
 			await RegionWaitAsync(() =>
 			{

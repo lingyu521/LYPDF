@@ -61,8 +61,21 @@ public sealed partial class MainWindow
 	{
 		if (_annotationMove is { } move)
 			ClearAnnotationMovePreview(move);
+		var outgoing = _annotationVisualScene;
 		_annotationVisualScene = null;
 		AnnotLayer.Children.Clear();
+		// XAML can keep removed visuals alive for several frames. Detach only
+		// retired images, using the captured elements, never a WinRT tree walk.
+		if (outgoing != null)
+			foreach (var elements in outgoing.Objects.Values)
+				DetachAnnotationImages(elements);
+	}
+
+	private static void DetachAnnotationImages(UIElement[] elements)
+	{
+		foreach (var element in elements)
+			if (element is Image image)
+				image.Source = null;
 	}
 
 	private bool AnnotationSceneMatchesPage(AnnotationVisualScene scene) =>
@@ -147,6 +160,7 @@ public sealed partial class MainWindow
 				RemoveMultiplyFragment(target, element);
 			for (int index = old.Length - 1; index >= 0; index--)
 				children.RemoveAt(destination + index);
+			DetachAnnotationImages(old);
 			int start = children.Count;
 			scene.Objects[target] = MoveAppendedAnnotationElements(start, destination, DrawSpec(target));
 		}
@@ -365,7 +379,8 @@ public sealed partial class MainWindow
 		foreach (var (element, visibility) in move.Hidden)
 			element.Visibility = visibility;
 		foreach (var element in move.Temporary)
-			AnnotLayer.Children.Remove(element);
+			if (AnnotLayer.Children.Remove(element) && element is Image image)
+				image.Source = null;
 		move.Translated.Clear();
 		move.Hidden.Clear();
 		move.Temporary.Clear();

@@ -161,13 +161,17 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	}
 
 	/// <summary>Serialize and reopen an independent editable copy. Caller holds PdfiumGate.</summary>
-	public PdfDocument CreateSavedSnapshot(string path, string failureMessage)
+	public PdfDocument CreateSavedSnapshot(string path, string failureMessage) =>
+		new(SerializeSnapshot(failureMessage), path, IntPtr.Zero, takeOwnership: true);
+
+	/// <summary>Full serialization under PdfiumGate, with no growing document-sized buffer.</summary>
+	public byte[] SerializeSnapshot(string failureMessage)
 	{
 		ObjectDisposedException.ThrowIf(_disposed, this);
 		using var output = new PdfSnapshotStream();
 		if (!PdfiumSave.SaveTo(_doc, output).ok)
 			throw new IOException(failureMessage);
-		return new PdfDocument(output.Finish(), path, IntPtr.Zero, takeOwnership: true);
+		return output.Finish();
 	}
 
 	/// <summary>Copy the exact original file to the staging stream without another file-sized allocation.</summary>
@@ -472,6 +476,40 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 				ReleasePage(num);
 			}
 		}
+	}
+
+	/// <summary>Check the annotation array without interpreting drawing streams. Caller holds PdfiumGate.</summary>
+	public bool HasWidgetOnPage(int index)
+	{
+		ObjectDisposedException.ThrowIf(_disposed, this);
+		ArgumentOutOfRangeException.ThrowIfNegative(index);
+		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, PageCount);
+		nint page = PdfiumNative.FPDF_LoadPageMetadata(_doc, index);
+		if (page == 0)
+			throw new IOException("Unable to inspect page metadata.");
+		try
+		{
+			int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+			if (count < 0)
+				throw new IOException("Unable to read page annotations.");
+			for (int i = 0; i < count; i++)
+			{
+				nint annotation = PdfiumNative.FPDFPage_GetAnnot(page, i);
+				// Deleted annotations can leave a null or dangling reference. It has no
+				// dictionary and cannot be a widget. Keep checking the remaining entries.
+				if (annotation == 0)
+					continue;
+				try
+				{
+					const int widget = 20;
+					if (PdfiumNative.FPDFAnnot_GetSubtype(annotation) == widget)
+						return true;
+				}
+				finally { PdfiumNative.FPDFPage_CloseAnnot(annotation); }
+			}
+			return false;
+		}
+		finally { PdfiumNative.FPDF_ClosePage(page); }
 	}
 
 	public nint OpenPage(int index)
@@ -1338,7 +1376,9 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	private void InitializeReadOnlyFormRendering()
 	{
-		if (PdfiumNative.FPDF_GetFormType(_doc) != 0)
+		// Assembled drawings can retain signed widgets without /AcroForm.
+		// The read-only page view then paints their own /AP, just as for registered fields.
+		if (HasSignatures || PdfiumNative.FPDF_GetFormType(_doc) != 0)
 		{
 			PdfiumNative.FPDF_FORMFILLINFO structure = new PdfiumNative.FPDF_FORMFILLINFO
 			{
