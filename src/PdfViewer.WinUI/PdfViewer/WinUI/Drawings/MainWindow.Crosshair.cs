@@ -62,7 +62,7 @@ public sealed partial class MainWindow
 
 	private void TrackCrosshair(object sender, PointerRoutedEventArgs e)
 	{
-		if (!_viewerPreferences.CrosshairVisible && !PickingTintLayers) return;
+		if (!_viewerPreferences.CrosshairVisible && !PickingLayers) return;
 		var point = e.GetCurrentPoint(CrosshairLayer);
 		if (point.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch) HideCrosshair();
 		else PositionCrosshair(point.Position);
@@ -80,7 +80,7 @@ public sealed partial class MainWindow
 
 	private void PositionCrosshair(Point position)
 	{
-		if ((!_viewerPreferences.CrosshairVisible && !PickingTintLayers) || _shutdownRequested || _doc is not { IsDisposed:false } ||
+		if ((!_viewerPreferences.CrosshairVisible && !PickingLayers) || _shutdownRequested || _doc is not { IsDisposed:false } ||
 			DialogHost.IsOpen || !UseCadCursor(_pendingCursor))
 		{
 			HideCrosshair();
@@ -105,11 +105,12 @@ public sealed partial class MainWindow
 		// The sheet transforms already include B's alignment and scale. Both panes
 		// render the same review coordinates at the same local screen offset.
 		var local = new Point(position.X - source.X, position.Y - source.Y);
-		int length = PickingTintLayers ? 0 : _viewerPreferences.CrosshairLengthPercent;
-		int box = PickingTintLayers ? LayerTintBoxDip : _viewerPreferences.CrosshairBoxSize;
-		(_primaryCrosshair ??= new(CrosshairLayer, _viewerPreferences.CrosshairColor)).Show(left, local, length, box);
+		int length = PickingLayers ? 0 : _viewerPreferences.CrosshairLengthPercent;
+		int box = PickingLayers ? LayerPickBoxDip : _viewerPreferences.CrosshairBoxSize;
+		bool plus = PickingLayers && _multiLayerPick;
+		(_primaryCrosshair ??= new(CrosshairLayer, _viewerPreferences.CrosshairColor)).Show(left, local, length, box, plus);
 		if (second == null) _linkedCrosshair?.Hide();
-		else (_linkedCrosshair ??= new(CrosshairLayer, _viewerPreferences.CrosshairColor)).Show(right, local, length, box);
+		else (_linkedCrosshair ??= new(CrosshairLayer, _viewerPreferences.CrosshairColor)).Show(right, local, length, box, plus);
 		if (!_cadCursorShown)
 		{
 			// The native pointer is transparent only over the drawing surface.
@@ -134,6 +135,7 @@ public sealed partial class MainWindow
 		private readonly ShapePath _ink = new() { StrokeThickness = 1, UseLayoutRounding = false };
 		private Rect _bounds;
 		private int _length, _boxSize;
+		internal bool HasPlus { get; private set; }
 
 		internal CrosshairVisual(Canvas host, uint color)
 		{
@@ -154,15 +156,16 @@ public sealed partial class MainWindow
 
 		internal void Hide() => _clip.Visibility = Visibility.Collapsed;
 
-		internal void Show(Rect bounds, Point position, int lengthPercent, int boxSize)
+		internal void Show(Rect bounds, Point position, int lengthPercent, int boxSize, bool plus = false)
 		{
 			if (bounds.Width < 1 || bounds.Height < 1) { Hide(); return; }
 			double w = bounds.Width, h = bounds.Height;
-			if (!_bounds.Equals(bounds) || _length != lengthPercent || _boxSize != boxSize)
+			if (!_bounds.Equals(bounds) || _length != lengthPercent || _boxSize != boxSize || HasPlus != plus)
 			{
 				_bounds = bounds;
 				_length = lengthPercent;
 				_boxSize = boxSize;
+				HasPlus = plus;
 				double half = boxSize / 2d;
 				// At 100% reach both edges even when the pointer is off center.
 				// Shorter crosses stay centered with a visible arm beyond each box edge.
@@ -190,6 +193,13 @@ public sealed partial class MainWindow
 					box.Segments.Add(new LineSegment { Point = new Point(w + half, h + half) });
 					box.Segments.Add(new LineSegment { Point = new Point(w - half, h + half) });
 					shape.Figures.Add(box);
+					if (plus)
+					{
+						// Keep the center and all four edges unobstructed for picking.
+						double x = w + half + 5, y = h - half - 5;
+						AddGuideLine(shape, x - 3.5, y, x + 3.5, y);
+						AddGuideLine(shape, x, y - 3.5, x, y + 3.5);
+					}
 					return shape;
 				}
 			}

@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using PdfViewer.WinUI.Dialogs;
 using Windows.Foundation;
+using Windows.System;
 
 namespace PdfViewer.WinUI;
 
@@ -166,6 +167,59 @@ public sealed partial class MainWindow
 			await Task.Delay(100);
 			await RegionWaitAsync(()=>w.Last != null && !w.Busy && !w.A.Changing && !w.B.Changing &&
 				!w.A.EditingLayers && !w.B.EditingLayers,"review frame");
+		}
+		async Task CheckVisibilityPicks(PdfPoint first, PdfPoint second, string fixture)
+		{
+			async Task<PdfLayer[]> State()
+			{
+				using var gate = await PdfiumGate.EnterAsync();
+				return PdfLayers.Read(_doc!).ToArray();
+			}
+
+			var original = await State();
+			int before = _undo.UndoCount;
+			foreach (var button in new[] { BtnLayerHide, BtnLayerIsolate })
+			{
+				bool isolate = button == BtnLayerIsolate;
+				string name = $"{fixture} {button.Tag}";
+				LayerTool_Click(button,new RoutedEventArgs());
+				Check(PickingLayers && !_multiLayerPick && _pickedLayers.Count==0,name+" defaults to single");
+				Check(AnnotPointerPressed((first.X,first.Y),controlDown:true),name+" Ctrl first click");
+				await _pendingLayerPick;
+				Check(_multiLayerPick && _pickedLayers.Count>0,name+" Ctrl activates multi-pick");
+				int count = _pickedLayers.Count;
+				await QueueLayerPickAsync(first);
+				Check(_pickedLayers.Count==count,name+" duplicate pick ignored");
+				Check(HandleLayerPickKey(VirtualKey.Back) && _pickedLayers.Count==count-1,name+" remove last");
+				Check(HandleLayerPickKey(VirtualKey.Escape) && !_multiLayerPick && !PickingLayers &&
+					_undo.UndoCount==before && (await State()).SequenceEqual(original),name+" cancel without changing visibility");
+
+				ActivateLayerTool(button,multiple:true);
+				var start = Scroller.TransformToVisual(CrosshairLayer).TransformPoint(default);
+				PositionCrosshair(new Point(start.X+120,start.Y+110));
+				Check(button.IsChecked==true && _multiLayerPick && _primaryCrosshair?.HasPlus==true,
+					name+" right-click action starts box with plus");
+				var one = QueueLayerPickAsync(first);
+				var two = QueueLayerPickAsync(second);
+				await Task.WhenAll(one,two);
+				var ids = _pickedLayers.Select(hit=>hit.Layer.Index).ToHashSet();
+				var keep = _pickedLayers.SelectMany(hit=>hit.Membership).ToHashSet();
+				Check(ids.Count>=2 && ids.Count==_pickedLayers.Count && _undo.UndoCount==before &&
+					(await State()).SequenceEqual(original),name+$" queues {ids.Count} distinct layers without editing");
+				var expected = original.Select(layer=>layer.Visible && !layer.Locked && !layer.ViewReadOnly &&
+					(isolate ? !keep.Contains(layer.Index) : ids.Contains(layer.Index)) ? layer with {Visible=false} : layer).ToArray();
+				Check(!expected.SequenceEqual(original),name+" has neighbors to distinguish hide from isolate");
+				Check(isolate ? HandleLayerPickKey(VirtualKey.Enter) : HandleLayerPickRightTap(),name+" accepts confirmation");
+				await RegionWaitAsync(()=>!PickingLayers && !_layerEditBusy,name+" applied");
+				Check(!_multiLayerPick && _pickedLayers.Count==0 && _undo.UndoCount==before+1 &&
+					(await State()).SequenceEqual(expected),name+" exact visibility in one command");
+				await _undo.UndoAsync();
+				Check((await State()).SequenceEqual(original),name+" one undo restores every layer");
+				await _undo.RedoAsync();
+				Check((await State()).SequenceEqual(expected),name+" one redo restores selection result");
+				await _undo.UndoAsync();
+				Check((await State()).SequenceEqual(original) && _undo.UndoCount==before,name+" original restored");
+			}
 		}
 		async Task ProbeDuplicateLayers()
 		{
@@ -465,6 +519,12 @@ public sealed partial class MainWindow
 				titleBlockA=Matching("图框",rowsA).Count,titleBlockAll=Matching("图框").Count}));
 			File.WriteAllText(PathFor("page-layers.json"),JsonSerializer.Serialize(new {total=layers.Count,
 				unique=layers.Select(l=>l.Name).Distinct().Count(),targets,countA,countB,ia,ib,changedA,changedB,blendA,blendB}));
+			if (Environment.GetEnvironmentVariable("LYPDF_DUPLICATE_LAYERS_PROBE")=="1")
+			{
+				GoToFitPage(0);
+				await WaitForTextProbeLayoutAsync();
+				await CheckVisibilityPicks(new PdfPoint(120,110),new PdfPoint(170,280),"duplicate names");
+			}
 		}
 		async Task CheckReviewThemes(DrawingReview review)
 		{
@@ -533,7 +593,7 @@ public sealed partial class MainWindow
 				Environment.Exit(0);
 				return;
 			}
-			PdfPoint? planPoint = null;
+			PdfPoint? planPoint = null, secondPlanPoint = null;
 			int? pickedLayer = null;
 			string set = PathFor("set.pdf");
 			Check(_doc?.FilePath == set && _doc.PageCount == 2 && await Visible(true,true),"synthetic OCG set loaded");
@@ -550,6 +610,11 @@ public sealed partial class MainWindow
 				new[] {MenuReviewSplit,MenuReviewLens,MenuReviewOverlay,MenuLayerOn,MenuLayerOff,MenuLayerHide,MenuLayerIsolate,MenuLayerTint}
 					.All(i=>DrawingMenu.Items.Contains(i) && i.Text.Length>0 && i.Icon!=null),"eight toolbar icons and drawing menu entries");
 			Check(BtnLayerOn.IsEnabled && MenuLayerTint.IsEnabled && MenuLayerIsolate.Text.Length>0,"layer commands enabled");
+			var pickButtons = new[] { BtnLayerHide, BtnLayerIsolate, BtnLayerTint };
+			foreach (var button in pickButtons)
+				Check(ToolTipService.GetToolTip(button) is string hint && hint.Contains("Ctrl") &&
+					LayerToolbar.Children.OfType<FrameworkElement>().Count(b=>Equals(b.Tag,button.Tag))==1,
+					$"one {button.Tag} button explains Ctrl multi-pick");
 			var layout = _toolbarLayout;
 			bool prior = _toolbarTestMode;
 			try
@@ -567,6 +632,10 @@ public sealed partial class MainWindow
 						LayerToolbar.Children.OfType<Microsoft.UI.Xaml.Controls.Primitives.ButtonBase>()
 							.Count(b=>b.ActualWidth>=24 && b.ActualHeight>=24 && b.IsLoaded)==5,"five commands at "+dock);
 				}
+				Check(pickButtons.All(b=>!CanShowToolbarAreaContext((Image)b.Content,LayerToolbar)) &&
+					CanShowToolbarAreaContext((Image)BtnLayerOn.Content,LayerToolbar) &&
+					CanShowToolbarAreaContext((Image)BtnLayerOff.Content,LayerToolbar),
+					"only the three pick buttons reserve their toolbar right click");
 				SetToolbarVisibility("Layers",false);
 				Check(!Placement("Layers").Visible && MenuLayerTint.IsEnabled,"menu available with hidden layer bar");
 			}
@@ -961,7 +1030,7 @@ public sealed partial class MainWindow
 							// Reuse an exact hit in the fit-page view, where the fallback
 							// screen tolerance covers a different set of nearby lines.
 							int candidates = 0;
-							for (int i=0; i<6 && planPoint==null && candidates<40; i++)
+							for (int i=0; i<6 && secondPlanPoint==null && candidates<40; i++)
 							{
 								int x = key.Width/2 + (i-3)*key.Width/20;
 								for (int y=key.Height/3; y<2*key.Height/3; y++)
@@ -972,9 +1041,18 @@ public sealed partial class MainWindow
 									var hit = LayerObjectPicker.Pick(plan.Document,0,p,.12,plan.Layers);
 									if (hit is {Locked:false,Layer.ViewReadOnly:false})
 									{
-										planPoint=p;
-										pickedLayer=hit.Layer.Index;
-										break;
+										if (planPoint == null)
+										{
+											planPoint=p;
+											pickedLayer=hit.Layer.Index;
+											break;
+										}
+										if (hit.Layer.Index != pickedLayer)
+										{
+											secondPlanPoint = p;
+											break;
+										}
+										y += 8;
 									}
 								}
 							}
@@ -1018,18 +1096,31 @@ public sealed partial class MainWindow
 			await ApplyLayerToolAsync("all-on",null);
 			Check(await Visible(true,true),"all on");
 			LayerTool_Click(BtnLayerHide,new RoutedEventArgs());
-			await ApplyLayerToolAsync("layer-hide",new PdfPoint(300,200));
+			Check(!_multiLayerPick && PickingLayers,"hide starts in single mode");
+			await QueueLayerPickAsync(new PdfPoint(300,200));
 			Check(_annotTool=="layer-hide" && await Visible(true,true),"unpainted area does not select outline bounds");
 			Check(AnnotPointerPressed((120,110)),"drawing surface handles pick");
 			AnnotPointerReleased((120,110));
-			await RegionWaitAsync(()=>!_pickingLayer,"wall pick complete");
+			await RegionWaitAsync(()=>!PickingLayers && !_layerEditBusy,"wall pick complete");
 			Check(await Visible(false,true),"pick and hide wall");
 			await ApplyLayerToolAsync("all-on",null);
 			LayerTool_Click(MenuLayerIsolate,new RoutedEventArgs());
-			await ApplyLayerToolAsync("layer-isolate",new PdfPoint(430,280));
+			Check(!_multiLayerPick && PickingLayers,"isolate menu starts in single mode");
+			await QueueLayerPickAsync(new PdfPoint(430,280));
 			Check(await Visible(false,true),"isolate transformed form by inherited OCG");
 			await _undo.UndoAsync();
 			Check(await Visible(true,true),"undo isolation");
+			ActivateLayerTool(BtnLayerHide,multiple:true);
+			await QueueLayerPickAsync(new PdfPoint(120,110));
+			LayerTool_Click(BtnLayerIsolate,new RoutedEventArgs());
+			Check(_annotTool=="layer-isolate" && !_multiLayerPick && _pickedLayers.Count==0 && await Visible(true,true),
+				"switching tools clears picks without hiding anything");
+			await QueueLayerPickAsync(new PdfPoint(430,280),controlDown:true);
+			GoToFitPage(1);
+			Check(_pickedLayers.Count==0 && await Visible(true,true),"page change cancels pending isolation");
+			if (PickingLayers) HandleLayerPickKey(VirtualKey.Escape);
+			GoToFitPage(0);
+			await WaitForTextProbeLayoutAsync();
 			LayerTool_Click(BtnLayerTint,new RoutedEventArgs());
 			GoToFitPage(0);
 			await WaitForTextProbeLayoutAsync();
@@ -1039,28 +1130,66 @@ public sealed partial class MainWindow
 				var bothHits = LayerObjectPicker.PickAll(_doc!,0,new PdfPoint(510,84),5,source);
 				Check(bothHits.Count==2 && LayerObjectPicker.PickAll(_doc!,0,new PdfPoint(510,84),1,source).Count==0,
 					"pick box finds both touching layers without selecting empty space");
+				var center = new PdfPoint(507,84);
+				Check(LayerObjectPicker.PickAll(_doc!,0,center,7,source).Count==2 &&
+					LayerObjectPicker.Pick(_doc!,0,center,7,source)?.Layer.Name=="Walls",
+					"single pick prefers the center over a second layer at the box edge");
+				var locked = source.Select(l=>l with {Locked=l.Name=="Walls"}).ToArray();
+				Check(LayerObjectPicker.Pick(_doc!,0,center,7,locked)?.Locked==true,
+					"locked center remains protected without falling through to an adjacent layer");
 			}
 			var pointerOrigin = Scroller.TransformToVisual(CrosshairLayer).TransformPoint(default);
 			PositionCrosshair(new Point(pointerOrigin.X+120,pointerOrigin.Y+110));
-			Check(_cadCursorShown && PickingTintLayers,"box cursor when CAD guides are disabled");
+			Check(_cadCursorShown && PickingLayers && !_multiLayerPick && _primaryCrosshair?.HasPlus==false,
+				"single box cursor when CAD guides are disabled");
 			await Capture(RootGrid,"tint-cursor");
-			var firstTint = QueueTintPickAsync(new PdfPoint(120,110));
-			var secondTint = QueueTintPickAsync(new PdfPoint(430,280));
+			await QueueLayerPickAsync(new PdfPoint(300,200));
+			Check(PickingLayers && !_multiLayerPick && _colorDialog==null && !_completingLayerPick,
+				"single miss leaves tool ready without opening a dialog");
+			Check(AnnotPointerPressed((120,110),controlDown:true),"Ctrl click switches before the first pick");
+			await _pendingLayerPick;
+			PositionCrosshair(new Point(pointerOrigin.X+120,pointerOrigin.Y+110));
+			Check(_multiLayerPick && _primaryCrosshair?.HasPlus==true && _pickedLayers.Count==1 && _colorDialog==null,
+				"Ctrl selects the first layer and displays a plus");
+			await Capture(RootGrid,"tint-cursor-multi");
+			Check(AnnotPointerPressed((430,280)),"second pick without Ctrl");
+			await _pendingLayerPick;
+			Check(_pickedLayers.Count==2 && _colorDialog==null && TxtStatus.Text.Contains("2"),
+				"multi-pick remains active after releasing Ctrl");
+			Check(HandleLayerPickKey(VirtualKey.Back) && _pickedLayers.Single().Layer.Name=="Walls",
+				"Backspace removes the last layer");
+			Check(HandleLayerPickKey(VirtualKey.Escape) && !PickingLayers && !_multiLayerPick &&
+				_pickedLayers.Count==0 && !BtnLayerTint.IsChecked.GetValueOrDefault(),"Esc clears the multi-pick");
+			LayerTool_Click(MenuLayerTint,new RoutedEventArgs());
+			Check(PickingLayers && !_multiLayerPick,"menu starts in single mode");
+			Task interrupted;
+			using (await PdfiumGate.EnterAsync())
+			{
+				interrupted = QueueLayerPickAsync(new PdfPoint(120,110));
+				Check(HandleLayerPickKey(VirtualKey.Escape),"Esc while the single hit is pending");
+			}
+			await interrupted;
+			Check(!PickingLayers && _colorDialog==null && _pickedLayers.Count==0,"no stale dialog after cancellation");
+			ActivateLayerTool(BtnLayerTint,multiple:true);
+			Check(PickingLayers && _multiLayerPick && BtnLayerTint.IsChecked==true,"toolbar secondary action starts multi-pick");
+			var firstTint = QueueLayerPickAsync(new PdfPoint(120,110));
+			var secondTint = QueueLayerPickAsync(new PdfPoint(430,280));
 			await Task.WhenAll(firstTint,secondTint);
-			await QueueTintPickAsync(new PdfPoint(120,110));
-			Check(_pickedTintLayers.Count==2 && _colorDialog==null,"multiple picks accumulate distinct layers before completion");
-			var cancelTint = CompleteTintPickAsync();
-			await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true || cancelTint.IsCompleted,"multiple layer dialog");
+			await QueueLayerPickAsync(new PdfPoint(120,110));
+			Check(_pickedLayers.Count==2 && _colorDialog==null,"multiple picks accumulate distinct layers before completion");
+			Check(HandleLayerPickKey(VirtualKey.Enter),"Enter completes multiple picks");
+			await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true,"multiple layer dialog");
 			var multiDialog = (ColorProcessDialog)_colorDialog!;
 			Check(multiDialog.TryBuildOptions(out var multi,out var currentOnly,out _) &&
 				multi.LayerIndices?.Length==2 && currentOnly.SequenceEqual([0]),"multi-layer current page default");
 			multiDialog.Hide();
-			await cancelTint;
-			Check(_pickedTintLayers.Count==0 && !PickingTintLayers,"dismissal clears pending picks");
+			await RegionWaitAsync(()=>!_colorWorkflowRunning && !DialogHost.IsOpen,"multi dialog closed");
+			Check(_pickedLayers.Count==0 && !PickingLayers && !_multiLayerPick,"dismissal clears pending picks");
 			LayerTool_Click(BtnLayerTint,new RoutedEventArgs());
+			PositionCrosshair(new Point(pointerOrigin.X+120,pointerOrigin.Y+110));
+			Check(!_multiLayerPick && _primaryCrosshair?.HasPlus==false,"single cursor restored on next activation");
 			Check(AnnotPointerPressed((120,110)),"tint receives actual document coordinates");
-			var coloring = CompleteTintPickAsync();
-			await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true || coloring.IsCompleted,"layer tint loaded");
+			await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true,"single click opens tint without Enter");
 			var d = (ColorProcessDialog)_colorDialog!;
 			d.TestTargetEditor.SetValue(0xffff0000);
 			Check(d.TryBuildOptions(out var opt,out var pages,out _) && opt.Mode==ColorProcessMode.UnifiedColor &&
@@ -1072,7 +1201,7 @@ public sealed partial class MainWindow
 			await RegionWaitAsync(()=>d.HasPreview,"tint preview");
 			await Capture(d,"tint");
 			await ClickDocumentProbeDialogAsync(()=>d,"PrimaryButton");
-			await coloring;
+			await RegionWaitAsync(()=>!_colorWorkflowRunning && !DialogHost.IsOpen,"single tint applied");
 			using (await PdfiumGate.EnterAsync())
 			{
 				Check(IsTinted(_doc!),"tint only wall pixels");
@@ -1097,14 +1226,25 @@ public sealed partial class MainWindow
 				SetContinuousReading(false);
 				GoToFitPage(0);
 				await WaitForTextProbeLayoutAsync();
+				LayerTool_Click(BtnLayerTint,new RoutedEventArgs());
+				Check(AnnotPointerPressed((point.X,point.Y)),"engineering plan accepts single tint click");
+				await RegionWaitAsync(()=>_colorDialog?.IsLoaded==true,"engineering plan single tint opened");
+				var planDialog=(ColorProcessDialog)_colorDialog!;
+				Check(planDialog.TryBuildOptions(out var selected,out var scope,out _) &&
+					selected.LayerIndices?.Length==1 && selected.LayerIndices[0]==pickedLayer && scope.SequenceEqual([0]),
+					"engineering plan opens the exact center layer on current page only");
+				await RegionWaitAsync(()=>planDialog.HasPreview,"engineering plan tint preview");
+				planDialog.Hide();
+				await RegionWaitAsync(()=>!_colorWorkflowRunning && !DialogHost.IsOpen,"engineering plan tint canceled");
 				LayerTool_Click(BtnLayerHide,new RoutedEventArgs());
 				Check(AnnotPointerPressed((point.X,point.Y)),"real plan surface accepts pick");
-				await RegionWaitAsync(()=>!_pickingLayer,"engineering pick complete");
+				await RegionWaitAsync(()=>!PickingLayers && !_layerEditBusy,"engineering pick complete");
 				using (await PdfiumGate.EnterAsync())
 					Check(!PdfLayers.Read(_doc!).Single(l=>l.Index==pickedLayer).Visible,"hide picked engineering layer");
 				await _undo.UndoAsync();
 				using (await PdfiumGate.EnterAsync())
 					Check(PdfLayers.Read(_doc!).Single(l=>l.Index==pickedLayer).Visible,"restore engineering layer");
+				if (secondPlanPoint is { } otherPoint) await CheckVisibilityPicks(point, otherPoint, "engineering plan");
 				Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(real))),"engineering plan bytes unchanged");
 			}
 			await ProbeReviewEditingAsync(PathFor("a.pdf"),PathFor("b.pdf"),"pair",Check,Frame,Capture);

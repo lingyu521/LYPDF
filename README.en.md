@@ -2,9 +2,7 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.9 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.9-build.1798117136070/LYPDF-1.0.0-beta.9-setup.exe)**
-
-[Build 1798117136070](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798117136070) · [Corresponding source ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.9-build.1798117136070/LYPDF-1.0.0-beta.9-GPLv3-637f81ab67a5-source.zip) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.9-build.1798117136070/SHA256SUMS.txt) · [Previous release beta.8](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.8-build.1797781880904)
+**[Download LYPDF 1.0.0-beta.9 for Windows x64, corresponding source and checksums](https://github.com/lingyu521/LYPDF/releases)**
 
 **Permanent download links maintained by the author**
 
@@ -15,7 +13,7 @@
 
 The beta installer is unsigned. For downloads from any source, check the version and verify the installer against `SHA256SUMS.txt` for the same build on GitHub.
 
-**[What’s new in beta.9](docs/releases/1.0.0-beta.9.md)**  Preview watermark removal, match a selected sample across pages and process a folder of PDFs. Insert and delete pages faster in large files. Signed drawings with incomplete form catalogs now show their existing digital seals.
+**[What’s new in beta.9](docs/releases/1.0.0-beta.9.md)**  **Select one sample, find marks across the drawing set and compare both views before removal.** Zoom in on obscured dimensions and lines, exclude individual pages and decide which links to keep. Preflight folders and save separate copies. Layer tools now support single and multiple selection. Page edits are faster, and more digital seals display correctly.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -662,7 +660,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798117136070)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases)
 
 <a name="check-for-updates"></a>
 

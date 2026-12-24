@@ -4,6 +4,10 @@ ADR 记录项目为什么采用某个方案、比较过什么，以及什么情�
 
 ## 当前基线
 
+beta.9 后续本机样机将[单选和多选](0001-winui-host-and-layering.md)用于点选关闭、隔离和染色。一次选择共用[图层显隐事务](0023-editable-drawing-review.md)。[验证范围](../evidence/R006.md)
+
+beta.9 发布后本机样机沿用[一个按钮](0001-winui-host-and-layering.md)切换图层染色单选与多选，复用[原有图层范围与事务](0023-editable-drawing-review.md)。[本机验收](../evidence/R005.md)
+
 beta.9 本机验证[大图片写入](0002-lypdfium-native-engine.md#beta9-大图片写入)，复核[单页编辑](0025-save-outcomes-history-and-redraw.md#beta9-单页编辑)，沿用[串行门](0003-serial-rendering-and-tiles.md)和[文件事务](0004-document-transactions-and-recovery.md)。
 
 [beta.9 水印审阅](0030-watermark-review.md) 在现有引擎和受控快照上分离识别、预览与写入，保持单文档撤销和批量副本的不同语义。

@@ -1,8 +1,6 @@
 <h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
-**[直接下载 LYPDF 1.0.0-beta.9 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.9-build.1798117136070/LYPDF-1.0.0-beta.9-setup.exe)**
-
-[构建 1798117136070](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798117136070) · [对应源码 ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.9-build.1798117136070/LYPDF-1.0.0-beta.9-GPLv3-637f81ab67a5-source.zip) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.9-build.1798117136070/SHA256SUMS.txt) · [上一版 beta.8](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.8-build.1797781880904)
+**[下载 LYPDF 1.0.0-beta.9（Windows x64）及配套源码和校验清单](https://github.com/lingyu521/LYPDF/releases)**
 
 **作者维护的固定下载地址**
 
@@ -13,7 +11,7 @@
 
 测试版安装包尚未签名。无论从哪个渠道下载，运行前请确认版本，并用 GitHub 对应构建的 `SHA256SUMS.txt` 核对安装包。
 
-**[beta.8 → beta.9 升级说明](docs/releases/1.0.0-beta.9.md)**　可预览水印删除效果，框选样本查找全文匹配项，按文件夹批量处理。加快大文档单页删除和插入，修复部分图纸数字章不显示的问题。
+**[beta.8 → beta.9 升级说明](docs/releases/1.0.0-beta.9.md)**　**框选一次，整册查找，双图预览后再去水印。** 放大核对被遮挡的尺寸和线条，逐页保留例外，关联外链单独选择。多份图集可按文件夹预检并另存副本。点选图层支持单选和多选，大文档插删页更快，修复部分数字章不显示的问题。
 
 **面向建筑、工程与施工（AEC）的 Windows PDF 阅读器。** LYPDF 的目标是提供媲美 Bluebeam Revu 的专业审图体验，覆盖图纸批注、校准测量、修订比对和交付整理。它可以读取 CAD、BIM 导出的 PDF 和扫描图纸。阅读、批注、测量和离线 OCR 在本机运行。
 
@@ -656,7 +654,7 @@
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798117136070)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases)
 
 <a name="检查更新"></a>
 

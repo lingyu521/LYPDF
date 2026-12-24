@@ -2,6 +2,8 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R006](R006.md) | beta.9 本地样机，点选关闭、隔离与染色统一交互 | [图层交互](../adr/0001-winui-host-and-layering.md) · [显隐与验证](../adr/0023-editable-drawing-review.md) |
+| [R005](R005.md) | beta.9 发布后本地样机，点选对象染色图层的单选和多选 | [图层交互](../adr/0001-winui-host-and-layering.md) · [范围和验证](../adr/0023-editable-drawing-review.md) |
 | [R004](R004.md) | beta.9 水印识别、全文匹配、批处理、大图片文档单页编辑、签章显示及发布 | [发布验收](../development/beta9-release.md) · [签章验证](../development/beta9-signature-display.md) · [页面验证](../development/beta9-page-edits.md) · [水印验证](../development/beta9-watermark.md) · [状态](../STATUS.md) |
 | [R003](R003.md) | beta.8 第十一阶段，.NET 补丁、连续阅读、大图恢复、共享保存、12 标签两小时复测、事件创建栈、原生堆快照、位图和批注清单释放时序及优化后 83 轮长测 | [本轮记录](../development/beta8-phase11.md) · [进度表](../STATUS.md) · [P2 暂停记录](../development/beta8-resource-review.md) |
 | [R002](R002.md) | beta.8 第十阶段，运行库隔离试验、多标签压力及 PDF 显示和编辑兼容性 | [本轮记录](../development/beta8-phase10.md) · [进度表](../STATUS.md) |

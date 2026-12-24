@@ -430,9 +430,8 @@ public sealed partial class MainWindow
 		}
 		if (IsLayerPick(_annotTool))
 		{
-			string action = _annotTool;
 			var pickPoint = new PdfPoint(pagePt.X, pagePt.Y);
-			RunWindowCommand(() => action == "layer-tint" ? QueueTintPickAsync(pickPoint) : ApplyLayerToolAsync(action, pickPoint));
+			RunWindowCommand(() => QueueLayerPickAsync(pickPoint, controlDown));
 			return true;
 		}
 		bool startCloudRectangle = controlDown && (_annotTool == "cloud" || CloudCalloutPickingVertices);

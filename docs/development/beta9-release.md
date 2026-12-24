@@ -1,6 +1,6 @@
 # beta.9 发布验收
 
-2026-12-24 · Windows 11 x64 · [公开测试版 1798117136070](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798117136070) · [对应源码 637f81ab67a5](https://github.com/lingyu521/LYPDF/commit/637f81ab67a50e53123ee2349842581c0811ed69)
+2026-12-24 · Windows 11 x64 · [首发构建 1798117136070](https://github.com/lingyu521/LYPDF/tree/v1.0.0-beta.9-build.1798117136070) · [对应源码 637f81ab67a5](https://github.com/lingyu521/LYPDF/commit/637f81ab67a50e53123ee2349842581c0811ed69)
 
 ## 交付与更新
 

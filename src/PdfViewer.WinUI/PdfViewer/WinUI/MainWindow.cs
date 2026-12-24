@@ -4443,6 +4443,7 @@ public sealed partial class MainWindow : Window
 				CancelPointerMarquee();
 			}
 			_s.CurrentPage = value;
+			if (changed && PickingLayers) BindLayerPickSource();
 			if (changed && _layerPanelDoc != null) QueueLayerPageLabels();
 		}
 	}
@@ -14048,16 +14049,9 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		if (PickingTintLayers && e.Key is VirtualKey.Enter or VirtualKey.Escape or VirtualKey.Back)
+		if (HandleLayerPickKey(e.Key))
 		{
 			e.Handled = true;
-			if (e.Key == VirtualKey.Enter) RunWindowCommand(CompleteTintPickAsync);
-			else if (e.Key == VirtualKey.Escape) FinishDrawingAndSelect();
-			else if (!_pickingLayer && _pickedTintLayers.Count != 0)
-			{
-				_pickedTintLayers.RemoveAt(_pickedTintLayers.Count - 1);
-				ShowTintSelection();
-			}
 			return;
 		}
 		if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End or VirtualKey.Insert)
@@ -22845,11 +22839,9 @@ public sealed partial class MainWindow : Window
 
 	private async void Scroller_RightTapped(object sender, RightTappedRoutedEventArgs e)
 	{
-		if (PickingTintLayers)
+		if (HandleLayerPickRightTap())
 		{
 			e.Handled = true;
-			if (_pickedTintLayers.Count == 0 && !_pickingLayer) FinishDrawingAndSelect();
-			else RunWindowCommand(CompleteTintPickAsync);
 			return;
 		}
 		if (_pendingLeader != null) { CancelAddLeader(); e.Handled = true; return; }
@@ -32102,6 +32094,7 @@ public sealed partial class MainWindow : Window
 
 	private void InvalidateLayerForDocSwitch()
 	{
+		if (PickingLayers) BindLayerPickSource();
 		HideCrosshair();
 		UpdatePdfLoadingNotice();
 		CancelPageRenderWork();
@@ -35100,6 +35093,14 @@ public sealed partial class MainWindow : Window
 	private void InitToolbarAreaContext()
 	{
 		SolidColorBrush background = new SolidColorBrush(Colors.Transparent);
+		foreach (var button in new[] { BtnLayerHide, BtnLayerIsolate, BtnLayerTint })
+		{
+			button.AddHandler(UIElement.RightTappedEvent, (RightTappedEventHandler)((_, e) =>
+			{
+				e.Handled = true;
+				ActivateLayerTool(button, multiple: true);
+			}), handledEventsToo: true);
+		}
 		_topToolbarViewport.Background = background;
 		_topToolbarViewport.MinHeight = 8.0;
 		// With every toolbar hidden, restore from the menu area without an empty dock.
@@ -35145,7 +35146,9 @@ public sealed partial class MainWindow : Window
 			}
 			dependencyObject = VisualTreeHelper.GetParent(dependencyObject);
 		}
-		if (list.Count == 0 || !ReferenceEquals(list[^1], area))
+		// Toolbar areas also receive handled taps. The three pick tools own right-click.
+		if (list.Count == 0 || !ReferenceEquals(list[^1], area) ||
+			list.Contains(BtnLayerHide) || list.Contains(BtnLayerIsolate) || list.Contains(BtnLayerTint))
 			return false;
 		if (list.OfType<Thumb>().Any(thumb => _toolbarFrames.Values.Any(frame =>
 			ReferenceEquals(thumb, frame.Grip) || ReferenceEquals(thumb, frame.FloatGrip))))
@@ -39129,7 +39132,7 @@ public sealed partial class MainWindow : Window
 			{
 				// Recompute after a neighbouring page became active. Layer picks never drag annotations.
 				position = e.GetCurrentPoint(ContentHost).Position;
-				AnnotPointerPressed(ToPagePt(position));
+				AnnotPointerPressed(ToPagePt(position), (e.KeyModifiers & VirtualKeyModifiers.Control) != 0);
 				e.Handled = true;
 				return;
 			}

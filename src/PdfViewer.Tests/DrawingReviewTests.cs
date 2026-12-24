@@ -130,6 +130,33 @@ public sealed class DrawingReviewTests
 	}
 
 	[Fact]
+	public void IsolationRetainsEveryPickedParentAndOnlyHidesUnprotectedNeighbors()
+	{
+		PdfLayer[] layers = [new(1,0,"A",true,false,false),new(2,0,"B",true,false,false),
+			new(3,1,"Detail",true,false,false),new(4,1,"Detail",true,false,false),
+			new(5,0,"Outline",true,false,false),new(6,0,"Stamp",true,true,false),
+			new(7,0,"Automatic",true,false,true),new(8,0,"Hidden",false,false,false)];
+		var first = new LayerObjectHit(layers[2],[1,3],false);
+		var second = new LayerObjectHit(layers[2],[2,3],false);
+		var merged = first.Merge(second).Merge(first);
+		Assert.Equal([1,3,2],merged.Membership);
+		Assert.Equal([4,5], LayerObjectPicker.VisibilityTargets(layers,false,merged.Membership));
+		Assert.Equal([4], LayerObjectPicker.VisibilityTargets(layers,false,[..merged.Membership,5]));
+		Assert.Throws<ArgumentException>(()=>first.Merge(new LayerObjectHit(layers[3],[4],false)));
+	}
+
+	[Fact]
+	public void PickingSharedLeafKeepsAnUnlockedOccurrenceEditable()
+	{
+		var leaf = new PdfLayer(8,1,"Leaf",true,false,false);
+		var locked = new LayerObjectHit(leaf,[3,8],true);
+		var editable = new LayerObjectHit(leaf,[5,8],false);
+		Assert.True(locked.Merge(locked).Locked);
+		Assert.False(locked.Merge(editable).Locked);
+		Assert.False(editable.Merge(locked).Locked);
+	}
+
+	[Fact]
 	public void UpgradeAddsOneLayerBarWithoutLosingCustomDock()
 	{
 		var layout = ToolbarLayout.Defaults();

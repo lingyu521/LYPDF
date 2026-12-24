@@ -7,7 +7,20 @@ using System.Threading;
 
 namespace PdfViewer;
 
-public sealed record LayerObjectHit(PdfLayer Layer, int[] Membership, bool Locked);
+public sealed record LayerObjectHit(PdfLayer Layer, int[] Membership, bool Locked)
+{
+	// A leaf can be drawn by several Forms under different parent layers.
+	// Isolation must keep every path to it, even though the UI lists the leaf once.
+	public LayerObjectHit Merge(LayerObjectHit other)
+	{
+		if (Layer.Index != other.Layer.Index) throw new ArgumentException("Cannot merge different layers.", nameof(other));
+		return this with
+		{
+			Membership = Membership.Union(other.Membership).ToArray(),
+			Locked = Locked && other.Locked
+		};
+	}
+}
 
 // Call under PdfiumGate. No native handles survive a pick.
 public static class LayerObjectPicker
@@ -36,8 +49,8 @@ public static class LayerObjectPicker
 		var hits = new Dictionary<int, LayerObjectHit>();
 		try
 		{
-			// Hide/isolate retain their exact-hit preference. Tint visits every
-			// painted object touching the entire visible pick box in a single pass.
+			// A single pick prefers a painted object under the center. Multi-pick
+			// visits every painted object touching the visible box in a single pass.
 			double[] passes = firstOnly ? [Math.Min(.12, tolerance), tolerance] : [tolerance];
 			foreach (double r in passes)
 			{
@@ -78,9 +91,11 @@ public static class LayerObjectPicker
 			}
 			if (membership.Length == 0) return false;
 			var layer = membership[^1];
-			if (!hits.TryGetValue(layer.Index, out var prior) || prior.Locked)
-				hits[layer.Index] = new LayerObjectHit(layer, membership.Select(x => x.Index).Distinct().ToArray(),
-					membership.Any(x => x.Locked));
+			if (hits.TryGetValue(layer.Index, out var prior) && !prior.Locked &&
+				membership.All(x => prior.Membership.Contains(x.Index))) return firstOnly;
+			var hit = new LayerObjectHit(layer, membership.Select(x => x.Index).Distinct().ToArray(),
+				membership.Any(x => x.Locked));
+			hits[layer.Index] = prior == null ? hit : prior.Merge(hit);
 			return firstOnly;
 		}
 	}
