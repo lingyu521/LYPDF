@@ -2,6 +2,7 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R012](R012.md) | beta.9 批注更新，安装、公开下载及更新检查 | [发布验收](../development/beta9-release.md) · [升级说明](../releases/1.0.0-beta.9.md) |
 | [R011](R011.md) | beta.9 本地样机，文本框及引注默认垂直居中 | [批注验收](../specifications/annotations.md) · [批注外观](../adr/0012-annotation-preview-and-assets.md) |
 | [R010](R010.md) | beta.9 本地样机，最小框高随字号变化、手动调整与重开 | [批注验收](../specifications/annotations.md) · [批注外观](../adr/0012-annotation-preview-and-assets.md) |
 | [R009](R009.md) | beta.9 本地样机，批注文字局部删改、换行和滚动重绘 | [批注验收](../specifications/annotations.md) · [输入](../adr/0001-winui-host-and-layering.md) |
