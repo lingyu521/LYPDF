@@ -4,6 +4,8 @@
 
 ## R004　水印识别、批量删除、单页编辑与签章显示
 
+SHIP-01 发布 [Windows x64 公开测试版](development/beta9-release.md)，构建 1798117136070，对应源码 637f81ab67a5。在 Windows 11 验证安装、升级、卸载及公开更新检查。保留 Windows 10 22H2 x64 兼容目标。
+
 EDIT-01 已签名文档在本版只读，另存 PDF 保留原始签署字节。签名面板保留查看、验签及保存原始文件。
 
 VIEW-01、EDIT-01 修复图纸未登记表单目录导致数字章不可见、原件保护遗漏的问题。补查页面签名控件，复用 PDF 已有外观。见[显示与保护记录](development/beta9-signature-display.md)。

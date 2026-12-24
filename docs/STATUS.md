@@ -4,7 +4,7 @@
 
 ## 当前工作
 
-beta.9 公开测试版支持水印识别、框选匹配和批处理，优化多页文档的单页删除与插入，改进[大幅图片写入](development/beta9-page-edits.md)及[缺少表单目录时的数字章显示](development/beta9-signature-display.md)。已签名文档只读，另存原样保留签名。详见[更新说明](releases/1.0.0-beta.9.md)和[验收记录](evidence/R004.md)。保留 beta.8 历史发行件。
+已发布 [beta.9 构建 1798117136070](development/beta9-release.md)。公开测试版支持水印识别、框选匹配和批处理，优化多页文档的单页删除与插入，改进[大幅图片写入](development/beta9-page-edits.md)及[缺少表单目录时的数字章显示](development/beta9-signature-display.md)。已签名文档只读，另存原样保留签名。详见[更新说明](releases/1.0.0-beta.9.md)和[验收记录](evidence/R004.md)。保留 beta.8 历史发行件。
 
 ## beta.8 收尾记录
 
@@ -65,7 +65,7 @@ beta.8 在第十一阶段收尾。Windows x64 预发行构建 1797781880904 对�
 | DIAG-01 | 诊断与隐私 | 待复核 | [R001](evidence/R001.md) | 在获得服务端联调条件后单独复核，不上传真实工程资料。 |
 | UPD-01 | 安装与更新 | 自动通过 | [R001](evidence/R001.md) | 发布前另核对真实渠道、安装升级及匿名查询。 |
 | WIN-01 | 系统兼容 | 待用户验收 | [R003](evidence/R003.md) | 保留 Windows 10 22H2 x64 兼容目标，静态核对通过。交付候选后由用户实机验收。 |
-| SHIP-01 | 构建与发行 | 本机实测 | [R003](evidence/R003.md) | Windows 11 安装升级及卸载通过。安装包未签名，保留 Windows App SDK 维护提示。 |
+| SHIP-01 | 构建与发行 | 本机实测 | [R004](evidence/R004.md) | Windows 11 全新安装、从 beta.8 覆盖升级与卸载通过，公开附件与本机验收件一致。安装包未签名，保留 Windows App SDK 维护提示。 |
 | DOC-01 | 研发交接 | 自动通过 | [R003](evidence/R003.md) | 每次重要迭代更新对应行，保留历史证据并重新生成阅读版。 |
 
 ## 风险跟踪
