@@ -236,6 +236,8 @@ public sealed partial class MainWindow
 		}
 		if (tool != null)
 		{
+			if (!IsLayerPick(tool) && tool is not ("snapshot" or "erase" or "erasepolygon"))
+				ShowAnnotationsForEditing();
 			ExitContentEditing();
 		}
 		if (tool != null && tool != LassoTool)
@@ -248,7 +250,7 @@ public sealed partial class MainWindow
 		bool eraseRangeToolActive = EraseRangeToolActive;
 		if (_inlineTextEditor != null)
 		{
-			FinishInlineText();
+			FinishInlineText(returnToPointer: false);
 		}
 		_markupPicking = false;
 		CancelPointerMarquee();
@@ -475,26 +477,18 @@ public sealed partial class MainWindow
 		}
 		if (_annotTool == "text")
 		{
-			BeginInlineText(new AnnotSpec
-			{
-				Type = "text",
-				Pts = new List<PdfPoint>
-				{
-					pdfPoint,
-					new PdfPoint(pdfPoint.X + 180.0, pdfPoint.Y + 32.0)
-				},
-				Color = _annotStroke,
-				FontSize = 14.0
-			});
+			var text = new AnnotSpec { Type = "text", Color = _annotStroke };
+			ApplyAnnoDefault(text);
+			text.Pts = [pdfPoint, pdfPoint.Offset(180, text.TextBoxMinHeight > 0
+				? text.TextBoxMinHeight : TextAnnotationGeometry.ContentHeight(text))];
+			BeginInlineText(text);
 			return true;
 		}
 		if (_annotTool == "stamp")
 		{
 			AnnotSpec annotSpec = StampAt(pdfPoint);
-			if (annotSpec != null)
-			{
-				CommitSpec(annotSpec);
-			}
+			if (annotSpec != null && CommitSpec(annotSpec))
+				ReturnToAnnotationPointer();
 			return true;
 		}
 		if (TextMarkupTools.Contains(_annotTool))
@@ -721,10 +715,11 @@ public sealed partial class MainWindow
 		}
 		else
 		{
-			CommitSpec(annotSpec);
-			if (_annotTool == "cloud" || annotSpec.LineStyle == LineStyles.TextLine)
+			bool showProperties = _annotTool == "cloud" || annotSpec.LineStyle == LineStyles.TextLine;
+			if (!CommitSpec(annotSpec)) return;
+			ReturnToAnnotationPointer();
+			if (showProperties)
 			{
-				SetCursorMode(CursorMode.Select);
 				SelectAnnot(annotSpec);
 				ShowNewTextLineProperties(annotSpec);
 			}
@@ -856,11 +851,10 @@ public sealed partial class MainWindow
 		if (command == "cloud") ConfigureRevisionCloud(annotSpec);
 		_polyPts.Clear();
 		_polyHasHover = false;
-		CommitSpec(annotSpec);
-		SetAnnotTool(null);
+		if (!CommitSpec(annotSpec)) return;
+		ReturnToAnnotationPointer();
 		DrawingPointerHost.ReleasePointerCaptures();
 		Scroller.ReleasePointerCaptures();
-		SetCursorMode(CursorMode.Select);
 		SelectAnnot(annotSpec);
 		TxtStatus.Text = UiText.LF($"{ToolName(command)}已完成，可直接修改属性。");
 		ShowNewTextLineProperties(annotSpec);
@@ -923,11 +917,19 @@ public sealed partial class MainWindow
 		return spec;
 	}
 
-	private void CommitSpec(AnnotSpec spec)
+	// A completed placement ends the gesture, but Enter can still repeat the last command.
+	private void ReturnToAnnotationPointer()
+	{
+		_clickCount = 0;
+		_clickLastMs = 0;
+		SetCursorMode(CursorMode.Select);
+	}
+
+	private bool CommitSpec(AnnotSpec spec)
 	{
 		if (SignedDocumentEditingBlocked())
 		{
-			return;
+			return false;
 		}
 		int count = AnnotsHere.Count;
 		AnnotsHere.Add(spec);
@@ -953,6 +955,7 @@ public sealed partial class MainWindow
 		RefreshPropPanel();
 		TxtStatus.Text = UiText.LF($"已添加{ToolName(spec.Type)}批注（当前页共 {AnnotsHere.Count} 个，可撤销）—— Ctrl+S 保存 PDF");
 		CheckTextLineLength(spec);
+		return true;
 	}
 
 	private double PenSampleStep => 0.35 / DrawingPixelsPerPoint;
@@ -1118,7 +1121,7 @@ public sealed partial class MainWindow
 		DrawGhostIfDragging();
 		Rect? pageArea = limitToViewport && scene != null ? BeginContinuousAnnotationViewport(scene) : null;
 		ContinuousAnnotationViewport? viewport = scene?.Viewport;
-		foreach (AnnotSpec item in AnnotsHere)
+		foreach (AnnotSpec item in _annotationsVisible ? AnnotsHere : Enumerable.Empty<AnnotSpec>())
 		{
 			UIElement[] elements = [];
 			if (viewport != null && pageArea is Rect visible && TryGetDeferredAnnotationBounds(item, out Rect bounds) &&
@@ -1736,6 +1739,7 @@ public sealed partial class MainWindow
 
 	internal bool CurrentPageHasMultiplyFill()
 	{
+		if (!_annotationsVisible) return false;
 		foreach (AnnotSpec item in AnnotsHere)
 		{
 			bool flag = item.IsFillHighlight && item.HasFillContent;
@@ -1795,6 +1799,7 @@ public sealed partial class MainWindow
 
 	private (double X0, double Y0, double X1, double Y1)? MulUnionBox()
 	{
+		if (!_annotationsVisible) return null;
 		double num = double.MaxValue;
 		double num2 = double.MaxValue;
 		double num3 = double.MinValue;

@@ -107,7 +107,21 @@ public sealed partial class MainWindow
 					Press(side,x+sheet.W*.11,y+sheet.H*.12);
 					var cloud=AnnotsHere.Single(mark=>!ids.Contains(mark.Id) && RevisionCloudGeometry.IsCloud(mark));
 					expected.Add((path,_page,cloud.Id,x,y,true));
-					Check(session.HasUnsavedChanges && AnnotLayer.Children.Count>0,part+" cloud committed");
+					Check(session.HasUnsavedChanges && AnnotLayer.Children.Count>0 && _annotTool==null && CursorModeNow==CursorMode.Select,part+" cloud committed and returned to pointer");
+					if (side == w.A)
+					{
+						TglAnnotationVisibility.IsChecked=false;
+						AnnotationVisibility_Click(TglAnnotationVisibility,new RoutedEventArgs());
+						await frame(w);
+						Check(w.Last is { } hidden && !hidden.First.Key.ShowAnnotations && !hidden.Second.Key.ShowAnnotations &&
+							AnnotLayer.Visibility==Visibility.Collapsed,part+" annotations hidden on both sheets");
+						TglAnnotationVisibility.IsChecked=true;
+						AnnotationVisibility_Click(TglAnnotationVisibility,new RoutedEventArgs());
+						await frame(w);
+						Check(w.Last is { } shown && shown.First.Key.ShowAnnotations && shown.Second.Key.ShowAnnotations &&
+							AnnotLayer.Visibility==Visibility.Visible,part+" annotations shown on both sheets");
+						SelectAnnot(cloud);
+					}
 					AnnotTool_Click(draft,new RoutedEventArgs());
 					Press(side,x+sheet.W*.04,y+sheet.H*.16);
 					Check(DraftSelection(GetSelectedAnnotationSet(),out var members)?.Tool.Kind==DraftKind.Level &&
@@ -154,7 +168,7 @@ public sealed partial class MainWindow
 						string text="复核 "+side.Id;
 						SetInlineText(text);
 						FinishInlineText();
-						SetAnnotTool(null);
+						Check(_annotTool==null && CursorModeNow==CursorMode.Select,part+" text returned to pointer");
 						var note=AnnotsHere.Single(mark=>mark.Text==text && !ids.Contains(mark.Id));
 						SelectAnnot(null);
 						var center=new PdfPoint((note.Pts[0].X+note.Pts[1].X)/2,(note.Pts[0].Y+note.Pts[1].Y)/2);

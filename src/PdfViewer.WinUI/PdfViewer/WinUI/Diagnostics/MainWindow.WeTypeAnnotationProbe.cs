@@ -18,6 +18,7 @@ public sealed partial class MainWindow
 	{
 		string resultPath = Path.Combine(directory, live ? "wetype-live-result.json" : "wetype-annotation.json");
 		AnnotSpec? spec = null;
+		string kind = live ? Environment.GetEnvironmentVariable("LYPDF_WETYPE_ANNOTATION_KIND") ?? "Text" : "Text";
 		bool usedNative = false;
 		bool usedSta = false;
 		bool backdropPresented = false;
@@ -40,6 +41,21 @@ public sealed partial class MainWindow
 			string document = _doc.FilePath;
 			RegionCheck(string.Equals(Path.GetDirectoryName(document), Path.TrimEndingDirectorySeparator(directory), StringComparison.OrdinalIgnoreCase),
 				"probe must use a private PDF copy");
+			if (live && Guid.TryParse(Environment.GetEnvironmentVariable("LYPDF_WETYPE_TEST_PROFILE"), out var profile))
+			{
+				// Test window only. Never register an IME or change desktop/default input preferences.
+				AppWindow.Show();
+				BringToFront();
+				nint window = WindowNative.GetWindowHandle(this);
+				await RegionWaitAsync(() => GetForegroundWindow() == window, "foreground test window");
+				var layouts = new nint[GetTestKeyboardLayouts(0, null)];
+				int count = GetTestKeyboardLayouts(layouts.Length, layouts);
+				nint chinese = layouts.Take(count).FirstOrDefault(layout => ((long)layout & 0xFFFF) == 0x0804);
+				RegionCheck(chinese != 0, "Simplified Chinese keyboard layout is already installed");
+				int hr = WeTypeInputProfile.CarryToCurrentThread(new(0x0804, profile, chinese));
+				await RegionWaitAsync(WeTypeInputProfile.IsActive, $"test thread WeType profile {hr:X8}");
+				await WaitForTextProbeLayoutAsync();
+			}
 			spec = new AnnotSpec
 			{
 				Type = "text", Pts = [new(120, 145), new(310, 170)], Text = testBlur ? seed : live ? "" : "ABC DEF",
@@ -58,11 +74,34 @@ public sealed partial class MainWindow
 				spec = AnnotsHere.Single(annot => annot.Id == seedId && annot.Type == "text" && annot.Text == seed);
 				seeded = true;
 			}
-			BeginInlineText(spec);
+			if (kind == "Text")
+				BeginInlineText(spec);
+			else
+			{
+				RegionCheck(!testBlur && kind is "Arrow" or "Cloud" or "RectCloud", "new callout probe");
+				SetContinuousReading(false);
+				GoToFitPage(0);
+				await WaitForTextProbeLayoutAsync();
+				SetAnnotTool(kind == "Arrow" ? ArrowCalloutTool : kind == "Cloud" ? CloudCalloutTool : RectCloudCalloutTool);
+				AnnotPointerPressed((55, 110));
+				AnnotPointerReleased((55, 110));
+				if (kind == "Cloud")
+				{
+					AnnotPointerPressed((135, 110));
+					AnnotPointerPressed((135, 180));
+					AnnotMultiPointFinish();
+				}
+				if (kind == "RectCloud") AnnotPointerPressed((135, 180));
+				AnnotPointerPressed((210, 145));
+				spec = _inlineTextSpec;
+				RegionCheck(spec is { HasCallout: true } && _annotTool != null && !AnnotsHere.Contains(spec),
+					"callout opened through its final placement point");
+			}
 			var editor = _inlineTextEditor;
 			RegionCheck(editor != null, "open the annotation editor");
 			await RegionWaitAsync(() => editor.IsLoaded && editor.ActualWidth > 10, "annotation editor layout");
-			if (_nativeAnnotationInput == null && _staAnnotationInput == null)
+			RegionCheck(editor.Height > 0 && editor.ActualHeight > 0, "empty editor has a first line before typing");
+			if (kind == "Text" && _nativeAnnotationInput == null && _staAnnotationInput == null)
 				editor.Focus(FocusState.Programmatic);
 			usedNative = _nativeAnnotationInput != null;
 			if (live)
@@ -76,6 +115,15 @@ public sealed partial class MainWindow
 					RequestedEditor = requestedEditor, BlurCase = blur, FinishRequest = finishRequest, Seeded = seeded
 				}));
 				string statePath = Path.Combine(directory, "wetype-live-state.json");
+				if (TryGetNativeTextBounds(Scroller, out _, out var view) &&
+					TryGetNativeTextBounds(editor, out _, out var rect, localTop: -_inlineBaselineShiftDip))
+				{
+					File.WriteAllText(Path.Combine(directory, "wetype-input-area.json"), JsonSerializer.Serialize(new
+					{
+						X = rect.X - view.X, Y = rect.Y - view.Y, rect.Width, rect.Height,
+						ViewWidth = view.Width, ViewHeight = view.Height, Kind = kind
+					}));
+				}
 				string? lastState = null;
 				long deadline = Environment.TickCount64 + 120000;
 				while (_inlineTextEditor != null && Environment.TickCount64 < deadline)
@@ -122,13 +170,16 @@ public sealed partial class MainWindow
 						FinishInlineText(); // Same WinUI completion used when focus returns to the drawing.
 						break;
 					}
+					var snapshot = staNow ? sta!.ReadSnapshot() : (NativeImeEditResult?)null;
 					string state = JsonSerializer.Serialize(new { ActiveWeType = activeWeType, Foreground = hasForeground,
 						EditorFocused = editorHasFocus, Native = nativeNow, Sta = staNow, DetachedTopLevel = detachedTopLevel,
 						BackdropPresented = staNow && sta!.BackdropPresented,
 						PopupOwnerHwnd = popupOwner.ToInt64(),
 						PopupHwnd = popupHwnd.ToInt64(), EditorHwnd = editHwnd.ToInt64(), EditorThreadId = editThread, UiThreadId = uiThread,
 						Composing = staNow ? sta!.Composing : _inlineTextIme?.IsActive,
-						DraftText = staNow ? sta!.ReadSnapshot().Text : GetInlineText() });
+						SelectionStart = snapshot?.SelectionStart ?? editor.Document.Selection.StartPosition,
+						SelectionLength = snapshot?.SelectionLength ?? editor.Document.Selection.EndPosition - editor.Document.Selection.StartPosition,
+						DraftText = snapshot?.Text ?? GetInlineText() });
 					if (state != lastState)
 					{
 						File.WriteAllText(statePath + ".tmp", state);
@@ -154,12 +205,15 @@ public sealed partial class MainWindow
 			}
 			committed = AnnotsHere.Contains(spec) && _nativeAnnotationInput == null && _staAnnotationInput == null;
 			RegionCheck(committed, "annotation committed and temporary HWND released");
+			RegionCheck(kind == "Text" || (_annotTool == null && CursorModeNow == CursorMode.Select),
+				"new callout returned to pointer");
 			saved = await SaveCurrentPdfAsync();
 			RegionCheck(saved, "save fixture PDF");
 			reopened = await OpenPdfAsync(document, forceReload: true);
 			RegionCheck(reopened, "reopen fixture PDF");
 			var reopenedAnnotation = AnnotsHere.SingleOrDefault(annot => annot.Type == "text" && annot.Id == spec.Id);
-			textPreserved = reopenedAnnotation?.Text == spec.Text;
+			textPreserved = reopenedAnnotation?.Text == spec.Text && (kind == "Text" ||
+				reopenedAnnotation?.Callout == spec.Callout && reopenedAnnotation.HasPolygonCloud == spec.HasPolygonCloud);
 			RegionCheck(textPreserved, "saved annotation id and text reopen");
 			if (!live)
 			{
@@ -195,6 +249,9 @@ public sealed partial class MainWindow
 			Environment.Exit(1);
 		}
 	}
+
+	[DllImport("user32.dll", EntryPoint = "GetKeyboardLayoutList")]
+	private static extern int GetTestKeyboardLayouts(int size, [Out] nint[]? layouts);
 
 	private static byte? ReadProbeWindowAlpha(nint window) =>
 		window != 0 && GetLayeredWindowAttributes(window, out _, out byte alpha, out uint flags) && (flags & 2) != 0 ? alpha : null;

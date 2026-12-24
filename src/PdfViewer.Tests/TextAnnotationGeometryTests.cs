@@ -10,6 +10,46 @@ namespace PdfViewer.Tests;
 public class TextAnnotationGeometryTests
 {
     [Theory]
+    [InlineData(10, 15)]
+    [InlineData(14, 21)]
+    [InlineData(15, 23)]
+    [InlineData(13.5, 20)]
+    [InlineData(24, 36)]
+    public void NewMinimumHeightFollowsFontAndRoundsToWholePoints(double size, double expected)
+    {
+        var text = new AnnotSpec { Type = "text", FontSize = size };
+        TextAnnotationGeometry.InitializeMinimumHeight(text, null);
+        Assert.True(text.TextBoxMinHeightFollowsFont);
+        Assert.Equal(expected, text.TextBoxMinHeight);
+        var loaded = JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(text))!;
+        Assert.True(loaded.TextBoxMinHeightFollowsFont);
+        Assert.Equal(expected, loaded.TextBoxMinHeight);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(21)]
+    [InlineData(37.5)]
+    public void ExplicitMinimumHeightDoesNotEnableFontTracking(double height)
+    {
+        var text = new AnnotSpec { Type = "text", FontSize = 14 };
+        TextAnnotationGeometry.InitializeMinimumHeight(text, height);
+        Assert.False(text.TextBoxMinHeightFollowsFont);
+        Assert.Equal(height, text.TextBoxMinHeight);
+        Assert.DoesNotContain(nameof(text.TextBoxMinHeightFollowsFont), JsonSerializer.Serialize(text));
+        var legacy = JsonSerializer.Deserialize<AnnotSpec>("""{"Type":"text","FontSize":14,"TextBoxMinHeight":21}""")!;
+        Assert.False(legacy.TextBoxMinHeightFollowsFont);
+    }
+
+    [Fact]
+    public void MinimumUsesLargestActualRunEvenWhenBaseSizeIsStale()
+    {
+        TextFormatRun[] runs = [new(0, 1, "Arial", 9), new(1, 2, "SimHei", 15)];
+        Assert.Equal(23, TextAnnotationGeometry.DefaultMinHeight(24, runs));
+        Assert.Equal(23, TextAnnotationGeometry.DefaultMinHeight(10, runs));
+    }
+
+    [Theory]
     [InlineData("1 0 0 1 0 0", "A42", "A42", "B")]
     [InlineData("0 1 -1 0 0 0", @"\0003\0001\0004\0000", "3140", "f")]
     [InlineData("-1 0 0 -1 0 0", @"A\(2\)", "A(2)", "B")]

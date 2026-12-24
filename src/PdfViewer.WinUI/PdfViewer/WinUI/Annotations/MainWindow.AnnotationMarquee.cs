@@ -153,6 +153,7 @@ public sealed partial class MainWindow
 			return;
 		}
 
+		if (!_annotationsVisible) return;
 		var box = lasso?.Bounds ?? new MarqueeBox(_marqueeStart, _marqueeEnd);
 		string? editedGroup = AnnotationGroupEditActive ? _annotationEditingGroupId : null;
 		var rejectedGroups = new HashSet<string>(StringComparer.Ordinal);

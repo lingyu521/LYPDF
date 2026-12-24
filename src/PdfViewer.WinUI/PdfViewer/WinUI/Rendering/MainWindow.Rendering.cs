@@ -431,7 +431,7 @@ public sealed partial class MainWindow
 							Stopwatch stopwatch = Stopwatch.StartNew();
 							try
 							{
-								return doc.RenderCachedPage(page, zb, rot, showExternalAnnotations: true);
+								return doc.RenderCachedPage(page, zb, rot, showExternalAnnotations: rasterKey.ShowAnnotations);
 							}
 							finally
 							{
@@ -641,11 +641,11 @@ public sealed partial class MainWindow
 					{
 						if (viewRot == 0)
 						{
-							doc.RenderRegions(page, rdpi, srcRegions, OnTile, showExternalAnnotations: true);
+							doc.RenderRegions(page, rdpi, srcRegions, OnTile, showExternalAnnotations: _annotationsVisible);
 						}
 						else
 						{
-							doc.RenderRegionsWithMatrix(page, rdpi, viewRot, scale, dipRegions, OnTile, showExternalAnnotations: true);
+							doc.RenderRegionsWithMatrix(page, rdpi, viewRot, scale, dipRegions, OnTile, showExternalAnnotations: _annotationsVisible);
 						}
 					}
 					finally

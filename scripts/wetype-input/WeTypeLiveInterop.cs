@@ -24,6 +24,9 @@ public static class WeTypeLiveInterop
         public long FocusedRoot { get; set; }
         public string FocusedClass { get; set; }
         public uint LanguageId { get; set; }
+        public bool EditorOwnsCaret { get; set; }
+        public bool CaretBlinking { get; set; }
+        public int CaretHeight { get; set; }
     }
 
     public sealed class CandidateSnapshot
@@ -60,6 +63,9 @@ public static class WeTypeLiveInterop
             FocusedThreadId = focusedThread,
             FocusedRoot = GetAncestor(focus, 2).ToInt64(),
             FocusedClass = WindowClass(focus),
+            EditorOwnsCaret = focus != IntPtr.Zero && info.Caret == focus,
+            CaretBlinking = (info.Flags & 1) != 0,
+            CaretHeight = info.CaretBounds.Bottom - info.CaretBounds.Top,
             LanguageId = layoutThread == 0 ? 0 : (uint)(GetKeyboardLayout(layoutThread).ToInt64() & 0xFFFF)
         };
     }

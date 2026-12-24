@@ -609,7 +609,7 @@ public sealed partial class MainWindow
 	}
 
 	private string ContinuousPreviewKey(PdfDocument doc, long annotationRevision, double dpi) =>
-		$"{doc.GetHashCode()}:{doc.ContentVersion}:{_rotation}:{_zoom:F4}:{dpi:F3}:{doc.DisableLineWeights}:{annotationRevision}";
+		$"{doc.GetHashCode()}:{doc.ContentVersion}:{_rotation}:{_zoom:F4}:{dpi:F3}:{doc.DisableLineWeights}:{_annotationsVisible}:{annotationRevision}";
 
 	private async Task RenderContinuousPagesAsync()
 	{
@@ -626,6 +626,7 @@ public sealed partial class MainWindow
 		int version = doc.ContentVersion;
 		int rotation = _rotation;
 		bool disableLineWeights = doc.DisableLineWeights;
+		bool showAnnotations = _annotationsVisible;
 		TabSession session = _s;
 		double y = Scroller.TransformToVisual(WorkspaceHost).TransformPoint(new Windows.Foundation.Point(0f, 0f)).Y;
 		(Rect, int)[] source = ContinuousPreviewPages(y);
@@ -764,7 +765,7 @@ public sealed partial class MainWindow
 			if (ShouldYield())
 				return (true, null);
 
-			byte[]? pixels = RasterExport.RenderInteractivePreview(snapshot, handle, width, height, rotation, ShouldYield);
+			byte[]? pixels = RasterExport.RenderInteractivePreview(snapshot, handle, width, height, rotation, ShouldYield, showAnnotations);
 			return (pixels == null, pixels);
 		}
 
@@ -774,7 +775,7 @@ public sealed partial class MainWindow
 		{
 			if (!_shutdownRequested && _continuousReading && !doc.IsDisposed && generation == _continuousGeneration && doc == _doc && session == _s)
 			{
-				return version == doc.ContentVersion && disableLineWeights == doc.DisableLineWeights &&
+				return version == doc.ContentVersion && disableLineWeights == doc.DisableLineWeights && showAnnotations == _annotationsVisible &&
 					annotationRevision == session.AnnotationPreviewRevision;
 			}
 			return false;

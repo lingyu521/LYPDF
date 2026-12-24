@@ -33,6 +33,30 @@ public static class TextAnnotationGeometry
 		return best;
 	}
 
+	public static double DefaultMinHeight(double fontSize, IReadOnlyList<TextFormatRun>? runs = null)
+	{
+		// A RichEdit document may split one size across several fallback fonts.
+		double largest = 0;
+		if (runs != null)
+			foreach (var run in runs)
+				if (run.Length > 0 && double.IsFinite(run.FontSize))
+					largest = Math.Max(largest, run.FontSize);
+		double size = largest > 0 ? largest : fontSize;
+		return Math.Round(1.5 * Math.Clamp(double.IsFinite(size) ? size : 14, 4, 288), MidpointRounding.AwayFromZero);
+	}
+
+	public static void InitializeMinimumHeight(AnnotSpec text, double? savedHeight)
+	{
+		if (savedHeight is double height && double.IsFinite(height) && height >= 0)
+		{
+			text.TextBoxMinHeightFollowsFont = false;
+			text.TextBoxMinHeight = height;
+			return;
+		}
+		text.TextBoxMinHeightFollowsFont = true;
+		text.TextBoxMinHeight = DefaultMinHeight(text.FontSize, text.TextRuns);
+	}
+
 	public static double ContentWidth(AnnotSpec spec) =>
 		spec.TextContentWidth ?? spec.TextBoxWidth ??
 		(spec.Pts.Count >= 2 ? Math.Abs(spec.Pts[1].X - spec.Pts[0].X) : 0.0);

@@ -23,12 +23,16 @@ internal sealed class WeTypeStaEdit
     private const uint WmCtlColorEdit = 0x0133;
     private const uint WmCommand = 0x0111;
     private const uint EnChange = 0x0300;
+    private const uint EnHScroll = 0x0601;
+    private const uint EnVScroll = 0x0602;
     private const uint WmKeyUp = 0x0101;
     private const uint WmImeStart = 0x010D;
     private const uint WmImeEnd = 0x010E;
+    private const uint WmImeComposition = 0x010F;
     private const uint WmLeftButtonUp = 0x0202;
     private const uint WmSetFont = 0x0030;
     private const uint EmSetSelection = 0x00B1;
+    private const uint EmLineScroll = 0x00B6;
     private const uint EmScrollCaret = 0x00B7;
     private const uint WsPopup = 0x80000000;
     private const uint WsClipChildren = 0x02000000;
@@ -470,9 +474,21 @@ internal sealed class WeTypeStaEdit
             return _brush;
         }
         nint result = DefSubclassProc(hwnd, msg, wp, lp);
-        if (msg == WmCommand && lp == _edit && (((nuint)wp >> 16) & 0xFFFF) == EnChange && !_composing)
-            CaptureConfirmedValue();
+        if (msg == WmCommand && lp == _edit)
+        {
+            uint notification = (uint)(((nuint)wp >> 16) & 0xFFFF);
+            if (notification is EnChange or EnHScroll or EnVScroll) InvalidatePageText();
+            if (notification == EnChange && !_composing) CaptureConfirmedValue();
+        }
         return result;
+    }
+
+    private void InvalidatePageText()
+    {
+        // EDIT's incremental redraw assumes opaque glyph cells. With a page brush,
+        // restore the cached paper under old glyphs, including lines moved by wrapping.
+        // Queue a client repaint on this STA without recapturing the PDF or resetting the caret.
+        if (_pageBrush != 0) InvalidateRect(_edit, 0, true);
     }
 
     private void CaptureConfirmedValue()
@@ -485,6 +501,8 @@ internal sealed class WeTypeStaEdit
         if (msg == WmImeStart) _composing = true;
         nint result = DefSubclassProc(hwnd, msg, wp, lp);
         if (msg == WmImeEnd) _composing = false;
+        // Programmatic scrolling can move existing pixels without a scroll notification.
+        if (msg is WmImeComposition or WmImeEnd or EmLineScroll or EmScrollCaret) InvalidatePageText();
         // Moving the caret or selecting text does not raise EN_CHANGE.
         if (!_composing && (msg == WmImeEnd || (_multiline && msg is WmKeyUp or WmLeftButtonUp)))
             CaptureConfirmedValue();

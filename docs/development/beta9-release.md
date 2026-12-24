@@ -2,7 +2,7 @@
 
 ## 更新构建 1798124324336
 
-2026-12-24 · [Windows x64 公开测试版](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798124324336) · [对应源码 6998f9dd60ab](https://github.com/lingyu521/LYPDF/commit/6998f9dd60abbb8b8934227685542d5a2cb2a4c9) · [中英文更新说明](../releases/1.0.0-beta.9.md)
+2026-12-24 · [历史构建标签](https://github.com/lingyu521/LYPDF/tree/v1.0.0-beta.9-build.1798124324336) · [对应源码 6998f9dd60ab](https://github.com/lingyu521/LYPDF/commit/6998f9dd60abbb8b8934227685542d5a2cb2a4c9) · [中英文更新说明](../releases/1.0.0-beta.9.md)
 
 - **图层工具**　点选关闭、隔离和染色默认单选，支持连续多选。主线 716 项与 966 项 WinUI 检查通过。另完成四份工程图副本的渲染生命周期验证。
 - **水印处理**　55 项专项通过。在三套主题下检查审阅面板。对 70 页工程图册重新执行预览、部分页排除、框选、保留链接、删除、撤销、重做和另存重开。删除 70 处水印和 70 条关联外链后，保留 271 条书签、528 个图层和引注。独立渲染器按 1191 × 842 像素逐页比对，目标外与原件、目标内与对照均无差异。

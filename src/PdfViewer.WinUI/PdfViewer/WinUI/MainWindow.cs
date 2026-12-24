@@ -1924,7 +1924,7 @@ public sealed partial class MainWindow : Window
 
 	private sealed record SnapWeightRequest(bool Enabled, TabSession? Session, PdfDocument? Document, PdfDocument? Comparison, int Sessions);
 
-	private sealed record TextEditState(string? Text, string Font, double Size, double? Width, double Height, List<PdfPoint> Points, List<List<PdfPoint>>? Outline, List<TextFormatRun>? Runs, int Alignment, bool Frame, int VerticalAlignment, double MinHeight, double MinWidth, double? ContentWidth, double? ContentHeight);
+	private sealed record TextEditState(string? Text, string Font, double Size, double? Width, double Height, List<PdfPoint> Points, List<List<PdfPoint>>? Outline, List<TextFormatRun>? Runs, int Alignment, bool Frame, int VerticalAlignment, double MinHeight, bool MinHeightFollowsFont, double MinWidth, double? ContentWidth, double? ContentHeight);
 
 	private sealed record CopiedThumbnailPages(byte[] Pdf, int[] Pages);
 
@@ -2034,7 +2034,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private sealed record BaseRasterKey(PdfDocument Document, int Page, int Version, int Rotation, int Width, int Height, bool DisableLineWeights);
+	private sealed record BaseRasterKey(PdfDocument Document, int Page, int Version, int Rotation, int Width, int Height, bool DisableLineWeights, bool ShowAnnotations);
 
 	private readonly record struct InkSource(PdfDocument A, int VersionA, bool WeightA, PdfDocument B, int VersionB, bool WeightB);
 
@@ -3339,6 +3339,8 @@ public sealed partial class MainWindow : Window
 	private int _inlineVerticalAlignment;
 
 	private double _inlineMinHeight;
+
+	private bool _inlineMinHeightFollowsFont;
 	private PdfPoint _inlineGlyphOrigin;
 
 	private bool _stThemeKeys;
@@ -4753,7 +4755,7 @@ public sealed partial class MainWindow : Window
 	{
 		snapped = point;
 		CheckBox? annotationControlSnapSetting = _annotationControlSnapSetting;
-		if (!((object)annotationControlSnapSetting != null && annotationControlSnapSetting.IsChecked == true) || _doc is not { IsDisposed: false })
+		if (!_annotationsVisible || !((object)annotationControlSnapSetting != null && annotationControlSnapSetting.IsChecked == true) || _doc is not { IsDisposed: false })
 			return false;
 
 		List<AnnotSpec> annotations = AnnotsHere;
@@ -5388,6 +5390,7 @@ public sealed partial class MainWindow : Window
 		List<AnnotSpec> list = ExpandGroupedAnnotations(items);
 		if (list.Count > 0)
 		{
+			ShowAnnotationsForEditing();
 			ClearEmbeddedImageSelection();
 		}
 		_annotationSelectionSession = _s;
@@ -12241,7 +12244,7 @@ public sealed partial class MainWindow : Window
 						}
 						frames.Add(bitmap);
 						return true;
-					}, showExternalAnnotations: true);
+					}, showExternalAnnotations: _annotationsVisible);
 					return (baseline: array, currentGeometry: item);
 				}, cancel.Token);
 			}
@@ -14759,6 +14762,7 @@ public sealed partial class MainWindow : Window
 		SynchronizeSnapLineWeightsAsync();
 		SyncMeasurementToolbar();
 		SyncCadDrawingAssistUi();
+		SyncAnnotationVisibilityButton();
 		MenuDisableLineWeights.IsChecked = _doc?.DisableLineWeights ?? false;
 		TglThinView.IsChecked = _doc != null && !MenuDisableLineWeights.IsChecked;
 		if (TglThinView.Content is Microsoft.UI.Xaml.Controls.Image image)
@@ -15228,7 +15232,7 @@ public sealed partial class MainWindow : Window
 	// through pictures at that point without modifying the page stacking order.
 	private bool TryPickImageAt(Windows.Foundation.Point point, VirtualKeyModifiers modifiers)
 	{
-		if (modifiers != VirtualKeyModifiers.Menu || _annotTool != null || _contentEditOn ||
+		if (!_annotationsVisible || modifiers != VirtualKeyModifiers.Menu || _annotTool != null || _contentEditOn ||
 			_pageEditInFlight || CursorModeNow is not (CursorMode.Select or CursorMode.Hand) ||
 			!InContentBox(point)) return false;
 		var (x, y) = ToPagePt(point);
@@ -18744,6 +18748,11 @@ public sealed partial class MainWindow : Window
 			return false;
 		}
 		FinishInlineText();
+		ShowAnnotationsForEditing();
+		// Resolve the actual selection before resetting tools or selection outlines.
+		var selected = ContextAnnotations(fromList);
+		var source = selected.Count == 1 && (!fromList || AnnoListPanel.SelectedItems.Count == 1) &&
+			AnnotationAppearance.CanCapture(selected[0].Spec) ? AnnotationAppearance.Capture(selected[0].Spec) : null;
 		SetAnnotTool(null);
 		SetCursorMode(CursorMode.Select);
 		CancelBookmarkPick();
@@ -18752,7 +18761,7 @@ public sealed partial class MainWindow : Window
 		ClearEmbeddedImageSelection();
 		CancelMarquee();
 		_textSelecting = false;
-		_formatPainterSource = null;
+		_formatPainterSource = source;
 		_formatPainterSession = _s;
 		_formatPainterDocument = _doc;
 		_formatPainterActive = true;
@@ -18761,9 +18770,13 @@ public sealed partial class MainWindow : Window
 		_clickLastMs = 0L;
 		RefreshModeUi();
 		UpdatePageCursor(_lastContentPt);
-		TxtStatus.Text = UiText.L("格式刷：使用吸管点击源批注获取格式，Esc 退出。");
+		TxtStatus.Text = FormatPainterPrompt();
 		return true;
 	}
+
+	private string FormatPainterPrompt() => _formatPainterSource == null
+		? UiText.L("格式刷：使用吸管点击源批注获取格式，Esc 退出。")
+		: UiText.L("已获取格式：使用刷子点击或框选目标批注，可连续应用；Esc 退出。");
 
 	private bool CancelFormatPainter(bool report = false)
 	{
@@ -18839,12 +18852,8 @@ public sealed partial class MainWindow : Window
 				_formatPainterSource = AnnotationAppearance.Capture(annotSpec);
 				SelectAnnot(annotSpec);
 				UpdatePageCursor(contentPt);
-				TxtStatus.Text = UiText.L("已获取格式：使用刷子点击或框选目标批注，可连续应用；Esc 退出。");
 			}
-			else
-			{
-				TxtStatus.Text = UiText.L("格式刷：使用吸管点击源批注获取格式，Esc 退出。");
-			}
+			TxtStatus.Text = FormatPainterPrompt();
 		}
 		else if (annotSpec != null)
 		{
@@ -20331,6 +20340,16 @@ public sealed partial class MainWindow : Window
 		return value.Replace("\r\n", "\n").Replace('\r', '\n');
 	}
 
+	private bool SelectInlineAnnotationText(RichEditBox editor)
+	{
+		if (!ReferenceEquals(_inlineTextEditor, editor) || _inlineTextIme?.IsActive == true ||
+			_nativeAnnotationInput != null || _staAnnotationInput != null) return false;
+		_inlinePendingCaretPoint = null;
+		editor.Document.Selection.SetRange(0, GetInlineText().Length);
+		PositionAnnotationCaret(editor, EventArgs.Empty);
+		return true;
+	}
+
 	private void SetInlineText(string value)
 	{
 		_inlineTextEditor?.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, value);
@@ -20389,11 +20408,29 @@ public sealed partial class MainWindow : Window
 			var currentRuns = ReadInlineRuns(inlineText);
 			bool originalText = _inlineTextExisting && inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
 				_inlineOpenedRuns is { } originalRuns && currentRuns.SequenceEqual(originalRuns);
+			double draftSize = inlineTextSpec.FontSize;
+			if (_inlineMinHeightFollowsFont)
+			{
+				if (inlineText.Length == 0 && inlineTextEditor.Document.Selection.CharacterFormat.Size is > 0 and var insertionSize)
+					draftSize = insertionSize;
+				double height = originalText ? inlineTextSpec.TextBoxMinHeight : TextAnnotationGeometry.DefaultMinHeight(draftSize, currentRuns);
+				if (_inlineMinHeight != height)
+				{
+					_inlineMinHeight = height;
+					if (_propTextMinHeight != null && _selSpec == inlineTextSpec)
+					{
+						bool updating = _propUpdating;
+						_propUpdating = true;
+						try { _propTextMinHeight.Value = height; }
+						finally { _propUpdating = updating; }
+					}
+				}
+			}
 			AnnotSpec annotSpec = new AnnotSpec
 			{
 				Text = inlineText,
 				FontFamily = inlineTextSpec.FontFamily,
-				FontSize = inlineTextSpec.FontSize,
+				FontSize = draftSize,
 				// Keep imported metrics, including fractional point sizes and explicit
 				// soft breaks, until the user actually changes the text or its style.
 				TextRuns = originalText ? inlineTextSpec.TextRuns : currentRuns,
@@ -20416,9 +20453,14 @@ public sealed partial class MainWindow : Window
 					paragraph.SetLineSpacing(Microsoft.UI.Text.LineSpacingRule.Exactly, (float)line.Advance);
 			}
 			const double dipPerPoint = 96.0 / 72.0;
-			double editorLineHeight = annotSpec.WrapText ? lines.Sum(l => l.Advance) : TextAnnotationGeometry.ContentHeight(annotSpec);
+			// Empty wrapped callouts have no glyph lines yet. Give the caret and the
+			// native IME host a real first line before the first composition starts.
+			double editorLineHeight = annotSpec.WrapText && lines.Count > 0
+				? lines.Sum(l => l.Advance) : TextAnnotationGeometry.ContentHeight(annotSpec);
 			double naturalWidth = textOutline?.MaxX ?? 4.0 + annotSpec.FontSize;
-			double naturalHeight = textOutline?.MaxY ?? editorLineHeight;
+			// The empty editor reserves extra caret space. Only the frame uses the rounded minimum.
+			double naturalHeight = textOutline?.MaxY ??
+				(inlineText.Length == 0 && _inlineMinHeightFollowsFont ? _inlineMinHeight : editorLineHeight);
 			bool keepFrameSize = originalText && _inlineMinHeight == inlineTextSpec.TextBoxMinHeight;
 			var frameSize = keepFrameSize ? TextFrameDimensions(inlineTextSpec) : ((double Width, double Height)?)null;
 			SetTextFrameDimensions(annotSpec, naturalWidth, naturalHeight, frameSize);
@@ -20445,6 +20487,7 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
+		ShowAnnotationsForEditing();
 		RichEditBox editor;
 		List<TextFormatRun> initialRuns;
 		try
@@ -20463,10 +20506,7 @@ public sealed partial class MainWindow : Window
 		_inlineTextSession = _s;
 		_inlineTextPage = _page;
 		_inlineTextExisting = AnnotsHere.Contains(spec);
-		if (!_inlineTextExisting)
-		{
-			ApplyAnnoDefault(spec);
-		}
+		_inlineMinHeightFollowsFont = spec.TextBoxMinHeightFollowsFont;
 		_inlineAlignment = spec.TextAlignment;
 		_inlineFrame = spec.TextFrame;
 		_inlineVerticalAlignment = spec.TextVerticalAlignment;
@@ -20514,10 +20554,19 @@ public sealed partial class MainWindow : Window
 					if (_inlineTextExisting) _inlineOpenedRuns = ReadInlineRuns(initialText);
 					ResizeInlineText();
 				}
+				// Both the placement click and its release can precede the first layout.
+				if (_inlineFocusPointer == null)
+					QueueInlineTextFocus(editor, caretPoint.HasValue ? FocusState.Pointer : FocusState.Programmatic);
 			}
 		}
 		editor.Loaded += InlineLoaded;
 		editor.LayoutUpdated += AlignInlineFirstBaseline;
+		editor.PreviewKeyDown += (_, e) =>
+		{
+			if (e.Key == VirtualKey.A && AnnotationControlDown() && !DrawingShiftDown && !BookmarkModifier(VirtualKey.Menu) &&
+				!BookmarkModifier(VirtualKey.LeftWindows) && !BookmarkModifier(VirtualKey.RightWindows) && !composition.OwnsKey(e))
+				e.Handled = SelectInlineAnnotationText(editor);
+		};
 		KeyboardAccelerator keyboardAccelerator = new KeyboardAccelerator
 		{
 			Key = VirtualKey.Enter,
@@ -20560,6 +20609,7 @@ public sealed partial class MainWindow : Window
 		Canvas.SetLeft(editor, _inlineGlyphOrigin.X * num);
 		Canvas.SetTop(editor, _inlineGlyphOrigin.Y * num);
 		InlineTextLayer.Children.Add(editor);
+		AttachAnnotationCaret(editor);
 		WatchForNativeAnnotationInput(editor);
 		_selSpec = spec;
 		RefreshPropPanel();
@@ -20601,11 +20651,10 @@ public sealed partial class MainWindow : Window
 				FinishDrawingAndSelect();
 			}
 		};
-		QueueInlineTextFocus(editor, caretPoint.HasValue ? FocusState.Pointer : FocusState.Programmatic);
 		TxtStatus.Text = UiText.L("输入或选中文字后直接改字体/字号；Ctrl+Enter、点击页面其他位置完成");
 	}
 
-	private void FinishInlineText()
+	private void FinishInlineText(bool returnToPointer = true)
 	{
 		RichEditBox inlineTextEditor = _inlineTextEditor;
 		AnnotSpec inlineTextSpec = _inlineTextSpec;
@@ -20614,16 +20663,21 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
+		DetachAnnotationCaret();
 		FinishNativeAnnotationInput();
 		string inlineText = GetInlineText();
 		List<TextFormatRun> list = ReadInlineRuns(inlineText);
+		double emptySize = inlineText.Length == 0 && _inlineMinHeightFollowsFont &&
+			inlineTextEditor.Document.Selection.CharacterFormat.Size is > 0 and var insertionSize
+				? insertionSize : inlineTextSpec.FontSize;
 		// Compare with the editor's initial runs: RichEdit may resolve a fallback typeface
 		// or an implicit default run even when the user only moved the caret.
 		bool originalRunsUnchanged = _inlineOpenedRuns != null && list.SequenceEqual(_inlineOpenedRuns);
 		bool unchanged = _inlineTextExisting && originalRunsUnchanged &&
 			inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
 			_inlineAlignment == inlineTextSpec.TextAlignment && _inlineFrame == inlineTextSpec.TextFrame &&
-			_inlineVerticalAlignment == inlineTextSpec.TextVerticalAlignment && _inlineMinHeight == inlineTextSpec.TextBoxMinHeight;
+			_inlineVerticalAlignment == inlineTextSpec.TextVerticalAlignment && _inlineMinHeight == inlineTextSpec.TextBoxMinHeight &&
+			_inlineMinHeightFollowsFont == inlineTextSpec.TextBoxMinHeightFollowsFont;
 		// RichEdit reports sizes rounded to 1/20 pt. Typing in a uniform
 		// imported label should not round its original fractional point size.
 		if (!unchanged && _inlineOpenedRuns is [var opened] && list is [var edited] &&
@@ -20647,9 +20701,10 @@ public sealed partial class MainWindow : Window
 			inlineTextSession.Doc == null || inlineTextSession != _book.Active || _page != _inlineTextPage)
 		{
 			if (!_inlineTextExisting && _selSpec == inlineTextSpec)
-			{
 				_selSpec = null;
-			}
+			if (returnToPointer && !_inlineTextExisting && inlineTextSession == _book.Active && _page == _inlineTextPage &&
+				(_annotTool == "text" || IsCalloutTool(_annotTool)))
+				ReturnToAnnotationPointer();
 			RebuildAnnotLayer();
 			RefreshPropPanel();
 			return;
@@ -20658,13 +20713,13 @@ public sealed partial class MainWindow : Window
 		{
 			var uniform = !originalRunsUnchanged && list.Count == 1 ? list[0] : null;
 			string fontFamily = uniform?.FontFamily ?? inlineTextSpec.FontFamily;
-			double fontSize = uniform?.FontSize ?? inlineTextSpec.FontSize;
+			double fontSize = uniform?.FontSize ?? emptySize;
 			List<TextFormatRun>? runs = originalRunsUnchanged ? inlineTextSpec.TextRuns : list;
 			int? alignment = _inlineAlignment;
 			bool? frame = _inlineFrame;
 			int? verticalAlignment = _inlineVerticalAlignment;
 			double? minHeight = _inlineMinHeight;
-			ApplyTextEdit(inlineTextSpec, inlineText, fontFamily, fontSize, runs, alignment, frame, verticalAlignment, minHeight);
+			ApplyTextEdit(inlineTextSpec, inlineText, fontFamily, fontSize, runs, alignment, frame, verticalAlignment, minHeight, _inlineMinHeightFollowsFont);
 		}
 		else if (!_inlineTextExisting)
 		{
@@ -20675,17 +20730,23 @@ public sealed partial class MainWindow : Window
 				inlineTextSpec.FontFamily = list[0].FontFamily;
 				inlineTextSpec.FontSize = list[0].FontSize;
 			}
+			else if (list.Count == 0)
+				inlineTextSpec.FontSize = emptySize;
 			inlineTextSpec.TextAlignment = _inlineAlignment;
 			inlineTextSpec.TextFrame = _inlineFrame;
 			inlineTextSpec.TextVerticalAlignment = _inlineVerticalAlignment;
 			inlineTextSpec.TextBoxMinHeight = _inlineMinHeight;
+			inlineTextSpec.TextBoxMinHeightFollowsFont = _inlineMinHeightFollowsFont;
 			RegenerateText(inlineTextSpec);
-			CommitSpec(inlineTextSpec);
-			if (inlineTextSpec.HasCallout && IsCalloutTool(_annotTool))
+			bool callout = inlineTextSpec.HasCallout && IsCalloutTool(_annotTool);
+			if (CommitSpec(inlineTextSpec) && returnToPointer && (_annotTool == "text" || callout))
 			{
-				SetCursorMode(CursorMode.Select);
-				SelectAnnot(inlineTextSpec);
-				ShowPointerAnnotationProperties();
+				ReturnToAnnotationPointer();
+				if (callout)
+				{
+					SelectAnnot(inlineTextSpec);
+					ShowPointerAnnotationProperties();
+				}
 			}
 		}
 		_inlineTextExisting = false;
@@ -23373,12 +23434,11 @@ public sealed partial class MainWindow : Window
 		if (kind == "highlight")
 		{
 			_lastAnnotationDrawingCommand = null;
-			if (_annotTool == kind)
-				SetAnnotTool(null);
 			list = TextMarkupOrientation.ExcludeCovered(list, AnnotsHere.Where(annotation => annotation.Type == "highlight" &&
 				PdfContentOps.A(annotation.FillColor) > 0).SelectMany(TextMarkupOrientation.Bands));
 			if (list.Count == 0)
 			{
+				if (_annotTool == kind) ReturnToAnnotationPointer();
 				TxtStatus.Text = UiText.L("所选文字已高亮");
 				return;
 			}
@@ -23417,6 +23477,7 @@ public sealed partial class MainWindow : Window
 		int count = AnnotsHere.Count;
 		AnnotsHere.Add(annotSpec);
 		PushAddAnnot(annotSpec, count);
+		if (_annotTool == kind || _annotTool == null) ReturnToAnnotationPointer();
 		RebuildAnnotLayer();
 		RefreshPropPanel();
 		TxtStatus.Text = UiText.LF($"已加{text}：{value.Item2} 个字符（{list2.Count} 行）—— 可撤销");
@@ -27535,7 +27596,7 @@ public sealed partial class MainWindow : Window
 
 	internal AnnotSpec? HitTestAnnot(Windows.Foundation.Point contentPt)
 	{
-		if (AnnotsHere.Count == 0)
+		if (!_annotationsVisible || AnnotsHere.Count == 0)
 		{
 			return null;
 		}
@@ -27732,6 +27793,7 @@ public sealed partial class MainWindow : Window
 	{
 		if (spec != null)
 		{
+			ShowAnnotationsForEditing();
 			ClearEmbeddedImageSelection();
 		}
 		bool flag = OnSelectedAnnotationChanged(spec);
@@ -28870,7 +28932,7 @@ public sealed partial class MainWindow : Window
 				TextFrameColorArgb = (a.TextFrameColor.HasValue ? new int?((int)a.TextFrameColor.Value) : ((int?)null)),
 				TextFrame = ((a.Type == "text") ? new bool?(a.TextFrame) : ((bool?)null)),
 				TextVerticalAlignment = ((a.Type == "text") ? new int?(a.TextVerticalAlignment) : ((int?)null)),
-				TextBoxMinHeight = ((a.Type == "text") ? new double?(a.TextBoxMinHeight) : ((double?)null))
+				TextBoxMinHeight = a.Type == "text" && !a.TextBoxMinHeightFollowsFont ? a.TextBoxMinHeight : null
 			});
 		}
 	}
@@ -28892,6 +28954,12 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		AnnoStyleDefault? annoStyleDefault = AnnoDefaultStore.Get(AnnotationDefaultKey(a));
+		if (type == "text")
+		{
+			// Only newly drawn boxes use this default. Legacy PDFs without alignment stay top-aligned.
+			a.TextVerticalAlignment = Math.Clamp(annoStyleDefault?.TextVerticalAlignment ?? 1, 0, 2);
+			TextAnnotationGeometry.InitializeMinimumHeight(a, annoStyleDefault?.TextBoxMinHeight);
+		}
 		if (a.HasCallout)
 			a.Thickness = AnnotSpec.DefaultStrokePoints;
 		// Interpret the former stock pen in memory. Leave the user's preset file and existing PDFs intact.
@@ -28939,16 +29007,6 @@ public sealed partial class MainWindow : Window
 			a.FillColor = (annoStyleDefault.FillColorArgb.HasValue ? ((uint)annoStyleDefault.FillColorArgb.Value) : 0u);
 			a.TextFrameColor = (annoStyleDefault.TextFrameColorArgb.HasValue ? new uint?((uint)annoStyleDefault.TextFrameColorArgb.Value) : ((uint?)null));
 			a.TextFrame = annoStyleDefault.TextFrame ?? a.TextFrame;
-			a.TextVerticalAlignment = Math.Clamp(annoStyleDefault.TextVerticalAlignment ?? a.TextVerticalAlignment, 0, 2);
-			double? textBoxMinHeight = annoStyleDefault.TextBoxMinHeight;
-			if (textBoxMinHeight.HasValue)
-			{
-				double valueOrDefault = textBoxMinHeight.GetValueOrDefault();
-				if (double.IsFinite(valueOrDefault) && valueOrDefault >= 0.0)
-				{
-					a.TextBoxMinHeight = valueOrDefault;
-				}
-			}
 			a.FillOpacity = annoStyleDefault.FillOpacity;
 		}
 		if (a.Type is "rect" or "ellipse" or "polygon")
@@ -32523,7 +32581,7 @@ public sealed partial class MainWindow : Window
 
 	private static TextEditState CaptureText(AnnotSpec s)
 	{
-		return new TextEditState(s.Text, s.FontFamily, s.FontSize, s.TextBoxWidth, s.TextBoxHeight, s.Pts.ToList(), s.TextOutline?.Select((List<PdfPoint> p) => p.ToList()).ToList(), s.TextRuns?.ToList(), s.TextAlignment, s.TextFrame, s.TextVerticalAlignment, s.TextBoxMinHeight, s.TextBoxMinWidth, s.TextContentWidth, s.TextContentHeight);
+		return new TextEditState(s.Text, s.FontFamily, s.FontSize, s.TextBoxWidth, s.TextBoxHeight, s.Pts.ToList(), s.TextOutline?.Select((List<PdfPoint> p) => p.ToList()).ToList(), s.TextRuns?.ToList(), s.TextAlignment, s.TextFrame, s.TextVerticalAlignment, s.TextBoxMinHeight, s.TextBoxMinHeightFollowsFont, s.TextBoxMinWidth, s.TextContentWidth, s.TextContentHeight);
 	}
 
 	private static void RestoreText(AnnotSpec s, TextEditState v)
@@ -32540,6 +32598,7 @@ public sealed partial class MainWindow : Window
 		s.TextFrame = v.Frame;
 		s.TextVerticalAlignment = v.VerticalAlignment;
 		s.TextBoxMinHeight = v.MinHeight;
+		s.TextBoxMinHeightFollowsFont = v.MinHeightFollowsFont;
 		s.TextBoxMinWidth = v.MinWidth;
 		s.TextContentWidth = v.ContentWidth;
 		s.TextContentHeight = v.ContentHeight;
@@ -32568,6 +32627,8 @@ public sealed partial class MainWindow : Window
 
 	private static bool RegenerateText(AnnotSpec spec, bool keepFrameSize = false)
 	{
+		if (!keepFrameSize && spec.TextBoxMinHeightFollowsFont)
+			spec.TextBoxMinHeight = TextAnnotationGeometry.DefaultMinHeight(spec.FontSize, spec.TextRuns);
 		if (AllowsEmptyCloud(spec) && string.IsNullOrWhiteSpace(spec.Text))
 		{
 			// The leader, frame and cloud form a complete annotation on their own.
@@ -32575,6 +32636,11 @@ public sealed partial class MainWindow : Window
 			spec.TextRuns = null;
 			spec.TextOutline = null;
 			spec.TextContentWidth = spec.TextContentHeight = null;
+			if (!keepFrameSize && spec.TextBoxMinHeightFollowsFont && spec.Pts.Count > 0)
+			{
+				spec.TextBoxHeight = spec.TextBoxMinHeight;
+				TextAnnotationGeometry.PlaceFrameAtOrigin(spec, spec.Pts[0]);
+			}
 			return true;
 		}
 		TextOutline textOutline = FormattedTextOutlineProvider.Get(spec);
@@ -32587,7 +32653,7 @@ public sealed partial class MainWindow : Window
 		return true;
 	}
 
-	private void ApplyTextEdit(AnnotSpec spec, string text, string font, double size, List<TextFormatRun>? runs = null, int? alignment = null, bool? frame = null, int? verticalAlignment = null, double? minHeight = null)
+	private void ApplyTextEdit(AnnotSpec spec, string text, string font, double size, List<TextFormatRun>? runs = null, int? alignment = null, bool? frame = null, int? verticalAlignment = null, double? minHeight = null, bool? minHeightFollowsFont = null)
 	{
 		if (SignedDocumentEditingBlocked() || spec.Locked || spec.Type != "text" || (string.IsNullOrWhiteSpace(text) && !AllowsEmptyCloud(spec)))
 		{
@@ -32602,6 +32668,7 @@ public sealed partial class MainWindow : Window
 		spec.TextFrame = frame ?? spec.TextFrame;
 		spec.TextVerticalAlignment = verticalAlignment ?? spec.TextVerticalAlignment;
 		spec.TextBoxMinHeight = minHeight ?? spec.TextBoxMinHeight;
+		spec.TextBoxMinHeightFollowsFont = minHeightFollowsFont ?? spec.TextBoxMinHeightFollowsFont;
 		if (!RegenerateText(spec, keepFrameSize: TextMetricsUnchanged(spec, before)))
 		{
 			RestoreText(spec, before);
@@ -32790,7 +32857,7 @@ public sealed partial class MainWindow : Window
 			PropTextGroup.Children.Insert(num + 1, grid);
 			PropTextGroup.Children.Insert(num + 2, new TextBlock
 			{
-				Text = UiText.L("拖动边框控制点可调整大小。最小框高设为 0 时随文字调整。"),
+				Text = UiText.L("最小框高默认为字号的 1.5 倍，四舍五入取整。可拖动边框或输入数值，设为 0 时随文字调整。"),
 				TextWrapping = TextWrapping.Wrap,
 				Opacity = 0.72,
 				FontSize = UiTypography.Caption
@@ -32846,7 +32913,11 @@ public sealed partial class MainWindow : Window
 				inlineTextEditor.Document.GetRange(0, GetInlineText().Length).ParagraphFormat.Alignment = RichAlignment(horizontal.Value);
 			}
 			_inlineVerticalAlignment = vertical ?? _inlineVerticalAlignment;
-			_inlineMinHeight = minHeight ?? _inlineMinHeight;
+			if (minHeight.HasValue)
+			{
+				_inlineMinHeight = minHeight.Value;
+				_inlineMinHeightFollowsFont = false;
+			}
 			ResizeInlineText();
 			RefreshPropPanel();
 			QueueInlineTextFocus(inlineTextEditor, FocusState.Programmatic);
@@ -32866,6 +32937,7 @@ public sealed partial class MainWindow : Window
 				text.TextAlignment = horizontal ?? before.Alignment;
 				text.TextVerticalAlignment = vertical ?? before.VerticalAlignment;
 				text.TextBoxMinHeight = minHeight ?? before.MinHeight;
+				if (minHeight.HasValue) text.TextBoxMinHeightFollowsFont = false;
 				try
 				{
 					if (!RegenerateText(text, keepFrameSize: text.TextBoxMinHeight == before.MinHeight))
@@ -34855,6 +34927,7 @@ public sealed partial class MainWindow : Window
 		int renderW = _thumbRenderW;
 		int documentVersion = doc.ContentVersion;
 		long revision = session.AnnotationPreviewRevision;
+		bool showAnnotations = _annotationsVisible;
 		var visible = VisibleThumbnails();
 		int num = Math.Clamp(visible.First, 0, list.Count - 1);
 		int num2 = Math.Clamp(visible.Last, num, list.Count - 1);
@@ -34869,7 +34942,7 @@ public sealed partial class MainWindow : Window
 			select i).ToArray();
 		if (pages.Length == 0)
 			return;
-		Dictionary<int, List<AnnotSpec>> annotations = (session.HasManagedAnnotationChanges ? session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => pages.Contains(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => p.Value.Select((AnnotSpec s) => JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(s, AnnotPdfReader.JsonOptions), AnnotPdfReader.JsonOptions)).ToList()) : new Dictionary<int, List<AnnotSpec>>());
+		Dictionary<int, List<AnnotSpec>> annotations = (showAnnotations && session.HasManagedAnnotationChanges ? session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => pages.Contains(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => p.Value.Select((AnnotSpec s) => JsonSerializer.Deserialize<AnnotSpec>(JsonSerializer.Serialize(s, AnnotPdfReader.JsonOptions), AnnotPdfReader.JsonOptions)).ToList()) : new Dictionary<int, List<AnnotSpec>>());
 		Dictionary<int, string> annotationKeys = pages.ToDictionary((int i) => i, (int i) => ThumbnailAnnotationFingerprint(session, i));
 		_activeThumbnailRequest = request with { Generation = gen };
 		var dispatcher = DispatcherQueue;
@@ -34976,8 +35049,8 @@ public sealed partial class MainWindow : Window
 			return Read(snapshot);
 
 			RenderedBitmap Read(PdfDocument source) => ThumbnailRendering.Read(
-				() => source.RenderThumbnailInteractive(index, renderW, shouldYield),
-				() => source.RenderThumbnail(index, renderW), shouldYield);
+				() => source.RenderThumbnailInteractive(index, renderW, shouldYield, showAnnotations),
+				() => source.RenderThumbnail(index, renderW, showAnnotations), shouldYield);
 		}
 
 		bool Current()
@@ -35047,6 +35120,7 @@ public sealed partial class MainWindow : Window
 
 	private async Task ApplyViewToggleIconsAsync(bool force = false)
 	{
+		await ApplyStatusToggleIconAsync(TglAnnotationVisibility, AnnotationVisibilityIcon, force);
 		await ApplyStatusToggleIconAsync(TglThinView, "ViewLineWeights", force);
 		if (TglThinView.Content is Microsoft.UI.Xaml.Controls.Image image)
 		{
@@ -38080,7 +38154,10 @@ public sealed partial class MainWindow : Window
 		Scroller.PointerCanceled += (object _, PointerRoutedEventArgs e) =>
 		{
 			if (_inlineFocusPointer == e.Pointer.PointerId)
+			{
 				_inlineFocusPointer = null;
+				if (_inlineTextEditor is { } editor) QueueInlineTextFocus(editor, FocusState.Pointer);
+			}
 			if (_geometryControlPointer == e.Pointer.PointerId || _annotationMovePointer == e.Pointer.PointerId)
 				CancelGeomDrag();
 			CancelPendingEmbeddedGesture(e.Pointer.PointerId);
@@ -42450,11 +42527,11 @@ public sealed partial class MainWindow : Window
 				{
 					if (viewRot == 0)
 					{
-						doc.RenderRegions(page, rdpi, srcRegions, OnTile, showExternalAnnotations: true);
+						doc.RenderRegions(page, rdpi, srcRegions, OnTile, showExternalAnnotations: _annotationsVisible);
 					}
 					else
 					{
-						doc.RenderRegionsWithMatrix(page, rdpi, viewRot, scale, dipRegions, OnTile, showExternalAnnotations: true);
+						doc.RenderRegionsWithMatrix(page, rdpi, viewRot, scale, dipRegions, OnTile, showExternalAnnotations: _annotationsVisible);
 					}
 				});
 			}
@@ -42876,7 +42953,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private static BaseRasterKey BaseRasterIdentity(PdfDocument document, int page, int rotation, double zoom)
+	private BaseRasterKey BaseRasterIdentity(PdfDocument document, int page, int rotation, double zoom)
 	{
 		var (num, num2) = document.GetPageSize(page);
 		if (rotation % 180 != 0)
@@ -42886,7 +42963,7 @@ public sealed partial class MainWindow : Window
 			num = num3;
 		}
 		double num4 = 96.0 * zoom;
-		return new BaseRasterKey(document, page, document.ContentVersion, rotation, Math.Max(1, (int)Math.Ceiling(num / 72.0 * num4)), Math.Max(1, (int)Math.Ceiling(num2 / 72.0 * num4)), document.DisableLineWeights);
+		return new BaseRasterKey(document, page, document.ContentVersion, rotation, Math.Max(1, (int)Math.Ceiling(num / 72.0 * num4)), Math.Max(1, (int)Math.Ceiling(num2 / 72.0 * num4)), document.DisableLineWeights, _annotationsVisible);
 	}
 
 	private bool TryReuseBaseRaster(BaseRasterKey key, out WriteableBitmap bitmap)
@@ -42907,7 +42984,7 @@ public sealed partial class MainWindow : Window
 
 	private bool TryReuseBasePreview(BaseRasterKey key, out WriteableBitmap bitmap)
 	{
-		if (TryGetOwnedBaseRaster(out WriteableBitmap bitmap2, out BaseRasterKey key2) && key2.Document == key.Document && key2.Page == key.Page && key2.Version == key.Version && key2.Rotation == key.Rotation && key2.DisableLineWeights == key.DisableLineWeights)
+		if (TryGetOwnedBaseRaster(out WriteableBitmap bitmap2, out BaseRasterKey key2) && key2.Document == key.Document && key2.Page == key.Page && key2.Version == key.Version && key2.Rotation == key.Rotation && key2.DisableLineWeights == key.DisableLineWeights && key2.ShowAnnotations == key.ShowAnnotations)
 		{
 			bitmap = bitmap2;
 			return true;
@@ -43121,6 +43198,12 @@ public sealed partial class MainWindow : Window
 			return false;
 		}
 		_pageRasterScale = scale;
+		InvalidateReadingRaster();
+		return true;
+	}
+
+	private void InvalidateReadingRaster()
+	{
 		Interlocked.Increment(ref _pageRasterGeneration);
 		CancelPageRenderWork();
 		_warmGen++;
@@ -43130,7 +43213,6 @@ public sealed partial class MainWindow : Window
 		_tileScrollTimer?.Stop();
 		_tileCache.Clear();
 		ClearTiles();
-		return true;
 	}
 
 	private bool IsPageRasterBatchCurrent(int generation, double scale)

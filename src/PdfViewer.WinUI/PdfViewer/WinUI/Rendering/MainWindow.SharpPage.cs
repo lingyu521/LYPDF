@@ -397,7 +397,7 @@ public sealed partial class MainWindow
 								{
 									rendered = renderedBitmap2;
 									return false;
-								}, RecordSharpIndexStatistics, nativeCancellation, showExternalAnnotations: true);
+								}, RecordSharpIndexStatistics, nativeCancellation, showExternalAnnotations: _annotationsVisible);
 							}
 							else
 							{
@@ -405,7 +405,7 @@ public sealed partial class MainWindow
 								{
 									rendered = renderedBitmap2;
 									return false;
-								}, showExternalAnnotations: true);
+								}, showExternalAnnotations: _annotationsVisible);
 							}
 						}
 						finally
@@ -593,7 +593,7 @@ public sealed partial class MainWindow
 								}
 								output.Add((index, bitmap));
 								return true;
-							}, showExternalAnnotations: true);
+							}, showExternalAnnotations: _annotationsVisible);
 						}
 						finally
 						{

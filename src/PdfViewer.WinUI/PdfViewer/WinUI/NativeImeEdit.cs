@@ -20,6 +20,7 @@ internal sealed class NativeImeEdit
 	private const uint WmSetFont = 0x0030;
 	private const uint WmNcDestroy = 0x0082;
 	private const uint WmKeyDown = 0x0100;
+	private const uint WmChar = 0x0102;
 	private const uint WmImeStartComposition = 0x010D;
 	private const uint WmImeEndComposition = 0x010E;
 	private const uint WmCommand = 0x0111;
@@ -214,6 +215,13 @@ internal sealed class NativeImeEdit
 				editor._compositionJustEnded = PostMessageW(editor._popup, WmClearComposition,
 					(nint)(++editor._compositionGeneration), 0);
 				break;
+			case WmKeyDown when wParam == 'A' && GetKeyState(VkControl) < 0 && GetKeyState(0x10) >= 0 &&
+				GetKeyState(0x12) >= 0 && GetKeyState(0x5B) >= 0 && GetKeyState(0x5C) >= 0 && !editor.IsComposing():
+				SendMessageW(window, EmSetSel, 0, -1);
+				editor.ReportTextChange();
+				return 0;
+			case WmChar when wParam == 1 && !editor.IsComposing(): // Translated Ctrl+A
+				return 0;
 			case WmKeyDown when (wParam == VkEscape || wParam == VkReturn) && !editor.IsComposing():
 				if (wParam == VkReturn && editor._multiline && GetKeyState(VkControl) >= 0)
 					break;

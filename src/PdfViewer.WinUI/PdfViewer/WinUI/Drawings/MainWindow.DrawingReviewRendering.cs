@@ -24,7 +24,7 @@ public sealed partial class MainWindow
 			IReadOnlyDictionary<int,bool> SourceVisibility);
 		internal readonly record struct Paper(double W, double H, double Unit);
 		internal sealed record FrameKey(PdfDocument Document, int Page, int Generation, double Density,
-			double Left, double Top, int Width, int Height, bool Editing, double Angle);
+			double Left, double Top, int Width, int Height, bool Editing, double Angle, bool ShowAnnotations);
 		internal sealed record Raster(FrameKey Key, byte[] Pixels);
 		internal sealed record Frame(ReviewView View, ReviewView SecondView, double Width, double Height, bool Split, bool Overlay, bool Reverse,
 			Raster First, Raster Second, byte[]? Blend);
@@ -228,6 +228,12 @@ public sealed partial class MainWindow
 					return side.Id + DraftText(" 的页面尺寸无效。", " has invalid page dimensions.");
 			}
 			return null;
+		}
+
+		internal void AnnotationVisibilityChanged()
+		{
+			ResetFrames();
+			Request();
 		}
 
 		private void ResetFrames()
@@ -497,7 +503,7 @@ public sealed partial class MainWindow
 					double unit = p.Unit * (side.Second ? _sheetScale : 1);
 					var placement = Placement(side,view,w,h);
 					return new(sheet.Document, side.Index, side.Generation, view.Scale * unit * dpi,
-						placement.X*dpi, placement.Y*dpi, width, height, side == Active && !Aligning, placement.Angle);
+						placement.X*dpi, placement.Y*dpi, width, height, side == Active && !Aligning, placement.Angle, _owner._annotationsVisible);
 				}
 			}
 			catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -520,7 +526,7 @@ public sealed partial class MainWindow
 			return await Task.Run(() =>
 			{
 				token.ThrowIfCancellationRequested();
-				var image = key.Document.RenderReviewRegion(key.Page, key.Density, key.Left, key.Top, key.Width, key.Height, key.Editing, key.Angle);
+				var image = key.Document.RenderReviewRegion(key.Page, key.Density, key.Left, key.Top, key.Width, key.Height, key.Editing, key.Angle, key.ShowAnnotations);
 				token.ThrowIfCancellationRequested();
 				if (image.Pixels == null || image.Width != key.Width || image.Height != key.Height)
 					throw new IOException(DraftText("无法渲染所选页面。", "Unable to render the selected page."));

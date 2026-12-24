@@ -16,11 +16,11 @@ namespace PdfViewer.WinUI;
 public sealed partial class MainWindow
 {
 	private sealed record TextFrameSize(PdfPoint Origin, PdfPoint Opposite, double? Width, double Height,
-		double MinWidth, double MinHeight, double? ContentWidth, double? ContentHeight, List<List<PdfPoint>>? Outline)
+		double MinWidth, double MinHeight, bool MinHeightFollowsFont, double? ContentWidth, double? ContentHeight, List<List<PdfPoint>>? Outline)
 	{
 		internal static TextFrameSize Capture(AnnotSpec text) =>
 			new(text.Pts[0], text.Pts[1], text.TextBoxWidth, text.TextBoxHeight,
-				text.TextBoxMinWidth, text.TextBoxMinHeight, text.TextContentWidth, text.TextContentHeight, text.TextOutline);
+				text.TextBoxMinWidth, text.TextBoxMinHeight, text.TextBoxMinHeightFollowsFont, text.TextContentWidth, text.TextContentHeight, text.TextOutline);
 
 		internal void Apply(AnnotSpec text)
 		{
@@ -30,6 +30,7 @@ public sealed partial class MainWindow
 			text.TextBoxHeight = Height;
 			text.TextBoxMinWidth = MinWidth;
 			text.TextBoxMinHeight = MinHeight;
+			text.TextBoxMinHeightFollowsFont = MinHeightFollowsFont;
 			text.TextContentWidth = ContentWidth;
 			text.TextContentHeight = ContentHeight;
 			text.TextOutline = Outline;
@@ -147,7 +148,7 @@ public sealed partial class MainWindow
 		var resized = new TextFrameSize(origin, opposite, width, height,
 			widthChanged ? (text.WrapText || width > minimum + tolerance ? width : 0) : before.MinWidth,
 			heightChanged ? (height > drag.NaturalHeight + tolerance ? height : 0) : before.MinHeight,
-			naturalWidth, naturalHeight, outline);
+			!heightChanged && before.MinHeightFollowsFont, naturalWidth, naturalHeight, outline);
 		resized.Apply(text);
 	}
 

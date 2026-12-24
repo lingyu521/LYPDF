@@ -14365,9 +14365,9 @@
     "enUS": "Minimum box height (pt)"
   },
   {
-    "key": "S_0474c2474509",
-    "zhCN": "拖动边框控制点可调整大小。最小框高设为 0 时随文字调整。",
-    "enUS": "Drag a frame handle to resize. Set the minimum height to 0 to fit the text."
+    "key": "S_691b98d58231",
+    "zhCN": "最小框高默认为字号的 1.5 倍，四舍五入取整。可拖动边框或输入数值，设为 0 时随文字调整。",
+    "enUS": "The default minimum height is 1.5 times the font size, rounded to the nearest point. Drag a handle or enter a value. Set it to 0 to fit the text."
   },
   {
     "key": "S_fd6d6b157b52",

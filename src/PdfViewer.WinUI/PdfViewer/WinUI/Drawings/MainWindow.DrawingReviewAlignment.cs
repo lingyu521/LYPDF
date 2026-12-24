@@ -468,7 +468,7 @@ public sealed partial class MainWindow
 				int width = (int)Math.Round(136*dpi), height = (int)Math.Round(100*dpi);
 				var focus = (pose with { X=0,Y=0,Scale=pose.Scale*dpi*4 }).Map(point);
 				var key = new FrameKey(sheet.Document,side.Index,side.Generation,pose.Scale*dpi*4,
-					width/2d-focus.X,height/2d-focus.Y,width,height,false,pose.Angle);
+					width/2d-focus.X,height/2d-focus.Y,width,height,false,pose.Angle,_owner._annotationsVisible);
 				var raster = await RenderAsync(key,null,token);
 				if (request!=_detailRequest || side.Generation!=key.Generation || side.Current!=sheet) return;
 				_detail.Source = SpreadBitmap(raster.Pixels,width,height);

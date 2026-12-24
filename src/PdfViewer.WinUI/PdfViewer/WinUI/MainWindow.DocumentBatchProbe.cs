@@ -38,6 +38,11 @@ public sealed partial class MainWindow
 			await RunEditPressureAsync(directory);
 			return;
 		}
+		if (Environment.GetEnvironmentVariable("LYPDF_ANNOTATION_INPUT_PROBE") == "1")
+		{
+			await RunAnnotationInputProbeAsync(directory);
+			return;
+		}
 		if (Environment.GetEnvironmentVariable("LYPDF_REVIEW_PROBE") == "1")
 		{
 			await RunDrawingReviewProbeAsync(directory);

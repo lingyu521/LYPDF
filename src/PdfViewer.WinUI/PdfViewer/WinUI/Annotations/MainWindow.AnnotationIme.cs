@@ -208,10 +208,24 @@ public sealed partial class MainWindow
 					do
 					{
 						generation = request;
-						if (!TryGetNativeTextBounds(Scroller, out _, out var viewport)) return;
-						var captured = await WeTypePageBackdrop.CaptureAsync(Scroller, viewport, previous);
-						if (captured != null && IsActiveSession() && generation == request)
-							host!.UpdateBackdrop(captured);
+						// A freshly laid out callout can precede the viewport's first usable frame.
+						// Only retry the initial capture, and never deliver a stale editor position.
+						for (int attempt = 0; IsActiveSession() && generation == request; attempt++)
+						{
+							if (TryGetNativeTextBounds(Scroller, out _, out var viewport) &&
+								await WeTypePageBackdrop.CaptureAsync(Scroller, viewport, previous) is { } captured)
+							{
+								if (IsActiveSession() && generation == request) host!.UpdateBackdrop(captured);
+								break;
+							}
+							if (host!.BackdropPresented) break;
+							if (attempt >= 2)
+							{
+								Logger.Warn("[ANNOT-IME] first page backdrop unavailable after layout");
+								break;
+							}
+							await System.Threading.Tasks.Task.Delay(32);
+						}
 					} while (IsActiveSession() && generation != request);
 				}
 				catch (Exception ex)

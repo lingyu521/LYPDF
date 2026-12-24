@@ -81,15 +81,15 @@ public sealed partial class PdfDocument
 	// Review documents are isolated snapshots including all pending managed annotations.
 	// Render standard appearances once, without masking the managed ones as in the editing canvas.
 	public RenderedBitmap RenderReviewRegion(int pageIndex, double pixelsPerPoint, double left, double top,
-		int width, int height, bool editing = false, double angle = 0)
+		int width, int height, bool editing = false, double angle = 0, bool showAnnotations = true)
 	{
 		if (width < 1 || height < 1 || width > 8192 || height > 8192 || (long)width * height > 16000000 ||
 			!double.IsFinite(pixelsPerPoint) || pixelsPerPoint <= 0 || !double.IsFinite(left) || !double.IsFinite(top) || !double.IsFinite(angle))
 			throw new ArgumentOutOfRangeException(nameof(width));
 		nint page = AcquirePage(pageIndex);
 		if (page == 0) return default;
-		int flags = PdfiumNative.RenderFlags | PdfiumNative.FPDF_RENDER_ANNOT;
-		using var mask = editing ? BeginReaderAnnotationRender(pageIndex, ref page, true, out flags) : null;
+		int flags = PdfiumNative.RenderFlags | (showAnnotations ? PdfiumNative.FPDF_RENDER_ANNOT : 0);
+		using var mask = editing ? BeginReaderAnnotationRender(pageIndex, ref page, showAnnotations, out flags) : null;
 		return RenderRegionWithMatrixOnPageCore(pageIndex, page, pixelsPerPoint * 72, 0, 1,
 			-left, -top, width, height, flags, indexed: false, null, reviewAngle: angle);
 	}

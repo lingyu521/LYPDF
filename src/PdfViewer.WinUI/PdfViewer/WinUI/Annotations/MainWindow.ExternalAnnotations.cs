@@ -64,6 +64,7 @@ public sealed partial class MainWindow
 
 	private void SetExternalPointerMarkup(PdfDocument document, ExternalPdfAnnotation markup)
 	{
+		ShowAnnotationsForEditing();
 		_externalPointerSelection = (document, document.ContentVersion, markup);
 		DrawExternalPointerSelection();
 		SyncAnnotationListSelection();

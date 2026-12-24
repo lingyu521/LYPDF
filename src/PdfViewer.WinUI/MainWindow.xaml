@@ -4248,6 +4248,15 @@
                         Orientation="Horizontal"
                         Spacing="2">
                         <ToggleButton
+                            x:Name="TglAnnotationVisibility"
+                            Width="30"
+                            Height="28"
+                            MinWidth="0"
+                            MinHeight="0"
+                            IsChecked="True"
+                            Padding="0"
+                            Click="AnnotationVisibility_Click" />
+                        <ToggleButton
                             x:Name="TglThinView"
                             Width="30"
                             Height="28"

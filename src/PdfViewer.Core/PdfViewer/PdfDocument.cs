@@ -1068,14 +1068,17 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	}
 
 	public RenderedBitmap RenderThumbnail(int index, int maxWidth = 130) =>
-		RenderThumbnail(index, maxWidth, null);
+		RenderThumbnail(index, maxWidth, null, showAnnotations: true);
+
+	public RenderedBitmap RenderThumbnail(int index, int maxWidth, bool showAnnotations) =>
+		RenderThumbnail(index, maxWidth, null, showAnnotations);
 
 	// The page load itself is synchronous. A foreground request can interrupt
 	// the subsequent preview raster without publishing a partial thumbnail.
-	public RenderedBitmap RenderThumbnailInteractive(int index, int maxWidth, Func<bool> shouldYield) =>
-		RenderThumbnail(index, maxWidth, shouldYield);
+	public RenderedBitmap RenderThumbnailInteractive(int index, int maxWidth, Func<bool> shouldYield, bool showAnnotations = true) =>
+		RenderThumbnail(index, maxWidth, shouldYield, showAnnotations);
 
-	private RenderedBitmap RenderThumbnail(int index, int maxWidth, Func<bool>? shouldYield)
+	private RenderedBitmap RenderThumbnail(int index, int maxWidth, Func<bool>? shouldYield, bool showAnnotations)
 	{
 		if (shouldYield?.Invoke() == true)
 			return default;
@@ -1083,7 +1086,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		double pageHeight = _pageH[index];
 		int height = Math.Max(1, (int)Math.Round(maxWidth * pageHeight / pageWidth));
 		double pixelsPerPoint = maxWidth / (pageWidth / 72.0);
-		if (shouldYield != null && TryRenderDenseThumbnail(index, maxWidth, height, shouldYield, out var thumbnail))
+		if (showAnnotations && shouldYield != null && TryRenderDenseThumbnail(index, maxWidth, height, shouldYield, out var thumbnail))
 			return thumbnail == null ? default : new RenderedBitmap(maxWidth, height, pixelsPerPoint, pixelsPerPoint, thumbnail);
 		nint page = PdfiumNative.FPDF_LoadPage(_doc, index);
 		if (page == IntPtr.Zero)
@@ -1096,7 +1099,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			{
 				if (shouldYield())
 					return default;
-				byte[]? pixels = RasterExport.RenderInteractivePreview(this, page, maxWidth, height, 0, shouldYield);
+				byte[]? pixels = RasterExport.RenderInteractivePreview(this, page, maxWidth, height, 0, shouldYield, showAnnotations);
 				return pixels == null ? default : new RenderedBitmap(maxWidth, height, pixelsPerPoint, pixelsPerPoint, pixels);
 			}
 
@@ -1108,7 +1111,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			try
 			{
 				PdfiumNative.FPDFBitmap_FillRect(bitmap, 0, 0, maxWidth, height, uint.MaxValue);
-				PdfiumNative.FPDF_RenderPageBitmap(bitmap, page, 0, 0, maxWidth, height, 0, PdfiumNative.RenderFlags | 1);
+				PdfiumNative.FPDF_RenderPageBitmap(bitmap, page, 0, 0, maxWidth, height, 0, PdfiumNative.RenderFlags | (showAnnotations ? PdfiumNative.FPDF_RENDER_ANNOT : 0));
 				DrawFormFields(page, bitmap, 0, 0, maxWidth, height, 0, PdfiumNative.RenderFlags);
 				nint source = PdfiumNative.FPDFBitmap_GetBuffer(bitmap);
 				byte[] pixels = new byte[maxWidth * height * 4];

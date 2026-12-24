@@ -66,7 +66,7 @@ public sealed partial class MainWindow
 						key.Page, 96 * key.Zoom * key.Scale, key.Rotation, key.Scale,
 						new[] { (0d, 0d, bounds.DipW, bounds.DipH) },
 						(_, bitmap) => { raster = bitmap; return false; }, null, cancel.Token,
-						showExternalAnnotations: true), cancel.Token);
+						showExternalAnnotations: _annotationsVisible), cancel.Token);
 				}
 				finally { _gate.Release(); }
 

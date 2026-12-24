@@ -113,16 +113,19 @@ public sealed partial class MainWindow
 	private AnnotSpec BuildCallout(PdfPoint attach)
 	{
 		bool cloud = CloudCalloutActive;
-		const double width = 150, height = 38;
+		const double width = 150;
 		double rotation = -((_doc?.GetPageRotation(_page) ?? 0) * 90 + NormRot());
 		var spec = new AnnotSpec
 		{
 			Type = "text", Callout = cloud ? AnnotationCallout.Cloud : AnnotationCallout.Arrow,
 			Pts = [attach, attach, attach, .. _polyPts], Rotation = rotation,
-			TextFrame = true, TextWrapLineScale = 1.15, TextBoxMinWidth = width, TextBoxMinHeight = height, TextBoxWidth = width,
-			TextBoxHeight = height, TextVerticalAlignment = 1,
+			TextFrame = true, TextWrapLineScale = 1.15, TextBoxMinWidth = width, TextBoxWidth = width,
 			Color = _annotStroke, Thickness = AnnotSpec.DefaultStrokePoints, Arrow = cloud ? ArrowStyles.None : ArrowStyles.Hollow
 		};
+		// Use the same height for the hover preview, leader landing and first edit.
+		ApplyAnnoDefault(spec);
+		double height = spec.TextBoxMinHeight > 0 ? spec.TextBoxMinHeight : TextAnnotationGeometry.ContentHeight(spec);
+		spec.TextBoxHeight = height;
 		var target = AnnotationPlacement.Rotate(AnnotationCalloutGeometry.TargetCenter(spec), attach, -rotation);
 		double dx = target.X - attach.X;
 		double dy = target.Y - attach.Y;

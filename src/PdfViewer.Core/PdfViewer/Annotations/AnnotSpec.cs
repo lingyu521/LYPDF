@@ -191,6 +191,11 @@ public sealed class AnnotSpec
 
 	public double TextBoxMinHeight { get; set; }
 
+	// Opt in only when drawing a new label. Old documents and manual heights
+	// (including zero) must not be reinterpreted when the font changes.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool TextBoxMinHeightFollowsFont { get; set; }
+
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public double? TextContentWidth { get; set; }
 

@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "comparedWith": "aae6658f5d44b2c06f4110e23091f4f439506fb7",
-  "scope": "2026-12-18。范围为运行时 Resources/Icons/*.svg。对照 beta.6 的 96 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
+  "scope": "2026-12-24。范围为运行时 Resources/Icons/*.svg。对照 beta.6 的 96 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
   "removed": [
     {
       "asset": "Resources/Icons/RegionOutlineArrow.original.svg",
@@ -567,14 +567,14 @@
     },
     {
       "asset": "Resources/Icons/CloudCallout.svg",
-      "sha256": "C7697F5C508A985B9627B58153F3D243CF0992DDFB9E5A781B8F2316EF817579",
+      "sha256": "E389FE942765F672D0678C758569ECD8A23EA7D58BCD38005B02E4BF77DDB059",
       "requiresEvidence": false,
       "review": "本轮新绘制",
       "reference": "docs/development/icon-provenance.md",
       "license": "GPL-3.0-only",
       "notice": "LICENSE",
       "sources": [],
-      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+      "adaptation": "自由云弧和矩形云弧使用同一引线、折点、文字框和短线。"
     },
     {
       "asset": "Resources/Icons/ColorProcess.svg",
@@ -1332,6 +1332,28 @@
       "notice": "LICENSE",
       "sources": [],
       "adaptation": "以双窗、局部透镜和图纸叠层分别表示拍图模式，自绘 SVG 为可编辑原件"
+    },
+    {
+      "asset": "Resources/Icons/AnnotationsShown.svg",
+      "sha256": "6E929FFB65743ACC5ADC498A6AC5D4FAC3C96495A131886F6D8D7F39B35BB8D1",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "批注气泡中绘制睁开的眼睛。"
+    },
+    {
+      "asset": "Resources/Icons/AnnotationsHidden.svg",
+      "sha256": "0ACAD93E6DEBB65A737AA1DF8C3333EA2D505A338489BFECA30861F6AA6C9270",
+      "requiresEvidence": false,
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "保留气泡轮廓，用闭合的眼睑和三条短线表示隐藏。"
     },
     {
       "asset": "Resources/Icons/DrawingCrosshair.svg",

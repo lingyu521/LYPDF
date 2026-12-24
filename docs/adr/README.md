@@ -4,6 +4,12 @@ ADR 记录项目为什么采用某个方案、比较过什么，以及什么情�
 
 ## 当前基线
 
+beta.9 本地样机补充[按字号设置批注最小框高](0012-annotation-preview-and-assets.md)。[保存与调整验证](../evidence/R010.md)
+
+beta.9 本地样机修复[原位编辑框重影](0001-winui-host-and-layering.md)。[删改与滚动复核](../evidence/R009.md)
+
+beta.9 本地样机补充[输入与工具交接](0001-winui-host-and-layering.md)和[批注可见性](0023-editable-drawing-review.md)。[验证范围](../evidence/R008.md)
+
 beta.9 后续本机样机将[单选和多选](0001-winui-host-and-layering.md)用于点选关闭、隔离和染色。一次选择共用[图层显隐事务](0023-editable-drawing-review.md)。[验证范围](../evidence/R006.md)
 
 beta.9 发布后本机样机沿用[一个按钮](0001-winui-host-and-layering.md)切换图层染色单选与多选，复用[原有图层范围与事务](0023-editable-drawing-review.md)。[本机验收](../evidence/R005.md)

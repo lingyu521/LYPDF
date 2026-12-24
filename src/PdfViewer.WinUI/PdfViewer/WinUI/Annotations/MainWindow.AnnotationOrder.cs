@@ -263,7 +263,7 @@ public sealed partial class MainWindow
 	private async Task<(ExternalPdfAnnotation Annotation, ExternalOrderTarget Target)?> HitExternalAnnotationAsync(
 		Point position, bool includeInvisibleCadText = true)
 	{
-		if (_doc is not { IsDisposed: false } document || _annotTool != null || _contentEditOn)
+		if (!_annotationsVisible || _doc is not { IsDisposed: false } document || _annotTool != null || _contentEditOn)
 			return null;
 		TabSession session = _s;
 		int page = _page;
@@ -281,6 +281,7 @@ public sealed partial class MainWindow
 				candidates = document.ReadExternalAnnotationsOnPage(page).ToArray();
 			}
 		}
+		if (!_annotationsVisible) return null;
 		bool Hit(ExternalPdfAnnotation item) => !item.IsReply && (includeInvisibleCadText || !item.HasInvisibleCadShxAppearance) &&
 			item.Area.Width > 0 && item.Area.Height > 0 &&
 			x >= item.Area.X && y >= item.Area.Y && x <= item.Area.X + item.Area.Width && y <= item.Area.Y + item.Area.Height &&

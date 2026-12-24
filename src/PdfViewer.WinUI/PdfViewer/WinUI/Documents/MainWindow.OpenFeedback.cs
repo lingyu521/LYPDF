@@ -76,7 +76,8 @@ public sealed partial class MainWindow
 		var session = _s;
 		int content = document.ContentVersion;
 		long revision = session.AnnotationPreviewRevision;
-		bool Current() => !_shutdownRequested && !document.IsDisposed && _s == session && _doc == document &&
+		bool showAnnotations = _annotationsVisible;
+		bool Current() => showAnnotations == _annotationsVisible && !_shutdownRequested && !document.IsDisposed && _s == session && _doc == document &&
 			document.ContentVersion == content && session.AnnotationPreviewRevision == revision &&
 			_thumbs != null && page < _thumbs.Count && _thumbs[page] == item &&
 			item.DisplayImage == null && !_sidePanelCollapsed && PanelPageHost.Visibility == Visibility.Visible;

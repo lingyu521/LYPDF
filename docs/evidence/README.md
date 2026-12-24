@@ -2,6 +2,10 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R011](R011.md) | beta.9 本地样机，文本框及引注默认垂直居中 | [批注验收](../specifications/annotations.md) · [批注外观](../adr/0012-annotation-preview-and-assets.md) |
+| [R010](R010.md) | beta.9 本地样机，最小框高随字号变化、手动调整与重开 | [批注验收](../specifications/annotations.md) · [批注外观](../adr/0012-annotation-preview-and-assets.md) |
+| [R009](R009.md) | beta.9 本地样机，批注文字局部删改、换行和滚动重绘 | [批注验收](../specifications/annotations.md) · [输入](../adr/0001-winui-host-and-layering.md) |
+| [R008](R008.md) | beta.9 本地样机，批注绘制、输入、格式刷、显示开关与拍图 | [批注验收](../specifications/annotations.md) · [输入](../adr/0001-winui-host-and-layering.md) · [拍图](../adr/0023-editable-drawing-review.md) |
 | [R007](R007.md) | beta.9 更新构建，图层交互、水印实测、同版本升级与公开下载 | [发布验收](../development/beta9-release.md) · [升级说明](../releases/1.0.0-beta.9.md) |
 | [R006](R006.md) | beta.9 本地样机，点选关闭、隔离与染色统一交互 | [图层交互](../adr/0001-winui-host-and-layering.md) · [显隐与验证](../adr/0023-editable-drawing-review.md) |
 | [R005](R005.md) | beta.9 发布后本地样机，点选对象染色图层的单选和多选 | [图层交互](../adr/0001-winui-host-and-layering.md) · [范围和验证](../adr/0023-editable-drawing-review.md) |

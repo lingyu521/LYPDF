@@ -67,12 +67,12 @@ public static class RasterExport
 	// An interrupted preview is discarded before its pixels can be copied or published.
 	// The caller holds the PDFium gate for the full lifetime of the progressive context.
 	public static byte[]? RenderInteractivePreview(PdfDocument source, nint page, int width, int height,
-		int rotation, Func<bool> shouldYield)
+		int rotation, Func<bool> shouldYield, bool showAnnotations = true)
 		=> RenderBlockCore(page, new RasterPagePlan(0, width, height, 0, 0), 0, 0, width, height,
-			RasterColor.Color, rotation, source, shouldYield);
+			RasterColor.Color, rotation, source, shouldYield, showAnnotations);
 
 	private static byte[]? RenderBlockCore(nint page, RasterPagePlan plan, int x, int y, int width, int height,
-		RasterColor color, int rotation, PdfDocument? source, Func<bool>? shouldYield)
+		RasterColor color, int rotation, PdfDocument? source, Func<bool>? shouldYield, bool showAnnotations = true)
 	{
 		if (page == IntPtr.Zero || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > plan.Width || y + height > plan.Height)
 		{
@@ -87,8 +87,7 @@ public static class RasterExport
 		{
 			PdfiumNative.FPDFBitmap_FillRect(num, 0, 0, width, height, uint.MaxValue);
 			int quarterTurns = rotation / 90;
-			const int renderAnnotations = 1;
-			int flags = PdfiumNative.RenderFlags | renderAnnotations;
+			int flags = PdfiumNative.RenderFlags | (showAnnotations ? PdfiumNative.FPDF_RENDER_ANNOT : 0);
 			if (shouldYield == null)
 				PdfiumNative.FPDF_RenderPageBitmap(num, page, -x, -y, plan.Width, plan.Height, quarterTurns, flags);
 			else if (!DrawInteractivePreview(num, page, plan.Width, plan.Height, quarterTurns, flags, shouldYield))

@@ -7,6 +7,9 @@ param(
     [Parameter(Mandatory)][ValidateSet('xaml','native','sta')][string]$Editor,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [ValidateSet('Annotation','Search','Draft')][string]$Surface = 'Annotation',
+    [ValidateSet('Text','Arrow','Cloud','RectCloud')][string]$AnnotationKind = 'Text',
+    [switch]$CheckSelectAll,
+    [switch]$UseInstalledWeType,
     [ValidateSet('Level','Slab','Outdoor','ArrowNote','Elevations')][string]$DraftKind = 'Level',
     [ValidateSet('Submit','Escape')][string]$SearchAction = 'Submit',
     [ValidateSet('None','CancelComposition','AfterSpace')][string]$BlurCase = 'None',
@@ -25,6 +28,8 @@ $search = $Surface -eq 'Search'
 $draft = $Surface -eq 'Draft'
 if ($draft -and $Editor -ne 'sta') { throw 'Draft requires the sta editor.' }
 $blur = $BlurCase -ne 'None'
+if (($CheckSelectAll -or $AnnotationKind -ne 'Text') -and ($search -or $draft -or $blur -or !$launch)) { throw 'Callout and selection tests require a fresh annotation.' }
+if ($CheckSelectAll -and ($Editor -ne 'sta' -or $InputMode -ne 'Guarded')) { throw 'Selection test requires guarded STA input.' }
 if ($blur -and ($search -or $Editor -ne 'sta' -or $InputMode -ne 'Guarded')) { throw 'Blur requires Annotation or Draft, sta and Guarded input.' }
 if ($search -and $Editor -ne 'sta') { throw 'The interactive search comparison uses the independent STA editor.' }
 $filePrefix = if ($search) { 'wetype-search-live' } else { 'wetype-live' }
@@ -37,6 +42,7 @@ $test = [ordered]@{
     InputMode = $InputMode
     RequestedEditor = $Editor
     Surface = $Surface
+    AnnotationKind = $AnnotationKind
     BlurCase = $BlurCase
     StartedUtc = [DateTime]::UtcNow.ToString('o')
     WindowsBuild = [Environment]::OSVersion.Version.Build
@@ -171,6 +177,7 @@ try {
         $testEnvironment = @{
             LYPDF_DOCUMENT_COMMANDS_FIXTURES = $evidence
             LYPDF_WETYPE_LIVE_EDITOR = $Editor
+            LYPDF_WETYPE_ANNOTATION_KIND = $AnnotationKind
             LYPDF_WETYPE_EXPECTED_TEXT = '你好'
             LYPDF_WETYPE_INLINE_LIVE_PROBE = $(if ($search -or $draft) { '0' } else { '1' })
             LYPDF_WETYPE_DRAFT_LIVE_PROBE = $(if ($draft) { '1' } else { '0' })
@@ -178,6 +185,12 @@ try {
             LYPDF_WETYPE_SEARCH_LIVE_PROBE = $(if ($search) { '1' } else { '0' })
             LYPDF_WETYPE_SEARCH_ACTION = $SearchAction
             LYPDF_WETYPE_BLUR_CASE = $BlurCase
+        }
+        if ($UseInstalledWeType) {
+            if ($search -or $draft -or $InputMode -ne 'Guarded') { throw 'Choose guarded annotation input to select the installed test profile.' }
+            $tip = (Get-WinUserLanguageList).InputMethodTips | Where-Object { $_ -like '0804:{86598FB9-66A2-463E-B9C2-AEB906D477AD}{*}' } | Select-Object -First 1
+            if (!$tip) { throw 'No enabled WeType profile. The test did not change the installed input methods.' }
+            $testEnvironment.LYPDF_WETYPE_TEST_PROFILE = $tip.Substring($tip.LastIndexOf('{'))
         }
         $start = @{
             FilePath = $exe.FullName
@@ -216,6 +229,7 @@ try {
         throw 'This test does not have the matching private blur handshake and seeded annotation.'
     }
     $test.Ready = $ready
+    if ($UseInstalledWeType) { $stop = [Environment]::TickCount64 + 10000 }
     do {
         $state = Read-ProbeJson $statePath
         $focus = Get-TestEditorFocus $state
@@ -237,6 +251,9 @@ try {
         Start-Sleep -Milliseconds 60
     } while ($true)
     $test.Focus = $focus
+    if ($CheckSelectAll) {
+        $test.NativeCaret = $focus.EditorOwnsCaret -and $focus.CaretHeight -gt 0 -and $focus.CaretBlinking
+    }
     $armed = $true
     Write-Host 'READY'
     if ($InputMode -eq 'Guarded') {
@@ -286,6 +303,18 @@ try {
                 Record-Draft (Read-ProbeJson $statePath)
                 if ($test.SpaceSelectedExpectedText) { break }
             } while ([Environment]::TickCount64 -lt $until)
+            if ($CheckSelectAll) {
+                if (!$test.SpaceSelectedExpectedText) { throw 'No confirmed text to select.' }
+                Send-GuardedKey 0x41 $true
+                $until = [Environment]::TickCount64 + 2000
+                do {
+                    Start-Sleep -Milliseconds 50
+                    $selection = Read-ProbeJson $statePath
+                    $test.SelectAllVerified = $selection.DraftText -ceq '你好' -and $selection.SelectionStart -eq 0 -and $selection.SelectionLength -eq 2
+                    if ($test.SelectAllVerified) { break }
+                } while ([Environment]::TickCount64 -lt $until)
+                if (!$test.SelectAllVerified) { throw 'Ctrl+A did not select exactly the confirmed annotation text.' }
+            }
             if (!$search) { Send-GuardedKey 0x0D $true }
             elseif ($SearchAction -eq 'Escape') { Send-GuardedKey 0x1B }
             else { Send-GuardedKey 0x0D }
