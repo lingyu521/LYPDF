@@ -2,6 +2,7 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R007](R007.md) | beta.9 更新构建，图层交互、水印实测、同版本升级与公开下载 | [发布验收](../development/beta9-release.md) · [升级说明](../releases/1.0.0-beta.9.md) |
 | [R006](R006.md) | beta.9 本地样机，点选关闭、隔离与染色统一交互 | [图层交互](../adr/0001-winui-host-and-layering.md) · [显隐与验证](../adr/0023-editable-drawing-review.md) |
 | [R005](R005.md) | beta.9 发布后本地样机，点选对象染色图层的单选和多选 | [图层交互](../adr/0001-winui-host-and-layering.md) · [范围和验证](../adr/0023-editable-drawing-review.md) |
 | [R004](R004.md) | beta.9 水印识别、全文匹配、批处理、大图片文档单页编辑、签章显示及发布 | [发布验收](../development/beta9-release.md) · [签章验证](../development/beta9-signature-display.md) · [页面验证](../development/beta9-page-edits.md) · [水印验证](../development/beta9-watermark.md) · [状态](../STATUS.md) |
