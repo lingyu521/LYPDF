@@ -69,6 +69,72 @@ public sealed partial class MainWindow
 					key.Version == _doc.ContentVersion && key.Rotation == _rotation) ||
 				(_sharpPresentedKey != null && _sharpPresentedKey == CurrentSharpPageKey() &&
 					SharpBoundsCover(_sharpPresentedBounds, VisiblePageRectangle()));
+			if (mode == "return-base")
+			{
+				RegionCheck(initial >= 3, "three pages required");
+				var observations = new List<object>();
+				foreach (int page in new[] { 0, 2, 0, 2, 0 })
+				{
+					GoToPage(page);
+					await RegionWaitAsync(() => _page == page && Presented(), "page presented");
+					await Task.Delay(450);
+					observations.Add(new { page, _doc.RecentPageIndex, _doc.RecentPageEstimatedBytes,
+						_doc.RecentBaseHits, _doc.CanReuseOriginalForReading, _doc.ContentVersion,
+						held = _doc.IsPageHandleHeld(page), _denseRasterBaseFromSharp, _pageRasterGeneration,
+						owned = _ownedBaseRaster?.Key.Page });
+				}
+				RegionCheck(hash.SequenceEqual(FileHash()), "read-only");
+				File.WriteAllText(result, JsonSerializer.Serialize(new { Passed = _doc.RecentBaseHits > 0, mode, observations, Error = _doc.RecentBaseHits > 0 ? "" : "No exact return base reuse",
+					_doc.RecentBaseHits, _doc.RecentPageHits, _doc.RecentPageEstimatedBytes }));
+				Environment.Exit(0);
+				return;
+			}
+			if (mode == "history")
+			{
+				RegionCheck(initial == 6, "six-page fixture");
+				var steps = new List<object>();
+				async Task<string> Observe(string label, int count)
+				{
+					using var gate = await PdfiumGate.EnterAsync();
+					var current = session.Doc!;
+					RegionCheck(current.PageCount == count && hash.SequenceEqual(FileHash()), label);
+					string state = string.Join(",", Enumerable.Range(0, count).Select(i =>
+						Convert.ToHexString(SHA256.HashData(current.Render(i, 0.2, 0).Pixels))));
+					steps.Add(new { label, count, state, current.UsesMappedInput, current.OriginalMaterializations,
+						session.Undo.UndoCount, session.Undo.RedoCount });
+					return state;
+				}
+				string start = await Observe("start", 6);
+				RegionCheck(await MoveThumbnailPagesAsync([1], 6), "move");
+				string moved = await Observe("move", 6);
+				RegionCheck(await DeleteThumbnailPagesAsync(_doc, [2]), "delete");
+				string deleted = await Observe("delete", 5);
+				RegionCheck(await MutateThumbnailPagesAsync("Insert", 3, imported, "1", 0), "insert");
+				string inserted = await Observe("insert", 6);
+				await session.Undo.UndoAsync();
+				RegionCheck(await Observe("undo insert", 5) == deleted, "undo insertion");
+				await session.Undo.UndoAsync();
+				RegionCheck(await Observe("undo delete", 6) == moved, "undo deletion");
+				await session.Undo.UndoAsync();
+				RegionCheck(await Observe("undo move", 6) == start, "undo move");
+				await session.Undo.RedoAsync();
+				RegionCheck(await Observe("redo move", 6) == moved, "redo move");
+				await session.Undo.RedoAsync();
+				RegionCheck(await Observe("redo delete", 5) == deleted, "redo deletion");
+				await session.Undo.RedoAsync();
+				RegionCheck(await Observe("redo insert", 6) == inserted, "redo insertion");
+				RegionCheck(await MutateThumbnailPagesAsync("Rotate", 0, null, null, 1, null, [0]), "rotate");
+				await session.Undo.UndoAsync();
+				RegionCheck(await Observe("undo rotation", 6) == inserted, "undo rotation");
+				RegionCheck(await SaveCurrentPdfAsync(), "save");
+				using (await PdfiumGate.EnterAsync())
+				using (var saved = new PdfDocument(path))
+					RegionCheck(saved.PageCount == 6 && inserted == string.Join(",", Enumerable.Range(0, 6).Select(i =>
+						Convert.ToHexString(SHA256.HashData(saved.Render(i, 0.2, 0).Pixels)))), "saved pixels");
+				File.WriteAllText(result, JsonSerializer.Serialize(new { Passed = true, mode, steps }));
+				Environment.Exit(0);
+				return;
+			}
 			if (atTarget)
 			{
 				await Task.Delay(450);

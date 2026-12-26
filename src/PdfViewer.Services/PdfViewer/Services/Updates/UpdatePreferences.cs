@@ -5,7 +5,11 @@ using System.Threading;
 
 namespace PdfViewer.Services.Updates;
 
-public sealed record UpdatePreferenceSnapshot(bool Automatic, bool HasLegacyToken);
+public sealed record UpdatePreferenceSnapshot(bool Automatic, bool HasLegacyToken, UpdateChannel? Channel = null)
+{
+	public UpdateChannel ChannelFor(UpdateBuild? installed) =>
+		Channel ?? installed?.DefaultChannel ?? UpdateChannel.StableOnly;
+}
 
 public sealed class UpdatePreferences
 {
@@ -14,6 +18,8 @@ public sealed class UpdatePreferences
 		public SavedSettings() { }
 		// A private-beta opt-in must not start public checks after an upgrade.
 		public bool PublicAutomatic { get; init; }
+		// Missing on existing installations. Resolve the default from the installed product.
+		public string? Channel { get; init; }
 		// Opaque migration field. Never decrypt or send the old credential.
 		public string? ProtectedToken { get; init; }
 		public DateTimeOffset? LastAutomaticCheckUtc { get; init; }
@@ -32,7 +38,26 @@ public sealed class UpdatePreferences
 	public UpdatePreferenceSnapshot Snapshot()
 	{
 		var state = Read();
-		return new(state.PublicAutomatic, state.ProtectedToken != null);
+		return new(state.PublicAutomatic, state.ProtectedToken != null, state.Channel switch
+		{
+			null => null,
+			"beta" => UpdateChannel.IncludeBeta,
+			_ => UpdateChannel.StableOnly
+		});
+	}
+
+	public void SetChannel(UpdateChannel channel)
+	{
+		string value = channel switch
+		{
+			UpdateChannel.StableOnly => "stable",
+			UpdateChannel.IncludeBeta => "beta",
+			_ => throw new ArgumentOutOfRangeException(nameof(channel))
+		};
+		using var gate = EnterWriteGate();
+		var state = Read();
+		if (state.Channel != value)
+			Write(state with { Channel = value });
 	}
 
 	public void SetAutomatic(bool automatic)

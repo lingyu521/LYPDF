@@ -74,7 +74,7 @@ Inno Setup 7：安装器采用 Inno Setup License，原文见 Inno-Setup.txt；�
 
 ## 图标与 AGG 补充声明
 
-本版 106 份运行时 SVG 中，42 份为项目图形，54 份基于 Lucide 或 Feather，4 份基于 Ionicons，3 份基于 Ant Design Icons，另有 Iconoir、Google Material Symbols、Microsoft Fluent UI System Icons 各 1 份。运行时图标位于 `Resources/Icons/`。对应源码内的 `docs/development/icon-evidence.json` 和 `docs/development/icon-provenance.md` 按文件记录来源、变动和摘要。图形处理包含线宽调整、镜像、缩放、局部组合与重绘。第三方图形各自保留上游许可，LYPDF 自行绘制的图标随本版原创代码采用 GPL-3.0-only。
+beta.10 的 109 份运行时 SVG 中，47 份为项目图形，54 份基于 Lucide 或 Feather，4 份基于 Ionicons，1 份基于 Ant Design Icons（Search），另有 Iconoir、Google Material Symbols、Microsoft Fluent UI System Icons 各 1 份。运行时图标位于 `Resources/Icons/`。对应源码内的 `docs/development/icon-evidence.json` 和 `docs/development/icon-provenance.md` 按文件记录来源、变动和摘要。图形处理包含线宽调整、镜像、缩放、局部组合与重绘。第三方图形各自保留上游许可，LYPDF 自行绘制的图标随本版原创代码采用 GPL-3.0-only。
 
 | 上游图源 | 随附文件，均位于 licenses/texts/ |
 | --- | --- |

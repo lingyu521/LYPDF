@@ -15,6 +15,8 @@ internal sealed class PdfSnapshotStream : Stream
 	private int _length;
 	private int _used;
 	private bool _closed;
+	private FileStream? _spill;
+	internal bool AllowSpill { get; init; }
 
 	public override bool CanRead => false;
 	public override bool CanSeek => false;
@@ -32,6 +34,24 @@ internal sealed class PdfSnapshotStream : Stream
 		ObjectDisposedException.ThrowIf(_closed, this);
 		if (bytes.Length > Array.MaxLength - _length)
 			throw new IOException("PDF snapshot exceeds the maximum in-memory document size.");
+		if (AllowSpill && _length + bytes.Length >= PdfInput.MapThreshold)
+		{
+			if (_spill == null)
+			{
+				_spill = PdfInput.TemporaryEdit((ulong)_length + (ulong)bytes.Length);
+				int remaining = _length;
+				foreach (var chunk in _chunks)
+				{
+					int count = Math.Min(chunk.Length, remaining);
+					_spill.Write(chunk.AsSpan(0, count));
+					remaining -= count;
+				}
+				_chunks.Clear();
+			}
+			_spill.Write(bytes);
+			_length += bytes.Length;
+			return;
+		}
 		while (!bytes.IsEmpty)
 		{
 			if (_chunks.Count == 0 || _used == _chunks[^1].Length)
@@ -49,9 +69,32 @@ internal sealed class PdfSnapshotStream : Stream
 		}
 	}
 
+	internal PdfInput FinishEdit(List<PageLabelRule>? labels, int pages, string failure, Func<PdfBytes, byte[]?>? inspect = null)
+	{
+		if (_spill == null)
+		{
+			byte[] data = Finish();
+			if (inspect?.Invoke(data) is { } suffix)
+			{
+				if (labels != null) throw new InvalidOperationException();
+				int offset = data.Length;
+				Array.Resize(ref data, checked(offset + suffix.Length));
+				suffix.CopyTo(data, offset);
+			}
+			if (labels != null) data = PdfPageLabels.WithPageLabels(data, labels, pages) ?? throw new IOException(failure);
+			return data.Length < PdfInput.MapThreshold ? new PdfInput(data)
+				: PdfInput.Edited(output => output.Write(data), null, 0);
+		}
+		var input = PdfInput.FinishEdit(_spill, labels, pages, inspect);
+		_spill = null;
+		Dispose();
+		return input;
+	}
+
 	internal byte[] Finish()
 	{
 		ObjectDisposedException.ThrowIf(_closed, this);
+		if (_spill != null) throw new InvalidOperationException();
 		byte[] result = GC.AllocateUninitializedArray<byte>(_length);
 		int offset = 0;
 		foreach (byte[] chunk in _chunks)
@@ -69,6 +112,7 @@ internal sealed class PdfSnapshotStream : Stream
 		if (disposing)
 		{
 			_closed = true;
+			_spill?.Dispose();
 			_chunks.Clear();
 		}
 		base.Dispose(disposing);

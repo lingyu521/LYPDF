@@ -27,7 +27,7 @@ internal static partial class CadPdfPageUnits
 			if (!_streams.TryGetValue(dict, out var slice) || slice.Length is <= 0 or > 4 * 1024 * 1024 ||
 				Get(dict, "Filter") is not Name { Value: "FlateDecode" } || dict.ContainsKey("F"))
 				throw new IOException("Unsupported PDF index encoding.");
-			return new ZLibStream(new MemoryStream(bytes, slice.Offset, slice.Length, writable: false),
+			return new ZLibStream(bytes.Open(slice.Offset, slice.Length),
 				CompressionMode.Decompress);
 		}
 

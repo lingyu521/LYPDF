@@ -1,0 +1,139 @@
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -10,6 +10,7 @@
+ #include <array>
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <utility>
+ #include <vector>
+ 
+@@ -67,6 +68,24 @@
+ const char kPathOperatorCubicBezier3 = 'y';
+ const char kPathOperatorClosePath = 'h';
+ const char kPathOperatorRectangle[] = "re";
++
++// Path coordinates go directly to floats. Short unsigned integer coordinates
++// fit exactly, including leading zeroes. Delegate every other token to PDFium.
++float ReadPathCoordinate(ByteStringView word) {
++  const size_t length = word.GetLength();
++  if (length > 0 && length <= 7) {
++    uint32_t result = 0;
++    for (size_t i = 0; i < length; ++i) {
++      const uint8_t ch = word[i];
++      if (ch < '0' || ch > '9') {
++        return FX_Number(word).GetFloat();
++      }
++      result = result * 10 + (ch - '0');
++    }
++    return static_cast<float>(result);
++  }
++  return FX_Number(word).GetFloat();
++}
+ 
+ using OpCodes = std::map<uint32_t, void (CPDF_StreamContentParser::*)()>;
+ OpCodes* g_opcodes = nullptr;
+@@ -1677,18 +1696,88 @@
+   syntax_ = std::make_unique<CPDF_StreamParser>(pDataStart,
+                                                 document_->GetByteStringPool());
+ 
++  // Some CAD generators repeat an identical numeric style and transform
++  // after every q. Learn only pure graphics-state operators, up through cm.
++  // The matching Q must restore the exact parent before the very next q.
++  // One entry per parse slice, no borrowed page data survives a pause.
++  enum class Prefix { kOff, kReading, kInBlock, kRestored };
++  Prefix phase = Prefix::kOff;
++  uint32_t prefix_start = 0;
++  pdfium::span<const uint8_t> prefix;
++  std::optional<CPDF_AllStates> style;
++
+   while (true) {
+     uint32_t cost = object_holder_->GetPageObjectCount() - init_obj_count;
+     if (max_cost && cost >= max_cost) {
+       break;
+     }
+-    switch (syntax_->ParseNextElement()) {
+-      case CPDF_StreamParser::ElementType::kEndOfData:
++    using Element = CPDF_StreamParser::ElementType;
++    const Element token = syntax_->ParseNextElement();
++    if (token != Element::kKeyword &&
++        (phase == Prefix::kRestored ||
++         (phase == Prefix::kReading && token != Element::kNumber))) {
++      phase = Prefix::kOff;
++    }
++    switch (token) {
++      case Element::kEndOfData:
+         return syntax_->GetPos();
+-      case CPDF_StreamParser::ElementType::kKeyword:
+-        OnOperator(syntax_->GetWord());
++      case Element::kKeyword: {
++        const ByteStringView op = syntax_->GetWord();
++        if (op == "q") {
++          // Always record the real q byte offset and save the parent. A nested
++          // q replaces the candidate. A second Q invalidates it below.
++          Handle_SaveGraphState();
++          prefix_start = syntax_->GetPos();
++          const auto remaining = pDataStart.subspan(prefix_start);
++          if (phase == Prefix::kRestored && remaining.size() > prefix.size() &&
++              PDFCharIsWhitespace(remaining[prefix.size()]) &&
++              remaining.first(prefix.size()) == prefix) {
++            const auto length = pdfium::checked_cast<uint32_t>(prefix.size());
++            syntax_->SetPos(prefix_start + length);
++            *cur_states_ = *style;
++            all_ctms_[GetCurrentStreamIndex()] =
++                cur_states_->current_transformation_matrix();
++            phase = Prefix::kInBlock;
++          } else {
++            phase = Prefix::kReading;
++          }
++        } else if (op == "Q") {
++          Handle_RestoreGraphState();
++          phase = phase == Prefix::kInBlock ? Prefix::kRestored : Prefix::kOff;
++        } else if (phase == Prefix::kReading && op == "cm" &&
++                   param_count_ == 6) {
++          Handle_ConcatMatrix();
++          const uint32_t length = syntax_->GetPos() - prefix_start;
++          if (length <= 256) {
++            prefix = pDataStart.subspan(prefix_start, length);
++            style.emplace(*cur_states_);
++            phase = Prefix::kInBlock;
++          } else {
++            phase = Prefix::kOff;
++          }
++        } else {
++          if (phase == Prefix::kReading) {
++            const bool color = param_count_ == 3 && (op == "rg" || op == "RG");
++            const bool line = param_count_ == 1 &&
++                              (op == "J" || op == "j" || op == "w");
++            if (!color && !line) {
++              phase = Prefix::kOff;
++            }
++          } else if (phase == Prefix::kRestored) {
++            phase = Prefix::kOff;
++          }
++          // Avoid a map lookup for the common short stroked paths.
++          if (op == "m") {
++            Handle_MoveTo();
++          } else if (op == "S") {
++            Handle_StrokePath();
++          } else {
++            OnOperator(op);
++          }
++        }
+         ClearAllParams();
+         break;
++      }
+       case CPDF_StreamParser::ElementType::kNumber:
+         AddNumberParam(syntax_->GetWord());
+         break;
+@@ -1784,8 +1873,7 @@
+           break;
+         }
+ 
+-        FX_Number number(syntax_->GetWord());
+-        params[nParams++] = number.GetFloat();
++        params[nParams++] = ReadPathCoordinate(syntax_->GetWord());
+         break;
+       }
+       default:

@@ -396,6 +396,13 @@ public static class PdfiumNative
 	public static extern nint FPDF_LoadDocument([MarshalAs(UnmanagedType.LPStr)] string path, [MarshalAs(UnmanagedType.LPStr)] string? password);
 
 	[DllImport("pdfium")]
+	internal static extern ulong FPDF_LYEstimatePageBytes(nint page);
+
+	[DllImport("pdfium")]
+	internal static extern nint FPDF_LYLoadMappedDocument(Microsoft.Win32.SafeHandles.SafeFileHandle file,
+		int size, nint password);
+
+	[DllImport("pdfium")]
 	public static extern nint FPDF_LoadMemDocument(nint data, uint size, nint password);
 
 	[DllImport("pdfium")]
@@ -425,6 +432,9 @@ public static class PdfiumNative
 
 	[DllImport("pdfium")]
 	public static extern nint FPDF_GetSignatureObject(nint document, int index);
+
+	[DllImport("pdfium")]
+	internal static extern int FPDF_GetLypdfSignatureObjects(nint document, [Out] nint[] objects, int capacity);
 
 	[DllImport("pdfium")]
 	public static extern uint FPDFSignatureObj_GetContents(nint signature, [Out] byte[]? buffer, uint length);

@@ -1,0 +1,190 @@
+diff --git a/third_party/skia/src/core/SkDraw.cpp b/third_party/skia/src/core/SkDraw.cpp
+--- a/third_party/skia/src/core/SkDraw.cpp
++++ b/third_party/skia/src/core/SkDraw.cpp
+@@ -46,6 +46,7 @@
+ #include "src/core/SkMaskFilterBase.h"
+ #include "src/core/SkMatrixUtils.h"
+ #include "src/core/SkMipmap.h"
++#include "src/core/SkPathRawShapes.h"
+ #include "src/core/SkPathData.h"
+ #include "src/core/SkPathEffectBase.h"
+ #include "src/core/SkPathPriv.h"
+@@ -1254,6 +1255,17 @@
+         return;
+     }
+ 
++    // CPU bitmap only. A solid SrcOver blitter has no per-shape bounds,
++    // shader or filter state. Keep the lifetime within this draw call.
++    const bool solid = !device && paint.isAntiAlias() && paint.getAlpha() == 255 &&
++                       !paint.getPathEffect() && !paint.getMaskFilter() &&
++                       !paint.getShader() && !paint.getColorFilter() &&
++                       !paint.getImageFilter() && !paint.isDither() &&
++                       paint.asBlendMode() == SkBlendMode::kSrcOver &&
++                       !fRC->clipShader() && fBlitterChooser == SkBlitter::Choose &&
++                       fDst.colorType() == kN32_SkColorType && !fDst.colorSpace() &&
++                       fCTM->rectStaysRect() && fCTM->isFinite();
++
+     switch (mode) {
+         case SkCanvas::kPoints_PointMode: {
+             // temporarily mark the paint as filling.
+@@ -1269,6 +1281,38 @@
+                         SkRect r = SkRect::MakeLTRB(pt.fX - radius, pt.fY - radius,
+                                                     pt.fX + radius, pt.fY + radius);
+                         device->drawOval(r, newPaint);
++                    }
++                } else if (solid && radius > 0 && SkIsFinite(radius)) {
++                    // Same geometry as SkPath::Circle and the rect-preserving
++                    // branch of SkPathData::MakeTransform, in fixed local storage.
++                    const SkPathRawShapes::Oval circle(
++                            SkRect::MakeLTRB(-radius, -radius, radius, radius));
++                    SkAutoBlitterChoose blit(*this, nullptr, newPaint, SkRect::MakeEmpty());
++                    for (const auto& pt : points) {
++                        SkMatrix preMatrix = SkMatrix::Translate(pt.fX, pt.fY);
++                        SkMatrix matrix = *fCTM;
++                        matrix.preConcat(preMatrix);
++                        if (!matrix.rectStaysRect() || !matrix.isFinite()) {
++                            this->drawPath(SkPath::Circle(0, 0, radius), newPaint, &preMatrix);
++                            continue;
++                        }
++                        SkPathRaw raw = circle;
++                        SkPoint local[9];
++                        if (!matrix.isIdentity()) {
++                            raw.fBounds = matrix.mapRect(circle.bounds()).makeSorted();
++                            if (!raw.fBounds.isFinite()) {
++                                continue;
++                            }
++                            matrix.mapPoints(local, circle.points());
++                            raw.fPoints = local;
++                            raw.fConvexity = SkPathPriv::TransformConvexity(
++                                    matrix, circle.points(), circle.convexity());
++                            if (raw.fConvexity == SkPathConvexity::kUnknown) {
++                                raw.fConvexity = SkPathPriv::ComputeConvexity(
++                                        local, raw.verbs(), raw.conics());
++                            }
++                        }
++                        this->drawDevPath(raw, newPaint, SkDrawCoverage::kNo, blit.get(), true);
+                     }
+                 } else {
+                     SkPath path = SkPath::Circle(0, 0, radius);
+@@ -1297,6 +1341,29 @@
+             break;
+         }
+         case SkCanvas::kLines_PointMode:
++            // Exactly the existing single-line hairline conversion, mapping
++            // one pair at a time. Preserve the cap and clip in drawDevPath.
++            if (solid && paint.getStrokeWidth() > 0 &&
++                paint.getStyle() == SkPaint::kStroke_Style) {
++                auto thin = modifyPaintForHairlines(paint, *fCTM);
++                if (thin && thin->getStrokeWidth() == 0) {
++                    SkAutoBlitterChoose blit(*this, nullptr, *thin, SkRect::MakeEmpty());
++                    static constexpr SkPathVerb verbs[] = {SkPathVerb::kMove, SkPathVerb::kLine};
++                    for (size_t i = 0; i < points.size(); i += 2) {
++                        SkPoint line[2] = {points[i], points[i + 1]};
++                        fCTM->mapPoints(line);
++                        if (const auto bounds = SkRect::Bounds(line)) {
++                            const SkPathRaw raw = {
++                                line, verbs, {}, *bounds, SkPathFillType::kWinding,
++                                SkPathPriv::ComputeConvexity(line, verbs, {}),
++                                SkPath::kLine_SegmentMask,
++                            };
++                            this->drawDevPath(raw, *thin, SkDrawCoverage::kNo, blit.get(), false);
++                        }
++                    }
++                    break;
++                }
++            }
+             if (2 == points.size() && paint.getPathEffect()) {
+                 // most likely a dashed line - see if it is one of the ones
+                 // we can accelerate
+diff --git a/core/fxge/skia/fx_skia_device.cpp b/core/fxge/skia/fx_skia_device.cpp
+--- a/core/fxge/skia/fx_skia_device.cpp
++++ b/core/fxge/skia/fx_skia_device.cpp
+@@ -768,12 +768,22 @@
+                                       SkPoint a,
+                                       SkPoint b) {
+   auto* scope = g_cad_scope;
+-  // Indexed zoom and pan already cache these individual line commands.
+-  if (!scope || scope->commands_ || !bitmap || scope->target_ != bitmap ||
++  if (!scope || !bitmap || scope->target_ != bitmap ||
+       !(paint.getStrokeWidth() > 0) || paint.getPathEffect() ||
+       bitmap->GetWidth() > 8191 || bitmap->GetHeight() > 8191 ||
+       !canvas->isClipRect()) {
+     return false;
++  }
++  // Indexed views keep their individual paths for wide strokes. For
++  // simple thin strokes, let the CPU rasterizer reuse a single blitter
++  // within this batch. Skia still decides actual coverage and clipping.
++  if (scope->commands_) {
++    const auto matrix = canvas->getTotalMatrix();
++    if (!matrix.isScaleTranslate() ||
++        !(std::abs(matrix.getScaleX()) * paint.getStrokeWidth() <= 1.0f) ||
++        !(std::abs(matrix.getScaleY()) * paint.getStrokeWidth() <= 1.0f)) {
++      return false;
++    }
+   }
+   if (!scope->lines_ || scope->dot_canvas_ != canvas ||
+       scope->dot_paint_ != &paint) {
+diff --git a/core/fpdfapi/page/cpdf_pageobjectrangeindex.cpp b/core/fpdfapi/page/cpdf_pageobjectrangeindex.cpp
+--- a/core/fpdfapi/page/cpdf_pageobjectrangeindex.cpp
++++ b/core/fpdfapi/page/cpdf_pageobjectrangeindex.cpp
+@@ -168,7 +168,12 @@
+   if (!Intersects(node.bounds, clip)) {
+     return true;
+   }
+-  if (node.left != kNoChild) {
++  // Each node is one contiguous interval in painting order. If its union
++  // is wholly inside the query, its leaves would form exactly this range.
++  // The renderer still checks the actual object bounds and active state.
++  if (node.left != kNoChild &&
++      !(clip.left <= node.bounds.left && node.bounds.right <= clip.right &&
++        clip.bottom <= node.bounds.bottom && node.bounds.top <= clip.top)) {
+     return QueryNode(node.left, clip, ranges, stats) &&
+            QueryNode(node.right, clip, ranges, stats);
+   }
+diff --git a/core/fpdfapi/render/cpdf_progressiverenderer.cpp b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+--- a/core/fpdfapi/render/cpdf_progressiverenderer.cpp
++++ b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+@@ -96,10 +96,13 @@
+     int nObjsToGo = kStepLimit;
+     bool is_mask = false;
+     CPDF_RenderStatus::PathVisibility path_visibility;
++    // Initialize once per slice, including after a pause. Range skips and
++    // individual strokes use the same page ordinal for command lookup.
++    size_t offset = index_enabled_
++                        ? iter - current_layer_->GetObjectHolder()->begin()
++                        : 0;
+     while (iter != iterEnd) {
+       if (index_enabled_) {
+-        const size_t offset =
+-            iter - current_layer_->GetObjectHolder()->begin();
+         while (index_range_cursor_ < index_ranges_.size() &&
+                index_ranges_[index_range_cursor_].end <= offset) {
+           ++index_range_cursor_;
+@@ -108,8 +111,8 @@
+           break;
+         }
+         if (offset < index_ranges_[index_range_cursor_].begin) {
+-          iter = current_layer_->GetObjectHolder()->begin() +
+-                 index_ranges_[index_range_cursor_].begin;
++          offset = index_ranges_[index_range_cursor_].begin;
++          iter = current_layer_->GetObjectHolder()->begin() + offset;
+         }
+       }
+       if (partial_page) {
+@@ -136,7 +139,7 @@
+           ++index_stats_->rendered_objects;
+ #if defined(PDF_USE_SKIA)
+           if (index_enabled_) {
+-            commands.Select(iter - current_layer_->GetObjectHolder()->begin());
++            commands.Select(offset);
+           }
+ #endif
+         }
+@@ -183,6 +186,7 @@
+         nObjsToGo = kStepLimit;
+       }
+       ++iter;
++      ++offset;
+       if (is_mask && iter != iterEnd) {
+         return;
+       }

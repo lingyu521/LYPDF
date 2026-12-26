@@ -1,0 +1,824 @@
+diff --git a/core/fxge/skia/fx_skia_device.h b/core/fxge/skia/fx_skia_device.h
+--- a/core/fxge/skia/fx_skia_device.h
++++ b/core/fxge/skia/fx_skia_device.h
+@@ -47,14 +47,21 @@
+                        SkCanvas* canvas,
+                        const SkPaint& paint,
+                        SkPoint point);
++  static bool QueueLine(const CFX_DIBitmap* bitmap,
++                        SkCanvas* canvas,
++                        const SkPaint& paint,
++                        SkPoint a,
++                        SkPoint b);
+   static void FlushDots();
++  static bool AppendMatchingSegment(const CFX_Path& path);
+ 
+  private:
+   const CFX_DIBitmap* const target_;
+   CFX_CadCommands* const commands_;
+   CFX_ScopedCadCommands* const previous_;
+   size_t ordinal_ = 0;
+-  // Only consecutive drawPoint calls on the same bitmap and paint.
++  // Mutually exclusive batches of dots or independent pairs of endpoints.
++  bool lines_ = false;
+   std::array<SkPoint, 64> dots_;
+   size_t dot_count_ = 0;
+   SkCanvas* dot_canvas_ = nullptr;
+diff --git a/core/fxge/skia/fx_skia_device.cpp b/core/fxge/skia/fx_skia_device.cpp
+--- a/core/fxge/skia/fx_skia_device.cpp
++++ b/core/fxge/skia/fx_skia_device.cpp
+@@ -744,12 +744,74 @@
+       paint.getStrokeCap() != SkPaint::kRound_Cap) {
+     return false;
+   }
+-  if (scope->dot_canvas_ != canvas || scope->dot_paint_ != &paint) {
++  if (scope->lines_ || scope->dot_canvas_ != canvas ||
++      scope->dot_paint_ != &paint) {
+     FlushDots();
++    scope->lines_ = false;
+     scope->dot_canvas_ = canvas;
+     scope->dot_paint_ = &paint;
+   }
+   scope->dots_[scope->dot_count_++] = point;
++  if (scope->dot_count_ == scope->dots_.size()) {
++    FlushDots();
++  }
++  return true;
++}
++
++// In this CPU Skia version, drawDevicePoints(kLines) with a positive
++// stroke width and no effect draws a separate SkPath::Line for each pair.
++// No contour joins, cap changes or sorting. Keep tiled surfaces and
++// non-rectangular clips on the individually culled path.
++bool CFX_ScopedCadCommands::QueueLine(const CFX_DIBitmap* bitmap,
++                                      SkCanvas* canvas,
++                                      const SkPaint& paint,
++                                      SkPoint a,
++                                      SkPoint b) {
++  auto* scope = g_cad_scope;
++  // Indexed zoom and pan already cache these individual line commands.
++  if (!scope || scope->commands_ || !bitmap || scope->target_ != bitmap ||
++      !(paint.getStrokeWidth() > 0) || paint.getPathEffect() ||
++      bitmap->GetWidth() > 8191 || bitmap->GetHeight() > 8191 ||
++      !canvas->isClipRect()) {
++    return false;
++  }
++  if (!scope->lines_ || scope->dot_canvas_ != canvas ||
++      scope->dot_paint_ != &paint) {
++    FlushDots();
++    scope->lines_ = true;
++    scope->dot_canvas_ = canvas;
++    scope->dot_paint_ = &paint;
++  }
++  scope->dots_[scope->dot_count_++] = a;
++  scope->dots_[scope->dot_count_++] = b;
++  if (scope->dot_count_ == scope->dots_.size()) {
++    FlushDots();
++  }
++  return true;
++}
++
++// The caller has verified the exact stroke, transform, clip and render
++// options of the previous object. Only extend a live batch of its kind.
++bool CFX_ScopedCadCommands::AppendMatchingSegment(const CFX_Path& path) {
++  auto* scope = g_cad_scope;
++  if (!scope || !scope->dot_count_) {
++    return false;
++  }
++  const auto& points = path.GetPoints();
++  using Type = CFX_Path::Point::Type;
++  if (points.size() != 2 || !points[0].IsTypeAndOpen(Type::kMove) ||
++      !points[1].IsTypeAndOpen(Type::kLine)) {
++    return false;
++  }
++  SkPoint a = SkPoint::Make(points[0].point_.x, points[0].point_.y);
++  SkPoint b = SkPoint::Make(points[1].point_.x, points[1].point_.y);
++  if (!a.isFinite() || !b.isFinite() || scope->lines_ != (a != b)) {
++    return false;
++  }
++  scope->dots_[scope->dot_count_++] = a;
++  if (scope->lines_) {
++    scope->dots_[scope->dot_count_++] = b;
++  }
+   if (scope->dot_count_ == scope->dots_.size()) {
+     FlushDots();
+   }
+@@ -764,7 +826,8 @@
+   const size_t count = std::exchange(scope->dot_count_, 0);
+   auto* canvas = std::exchange(scope->dot_canvas_, nullptr);
+   const auto* paint = std::exchange(scope->dot_paint_, nullptr);
+-  canvas->drawPoints(SkCanvas::kPoints_PointMode,
++  canvas->drawPoints(scope->lines_ ? SkCanvas::kLines_PointMode
++                                  : SkCanvas::kPoints_PointMode,
+                      SkSpan<const SkPoint>(scope->dots_.data(), count), *paint);
+ }
+ 
+@@ -862,6 +925,11 @@
+         CFX_ScopedCadCommands::FlushDots();
+         canvas->drawPoint(xy[0], paint);
+       }
++      return true;
++    }
++    if (points.size() == 2 && CFX_ScopedCadCommands::QueueLine(
++                                  driver->bitmap_.Get(), canvas, paint, xy[0],
++                                  xy[1])) {
+       return true;
+     }
+     CFX_ScopedCadCommands::FlushDots();
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -38,6 +38,7 @@
+ #include "core/fpdfapi/parser/cpdf_stream.h"
+ #include "core/fpdfapi/parser/fpdf_parser_utility.h"
+ #include "core/fxcrt/autonuller.h"
++#include "core/fxcrt/pauseindicator_iface.h"
+ #include "core/fxcrt/bytestring.h"
+ #include "core/fxcrt/check.h"
+ #include "core/fxcrt/check_op.h"
+@@ -124,6 +125,43 @@
+     return 0;
+   }
+   return i;
++}
++
++// A common CAD record uses four exact positive integers. Decode each
++// digit once without copying the first token to the general word buffer.
++// This is a bounded lookahead: no cursor movement on any incomplete match.
++size_t ReadIntegerSegment(pdfium::span<const uint8_t> bytes,
++                          std::array<float, 4>* xy) {
++  const auto data = bytes.first(std::min<size_t>(64, bytes.size()));
++  size_t i = 0;
++  auto skip = [&]() {
++    while (i < data.size() && PDFCharIsWhitespace(data[i])) {
++      ++i;
++    }
++  };
++  auto number = [&](float* dst) {
++    skip();
++    size_t begin = i;
++    uint32_t value = 0;
++    while (i < data.size() && data[i] >= '0' && data[i] <= '9') {
++      if (i - begin == 7) {
++        return false;
++      }
++      value = value * 10 + data[i++] - '0';
++    }
++    *dst = static_cast<float>(value);
++    return i > begin && i < data.size() && PDFCharIsWhitespace(data[i]);
++  };
++  auto op = [&](uint8_t code) {
++    skip();
++    return i + 1 < data.size() && data[i++] == code &&
++           PDFCharIsWhitespace(data[i]);
++  };
++  if (number(&(*xy)[0]) && number(&(*xy)[1]) && op('m') &&
++      number(&(*xy)[2]) && number(&(*xy)[3]) && op('l') && op('S')) {
++    return i;
++  }
++  return 0;
+ }
+ 
+ using OpCodes = std::map<uint32_t, void (CPDF_StreamContentParser::*)()>;
+@@ -1642,7 +1680,7 @@
+ void CPDF_StreamContentParser::AddPathObject(
+     CFX_FillRenderOptions::FillType fill_type,
+     RenderType render_type) {
+-  std::vector<CFX_Path::Point> path_points;
++  CFX_Path::Points path_points;
+   path_points.swap(path_points_);
+   CFX_FillRenderOptions::FillType path_clip_type = path_clip_type_;
+   path_clip_type_ = CFX_FillRenderOptions::FillType::kNoFill;
+@@ -1680,31 +1718,30 @@
+     path_points.pop_back();
+   }
+ 
+-  // Preserve the parsed point sequence and flags, and append the entire path
+-  // in one copy instead of allocating a temporary CFX_Path for every point.
+-  CFX_Path parsed_path;
+-  parsed_path.GetPoints() = std::move(path_points);
+-  CPDF_Path path;
+-  path.Append(parsed_path, nullptr);
+-  // Append owns a copy. Keep only the small, empty parser scratch buffer.
+-  if (parsed_path.GetPoints().capacity() <= 32) {
+-    parsed_path.GetPoints().clear();
+-    path_points_.swap(parsed_path.GetPoints());
+-  }
+-
+   CFX_Matrix matrix =
+       cur_states_->current_transformation_matrix() * mt_content_to_user_;
+   bool bStroke = render_type == RenderType::kStroke;
++  CPDF_Path path;
+   if (bStroke || fill_type != CFX_FillRenderOptions::FillType::kNoFill) {
+     auto pPathObj = std::make_unique<CPDF_PathObject>(GetCurrentStreamIndex());
+     pPathObj->set_stroke(bStroke);
+     pPathObj->set_filltype(fill_type);
+-    pPathObj->path() = path;
++    pPathObj->path().AssignParsedPoints(path_points);
++    if (path_clip_type != CFX_FillRenderOptions::FillType::kNoFill) {
++      path = pPathObj->path();
++    }
+     SetGraphicStates(pPathObj.get(), true, false, true);
+     pPathObj->SetPathMatrix(matrix);
+-    pPathObj->SetStreamSpan(pending_object_start_, GetMergedPos());
+-    pending_object_start_ = GetMergedPos();
++    const uint32_t end = GetMergedPos();
++    pPathObj->SetStreamSpan(pending_object_start_, end);
++    pending_object_start_ = end;
+     object_holder_->AppendPageObject(std::move(pPathObj));
++  } else if (path_clip_type != CFX_FillRenderOptions::FillType::kNoFill) {
++    path.AssignParsedPoints(path_points);
++  }
++  if (path_points.capacity() <= 32) {
++    path_points.clear();
++    path_points_.swap(path_points);
+   }
+   if (path_clip_type != CFX_FillRenderOptions::FillType::kNoFill) {
+     if (!matrix.IsIdentity()) {
+@@ -1719,7 +1756,8 @@
+     pdfium::span<const uint8_t> pData,
+     uint32_t start_offset,
+     uint32_t max_cost,
+-    const std::vector<uint32_t>& stream_start_offsets) {
++    const std::vector<uint32_t>& stream_start_offsets,
++    PauseIndicatorIface* abort) {
+   DCHECK_LT(start_offset, pData.size());
+ 
+   // Parsing will be done from within |pDataStart|.
+@@ -1736,6 +1774,9 @@
+                                    pDataStart.data());
+ 
+   uint32_t init_obj_count = object_holder_->GetPageObjectCount();
++  AutoNuller<UnownedPtr<PauseIndicatorIface>> clear_abort(&abort_);
++  abort_ = abort;
++  uint32_t tokens = 0;
+   AutoNuller<std::unique_ptr<CPDF_StreamParser>> auto_clearer(&syntax_);
+   syntax_ = std::make_unique<CPDF_StreamParser>(pDataStart,
+                                                 document_->GetByteStringPool());
+@@ -1752,8 +1793,25 @@
+ 
+   while (true) {
+     uint32_t cost = object_holder_->GetPageObjectCount() - init_obj_count;
++    if (abort && (++tokens & 4095) == 0 && abort->NeedToPauseNow()) {
++      aborted_ = true;
++      break;
++    }
+     if (max_cost && cost >= max_cost) {
+       break;
++    }
++    if (!param_count_ && path_points_.empty() &&
++        (phase == Prefix::kOff || phase == Prefix::kInBlock)) {
++      const auto offset = syntax_->GetPos();
++      std::array<float, 4> xy;
++      if (size_t length =
++              ReadIntegerSegment(pDataStart.subspan(offset), &xy)) {
++        AddPathPoint({xy[0], xy[1]}, CFX_Path::Point::Type::kMove);
++        AddPathPoint({xy[2], xy[3]}, CFX_Path::Point::Type::kLine);
++        syntax_->SetPos(offset + pdfium::checked_cast<uint32_t>(length));
++        Handle_StrokePath();
++        continue;
++      }
+     }
+     using Element = CPDF_StreamParser::ElementType;
+     const Element token = syntax_->ParseNextElement();
+@@ -1786,6 +1844,33 @@
+             phase = Prefix::kReading;
+           }
+         } else if (op == "Q") {
++          // Q followed immediately by q with the very same numeric style
++          // would pop the parent just to allocate and copy it again. Keep
++          // its original stack slot. Both stream CTMs and source offsets
++          // still follow the ordinary Q, q, cm sequence.
++          if (phase == Prefix::kInBlock && !state_stack_.empty() &&
++              !param_count_) {
++            const auto rest = pDataStart.subspan(syntax_->GetPos());
++            size_t q = 0;
++            while (q < rest.size() && q < 16 && PDFCharIsWhitespace(rest[q])) {
++              ++q;
++            }
++            const size_t end = q + 1 + prefix.size();
++            if (q && end < rest.size() && rest[q] == 'q' &&
++                PDFCharIsWhitespace(rest[end]) &&
++                rest.subspan(q + 1, prefix.size()) == prefix) {
++              all_ctms_[GetCurrentStreamIndex()] =
++                  state_stack_.back()->current_transformation_matrix();
++              pending_object_start_ =
++                  GetMergedPos() + pdfium::checked_cast<uint32_t>(q + 1);
++              syntax_->SetPos(syntax_->GetPos() +
++                              pdfium::checked_cast<uint32_t>(end));
++              *cur_states_ = *style;
++              all_ctms_[GetCurrentStreamIndex()] =
++                  cur_states_->current_transformation_matrix();
++              break;
++            }
++          }
+           Handle_RestoreGraphState();
+           phase = phase == Prefix::kInBlock ? Prefix::kRestored : Prefix::kOff;
+         } else if (phase == Prefix::kReading && op == "cm" &&
+@@ -1813,6 +1898,9 @@
+           // Avoid a map lookup for the common short stroked paths.
+           if (op == "m") {
+             Handle_MoveTo();
++            if (aborted_) {
++              return syntax_->GetPos();
++            }
+           } else if (op == "S") {
+             Handle_StrokePath();
+           } else {
+@@ -1856,7 +1944,14 @@
+   std::array<float, 6> params = {};
+   int nParams = 0;
+   int last_pos = syntax_->GetPos();
++  uint32_t path_tokens = 0;
+   while (true) {
++    // A single polyline can span millions of tokens without producing
++    // one page object. Only an unpublished, discardable page can abort.
++    if (abort_ && (++path_tokens & 4095) == 0 && abort_->NeedToPauseNow()) {
++      aborted_ = true;
++      return;
++    }
+     CPDF_StreamParser::ElementType type = syntax_->ParseNextElement();
+     bool bProcessed = true;
+     switch (type) {
+diff --git a/core/fpdfapi/page/cpdf_path.cpp b/core/fpdfapi/page/cpdf_path.cpp
+--- a/core/fpdfapi/page/cpdf_path.cpp
++++ b/core/fpdfapi/page/cpdf_path.cpp
+@@ -12,7 +12,7 @@
+ 
+ CPDF_Path::~CPDF_Path() = default;
+ 
+-const std::vector<CFX_Path::Point>& CPDF_Path::GetPoints() const {
++const CFX_Path::Points& CPDF_Path::GetPoints() const {
+   return ref_.GetObject()->GetPoints();
+ }
+ 
+@@ -45,6 +45,22 @@
+   ref_.GetPrivateCopy()->Append(path, pMatrix);
+ }
+ 
++void CPDF_Path::AssignParsedPoints(CFX_Path::Points& points) {
++  auto& out = ref_.GetPrivateCopy()->GetPoints();
++  // A long, tightly packed path already has the required backing store.
++  // Never retain spare capacity in page objects or unbounded parse scratch.
++  if (points.size() > 32 && points.capacity() == points.size()) {
++    out.swap(points);
++  } else {
++    out.assign(points.begin(), points.end());
++    if (points.capacity() > 32) {
++      CFX_Path::Points().swap(points);
++    } else {
++      points.clear();
++    }
++  }
++}
++
+ void CPDF_Path::AppendFloatRect(const CFX_FloatRect& rect) {
+   ref_.GetPrivateCopy()->AppendFloatRect(rect);
+ }
+diff --git a/core/fxge/cfx_path.cpp b/core/fxge/cfx_path.cpp
+--- a/core/fxge/cfx_path.cpp
++++ b/core/fxge/cfx_path.cpp
+@@ -17,7 +17,7 @@
+ 
+ namespace {
+ 
+-bool IsRectPreTransform(const std::vector<CFX_Path::Point>& points) {
++bool IsRectPreTransform(const CFX_Path::Points& points) {
+   if (points.size() != 5 && points.size() != 4) {
+     return false;
+   }
+@@ -43,7 +43,7 @@
+   return p1.x != p2.x && p1.y != p2.y;
+ }
+ 
+-bool IsRectImpl(const std::vector<CFX_Path::Point>& points) {
++bool IsRectImpl(const CFX_Path::Points& points) {
+   if (!IsRectPreTransform(points)) {
+     return false;
+   }
+@@ -67,19 +67,19 @@
+   return rect;
+ }
+ 
+-bool PathPointsNeedNormalization(const std::vector<CFX_Path::Point>& points) {
++bool PathPointsNeedNormalization(const CFX_Path::Points& points) {
+   return points.size() > 5;
+ }
+ 
+-std::vector<CFX_Path::Point> GetNormalizedPoints(
+-    const std::vector<CFX_Path::Point>& points) {
++CFX_Path::Points GetNormalizedPoints(
++    const CFX_Path::Points& points) {
+   DCHECK(PathPointsNeedNormalization(points));
+ 
+   if (points[0].point_ != points.back().point_) {
+     return {};
+   }
+ 
+-  std::vector<CFX_Path::Point> normalized;
++  CFX_Path::Points normalized;
+   normalized.reserve(6);
+   normalized.push_back(points[0]);
+   for (auto it = points.begin() + 1; it != points.end(); ++it) {
+@@ -268,10 +268,6 @@
+ CFX_Path::Point::Point(const CFX_PointF& point, Type type, bool close)
+     : point_(point), type_(type), close_figure_(close) {}
+ 
+-CFX_Path::Point::Point(const Point& other) = default;
+-
+-CFX_Path::Point::~Point() = default;
+-
+ CFX_Path::CFX_Path() = default;
+ 
+ CFX_Path::CFX_Path(const CFX_Path& src) = default;
+@@ -356,6 +352,12 @@
+ CFX_FloatRect CFX_Path::GetBoundingBoxForStrokePath(float line_width,
+                                                     float miter_limit) const {
+   CFX_FloatRect rect(100000.0f, 100000.0f, -100000.0f, -100000.0f);
++  if (points_.size() == 2 && points_[0].IsTypeAndOpen(Point::Type::kMove) &&
++      points_[1].IsTypeAndOpen(Point::Type::kLine)) {
++    UpdateLineEndPoints(&rect, points_[1].point_, points_[0].point_, line_width);
++    UpdateLineEndPoints(&rect, points_[0].point_, points_[1].point_, line_width);
++    return rect;
++  }
+   size_t iPoint = 0;
+   float half_width = line_width;
+   size_t iStartPoint = 0;
+@@ -428,11 +430,11 @@
+ 
+ std::optional<CFX_FloatRect> CFX_Path::GetRect(const CFX_Matrix* matrix) const {
+   bool do_normalize = PathPointsNeedNormalization(points_);
+-  std::vector<Point> normalized;
++  Points normalized;
+   if (do_normalize) {
+     normalized = GetNormalizedPoints(points_);
+   }
+-  const std::vector<Point>& path_points = do_normalize ? normalized : points_;
++  const Points& path_points = do_normalize ? normalized : points_;
+ 
+   if (!matrix) {
+     if (!IsRectImpl(path_points)) {
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.cpp b/core/fpdfapi/render/cpdf_renderstatus.cpp
+--- a/core/fpdfapi/render/cpdf_renderstatus.cpp
++++ b/core/fpdfapi/render/cpdf_renderstatus.cpp
+@@ -316,15 +316,34 @@
+         !stroke->IsPattern()) {
+       const FX_COLORREF ref = color.GetStrokeColorRef();
+       if (ref != 0xFFFFFFFF) {
++        // One render slice uses a single layer-to-device matrix. Do not
++        // bypass object visibility, clip, transparency or stroke checks.
++        if (run && run->graph == graph && run->color == ref &&
++            run->ctm == line->matrix() &&
++            run->adjust == general.GetStrokeAdjust() &&
++            CFX_ScopedCadCommands::AppendMatchingSegment(
++                *line->path().GetObject())) {
++          return false;
++        }
++        if (run) {
++          run->graph = nullptr;
++        }
+         const CFX_Matrix matrix = line->matrix() * mtObj2Device;
+-        if (IsAvailableMatrix(matrix) &&
+-            !device_->DrawPath(
++        if (!IsAvailableMatrix(matrix)) {
++          return false;
++        }
++        if (!device_->DrawPath(
+                 *line->path().GetObject(), &matrix, graph, 0,
+                 AlphaAndColorRefToArgb(255, ref),
+                 GetFillOptionsForDrawPathWithBlend(options_.GetOptions(), line,
+                                                    line->filltype(), true,
+                                                    false))) {
+           DrawObjWithBackground(line, mtObj2Device);
++        } else if (run) {
++          run->graph = graph;
++          run->color = ref;
++          run->ctm = line->matrix();
++          run->adjust = general.GetStrokeAdjust();
+         }
+         return false;
+       }
+@@ -332,6 +351,9 @@
+   }
+   // Generic drawing may read back the current target or invoke callbacks.
+   CFX_ScopedCadCommands::FlushDots();
++  if (run) {
++    run->graph = nullptr;
++  }
+ #endif
+   if (run) {
+     run->mark = nullptr;
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.h b/core/fpdfapi/render/cpdf_renderstatus.h
+--- a/core/fpdfapi/render/cpdf_renderstatus.h
++++ b/core/fpdfapi/render/cpdf_renderstatus.h
+@@ -81,6 +81,12 @@
+   struct PathVisibility {
+     const CPDF_ContentMarkItem* mark = nullptr;
+     bool visible = false;
++#if defined(PDF_USE_SKIA)
++    const CFX_GraphStateData* graph = nullptr;
++    FX_COLORREF color = 0;
++    CFX_Matrix ctm;
++    bool adjust = false;
++#endif
+   };
+   bool ContinueSingleObject(CPDF_PageObject* pObj,
+                             const CFX_Matrix& mtObj2Device,
+diff --git a/fpdfsdk/fpdf_view.cpp b/fpdfsdk/fpdf_view.cpp
+--- a/fpdfsdk/fpdf_view.cpp
++++ b/fpdfsdk/fpdf_view.cpp
+@@ -16,6 +16,7 @@
+ #include "constants/catalog.h"
+ #include "core/fpdfapi/page/cpdf_docpagedata.h"
+ #include "core/fpdfapi/page/cpdf_occontext.h"
++#include "core/fpdfapi/page/cpdf_contentparser.h"
+ #include "core/fpdfapi/page/cpdf_page.h"
+ #include "core/fpdfapi/page/cpdf_pageimagecache.h"
+ #include "core/fpdfapi/page/cpdf_pageobjectrangeindex.h"
+@@ -532,8 +533,16 @@
+   return pExtension ? pExtension->GetPageCount() : doc->GetPageCount();
+ }
+ 
+-FPDF_EXPORT FPDF_PAGE FPDF_CALLCONV FPDF_LoadPage(FPDF_DOCUMENT document,
+-                                                  int page_index) {
++// Reader-only synchronous cancellation. A cancelled parse is discarded
++// here on its owning thread and never becomes a borrowed page handle.
++extern "C" FPDF_EXPORT FPDF_PAGE FPDF_CALLCONV
++FPDF_LYLoadPageCancelable(FPDF_DOCUMENT document,
++                          int page_index,
++                          IFSDK_PAUSE* pause) {
++  if (pause && (pause->version != 1 || !pause->NeedToPauseNow ||
++                pause->NeedToPauseNow(pause))) {
++    return nullptr;
++  }
+   auto* doc = CPDFDocumentFromFPDFDocument(document);
+   if (!doc) {
+     return nullptr;
+@@ -557,9 +566,29 @@
+ 
+   auto pPage = pdfium::MakeRetain<CPDF_Page>(doc, std::move(dict));
+   pPage->AddPageImageCache();
+-  pPage->ParseContent();
++  if (!pause) {
++    pPage->ParseContent();
++  } else {
++    CPDFSDK_PauseAdapter check(pause);
++    if (check.NeedToPauseNow()) {
++      return nullptr;
++    }
++    auto parser = std::make_unique<CPDF_ContentParser>(pPage.Get());
++    parser->DiscardOnPause();
++    pPage->StartParse(std::move(parser));
++    pPage->ContinueParse(&check);
++    if (pPage->GetParseState() != CPDF_PageObjectHolder::ParseState::kParsed ||
++        check.NeedToPauseNow()) {
++      return nullptr;
++    }
++  }
+ 
+   return FPDFPageFromIPDFPage(pPage.Leak());
++}
++
++FPDF_EXPORT FPDF_PAGE FPDF_CALLCONV FPDF_LoadPage(FPDF_DOCUMENT document,
++                                                  int page_index) {
++  return FPDF_LYLoadPageCancelable(document, page_index, nullptr);
+ }
+ 
+ FPDF_EXPORT float FPDF_CALLCONV FPDF_GetPageWidthF(FPDF_PAGE page) {
+diff --git a/core/fpdfapi/page/cpdf_path.h b/core/fpdfapi/page/cpdf_path.h
+--- a/core/fpdfapi/page/cpdf_path.h
++++ b/core/fpdfapi/page/cpdf_path.h
+@@ -21,7 +21,7 @@
+   void Emplace() { ref_.Emplace(); }
+   bool HasRef() const { return !!ref_; }
+ 
+-  const std::vector<CFX_Path::Point>& GetPoints() const;
++  const CFX_Path::Points& GetPoints() const;
+   void ClosePath();
+ 
+   CFX_PointF GetPoint(int index) const;
+@@ -33,6 +33,7 @@
+   void Transform(const CFX_Matrix& matrix);
+ 
+   void Append(const CFX_Path& path, const CFX_Matrix* pMatrix);
++  void AssignParsedPoints(CFX_Path::Points& points);
+   void AppendFloatRect(const CFX_FloatRect& rect);
+   void AppendRect(float left, float bottom, float right, float top);
+   void AppendPoint(const CFX_PointF& point, CFX_Path::Point::Type type);
+diff --git a/core/fxge/cfx_path.h b/core/fxge/cfx_path.h
+--- a/core/fxge/cfx_path.h
++++ b/core/fxge/cfx_path.h
+@@ -14,6 +14,7 @@
+ 
+ #include "core/fxcrt/fx_coordinates.h"
+ #include "core/fxcrt/retain_ptr.h"
++#include "third_party/abseil-cpp/absl/container/inlined_vector.h"
+ 
+ class CFX_Path {
+  public:
+@@ -23,8 +24,8 @@
+ 
+     Point();
+     Point(const CFX_PointF& point, Type type, bool close);
+-    Point(const Point& other);
+-    ~Point();
++    Point(const Point& other) = default;
++    ~Point() = default;
+ 
+     bool IsTypeAndOpen(Type type) const {
+       return type_ == type && !close_figure_;
+@@ -34,6 +35,10 @@
+     Type type_ = Type::kLine;
+     bool close_figure_ = false;
+   };
++
++  // Keep independent two-endpoint strokes in their owning path. Longer
++  // paths still grow normally and preserve all flags and float coordinates.
++  using Points = absl::InlinedVector<Point, 2>;
+ 
+   CFX_Path();
+   CFX_Path(const CFX_Path& src);
+@@ -47,8 +52,8 @@
+     return points_[index].close_figure_;
+   }
+   CFX_PointF GetPoint(size_t index) const { return points_[index].point_; }
+-  const std::vector<Point>& GetPoints() const { return points_; }
+-  std::vector<Point>& GetPoints() { return points_; }
++  const Points& GetPoints() const { return points_; }
++  Points& GetPoints() { return points_; }
+ 
+   CFX_FloatRect GetBoundingBox() const;
+   CFX_FloatRect GetBoundingBoxForStrokePath(float line_width,
+@@ -67,7 +72,7 @@
+   void ClosePath();
+ 
+  private:
+-  std::vector<Point> points_;
++  Points points_;
+ };
+ 
+ class CFX_RetainablePath final : public Retainable, public CFX_Path {
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.h b/core/fpdfapi/page/cpdf_streamcontentparser.h
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.h
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.h
+@@ -40,6 +40,7 @@
+ class CPDF_Stream;
+ class CPDF_StreamParser;
+ class CPDF_TextObject;
++class PauseIndicatorIface;
+ 
+ class CPDF_StreamContentParser {
+  public:
+@@ -60,7 +61,9 @@
+   uint32_t Parse(pdfium::span<const uint8_t> pData,
+                  uint32_t start_offset,
+                  uint32_t max_cost,
+-                 const std::vector<uint32_t>& stream_start_offsets);
++                 const std::vector<uint32_t>& stream_start_offsets,
++                 PauseIndicatorIface* abort = nullptr);
++  bool WasAborted() const { return aborted_; }
+   CPDF_PageObjectHolder* GetPageObjectHolder() const { return object_holder_; }
+   CPDF_AllStates* GetCurStates() const { return cur_states_.get(); }
+   bool IsColored() const { return colored_; }
+@@ -220,10 +223,12 @@
+   uint32_t param_start_pos_ = 0;
+   uint32_t param_count_ = 0;
+   std::unique_ptr<CPDF_StreamParser> syntax_;
++  UnownedPtr<PauseIndicatorIface> abort_;
++  bool aborted_ = false;
+   std::unique_ptr<CPDF_AllStates> cur_states_;
+   std::stack<std::unique_ptr<CPDF_ContentMarks>> content_marks_stack_;
+   std::vector<std::unique_ptr<CPDF_TextObject>> clip_text_list_;
+-  std::vector<CFX_Path::Point> path_points_;
++  CFX_Path::Points path_points_;
+   CFX_PointF path_start_;
+   CFX_PointF path_current_;
+   CFX_FillRenderOptions::FillType path_clip_type_ =
+diff --git a/fpdfsdk/fpdf_content_edit.cpp b/fpdfsdk/fpdf_content_edit.cpp
+--- a/fpdfsdk/fpdf_content_edit.cpp
++++ b/fpdfsdk/fpdf_content_edit.cpp
+@@ -477,7 +477,7 @@
+ 
+   // 注意：上述退化回退分支可能经 GetPrivateCopy 替换 path 内部存储，须在此
+   // 重新获取 points 引用。
+-  const std::vector<CFX_Path::Point>& src = path_obj->path().GetPoints();
++  const CFX_Path::Points& src = path_obj->path().GetPoints();
+   std::vector<CFX_PointF> kept;
+   CFX_PointF cur, sub_start;
+   bool has_cur = false;
+@@ -547,7 +547,7 @@
+ //   - 真实填充多边形：三角/多段填充（即使未 close_figure），闭合后有面积 → 按填充
+ //     语义打洞（保留选区外填充），否则会「实心填充一碰就消失」。
+ // 阈值 0.1（页面单位²）足够区分亚像素退化与真实可见填充。
+-static bool PathEnclosesArea(const std::vector<CFX_Path::Point>& pts) {
++static bool PathEnclosesArea(const CFX_Path::Points& pts) {
+   size_t sub_start = 0;
+   float total = 0.0f;
+   for (size_t i = 0; i < pts.size(); ++i) {
+@@ -564,7 +564,7 @@
+ }
+ 
+ // 取路径中 |面积| 最大的子路径（外环）的带符号面积，用于确定洞的缠绕方向。
+-static float LargestRingSignedArea(const std::vector<CFX_Path::Point>& pts) {
++static float LargestRingSignedArea(const CFX_Path::Points& pts) {
+   float best_abs = -1.0f;
+   float best_sa = 0.0f;
+   size_t sub_start = 0;
+@@ -758,7 +758,7 @@
+     path_obj->path().Transform(path_obj->matrix());
+     path_obj->SetPathMatrix(CFX_Matrix());
+   }
+-  const std::vector<CFX_Path::Point>& src = path_obj->path().GetPoints();
++  const CFX_Path::Points& src = path_obj->path().GetPoints();
+   if (src.empty()) {
+     return false;
+   }
+@@ -1012,7 +1012,7 @@
+   if (n < 3) {
+     return true;
+   }
+-  const std::vector<CFX_Path::Point>& src = path_obj->path().GetPoints();
++  const CFX_Path::Points& src = path_obj->path().GetPoints();
+   if (src.empty()) {
+     return true;
+   }
+@@ -1044,7 +1044,7 @@
+                                 CPDF_PathObject* path_obj, const FS_POINTF* pts,
+                                 int n) {
+   if (getenv("LY_ERASE_LOG")) {
+-    const std::vector<CFX_Path::Point>& _p = path_obj->path().GetPoints();
++    const CFX_Path::Points& _p = path_obj->path().GetPoints();
+     bool _bez = false;
+     for (const auto& _q : _p)
+       if (_q.type_ == CFX_Path::Point::Type::kBezier) _bez = true;
+@@ -1073,7 +1073,7 @@
+   }
+ 
+   // 含贝塞尔曲线则不做线段裁剪（建筑图纸中极少见）。
+-  const std::vector<CFX_Path::Point>& src = path_obj->path().GetPoints();
++  const CFX_Path::Points& src = path_obj->path().GetPoints();
+   for (const auto& p : src) {
+     if (p.type_ == CFX_Path::Point::Type::kBezier) {
+       return PathEraseResult::kNeutralize;
+diff --git a/core/fpdfapi/page/cpdf_contentparser.cpp b/core/fpdfapi/page/cpdf_contentparser.cpp
+--- a/core/fpdfapi/page/cpdf_contentparser.cpp
++++ b/core/fpdfapi/page/cpdf_contentparser.cpp
+@@ -142,7 +142,10 @@
+   }
+ 
+   while (current_stage_ == Stage::kParse) {
+-    current_stage_ = Parse();
++    current_stage_ = Parse(discard_on_pause_ ? pPause : nullptr);
++    if (discard_on_pause_ && parser_->WasAborted()) {
++      return true;
++    }
+     if (pPause && pPause->NeedToPauseNow()) {
+       return true;
+     }
+@@ -209,7 +212,7 @@
+   return Stage::kParse;
+ }
+ 
+-CPDF_ContentParser::Stage CPDF_ContentParser::Parse() {
++CPDF_ContentParser::Stage CPDF_ContentParser::Parse(PauseIndicatorIface* abort) {
+   if (!parser_) {
+     recursion_state_.parsed_set.clear();
+     parser_ = std::make_unique<CPDF_StreamContentParser>(
+@@ -229,7 +232,7 @@
+ 
+   static constexpr uint32_t kParseStepLimit = 100;
+   current_offset_ += parser_->Parse(GetData(), current_offset_, kParseStepLimit,
+-                                    stream_segment_offsets_);
++                                    stream_segment_offsets_, abort);
+   return Stage::kParse;
+ }
+ 
+diff --git a/core/fpdfapi/page/cpdf_contentparser.h b/core/fpdfapi/page/cpdf_contentparser.h
+--- a/core/fpdfapi/page/cpdf_contentparser.h
++++ b/core/fpdfapi/page/cpdf_contentparser.h
+@@ -45,6 +45,8 @@
+ 
+   // Returns whether to continue or not.
+   bool Continue(PauseIndicatorIface* pPause);
++  // Opt-in for private pages that are never resumed after interruption.
++  void DiscardOnPause() { discard_on_pause_ = true; }
+ 
+  private:
+   enum class Stage : uint8_t {
+@@ -57,7 +59,7 @@
+ 
+   Stage GetContent();
+   Stage PrepareContent();
+-  Stage Parse();
++  Stage Parse(PauseIndicatorIface* abort);
+   Stage CheckClip();
+ 
+   void HandlePageContentStream(const CPDF_Stream* pStream);
+@@ -70,6 +72,7 @@
+   pdfium::span<const uint8_t> GetData() const;
+ 
+   Stage current_stage_;
++  bool discard_on_pause_ = false;
+   UnownedPtr<CPDF_PageObjectHolder> const page_object_holder_;
+   UnownedPtr<CPDF_Type3Char> type3_char_;  // Only used when parsing forms.
+   RetainPtr<CPDF_StreamAcc> single_stream_;

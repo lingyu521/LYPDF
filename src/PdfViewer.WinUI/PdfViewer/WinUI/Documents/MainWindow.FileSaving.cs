@@ -133,7 +133,11 @@ public sealed partial class MainWindow
 				{
 					string? selected = PickNewPath();
 					if (selected == null)
+					{
+						if (!_saveRunning && !_pageEditInFlight && session.Doc == document)
+							await FlushCheckpointAsync(session);
 						return false;
+					}
 					target = Path.GetFullPath(selected);
 					if (session != _s || session.Doc != document || document.IsDisposed || _shutdownRequested)
 						return false;
@@ -206,6 +210,8 @@ public sealed partial class MainWindow
 				UiText.L("另存为 PDF"));
 	}
 
+	private static string HistoryFailureText() => UiText.L("未能备份历史版本。原件未替换，请检查本机空间、权限与历史容量，或另存新文件。");
+
 	private ContentDialog BuildSaveFailureDialog(SaveResult result, Exception failure, string target,
 		bool createNew, out bool retry, out bool localPicker)
 	{
@@ -214,12 +220,14 @@ public sealed partial class MainWindow
 		retry = !conflict && !uncertain;
 		var io = SaveIoErrors.Classify(failure);
 		bool unavailable = io is SaveIoFailure.Unavailable or SaveIoFailure.Interrupted;
-		localPicker = unavailable || uncertain;
+		localPicker = unavailable || uncertain || failure is AssemblyMergeDestination.HistoryWriteException;
 		bool occupied = createNew && failure is AssemblyMergeDestination.VersionConflictException;
 		StackPanel recoveryView = ReaderXaml.Load<StackPanel>(ReaderView.SaveRecovery, DialogTheme.ResolveTheme(RootGrid));
 		ReaderXaml.Element<TextBlock>(recoveryView, "TargetPath").Text = target;
 		ReaderXaml.Element<TextBlock>(recoveryView, "FailureExplanation").Text = failure switch
 		{
+			AssemblyMergeDestination.HistoryWriteException => HistoryFailureText(),
+			AssemblyMergeDestination.JournalWriteException => UiText.L("无法写入本机保存记录。原文件未替换，请检查本机空间与权限或另存副本。"),
 			AssemblyMergeDestination.UnconfirmedSaveException => UiText.L(failure.Message),
 			AssemblyMergeDestination.RecoveryException => UiText.L("原文件未能恢复到原路径，请先核对下方备份。当前编辑可另存到新文件。"),
 			_ when occupied => UiText.L("目标文件已存在，请选择新的 PDF 文件名。"),
@@ -236,6 +244,9 @@ public sealed partial class MainWindow
 			: unavailable ? UiText.L("检查连接后继续保存，或将副本另存到本机。重试时会重新核对原文件。")
 			: io == SaveIoFailure.NoSpace ? UiText.L("释放空间后继续保存，或另存到其他磁盘。")
 			: UiText.L("可另存到其他位置；也可解除只读或在其他软件中关闭文件后，点击“继续保存”。");
+		if (_book.Active is { } active && _recoverable.TryGetValue(active, out var tracking) && tracking.Failed)
+			ReaderXaml.Element<TextBlock>(recoveryView, "RecoveryActions").Text += Environment.NewLine +
+				UiText.L("无法更新本地恢复记录。请手动保存 PDF。");
 		TextBlock details = ReaderXaml.Element<TextBlock>(recoveryView, "FailureDetails");
 		details.Text = failure is AssemblyMergeDestination.UnconfirmedSaveException pending
 			? PendingSavePaths(pending)
@@ -305,6 +316,7 @@ public sealed partial class MainWindow
 		nint window = WindowNative.GetWindowHandle(this);
 		bool wasEnabled = SaveWindowIsEnabled(window);
 		Stopwatch elapsed = Stopwatch.StartNew();
+		var phases = new AssemblyMergeDestination.SavePhases();
 		TxtStatus.Text = UiText.L("正在保存 PDF…");
 		Task<ContentDialogResult>? showing = null;
 		bool progressCanClose = false;
@@ -343,6 +355,11 @@ public sealed partial class MainWindow
 					await showing;
 				}
 				SaveEnableWindow(window, enabled: false);
+				phases.Mark("setup");
+				await FlushCheckpointAsync(session, forSave: true);
+				phases.Mark("recovery");
+				if (session.Doc != doc || session != _book.Active || doc.IsDisposed || _shutdownRequested)
+					return default;
 				if (createNew)
 				{
 					if (!Path.GetExtension(target).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
@@ -362,6 +379,8 @@ public sealed partial class MainWindow
 				}
 				// Changed identity or length already proves a conflict. Reject it before
 				// building a large snapshot. The commit still checks identity and hash under lease.
+				if (!createNew && session.SaveNeedsReview)
+					throw new AssemblyMergeDestination.VersionConflictException();
 				if (!createNew && previousVersion?.Identity is { } expected &&
 					await Task.Run(() => AssemblyMergeDestination.ExistingIdentity(target, previousVersion.Length, forSave: true)) != expected)
 					throw new AssemblyMergeDestination.VersionConflictException();
@@ -383,7 +402,11 @@ public sealed partial class MainWindow
 						return default;
 
 					upgrades.Apply(session.AnnotsByPage.Values.SelectMany(page => page));
-					var prepared = await Task.Run(() => BuildEditableSnapshot(doc, session));
+					// Only an unmodified, reopened undo frame already has immutable bytes.
+					// Apply pending annotations/bookmarks to a separate native handle as usual.
+					phases.Mark("preflight");
+					var prepared = await Task.Run(() => BuildEditableSnapshot(doc, session,
+						useReaderBytes: doc.UsesMappedInput && doc.CanShareHistoryInput, phase: phases.Mark));
 					snapshot = prepared.Document;
 					if (doc.IsDisposed || session.Doc != doc || session != _book.Active)
 						return default;
@@ -398,7 +421,7 @@ public sealed partial class MainWindow
 						previous.Document.Dispose();
 					_stagedEdits[doc] = new StagedEdit(snapshot, new HashSet<string>(), null,
 						pendingBookmarks != null || session.Undo.ContainsCommand<LayerStateCommand>(), null, persistedBookmarks,
-						prepared.AnnotationState, ReuseSerializedBytes: prepared.Delta.Pages == 0 && pendingBookmarks == null);
+						prepared.AnnotationState, ReuseSerializedBytes: prepared.Delta.Pages == 0 && !prepared.WroteBookmarks);
 					Logger.Info($"[SAVE-ANNOTATIONS] added={prepared.Delta.Added} modified={prepared.Delta.Modified} removed={prepared.Delta.Removed} pages={prepared.Delta.Pages}");
 					snapshot = null; // The staged edit now owns this document.
 				}
@@ -409,7 +432,7 @@ public sealed partial class MainWindow
 				}
 
 				stage.Text = UiText.L("正在写入文件…");
-				result = await PersistDocumentAsync(UiText.L("保存"), doc, target, createNew);
+				result = await PersistDocumentAsync(UiText.L("保存"), doc, target, createNew, phases: phases);
 				if (result.Completed)
 					TxtStatus.Text = UiText.L("已保存 PDF（包含批注、书签和页面内容修改）");
 				return result;
@@ -442,9 +465,14 @@ public sealed partial class MainWindow
 			{
 				_saveProgressDialog = null;
 				_saveRunning = false;
+				if (!result.DiskPublished && _recoverable.TryGetValue(session, out var recovery) &&
+					recovery.Failed && session == _book.Active)
+					TxtStatus.Text += " " + UiText.L("无法更新本地恢复记录。请手动保存 PDF。");
 				SaveEnableWindow(window, wasEnabled);
+				RefreshDocumentEditCommands();
 				_lastSaveMilliseconds = elapsed.Elapsed.TotalMilliseconds;
-				Logger.Info($"[SAVE-PERF] totalMs={_lastSaveMilliseconds:F1}");
+				phases.Mark("finish");
+				Logger.Info($"[SAVE-PERF] totalMs={_lastSaveMilliseconds:F1} {phases}");
 			}
 		}
 	}

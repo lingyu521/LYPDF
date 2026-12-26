@@ -64,11 +64,15 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	private bool _disposed;
 
-	private byte[]? _rawBytes;
+	private PdfInput? _input;
+	private int _originalMaterializations;
+	public bool UsesNativeMappedStreams { get; private set; }
+	public bool UsesMappedInput => _input?.Mapped == true;
+	public int OriginalMaterializations => Volatile.Read(ref _originalMaterializations);
+	internal PdfInput LeaseInput() => Volatile.Read(ref _input)?.TryRetain()
+		?? throw new ObjectDisposedException(nameof(PdfDocument));
 
 	private string? _originalSha256;
-
-	private GCHandle _pin;
 
 	private const double BaseDpi = 96.0;
 
@@ -107,7 +111,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	public string FilePath { get; }
 
-	internal int OriginalByteLength => _rawBytes?.Length ?? 0;
+	internal int OriginalByteLength => _input?.Bytes.Length ?? 0;
 
 	public byte[] RawBytes => GetOriginalBytes();
 
@@ -139,30 +143,31 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	public byte[] GetOriginalBytes()
 	{
-		if (_rawBytes != null)
-		{
-			return (byte[])_rawBytes.Clone();
-		}
-		return Array.Empty<byte>();
+		using var lease = Volatile.Read(ref _input)?.TryRetain();
+		if (lease == null) return Array.Empty<byte>();
+		Interlocked.Increment(ref _originalMaterializations);
+		return lease.Bytes.Span.ToArray();
 	}
 
 	public string GetOriginalSha256()
 	{
-		ObjectDisposedException.ThrowIf(_disposed, this);
-		byte[] bytes = _rawBytes ?? throw new ObjectDisposedException(nameof(PdfDocument));
-		return _originalSha256 ?? (_originalSha256 = Convert.ToHexString(SHA256.HashData(bytes)));
+		using var lease = LeaseInput();
+		return _originalSha256 ??= lease.Digest ?? Convert.ToHexString(SHA256.HashData(lease.Bytes.Span));
 	}
 
-	/// <summary>Reopen the original immutable source with an independent handle and pin. Caller holds PdfiumGate.</summary>
+	/// <summary>Reopen the original immutable source with an independent handle and input lease. Caller holds PdfiumGate.</summary>
 	public PdfDocument CreateOriginalSnapshot(string path)
 	{
 		ObjectDisposedException.ThrowIf(_disposed, this);
-		return new PdfDocument(_rawBytes!, path, IntPtr.Zero, takeOwnership: true);
+		return new PdfDocument(LeaseInput(), path, IntPtr.Zero);
 	}
 
 	/// <summary>Serialize and reopen an independent editable copy. Caller holds PdfiumGate.</summary>
-	public PdfDocument CreateSavedSnapshot(string path, string failureMessage) =>
-		new(SerializeSnapshot(failureMessage), path, IntPtr.Zero, takeOwnership: true);
+	public PdfDocument CreateSavedSnapshot(string path, string failureMessage)
+	{
+		using var saved = SavePageSnapshot(failureMessage);
+		return new PdfDocument(saved.Retain(), path, IntPtr.Zero);
+	}
 
 	/// <summary>Full serialization under PdfiumGate, with no growing document-sized buffer.</summary>
 	public byte[] SerializeSnapshot(string failureMessage)
@@ -175,20 +180,30 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	}
 
 	/// <summary>Copy the exact original file to the staging stream without another file-sized allocation.</summary>
-	public void WriteOriginalTo(Stream destination)
+	public void WriteOriginalTo(Stream destination) => CopyOriginal(destination, false);
+
+	/// <summary>Hash the same immutable chunks we stage, without a second read of the mapping.</summary>
+	public string WriteOriginalWithDigest(Stream destination) => CopyOriginal(destination, true)!;
+
+	private string? CopyOriginal(Stream destination, bool digest)
 	{
 		ObjectDisposedException.ThrowIf(_disposed, this);
-		ReadOnlySpan<byte> bytes = _rawBytes!;
+		using var lease = LeaseInput();
+		string? known = _originalSha256 ?? lease.Digest;
+		using var hash = digest && known == null ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null;
+		ReadOnlySpan<byte> bytes = lease.Bytes.Span;
 		while (!bytes.IsEmpty)
 		{
 			int count = Math.Min(1024 * 1024, bytes.Length);
+			hash?.AppendData(bytes[..count]);
 			destination.Write(bytes[..count]);
 			bytes = bytes[count..];
 		}
+		return hash == null ? known : _originalSha256 ??= Convert.ToHexString(hash.GetHashAndReset());
 	}
 
 	public PdfDocument(string path)
-		: this(File.ReadAllBytes(path), path, IntPtr.Zero, takeOwnership: true)
+		: this(PdfInput.FromFile(path), path, IntPtr.Zero)
 	{
 	}
 
@@ -201,13 +216,16 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 	}
 
 	private PdfDocument(byte[] bytes, string path, nint password, bool takeOwnership)
+		: this(new PdfInput(takeOwnership ? bytes : (byte[])bytes.Clone()), path, password) { }
+
+	private PdfDocument(PdfInput input, string path, nint password)
 	{
 		FilePath = path;
-		_rawBytes = takeOwnership ? bytes : (byte[])bytes.Clone();
-		_pin = GCHandle.Alloc(_rawBytes, GCHandleType.Pinned);
+		_input = input;
 		try
 		{
-			_doc = PdfiumNative.FPDF_LoadMemDocument(_pin.AddrOfPinnedObject(), (uint)_rawBytes.Length, password);
+			_doc = input.OpenDocument(password, out bool nativeStreams);
+			UsesNativeMappedStreams = nativeStreams;
 			if (_doc == IntPtr.Zero)
 			{
 				uint num = PdfiumNative.FPDF_GetLastError();
@@ -256,10 +274,9 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 				}
 				finally { ReleasePage(num2); }
 			}
-			_needsPageTree = inheritedPaper || _rawBytes.AsSpan().IndexOf("/UserUnit"u8) >= 0 ||
-				_rawBytes.AsSpan().IndexOf("/ObjStm"u8) >= 0;
+			_needsPageTree = inheritedPaper || input.NeedsTree;
 			if (_needsPageTree)
-				_sourceGeometry = Cad.CadPdfPageUnits.TryReadSourceGeometry(_rawBytes, PageCount);
+				_sourceGeometry = Cad.CadPdfPageUnits.TryReadSourceGeometry(input.Bytes, PageCount);
 		}
 		catch
 		{
@@ -525,7 +542,37 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		}
 	}
 
-	public nint AcquirePage(int index)
+	public nint AcquirePage(int index) => AcquirePage(index, default);
+
+	[DllImport("pdfium", EntryPoint = "FPDF_LYLoadPageCancelable")]
+	private static extern nint LoadCancelablePage(nint document, int index, ref NativeRenderPause pause);
+
+	private static bool _missingPageCancellation;
+
+	private nint LoadRenderPage(nint doc, int index, CancellationToken token)
+	{
+		if (token.IsCancellationRequested) return 0;
+		if (token.CanBeCanceled && !_missingPageCancellation && !_disableLineWeights &&
+			_formEnvironment == 0 && !HasSignatures && PdfiumNative.FPDF_GetFormType(doc) == 0)
+		{
+			var handle = GCHandle.Alloc(token);
+			try
+			{
+				var pause = new NativeRenderPause
+				{
+					Version = 1,
+					Callback = Marshal.GetFunctionPointerForDelegate(RenderPauseCallback),
+					User = GCHandle.ToIntPtr(handle)
+				};
+				return LoadCancelablePage(doc, index, ref pause);
+			}
+			catch (EntryPointNotFoundException) { _missingPageCancellation = true; }
+			finally { handle.Free(); }
+		}
+		return token.IsCancellationRequested ? 0 : PdfiumNative.FPDF_LoadPage(doc, index);
+	}
+
+	private nint AcquirePage(int index, CancellationToken cancellation)
 	{
 		if (_doc == IntPtr.Zero)
 		{
@@ -535,8 +582,12 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		{
 			return _heldPage;
 		}
-		if (_heldPage != 0 || _readerDisplay?._heldIndex != index)
-			ReleasePageCache();
+		if (_heldPage != 0 && CanKeepRecentPage && (uint)index < (uint)PageCount)
+		{
+			if (SwitchReaderPage(index)) return _heldPage;
+		}
+		else if (_heldPage != 0 || _readerDisplay?._heldIndex != index)
+			ReleasePageCacheCore(navigation: true);
 		nint doc = _doc;
 		if (_disableLineWeights)
 		{
@@ -553,9 +604,15 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			}
 			doc = _thinDisplayDocument.DocPtr;
 		}
-		nint num = PdfiumNative.FPDF_LoadPage(doc, index);
+		nint num = LoadRenderPage(doc, index, cancellation);
+		if (num != 0 && cancellation.IsCancellationRequested)
+		{
+			PdfiumNative.FPDF_ClosePage(num);
+			num = 0;
+		}
 		if (num == IntPtr.Zero)
 		{
+			ForgetRecentPage();
 			return IntPtr.Zero;
 		}
 		if (_disableLineWeights)
@@ -607,8 +664,11 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		ContentVersion++;
 	}
 
-	public void ReleasePageCache()
+	public void ReleasePageCache() => ReleasePageCacheCore(navigation: false);
+
+	private void ReleasePageCacheCore(bool navigation)
 	{
+		ForgetRecentPage(navigation);
 		ReleaseReaderDisplay();
 		ReleaseTextLayerCache();
 		if (_heldPage != IntPtr.Zero)
@@ -1369,11 +1429,8 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 				PdfiumNative.FPDF_CloseDocument(_doc);
 				_doc = IntPtr.Zero;
 			}
-			if (_pin.IsAllocated)
-			{
-				_pin.Free();
-				_rawBytes = null;
-			}
+			UsesNativeMappedStreams = false;
+			Interlocked.Exchange(ref _input, null)?.Dispose();
 		}
 	}
 
@@ -1436,7 +1493,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 					}
 					int num3 = PdfiumNative.FPDFAnnot_GetFlags(num2);
 					int num4;
-					if ((num3 & 2) != 0 || (flag ? ((num3 & 4) == 0) : ((num3 & 0x20) != 0)))
+					if ((num3 & 3) != 0 || (flag ? ((num3 & 4) == 0) : ((num3 & 0x20) != 0)))
 					{
 						num4 = num3 | 2;
 					}
@@ -1598,8 +1655,8 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		{
 			return;
 		}
-		nint num = AcquireRenderPage(index, showExternalAnnotations);
-		if (num == IntPtr.Zero)
+		nint num = AcquireRenderPage(index, showExternalAnnotations, cancellationToken);
+		if (num == IntPtr.Zero || cancellationToken.IsCancellationRequested)
 		{
 			return;
 		}
@@ -1609,7 +1666,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			(double, double, double, double) tuple = regions[i];
 			RenderedBitmap arg = RenderRegionWithMatrixOnPageCore(index, num, dpi, viewRotation, dpiScale,
 				tuple.Item1, tuple.Item2, tuple.Item3, tuple.Item4, flags, indexed: true, onStatistics, cancellationToken);
-			if (arg.Pixels != null && arg.Width > 0 && arg.Height > 0 && !onRendered(i, arg))
+			if (!cancellationToken.IsCancellationRequested && arg.Pixels != null && arg.Width > 0 && arg.Height > 0 && !onRendered(i, arg))
 			{
 				break;
 			}
@@ -1689,14 +1746,18 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		}
 		List<PdfSignatureData> list = new List<PdfSignatureData>();
 		long capturedBytes = 0L;
-		int num = PdfiumNative.FPDF_GetSignatureCount(DocPtr);
-		if (num > 10000)
-		{
-			throw new InvalidDataException("Too many certificate signature fields.");
-		}
+		// The caller holds PdfiumGate throughout. Borrowed handles never leave this read.
+		var signatures = new nint[256];
+		int num = PdfiumNative.FPDF_GetLypdfSignatureObjects(DocPtr, signatures, signatures.Length);
+		if (num < 0)
+			throw new InvalidDataException("Cannot enumerate certificate signatures.");
+		if (num > signatures.Length)
+			throw new PdfSignatureReadBudgetException();
+		if (num != SignatureCount)
+			throw new InvalidDataException("Certificate signature inventory changed.");
 		for (int i = 0; i < num; i++)
 		{
-			nint signature = PdfiumNative.FPDF_GetSignatureObject(DocPtr, i);
+			nint signature = signatures[i];
 			if (signature == IntPtr.Zero)
 			{
 				throw new InvalidDataException("Cannot read a certificate signature dictionary.");
@@ -1759,7 +1820,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 							}
 							if (PdfiumNative.FPDFAnnot_GetRect(num8, out var rect) != 0)
 							{
-								list2.Add(new PdfSignatureWidget(num4, num7, fieldName, rect.left - left, top - rect.top, rect.right - left, top - rect.bottom, (SignatureAnnotationFlags(num8) & 0x22) != 0));
+								list2.Add(new PdfSignatureWidget(num4, num7, fieldName, rect.left - left, top - rect.top, rect.right - left, top - rect.bottom, (SignatureAnnotationFlags(num8) & 0x23) != 0));
 							}
 						}
 						finally

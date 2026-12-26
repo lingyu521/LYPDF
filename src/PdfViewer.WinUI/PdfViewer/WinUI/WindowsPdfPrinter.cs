@@ -335,8 +335,7 @@ internal sealed class WindowsPdfPrinter : IDisposable
 							int y = (int)Math.Round((printPlacement.Y - Paper.Top) * DpiY / 72.0);
 							int width = Math.Max(1, (int)Math.Round(printPlacement.Width * DpiX / 72.0));
 							int height = Math.Max(1, (int)Math.Round(printPlacement.Height * DpiY / 72.0));
-							FPDF_RenderPage(Dc, num, x, y, width, height, printPlacement.Rotation, (int)(0x800u | (annotations ? 1u : 0u)) | (gray ? 8 : 0));
-							DrawFormFieldsForPrinting(snapshot, num, Dc, x, y, width, height, printPlacement.Rotation, gray, cancellation);
+							DrawPrintPage(snapshot, num, Dc, x, y, width, height, printPlacement.Rotation, annotations, gray, cancellation);
 							cancellation.ThrowIfCancellationRequested();
 							if (EndPage(Dc) <= 0)
 							{
@@ -436,9 +435,13 @@ internal sealed class WindowsPdfPrinter : IDisposable
 	[DllImport("gdi32.dll")]
 	private static extern int SetAbortProc(nint dc, AbortProc proc);
 
-	private static void FPDF_RenderPage(nint dc, nint page, int x, int y, int width, int height, int rotation, int flags)
+	// Same rendering entry for a printer DC and the offline DIB regression.
+	internal static void DrawPrintPage(PdfDocument source, nint page, nint dc, int x, int y, int width, int height,
+		int rotation, bool annotations, bool gray, CancellationToken cancellation)
 	{
-		PdfiumNative.FPDF_RenderPage(dc, page, x, y, width, height, rotation, flags);
+		cancellation.ThrowIfCancellationRequested();
+		PdfiumNative.FPDF_RenderPage(dc, page, x, y, width, height, rotation, 0x800 | (annotations ? 1 : 0) | (gray ? 8 : 0));
+		DrawFormFieldsForPrinting(source, page, dc, x, y, width, height, rotation, gray, cancellation);
 	}
 
 	internal static int DrawFormFieldsForPrinting(PdfDocument source, nint page, nint dc, int x, int y, int width, int height, int rotation, bool gray, CancellationToken cancellation = default(CancellationToken))
@@ -448,7 +451,8 @@ internal sealed class WindowsPdfPrinter : IDisposable
 			return 0;
 		}
 		HashSet<(int, int)> hashSet = new HashSet<(int, int)>();
-		for (int i = 0; i < PdfiumNative.FPDFPage_GetAnnotCount(page); i++)
+		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+		for (int i = 0; i < count; i++)
 		{
 			nint num = PdfiumNative.FPDFPage_GetAnnot(page, i);
 			if (num == IntPtr.Zero)
@@ -457,7 +461,9 @@ internal sealed class WindowsPdfPrinter : IDisposable
 			}
 			try
 			{
-				if (PdfiumNative.FPDFAnnot_GetSubtype(num) != 20 || PdfiumNative.FPDFAnnot_GetRect(num, out var rect) == 0)
+				if (PdfiumNative.FPDFAnnot_GetSubtype(num) != 20 ||
+					(PdfiumNative.FPDFAnnot_GetFlags(num) & 7) != 4 ||
+					PdfiumNative.FPDFAnnot_GetRect(num, out var rect) == 0)
 				{
 					continue;
 				}

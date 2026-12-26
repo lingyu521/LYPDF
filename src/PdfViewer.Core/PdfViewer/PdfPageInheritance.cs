@@ -19,9 +19,9 @@ public static class PdfPageInheritance
 	{
 		internal readonly record struct Ref(int Number, int Generation);
 
-		private readonly byte[] _bytes;
+		private readonly PdfBytes _bytes;
 
-		private readonly string _text;
+		private readonly StructureText _text;
 
 		private readonly Dictionary<int, (int Offset, int Generation)> _offsets = new Dictionary<int, (int, int)>();
 
@@ -35,15 +35,15 @@ public static class PdfPageInheritance
 
 		internal int NextObjectNumber => _size;
 
-		internal SnapshotReader(byte[] bytes)
+		internal SnapshotReader(PdfBytes bytes)
 		{
 			if (bytes.Length > 536870912)
 			{
 				throw Invalid();
 			}
 			_bytes = bytes;
-			_text = Encoding.Latin1.GetString(bytes);
-			int num = _text.LastIndexOf("startxref", StringComparison.Ordinal);
+			_text = new StructureText(bytes);
+			int num = bytes.Span.LastIndexOf("startxref"u8);
 			if (num < 0)
 			{
 				throw Invalid();
@@ -198,7 +198,7 @@ public static class PdfPageInheritance
 				{
 					CollectReferences(text, 0, hashSet, ref tokens2);
 				}
-				if (_text.AsSpan(position).StartsWith("stream", StringComparison.Ordinal))
+				if (_bytes.Span[position..].StartsWith("stream"u8))
 				{
 					Dictionary<string, string> dictionary2 = ParseDictionary(text);
 					if (!int.TryParse(Resolve(dictionary2.GetValueOrDefault("Length") ?? ""), NumberStyles.None, CultureInfo.InvariantCulture, out result) || result < 0)
@@ -280,7 +280,7 @@ public static class PdfPageInheritance
 				if (num4 >= 0)
 				{
 					incrementalHash.AppendData("\nSTREAM\n"u8);
-					incrementalHash.AppendData(_bytes.AsSpan(num4, result));
+					incrementalHash.AppendData(_bytes.Span.Slice(num4, result));
 				}
 				dictionary.Add(num3, incrementalHash.GetHashAndReset());
 			}
@@ -626,12 +626,12 @@ public static class PdfPageInheritance
 		}
 
 		internal byte[] Append(SortedDictionary<int, Dictionary<string, string>> changes,
-			IReadOnlyDictionary<int, byte[]>? newStreams = null)
+			IReadOnlyDictionary<int, byte[]>? newStreams = null, Stream? destination = null, bool suffixOnly = false)
 		{
 			MemoryStream output = new MemoryStream();
 			try
 			{
-				output.Write(_bytes);
+				// Accumulate only the incremental section. Offsets still refer to the whole file.
 				output.WriteByte(10);
 				SortedDictionary<int, long> sortedDictionary = new SortedDictionary<int, long>();
 				int key;
@@ -640,7 +640,7 @@ public static class PdfPageInheritance
 					change.Deconstruct(out key, out var value);
 					int num = key;
 					Dictionary<string, string> value2 = value;
-					sortedDictionary[num] = output.Position;
+					sortedDictionary[num] = (long)_bytes.Length + output.Position;
 					Write(FormattableString.Invariant($"{num} {Generation(num)} obj\n{Serialize(value2)}\n"));
 					if (newStreams != null && newStreams.TryGetValue(num, out var data))
 					{
@@ -651,7 +651,7 @@ public static class PdfPageInheritance
 					}
 					Write("endobj\n");
 				}
-				long position = output.Position;
+				long position = (long)_bytes.Length + output.Position;
 				Write("xref\n");
 				foreach (KeyValuePair<int, long> item in sortedDictionary)
 				{
@@ -666,7 +666,17 @@ public static class PdfPageInheritance
 					["Size"] = Math.Max(_size, checked(changes.Keys.LastOrDefault() + 1)).ToString(CultureInfo.InvariantCulture)
 				};
 				Write(FormattableString.Invariant($"trailer\n{Serialize(value5)}\nstartxref\n{position}\n%%EOF\n"));
-				return output.ToArray();
+				if (suffixOnly) return output.ToArray();
+				if (destination != null)
+				{
+					_bytes.WriteTo(destination);
+					output.WriteTo(destination);
+					return Array.Empty<byte>();
+				}
+				byte[] result = GC.AllocateUninitializedArray<byte>(checked(_bytes.Length + (int)output.Length));
+				_bytes.Span.CopyTo(result);
+				output.GetBuffer().AsSpan(0, (int)output.Length).CopyTo(result.AsSpan(_bytes.Length));
+				return result;
 			}
 			finally
 			{
@@ -705,7 +715,7 @@ public static class PdfPageInheritance
 			{
 				throw Invalid();
 			}
-			string text = _text;
+			var text = _text;
 			int num2 = num;
 			return text.Substring(num2, position - num2);
 		}
@@ -722,8 +732,26 @@ public static class PdfPageInheritance
 		}
 	}
 
-	internal sealed class ValueReader(string text)
+	// A Latin-1 token has one character per input byte. Keep offsets in bytes
+	// and decode only requested structure values, never the whole PDF.
+	internal readonly struct StructureText
 	{
+		private readonly PdfBytes _source;
+		private readonly string? _value;
+		internal StructureText(PdfBytes source) => _source = source;
+		internal StructureText(string value) => _value = value;
+		internal int Length => _value?.Length ?? _source.Length;
+		internal char this[int index] => _value != null ? _value[index] : (char)_source[index];
+		internal string Substring(int index, int length) => _value != null
+			? _value.Substring(index, length) : Encoding.Latin1.GetString(_source.Span.Slice(index, length));
+		internal bool IsInteger(int start, int length) => _value != null
+			? int.TryParse(_value.AsSpan(start, length), NumberStyles.None, CultureInfo.InvariantCulture, out _)
+			: int.TryParse(_source.Span.Slice(start, length), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+	}
+
+	internal sealed class ValueReader(StructureText text)
+	{
+		internal ValueReader(string value) : this(new StructureText(value)) { }
 		internal int Position;
 
 		internal static bool Delimiter(char c)
@@ -811,7 +839,7 @@ public static class PdfPageInheritance
 			{
 				throw Invalid();
 			}
-			string text2 = text;
+			var text2 = text;
 			int result = Position++;
 			char c = text2[result];
 			if (c == '(')
@@ -904,7 +932,7 @@ public static class PdfPageInheritance
 				{
 					Position++;
 				}
-				if (int.TryParse(text.AsSpan(position, Position - position), NumberStyles.None, CultureInfo.InvariantCulture, out result))
+				if (text.IsInteger(position, Position - position))
 				{
 					int position2 = Position;
 					Skip();
@@ -913,7 +941,7 @@ public static class PdfPageInheritance
 					{
 						Position++;
 					}
-					if (int.TryParse(text.AsSpan(position3, Position - position3), NumberStyles.None, CultureInfo.InvariantCulture, out result))
+					if (text.IsInteger(position3, Position - position3))
 					{
 						Skip();
 						if (Position < text.Length && text[Position] == 'R' && (Position + 1 == text.Length || Delimiter(text[Position + 1])))
@@ -931,7 +959,7 @@ public static class PdfPageInheritance
 					}
 				}
 			}
-			string text3 = text;
+			var text3 = text;
 			result = position;
 			return text3.Substring(result, Position - result);
 		}
@@ -1137,9 +1165,33 @@ public static class PdfPageInheritance
 	};
 
 
-	internal static PreparedSnapshot Prepare(byte[] snapshot, int expectedPageCount, CancellationToken cancel = default(CancellationToken))
+	internal static PreparedSnapshot Prepare(byte[] snapshot, int expectedPageCount, CancellationToken cancel = default(CancellationToken), bool privateInput = false)
 	{
 		ArgumentNullException.ThrowIfNull(snapshot, "snapshot");
+		var (reader, changes, proof) = Inspect(snapshot, expectedPageCount, cancel);
+		return new PreparedSnapshot(changes.Count == 0 ? (privateInput ? snapshot : (byte[])snapshot.Clone()) : reader.Append(changes), proof);
+	}
+
+	internal static byte[]? PrepareIncrement(PdfBytes snapshot, int count, out StructureProof proof)
+	{
+		var plan = Inspect(snapshot, count, default);
+		proof = plan.Proof;
+		return plan.Changes.Count == 0 ? null : plan.Reader.Append(plan.Changes, suffixOnly: true);
+	}
+
+	internal static PdfEditSnapshot PrepareMove(PdfEditSnapshot input, int count, out StructureProof proof)
+	{
+		using var lease = input.Retain();
+		var plan = Inspect(lease.Bytes, count, default);
+		proof = plan.Proof;
+		if (plan.Changes.Count == 0) return new PdfEditSnapshot(input.Retain());
+		if (!input.IsMapped) return new PdfEditSnapshot(new PdfInput(plan.Reader.Append(plan.Changes)));
+		return new PdfEditSnapshot(PdfInput.Edited(output => plan.Reader.Append(plan.Changes, destination: output), null, 0, expected: (ulong)input.Length));
+	}
+
+	private static (SnapshotReader Reader, SortedDictionary<int, Dictionary<string, string>> Changes, StructureProof Proof)
+		Inspect(PdfBytes snapshot, int expectedPageCount, CancellationToken cancel)
+	{
 		if (expectedPageCount < 1)
 		{
 			throw new ArgumentOutOfRangeException("expectedPageCount");
@@ -1160,7 +1212,7 @@ public static class PdfPageInheritance
 		HashSet<int> hashSet = new HashSet<int>();
 		HashSet<int> hashSet2 = new HashSet<int>();
 		Dictionary<int, byte[]> objects = reader.Fingerprints(changes, pageObjects, treeObjects, cancel, hashSet, hashSet2);
-		return new PreparedSnapshot((changes.Count == 0) ? ((byte[])snapshot.Clone()) : reader.Append(changes), new StructureProof(objects, pageReferences.ToArray(), pageObjects, treeObjects, hashSet, hashSet2, reader.SemanticTrailerFingerprint()));
+		return (reader, changes, new StructureProof(objects, pageReferences.ToArray(), pageObjects, treeObjects, hashSet, hashSet2, reader.SemanticTrailerFingerprint()));
 		int Visit(SnapshotReader.Ref reference, Dictionary<string, string> inherited, int depth)
 		{
 			cancel.ThrowIfCancellationRequested();
@@ -1223,7 +1275,7 @@ public static class PdfPageInheritance
 		}
 	}
 
-	internal static int VerifyReordered(StructureProof proof, byte[] snapshot, int[] order, CancellationToken cancel = default(CancellationToken))
+	internal static int VerifyReordered(StructureProof proof, PdfBytes snapshot, int[] order, CancellationToken cancel = default(CancellationToken))
 	{
 		SnapshotReader snapshotReader = new SnapshotReader(snapshot);
 		Dictionary<int, byte[]> actual = snapshotReader.Fingerprints(new SortedDictionary<int, Dictionary<string, string>>(), proof.PageObjects, proof.TreeObjects, cancel);

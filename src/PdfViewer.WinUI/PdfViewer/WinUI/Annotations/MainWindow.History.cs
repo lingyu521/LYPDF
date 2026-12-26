@@ -66,7 +66,10 @@ public sealed partial class MainWindow
 			// history gate and restore the previous input state, including on that path.
 			_historyRunning = false;
 			if (!_shutdownRequested)
+			{
 				RootGrid.IsHitTestVisible = previousHitTest;
+				RefreshDocumentEditCommands();
+			}
 		}
 	}
 }

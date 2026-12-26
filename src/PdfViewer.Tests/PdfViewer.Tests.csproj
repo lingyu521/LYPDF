@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +25,10 @@
     <Compile Include="..\PdfViewer.Services\PdfViewer\Services\Updates\UpdatePreferences.cs" Link="Services\UpdatePreferences.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\RecentFileEntry.cs" Link="Services\RecentFileEntry.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\RecentFilesStore.cs" Link="Services\RecentFilesStore.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\SaveTransactionJournal.cs" Link="Services\SaveTransactionJournal.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\ProtectedPdfStore.cs" Link="Services\ProtectedPdfStore.cs" />
+    <Compile Include="..\PdfViewer.Services\PdfViewer\Services\Diagnostics\CurrentUserReportProtection.cs" Link="Services\CurrentUserReportProtection.cs" />
+    <Compile Include="..\PdfViewer.WinUI\PdfViewer\WinUI\Dialogs\AssemblyMergeDestination.Review.cs" Link="WinUI\AssemblyMergeDestination.Review.cs" />
     <Compile Include="..\PdfViewer.Services\PdfViewer\DocumentCheckpoint.cs" Link="Services\DocumentCheckpoint.cs" />
   </ItemGroup>
 

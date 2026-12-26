@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="清理 SHX 辅助批注">
-  <path d="M6.5 2H3.8a2 2 0 0 0 0 4h.9a2 2 0 0 1 0 4H1.9M10 2v8m4.5-8v8M10 6h4.5M18 2l4.5 8m0-8L18 10"/>
-  <path d="M2 22h18m-9 0-3.5-3.5 7-7 5.5 5.5-5 5M11 15l5.5 5.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="1.4" d="M7.3 2.7H5.4a1.25 1.25 0 0 0 0 2.5h.8a1.25 1.25 0 0 1 0 2.5H4.3M10.2 2.7v5m3.4-5v5m-3.4-2.5h3.4m3.1-2.5 3.4 5m0-5-3.4 5" />
+    <path d="m6 17.8 7.1-7.1a1 1 0 0 1 1.4 0l4.7 4.7a1 1 0 0 1 0 1.4l-4.8 4.8H9.8L6 17.8Zm4.2-4.2 6 6M14.4 21.6H21" />
+  </g>
 </svg>

@@ -1,0 +1,57 @@
+diff --git a/public/fpdf_signature.h b/public/fpdf_signature.h
+--- a/public/fpdf_signature.h
++++ b/public/fpdf_signature.h
+@@ -20,6 +20,15 @@
+ // Return value:
+ //          Total number of signatures in the document on success, -1 on error.
+ FPDF_EXPORT int FPDF_CALLCONV FPDF_GetSignatureCount(FPDF_DOCUMENT document);
++
++// LYpdfium extension. Same ordering, ownership and lifetime as
++// FPDF_GetSignatureObject(). Return -1 on error, otherwise the required count.
++// A null output or insufficient capacity leaves all entries untouched.
++// The caller supplies room for |capacity| handles and keeps the document alive.
++FPDF_EXPORT int FPDF_CALLCONV
++FPDF_GetLypdfSignatureObjects(FPDF_DOCUMENT document,
++                              FPDF_SIGNATURE* objects,
++                              int capacity);
+ 
+ // Experimental API.
+ // Function: FPDF_GetSignatureObject
+diff --git a/fpdfsdk/fpdf_signature.cpp b/fpdfsdk/fpdf_signature.cpp
+--- a/fpdfsdk/fpdf_signature.cpp
++++ b/fpdfsdk/fpdf_signature.cpp
+@@ -203,6 +203,34 @@
+   return signatures ? fxcrt::CollectionSize<int>(*signatures) : -1;
+ }
+ 
++FPDF_EXPORT int FPDF_CALLCONV
++FPDF_GetLypdfSignatureObjects(FPDF_DOCUMENT document,
++                              FPDF_SIGNATURE* objects,
++                              int capacity) {
++  auto* doc = CPDFDocumentFromFPDFDocument(document);
++  if (!doc || capacity < 0) {
++    return -1;
++  }
++  // Keep the field tree and page walk local to this call. Never reuse a
++  // document handle as a cache key across mutations or document lifetimes.
++  auto signatures = CollectSignatures(doc);
++  if (!signatures) {
++    return -1;
++  }
++
++  const int count = fxcrt::CollectionSize<int>(*signatures);
++  if (!objects || count > capacity || count == 0) {
++    return count;
++  }
++
++  // SAFETY: caller provides space for |capacity| handles, count <= capacity.
++  auto out = UNSAFE_BUFFERS(pdfium::span(objects, signatures->size()));
++  for (size_t i = 0; i < out.size(); ++i) {
++    out[i] = FPDFSignatureFromCPDFDictionary((*signatures)[i].Get());
++  }
++  return count;
++}
++
+ FPDF_EXPORT FPDF_SIGNATURE FPDF_CALLCONV
+ FPDF_GetSignatureObject(FPDF_DOCUMENT document, int index) {
+   auto* doc = CPDFDocumentFromFPDFDocument(document);

@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
     [Parameter(Mandatory)][string]$InputPdf,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
-    [ValidateSet('delete','insert','blank','paste','widget')][string[]]$Commands=@('delete','insert','blank'),
+    [ValidateSet('delete','insert','blank','paste','widget','history','return-base')][string[]]$Commands=@('delete','insert','blank'),
     [int]$TimeoutSeconds=240,
     [switch]$Dirty,
     [switch]$AtTarget,
@@ -25,7 +25,7 @@ foreach($command in $Commands) {
     [IO.File]::WriteAllText("$dir/disposable.fixture",'test')
     if ($command -eq 'insert' -and $ImportPdf) {
         Copy-Item -LiteralPath $ImportPdf -Destination "$dir/import.pdf"
-    } elseif ($command -eq 'insert') {
+    } elseif ($command -in 'insert','history') {
         $pdf="%PDF-1.7`n"
         $xref="xref`n0 4`n0000000000 65535 f `n"
         $objects=@('<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [3 0 R] >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 538 421] /Resources << >> >>')

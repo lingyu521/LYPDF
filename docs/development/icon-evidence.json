@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "comparedWith": "aae6658f5d44b2c06f4110e23091f4f439506fb7",
-  "scope": "2026-12-24。范围为运行时 Resources/Icons/*.svg。对照 beta.6 的 96 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
+  "scope": "2026-12-26。范围为运行时 Resources/Icons/*.svg。对照 beta.6 的 96 项清单。来源证据与再分发法律判断分开，未覆盖程序与文件关联 ICO、PNG。",
   "removed": [
     {
       "asset": "Resources/Icons/RegionOutlineArrow.original.svg",
@@ -24,20 +24,6 @@
     "licenses/texts/Material-Design-Icons.txt": "58D1E17FFE5109A7AE296CAAFCADFDBE6A7D176F0BC4AB01E12A689B0499D8BD"
   },
   "upstream": {
-    "ant-design/ant-rotate-left": {
-      "project": "Ant Design Icons",
-      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-left.svg",
-      "sha256": "CFC00441751E1CBBB1F60D0100A283363407846ED2F49F4D00565A2E0A69456D",
-      "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-left.svg",
-      "gitBlob": "362ebd5a6a8f2db29fc590ad00dfe67c93901b82"
-    },
-    "ant-design/ant-rotate-right": {
-      "project": "Ant Design Icons",
-      "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-right.svg",
-      "sha256": "F9365BE0395958FF7DEE5D7816495CC0DE4CFFD25367FEABBCFD194F5EE35F3D",
-      "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-right.svg",
-      "gitBlob": "9511d7e461f2266c0b0761b9463892a918b3de42"
-    },
     "ant-design/ant-search": {
       "project": "Ant Design Icons",
       "file": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-search.svg",
@@ -644,29 +630,25 @@
     },
     {
       "asset": "Resources/Icons/DocRotateCcw.svg",
-      "sha256": "4C2E200954755FCDB0AC1F6A83D7E02B63CF1E1A18A5F087E4A1B3BBBF83E6C1",
+      "sha256": "889073AB1F090393B3F29662B5A53ED8D3944FCF05445B5A6951CF37843342A1",
       "requiresEvidence": false,
-      "review": "锁定上游映射",
-      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-left.svg",
-      "license": "MIT",
-      "notice": "licenses/texts/Ant-Design-Icons-LICENSE.txt",
-      "sources": [
-        "ant-design/ant-rotate-left"
-      ],
-      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "项目原绘，折角纸张配逆时针箭头，使用主题前景色。"
     },
     {
       "asset": "Resources/Icons/DocRotateCw.svg",
-      "sha256": "73853BA4973060B01E9A445D3D225FEA36A1A4BE01314658F3C27E0D6B72CF35",
+      "sha256": "12F88A6A10ADE8861A6A8A8ACE71E0FBFAC97A3432C88BFF4D8A571447B22AE2",
       "requiresEvidence": false,
-      "review": "锁定上游映射",
-      "reference": "Resources/IconLibrary/2026-10-27-command-refresh/upstream/ant-rotate-right.svg",
-      "license": "MIT",
-      "notice": "licenses/texts/Ant-Design-Icons-LICENSE.txt",
-      "sources": [
-        "ant-design/ant-rotate-right"
-      ],
-      "adaptation": "采用已批准的等比适配稿，适配画布、路径记法和主题色"
+      "review": "本轮新绘制",
+      "reference": "docs/development/icon-provenance.md",
+      "license": "GPL-3.0-only",
+      "notice": "LICENSE",
+      "sources": [],
+      "adaptation": "项目原绘，折角纸张配顺时针箭头，使用主题前景色。"
     },
     {
       "asset": "Resources/Icons/DrawingDirectory.svg",
@@ -1519,25 +1501,25 @@
     },
     {
       "asset": "Resources/Icons/ShxClean.svg",
-      "sha256": "D670A25EC25C5F3331BA99EC134E91250773F0FC16E0A66DE431CDB3374300EB",
+      "sha256": "1EEF3EB8CC6BA21DDDE12875F708507EB310BC2D6C9D09D3A6EEAD48FD4DCC11",
       "requiresEvidence": false,
       "review": "本轮新绘制",
       "reference": "docs/development/icon-provenance.md",
       "license": "GPL-3.0-only",
       "notice": "LICENSE",
       "sources": [],
-      "adaptation": "在 24 单位画布上用折线和弧线绘制 SHX 字样、橡皮擦和基线"
+      "adaptation": "项目原绘，SHX 字样配橡皮擦，使用主题前景色。"
     },
     {
       "asset": "Resources/Icons/ShxToText.svg",
-      "sha256": "EE785555FD87DFF63E2EF60C79A92D96942B2881FBD5887A6829100DE1CB0578",
+      "sha256": "4770F76DAC8A35B4AF0E250E9416C0CC7A55D12365B7073445E8FFE93F59676C",
       "requiresEvidence": false,
       "review": "本轮新绘制",
       "reference": "docs/development/icon-provenance.md",
       "license": "GPL-3.0-only",
       "notice": "LICENSE",
       "sources": [],
-      "adaptation": "沿用项目绘制的 SHX 字样，下方用箭头和字母 T 表示转为文字"
+      "adaptation": "项目原绘，SHX 字样配转换箭头与文字，使用主题前景色。"
     },
     {
       "asset": "Resources/Icons/Snapshot.svg",
@@ -1687,25 +1669,25 @@
     },
     {
       "asset": "Resources/Icons/ViewRotateLeft.svg",
-      "sha256": "C1B4717A8BDE00BA576483199FE7CF00B73F535C6AE779F590534245336D71D8",
+      "sha256": "704AB866523269CC95818E9FC59680CFDD2805F4F52CC4F92ED066A576B34583",
       "requiresEvidence": false,
       "review": "本轮新绘制",
       "reference": "docs/development/icon-provenance.md",
       "license": "GPL-3.0-only",
       "notice": "LICENSE",
       "sources": [],
-      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+      "adaptation": "项目原绘，屏幕配向左旋转箭头，使用主题前景色。"
     },
     {
       "asset": "Resources/Icons/ViewRotateRight.svg",
-      "sha256": "135C4A8F23F309B1EC23802DAF8539A17B51F096969473ECCDE058C0D1B93A78",
+      "sha256": "D253E79D16F3F5B0A9B12D0C4CCD64EF2C0610D40BECD5770E8773549E94016F",
       "requiresEvidence": false,
       "review": "本轮新绘制",
       "reference": "docs/development/icon-provenance.md",
       "license": "GPL-3.0-only",
       "notice": "LICENSE",
       "sources": [],
-      "adaptation": "按功能在 24 单位画布重新绘制，SVG 即可编辑源文件"
+      "adaptation": "项目原绘，屏幕配向右旋转箭头，使用主题前景色。"
     },
     {
       "asset": "Resources/Icons/ViewSinglePage.svg",

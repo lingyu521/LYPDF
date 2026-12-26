@@ -16475,6 +16475,46 @@
     "enUS": "Installed version {0}"
   },
   {
+    "key": "S_9a65c2e7c7e4",
+    "zhCN": "仅正式版",
+    "enUS": "Stable only"
+  },
+  {
+    "key": "S_ebac8aa63c5a",
+    "zhCN": "正式版和测试版",
+    "enUS": "Stable and beta"
+  },
+  {
+    "key": "S_9550e4758496",
+    "zhCN": "更新渠道",
+    "enUS": "Update channel"
+  },
+  {
+    "key": "S_f6ac61d1a32c",
+    "zhCN": "可更新至测试版 {0} · 构建 {1}",
+    "enUS": "Beta available · {0} · Build {1}"
+  },
+  {
+    "key": "S_5ac2c43eaf8f",
+    "zhCN": "可更新至正式版 {0} · 构建 {1}",
+    "enUS": "Stable release available · {0} · Build {1}"
+  },
+  {
+    "key": "S_c6e414ecdc39",
+    "zhCN": "当前渠道没有更高版本。",
+    "enUS": "No newer version is available on this channel."
+  },
+  {
+    "key": "S_300275a9e0b8",
+    "zhCN": "暂无可下载的正式版。",
+    "enUS": "No stable release is available for download yet."
+  },
+  {
+    "key": "S_a34de90948f6",
+    "zhCN": "暂无可下载的正式版或测试版。",
+    "enUS": "No stable or beta release is available for download yet."
+  },
+  {
     "key": "S_6027356ff4cc",
     "zhCN": "启动后自动检查更新",
     "enUS": "Automatically check for updates after startup"
@@ -16948,5 +16988,470 @@
     "key": "S_da8ce6549abf",
     "zhCN": "扁平化注释 · 选择当前页、当前文档或添加文档",
     "enUS": "Flatten annotations on a page, in a document or across files"
+  },
+  {
+    "key": "S_9c1a12442d66",
+    "zhCN": "无法写入本机保存记录。原文件未替换，请检查本机空间与权限或另存副本。",
+    "enUS": "Cannot write the local save record. The original is unchanged. Check local storage and permissions or save a copy."
+  },
+  {
+    "key": "S_d1d9d58a231c",
+    "zhCN": "已完成保存。目标文件与新版本一致。",
+    "enUS": "Save completed. The destination matches the new version."
+  },
+  {
+    "key": "S_1ae2101708a6",
+    "zhCN": "保存未完成。可选择已核实的版本另存。",
+    "enUS": "Save incomplete. Choose a verified version to save a copy."
+  },
+  {
+    "key": "S_9c9a2237f7ff",
+    "zhCN": "文件已被外部更改。不会覆盖或回迁任何文件。",
+    "enUS": "External changes detected. No files will be overwritten or moved back."
+  },
+  {
+    "key": "S_653c868ca853",
+    "zhCN": "保存结果不明。请检查连接和文件占用，稍后从帮助菜单再次核对。",
+    "enUS": "Save status unknown. Check connectivity and locks, then review again from Help."
+  },
+  {
+    "key": "S_f647c1997aac",
+    "zhCN": "已核实原版本",
+    "enUS": "Original verified"
+  },
+  {
+    "key": "S_839a9254e4d2",
+    "zhCN": "已核实新版本",
+    "enUS": "New version verified"
+  },
+  {
+    "key": "S_3624e584f831",
+    "zhCN": "未找到文件",
+    "enUS": "File missing"
+  },
+  {
+    "key": "S_667d19f270dc",
+    "zhCN": "文件不匹配",
+    "enUS": "File does not match"
+  },
+  {
+    "key": "S_26cd5b3fdd7c",
+    "zhCN": "暂时无法核实",
+    "enUS": "Unable to verify"
+  },
+  {
+    "key": "S_23114f5f50a9",
+    "zhCN": "另存时只创建新文件。选择“稍后”可在帮助菜单的“恢复未保存的编辑”中再次查看。",
+    "enUS": "Only new files can be created. Choose Later to review again under Help → Recover unsaved edits."
+  },
+  {
+    "key": "S_93ae32cace46",
+    "zhCN": "核对中断的保存",
+    "enUS": "Review interrupted saves"
+  },
+  {
+    "key": "S_49fc5a87dbdd",
+    "zhCN": "另存副本…",
+    "enUS": "Save a copy…"
+  },
+  {
+    "key": "S_9fa731e07d91",
+    "zhCN": "标记已核对…",
+    "enUS": "Mark reviewed…"
+  },
+  {
+    "key": "S_ccb0d390647d",
+    "zhCN": "正在核对文件，请稍候…",
+    "enUS": "Checking files…"
+  },
+  {
+    "key": "S_4572be37ee29",
+    "zhCN": "目标文件",
+    "enUS": "Destination"
+  },
+  {
+    "key": "S_1acea3030b9e",
+    "zhCN": "临时文件",
+    "enUS": "Staging file"
+  },
+  {
+    "key": "S_51ac6590f977",
+    "zhCN": "原件备份",
+    "enUS": "Original backup"
+  },
+  {
+    "key": "S_16a38ff7d77d",
+    "zhCN": "结束这次核对？",
+    "enUS": "Finish reviewing this save?"
+  },
+  {
+    "key": "S_b37edc1922c7",
+    "zhCN": "仅移除这条本机核对记录。PDF、备份和临时文件全部保留。请确认需要的版本已另存。",
+    "enUS": "Only this local review record will be removed. All PDFs, backups and staging files will stay in place. Make sure you have saved the versions you need."
+  },
+  {
+    "key": "S_047ff0081a53",
+    "zhCN": "已结束核对，磁盘文件未改动。",
+    "enUS": "Review complete. Files are unchanged."
+  },
+  {
+    "key": "S_f0422f941054",
+    "zhCN": "文件状态已变化或无法写入。请重新核对并选择新的 PDF 文件名。所有版本均保留。",
+    "enUS": "The files changed or the destination is unavailable. Review again and choose a new PDF name. All versions were retained."
+  },
+  {
+    "key": "S_a70fc1e62b13",
+    "zhCN": "本机保存记录暂时无法读取。请检查文件夹权限。",
+    "enUS": "Local save records could not be read. Check the folder permissions."
+  },
+  {
+    "key": "S_958d9d84d182",
+    "zhCN": "PDF 已保存，历史版本尚待核对。请重启后核对这次保存。",
+    "enUS": "PDF saved. Restart to review the backup for this save."
+  },
+  {
+    "key": "S_f1102794a09f",
+    "zhCN": "删除此文档列出的全部历史版本？",
+    "enUS": "Delete all listed versions of this document?"
+  },
+  {
+    "key": "S_f5f4b023c57c",
+    "zhCN": "删除选中的本机记录？此操作无法撤销。",
+    "enUS": "Delete this local record? This cannot be undone."
+  },
+  {
+    "key": "S_6fd29579ab66",
+    "zhCN": "历史版本",
+    "enUS": "Version history"
+  },
+  {
+    "key": "S_76dd356bee44",
+    "zhCN": "就地保存前的原版本。可逐页预览，另存仅创建新文件。",
+    "enUS": "Preview previous versions page by page. Saving a copy always creates a new file."
+  },
+  {
+    "key": "S_ccad65e82bf4",
+    "zhCN": "恢复与备份设置…",
+    "enUS": "Recovery and backup settings…"
+  },
+  {
+    "key": "S_a3782dbe4ef4",
+    "zhCN": "恢复完整文档",
+    "enUS": "Recover full documents"
+  },
+  {
+    "key": "S_dae3db30704a",
+    "zhCN": "按当前天数、份数和容量清理全部文档的历史版本。无法撤销，完整恢复快照不受影响。",
+    "enUS": "Apply the age, count and size limits to all version histories? This cannot be undone. Recovery snapshots are retained."
+  },
+  {
+    "key": "S_ce0f068b79d9",
+    "zhCN": "无法完成操作。请重新核对记录、可用空间或文件名。原文件未被覆盖。",
+    "enUS": "Check the record, available space and file name. The original file was preserved."
+  },
+  {
+    "key": "S_a76a9844b9a6",
+    "zhCN": "无法核验或预览，文件已保留。",
+    "enUS": "Verification or preview failed. The record was retained."
+  },
+  {
+    "key": "S_92f7d283f60c",
+    "zhCN": "无法读取历史版本。请检查本机存储权限。",
+    "enUS": "Cannot read version history. Check local storage permissions."
+  },
+  {
+    "key": "S_df19696cc6f6",
+    "zhCN": "无法读取完整快照，仍可检查其他恢复记录。",
+    "enUS": "Cannot load full snapshots. You can still check other recovery records."
+  },
+  {
+    "key": "S_5df9f5a6451e",
+    "zhCN": "暂无历史版本。下次就地保存时会按设置备份原件。",
+    "enUS": "No previous versions yet. Your settings apply the next time you save in place."
+  },
+  {
+    "key": "S_4cdc35949028",
+    "zhCN": "本机快照包含页面、书签和批注。即使原件不可用也可另存。",
+    "enUS": "Local snapshots include pages, bookmarks and annotations. You can save a copy even when the original is offline."
+  },
+  {
+    "key": "S_9d2998cca517",
+    "zhCN": "清理",
+    "enUS": "Clean up"
+  },
+  {
+    "key": "S_ae2d3aa58359",
+    "zhCN": "清理此文档历史…",
+    "enUS": "Clear this history…"
+  },
+  {
+    "key": "S_cc8d27c2649c",
+    "zhCN": "清理超期和超限版本…",
+    "enUS": "Apply retention limits…"
+  },
+  {
+    "key": "S_f9ae1f23bf23",
+    "zhCN": "部分记录无法读取，已保留原数据。",
+    "enUS": "Some records are unreadable. Their data has been retained."
+  },
+  {
+    "key": "S_f2ce38d0362e",
+    "zhCN": "未能备份历史版本。原件未替换，请检查本机空间、权限与历史容量，或另存新文件。",
+    "enUS": "Backup failed. The original was kept. Check local storage, permissions and history limits, or save to a new file."
+  },
+  {
+    "key": "S_eed40df2f071",
+    "zhCN": "保留天数",
+    "enUS": "Days to keep"
+  },
+  {
+    "key": "S_2a007b8b611c",
+    "zhCN": "历史容量 (MiB)",
+    "enUS": "History limit (MiB)"
+  },
+  {
+    "key": "S_af9b16f113b5",
+    "zhCN": "同时备份共享路径上的历史版本",
+    "enUS": "Include network files in version history"
+  },
+  {
+    "key": "S_034514f5ff17",
+    "zhCN": "就地保存前备份历史版本",
+    "enUS": "Back up the previous version before saving in place"
+  },
+  {
+    "key": "S_f158204d09b7",
+    "zhCN": "恢复与备份设置",
+    "enUS": "Recovery and backup settings"
+  },
+  {
+    "key": "S_fa3f47e59d85",
+    "zhCN": "恢复与备份设置已更新。",
+    "enUS": "Recovery and backup settings updated."
+  },
+  {
+    "key": "S_f80df5eaaf2c",
+    "zhCN": "恢复在本机保留编辑和 PDF 数据。保存成功或明确放弃后移除该次记录。",
+    "enUS": "Recovery keeps edits and PDF data locally until you save or discard your changes."
+  },
+  {
+    "key": "S_f9f209a38621",
+    "zhCN": "排除后不再生成这份文件的恢复和历史，已有记录可单独删除。保存中断核对仍启用。",
+    "enUS": "Exclusions stop new recovery and history records. Existing versions can be deleted individually. Interrupted save checks remain enabled."
+  },
+  {
+    "key": "S_4d1beeae47fd",
+    "zhCN": "排除当前文件",
+    "enUS": "Exclude current file"
+  },
+  {
+    "key": "S_07d2f24a760b",
+    "zhCN": "排除敏感文件，每行一个完整路径",
+    "enUS": "Sensitive file exclusions, one full path per line"
+  },
+  {
+    "key": "S_6255f890ed0e",
+    "zhCN": "无法完成设置，请检查本机存储权限和可用空间。",
+    "enUS": "Check local storage permissions and free space before changing settings."
+  },
+  {
+    "key": "S_c489ddc37748",
+    "zhCN": "每份文档版本数",
+    "enUS": "Versions per file"
+  },
+  {
+    "key": "S_c867ef0dcd89",
+    "zhCN": "自动记录未保存的编辑和完整文档",
+    "enUS": "Recover unsaved edits and full documents"
+  },
+  {
+    "key": "S_df9e5a17746e",
+    "zhCN": "请输入 1–100 版、1–3650 天、1–102400 MiB 及有效 PDF 绝对路径。",
+    "enUS": "Enter 1–100 versions, 1–3650 days, 1–102400 MiB and valid absolute PDF paths."
+  },
+  {
+    "key": "S_2b572b16e1c0",
+    "zhCN": "默认 3 版、14 天、2 GiB。下次成功备份时按新限制轮换。历史清理不影响应急快照。",
+    "enUS": "Defaults are 3 versions, 14 days and 2 GiB. Limits apply after the next successful backup. Recovery snapshots are kept separately."
+  },
+  {
+    "key": "S_9ec54ae6ccda",
+    "zhCN": "使用本机保存的原版本？",
+    "enUS": "Use the local original?"
+  },
+  {
+    "key": "S_6c031cfef9e7",
+    "zhCN": "原文件已变化或无法读取。可以将编辑应用到已核验的本机原版本，另存新 PDF。原路径保持不变。",
+    "enUS": "The original changed or is unavailable. Apply edits to the verified local version and save a new PDF? The original path will be left untouched."
+  },
+  {
+    "key": "S_d7c35da09ca1",
+    "zhCN": "无法结束核对。请保留现有文件，稍后重试。",
+    "enUS": "Cannot finish the review. Keep all files and try again later."
+  },
+  {
+    "key": "S_36f33adaf094",
+    "zhCN": "确认",
+    "enUS": "Confirm"
+  },
+  {
+    "key": "S_403f3694597e",
+    "zhCN": "历史版本…",
+    "enUS": "Version history…"
+  },
+  {
+    "key": "S_24d101d15c62",
+    "zhCN": "排除文件或目录，每行一个完整路径，目录以反斜杠结尾",
+    "enUS": "Exclude files or folders, one full path per line. End folder paths with a backslash."
+  },
+  {
+    "key": "S_d60278fb16bc",
+    "zhCN": "副本已写入，未能关闭启动提醒。",
+    "enUS": "Copy saved. The startup reminder could not be dismissed."
+  },
+  {
+    "key": "S_eb452a9bc363",
+    "zhCN": "较早的编辑",
+    "enUS": "Earlier edits"
+  },
+  {
+    "key": "S_00ad65cbfa36",
+    "zhCN": "结束核对会清除这条记录和本机暂存的原版本。可先另存原版。图纸目录中的文件均保留。",
+    "enUS": "Finishing the review removes this record and the pending local original. You can save the original first. All files in the drawing folder will remain."
+  },
+  {
+    "key": "S_b1d1033e72d2",
+    "zhCN": "另存原版…",
+    "enUS": "Save original as…"
+  },
+  {
+    "key": "S_c7bd787c790b",
+    "zhCN": "恢复不适用",
+    "enUS": "Recovery unavailable"
+  },
+  {
+    "key": "S_6dcccfb4201e",
+    "zhCN": "恢复已关闭或排除",
+    "enUS": "Recovery off or excluded"
+  },
+  {
+    "key": "S_9cc255d858cd",
+    "zhCN": "恢复异常，正在重试，请及时另存",
+    "enUS": "Recovery failed. Retrying. Save a copy soon."
+  },
+  {
+    "key": "S_f5bcecfe381d",
+    "zhCN": "恢复延迟，将自动重试",
+    "enUS": "Recovery delayed. Will retry automatically."
+  },
+  {
+    "key": "S_ef851669da74",
+    "zhCN": "正在写入恢复点",
+    "enUS": "Writing recovery point"
+  },
+  {
+    "key": "S_2e973d198d9a",
+    "zhCN": "等待写入恢复点",
+    "enUS": "Recovery pending"
+  },
+  {
+    "key": "S_951306feca80",
+    "zhCN": "恢复保护正常",
+    "enUS": "Recovery ready"
+  },
+  {
+    "key": "S_28dc6a0f0455",
+    "zhCN": "恢复点只保存在本机，原 PDF 仍需手动保存。",
+    "enUS": "Recovery points are local. Save the original PDF manually."
+  },
+  {
+    "key": "S_39c5adad856a",
+    "zhCN": "正在统计本机占用…",
+    "enUS": "Checking local storage…"
+  },
+  {
+    "key": "S_ec345056256c",
+    "zhCN": "恢复保护状态",
+    "enUS": "Recovery status"
+  },
+  {
+    "key": "S_0ef33809a301",
+    "zhCN": "上次恢复点",
+    "enUS": "Last recovery point"
+  },
+  {
+    "key": "S_5f3522eac3ee",
+    "zhCN": "本机恢复和历史占用",
+    "enUS": "Local recovery and history"
+  },
+  {
+    "key": "S_f7aab446b278",
+    "zhCN": "点击保护图标查看结果",
+    "enUS": "Click the recovery icon for details"
+  },
+  {
+    "key": "S_6309a3bb5ba4",
+    "zhCN": "保存失败",
+    "enUS": "Save failed"
+  },
+  {
+    "key": "S_33da0d8c6264",
+    "zhCN": "已写入，请核对",
+    "enUS": "Written with warning. Review required."
+  },
+  {
+    "key": "S_a37778f17c5f",
+    "zhCN": "已取消",
+    "enUS": "Cancelled"
+  },
+  {
+    "key": "S_44daa0d9c94b",
+    "zhCN": "冲突或结果待核对",
+    "enUS": "Conflict or unconfirmed save"
+  },
+  {
+    "key": "S_83fbf42f9e87",
+    "zhCN": "未处理",
+    "enUS": "Not processed"
+  },
+  {
+    "key": "S_b8f06206c415",
+    "zhCN": "保存全部结果",
+    "enUS": "Save All results"
+  },
+  {
+    "key": "S_96239071bff5",
+    "zhCN": "仅重试失败项",
+    "enUS": "Retry failed files only"
+  },
+  {
+    "key": "S_3d71239a5fbc",
+    "zhCN": "磁盘空间不足，请释放空间或另存到其他磁盘。",
+    "enUS": "Not enough disk space. Free space or save to a different drive."
+  },
+  {
+    "key": "S_bb26e4635f23",
+    "zhCN": "文件正被占用，请关闭占用程序。",
+    "enUS": "File in use. Close the application holding it."
+  },
+  {
+    "key": "S_50d57c4496ec",
+    "zhCN": "没有写入权限或位置只读，请检查权限。",
+    "enUS": "Write access denied or location read-only. Check permissions."
+  },
+  {
+    "key": "S_700d71af1172",
+    "zhCN": "本机恢复空间已满。请先另存，再清理不需要的恢复点。",
+    "enUS": "Recovery storage full. Save a copy before clearing old recovery points."
+  },
+  {
+    "key": "S_4d79f9a9d0e8",
+    "zhCN": "恢复数据无法写入或验证，请检查本机空间和权限。",
+    "enUS": "Could not write or verify recovery data. Check disk space and permissions."
+  },
+  {
+    "key": "S_b3ed3edf14e7",
+    "zhCN": "本机恢复保护已恢复。",
+    "enUS": "Local recovery is working again."
   }
 ]

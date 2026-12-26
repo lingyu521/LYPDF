@@ -16,13 +16,13 @@ internal static partial class VectorPlotDpi
 
 	internal readonly record struct Page(int Offset, int Length, bool Deflated, PdfRect MediaBox, double UserUnit)
 	{
-		internal int? ReadDpi(byte[] source)
+		internal int? ReadDpi(PdfBytes source)
 		{
 			if (!Deflated)
-				return Detect(Encoding.ASCII.GetString(source, Offset, Math.Min(Length, PrefixBytes)), MediaBox, UserUnit);
+				return Detect(Encoding.ASCII.GetString(source.Span.Slice(Offset, Math.Min(Length, PrefixBytes))), MediaBox, UserUnit);
 			try
 			{
-				using var compressed = new MemoryStream(source, Offset, Length, writable: false);
+				using var compressed = source.Open(Offset, Length);
 				using var decoded = new ZLibStream(compressed, CompressionMode.Decompress);
 				byte[] prefix = new byte[PrefixBytes];
 				int length = decoded.ReadAtLeast(prefix, prefix.Length, false);

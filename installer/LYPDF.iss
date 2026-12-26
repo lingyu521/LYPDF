@@ -35,7 +35,11 @@ VersionInfoVersion={#FileVersion}
 VersionInfoProductVersion={#FileVersion}
 VersionInfoTextVersion={#AppVersion} {#ReleaseLabel}
 VersionInfoCompany=王凌宇
+#if Defined(ReleaseChannel) && ReleaseChannel == "stable"
+VersionInfoDescription=LYPDF GPLv3 Desktop Installer
+#else
 VersionInfoDescription=LYPDF GPLv3 Desktop Internal Test Installer
+#endif
 VersionInfoProductName=LYPDF
 DefaultDirName={autopf}\LYPDF
 DefaultGroupName=LYPDF

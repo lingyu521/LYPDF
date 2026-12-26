@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 
 namespace PdfViewer.UndoRedo;
 
+public interface IHistoryResource { void ReleaseHistory(); }
+
 public sealed class UndoRedoManager
 {
 	private sealed class ManagerResolver : IEntityResolver
@@ -195,7 +197,7 @@ public sealed class UndoRedoManager
 		}
 		foreach (IDocumentCommand item in _redo)
 		{
-			_revisions.Remove(item);
+			Discard(item);
 		}
 		_redo.Clear();
 		_undo.Add(cmd);
@@ -368,14 +370,25 @@ public sealed class UndoRedoManager
 		_savedRevision = _revision;
 		foreach (IDocumentCommand item in _redo)
 		{
-			_revisions.Remove(item);
+			Discard(item);
 		}
 		_redo.Clear();
 		RaiseStateChanged();
 	}
 
+	private void Discard(IDocumentCommand command)
+	{
+		_revisions.Remove(command);
+		if (command is CompositeCommand group)
+			foreach (var child in group.Children) Discard(child);
+		(command as IHistoryResource)?.ReleaseHistory();
+	}
+
 	public void Clear()
 	{
+		foreach (var command in _undo) Discard(command);
+		foreach (var command in _redo) Discard(command);
+		if (_tx != null) foreach (var command in _tx.Children) Discard(command);
 		_undo.Clear();
 		_redo.Clear();
 		_revision = (_savedRevision = (_nextRevision = 0L));
@@ -400,13 +413,13 @@ public sealed class UndoRedoManager
 		{
 			foreach (IDocumentCommand item in _undo.Take(num + 1))
 			{
-				_revisions.Remove(item);
+				Discard(item);
 			}
 			_undo.RemoveRange(0, num + 1);
 		}
 		foreach (IDocumentCommand item2 in _redo)
 		{
-			_revisions.Remove(item2);
+			Discard(item2);
 		}
 		_redo.Clear();
 		RaiseStateChanged();
@@ -418,7 +431,7 @@ public sealed class UndoRedoManager
 		{
 			IDocumentCommand key = _undo[0];
 			_undo.RemoveAt(0);
-			_revisions.Remove(key);
+			Discard(key);
 			DropOneHeavyIfOverLimit();
 		}
 		DropOneHeavyIfOverLimit();
@@ -446,7 +459,7 @@ public sealed class UndoRedoManager
 			}
 			foreach (IDocumentCommand item2 in _undo.Take(i + 1))
 			{
-				_revisions.Remove(item2);
+				Discard(item2);
 			}
 			_undo.RemoveRange(0, i + 1);
 			break;

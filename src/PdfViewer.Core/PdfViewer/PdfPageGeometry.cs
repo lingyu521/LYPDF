@@ -99,8 +99,8 @@ public sealed partial class PdfDocument
 			return;
 		// A full save just to expand an object stream is expensive on large drawings.
 		// Accept only complete page trees consistent with PDFium's direct boxes.
-		if (CanReuseOriginalForReading && _rawBytes != null &&
-			CadPdfPageUnits.TryReadSourceGeometry(_rawBytes, PageCount, packedGeometry: true) is { } source &&
+		if (CanReuseOriginalForReading && _input is { } input &&
+			CadPdfPageUnits.TryReadSourceGeometry(input.Bytes, PageCount, packedGeometry: true) is { } source &&
 			MatchesPaperSizes(source))
 		{
 			_sourceGeometry = source;

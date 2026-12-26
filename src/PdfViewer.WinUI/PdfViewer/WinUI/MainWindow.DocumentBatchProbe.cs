@@ -23,7 +23,7 @@ public sealed partial class MainWindow
 			await RunSignatureDisplayProbeAsync(directory, expected);
 			return;
 		}
-		if (Environment.GetEnvironmentVariable("LYPDF_PAGE_COMMAND_PROBE") is "delete" or "insert" or "blank" or "paste" or "widget")
+		if (Environment.GetEnvironmentVariable("LYPDF_PAGE_COMMAND_PROBE") is "delete" or "insert" or "blank" or "paste" or "widget" or "history" or "return-base")
 		{
 			await RunPageCommandProbeAsync(directory);
 			return;

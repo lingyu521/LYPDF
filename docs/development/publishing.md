@@ -191,6 +191,17 @@ beta.8 第十一阶段将默认四宿主自包含 .NET 调整为 10.0.16，保�
 
 安装器在 Visual C++ 运行库就绪后，用与发行版哈希一致的 .NET 核心组件做启动检查，最长等待探针 15 秒。若运行时确认当前 Windows 的 CET 支持不完整，安装会在复制应用文件前停止，并提示完成 Windows 更新、重启后重试。已安装的程序和 PDF 关联在这一检查阶段保持原状。
 
+## beta.10 更新渠道
+
+[双渠道约定](../adr/0031-update-channels.md)从 beta.10 起生效。未来第一次发布支持双渠道的客户端时，保留一次带测试版安装包的预发布，让旧版可以检查到更新。只将现有测试版的 GitHub 标志改为正式版会导致版本和标志不匹配。
+
+| 目标 | releaseChannel | stage | 版本示例 | GitHub 状态 |
+| --- | --- | --- | --- | --- |
+| 测试 | internal-beta | internal-test | 1.0.0-beta.10 | 预发布 |
+| 正式 | stable | release | 1.0.0 | 正式发布 |
+
+以 installer-build.json 的 updateTag 作为实际标签，保留版本和 13 位构建号，提供同版本 LYPDF-版本号-setup.exe。先运行 [标签检查](../../scripts/test-update-tags.ps1)，再按实际安装包独立核对覆盖升级、安装文件版本、匿名更新、附件和源码。本地样机使用 -StageOnly，不写入现有公开发布。
+
 ## 本机测试图纸
 
 本地 PDF 样图库由开发者通过环境变量 LYPDF_TEST_DRAWINGS 或测试脚本的样本目录参数提供。渲染、平移和缩放验证选用四份矢量工程图。图框识别和文件重命名验证选用含多种图幅的单页工程图副本。
@@ -210,6 +221,10 @@ beta.8 第十一阶段将默认四宿主自包含 .NET 调整为 10.0.16，保�
 固定本机 SDK 和锁定依赖后，运行原有 Release 构建、渲染和崩溃恢复验证。新增脚本使用独立的验收目录，样本应为专用测试文件。
 
 - test-save-transactions.ps1 接收 CandidateDirectory、EvidenceDirectory、OriginalPdf 和 RevisedPdf 两个版本的测试样本，可通过 SignedFixtures 追加签名样本。默认三轮冲突与无冲突对照。
+- test-document-recovery.ps1 保留原强退回归。对同一候选追加 -SaveSafety 并使用独立的 EvidenceDirectory 与合成 FixtureDirectory，覆盖立即保存、跨标签、记录受阻、两次改名间退出、外部冲突和重新另存。仅结束本次测试启动并已发出就绪信号的进程。
+- 完整文档与历史回归使用同一脚本的 -FullDocuments 和独立新目录。合成源为无书签、无批注的可编辑三页 PDF，页面分别包含可辨识的字母，页宽各不相同。每种模式使用单独副本。重启后再以独立读取器核对页序、旋转、二级书签、图片与批注。配合 -SaveSafety 复核原版暂存、受阻写入和旧格式。
+- 对实际启动的 WinUI 验收，在新外层进程建立空白用户目录，同时设置 USERPROFILE、LOCALAPPDATA、APPDATA、TEMP、TMP，先核验 GetFolderPath 的本地和漫游目录，确认测试进程日志也在隔离区。不得移动、删除用户已有设置或日志。
+- test-save-faults.ps1 用隔离 PDF 检查文件占用、外部更改及故障分支。可控的目录移走、空间不足或丢失回执注入须与真实共享、受限卷联验分开登记。
 - test-local-records.ps1 接收 CandidateDirectory、EvidenceDirectory 和日志项目的 PlatformDiagnosticsSource。它在进程内模拟传输，并使用真实校验代码。HTTPS 联调继续使用 test-online-diagnostics.ps1。
 - check-release-inventory.py <候选目录> --output <报告文件> 按发布清单复核哈希、四个宿主框架、声明和图标证据。待补证项单列在报告内。
 - 安装文档采用明确清单，开发说明与架构记录保留在源码中。重新构建后分别核对 DLL、PDB、安装程序和对应源码，不能将内测构建通过视为已对外发布。

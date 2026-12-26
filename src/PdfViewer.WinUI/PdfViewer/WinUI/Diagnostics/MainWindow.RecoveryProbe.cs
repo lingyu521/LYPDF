@@ -26,7 +26,17 @@ public sealed partial class MainWindow
 		const string annotationId = "lypdf-recovery-spec";
 		try
 		{
-			if (mode is "stage" or "stage-delete" or "stage-discard" or "stage-save" or "stage-save-as" or "stage-locked-save")
+			if (mode.StartsWith("full-", StringComparison.Ordinal))
+			{
+				RecoveryCheck(File.Exists(Path.Combine(directory, "version-test.fixture")), "Isolated recovery fixture required.");
+				await ProbeFullDocumentAsync(directory, mode);
+				File.WriteAllText(resultPath, "PASS");
+				if (mode.StartsWith("full-stage-", StringComparison.Ordinal)) return;
+				Environment.Exit(0);
+				return;
+			}
+			if (mode is "stage-rapid" or "stage-save-cancel" or "stage-backup" or "stage-publish"
+				or "stage-journal-blocked" or "stage-store-locked" or "stage-tabs" or "stage" or "stage-delete" or "stage-discard" or "stage-save" or "stage-save-as" or "stage-locked-save")
 			{
 				RecoveryCheck(await OpenPdfAsync(source), "Opening the fixture failed.");
 				await RegionWaitAsync(() => _s.BookmarkReadOperations == 0 && PageImage.Source != null, "recovery fixture ready");
@@ -55,6 +65,93 @@ public sealed partial class MainWindow
 					_bookmarks.Add(BmItem.FromOutline(node));
 					return true;
 				}, "Recovery probe bookmark"), "Bookmark editing failed.");
+				if (mode is "stage-backup" or "stage-publish")
+				{
+					var step = mode == "stage-backup" ? AssemblyMergeDestination.RenameStep.Backup : AssemblyMergeDestination.RenameStep.Publish;
+					_renameAcknowledgementProbe = current =>
+					{
+						if (step != current) return;
+						RecoveryCheck(_recoveryStore.Saves.Inactive().Length == 0, "Live transaction was offered.");
+						File.WriteAllText(resultPath, "PASS");
+						// Hold both real file leases until the parent terminates only this process.
+						System.Threading.Thread.Sleep(TimeSpan.FromSeconds(60));
+						throw new IOException("Probe timeout", unchecked((int)0x80070040));
+					};
+					await SaveCurrentPdfAttemptAsync(session, session.Doc!, source);
+					throw new InvalidOperationException("Expected the parent to terminate at the requested rename.");
+				}
+				if (mode == "stage-journal-blocked")
+				{
+					Directory.CreateDirectory(Path.Combine(directory, "journal"));
+					using (File.Open(Path.Combine(directory, "journal", "Saves"), FileMode.CreateNew, FileAccess.Write))
+					{
+						var failed = await SaveCurrentPdfAttemptAsync(session, session.Doc!, source);
+						RecoveryCheck(failed.Error is AssemblyMergeDestination.JournalWriteException && session.HasUnsavedChanges,
+							"Missing local receipt did not stop publication.");
+					}
+					File.WriteAllText(resultPath, "PASS");
+					return;
+				}
+				if (mode == "stage-store-locked")
+				{
+					await FlushCheckpointAsync(session);
+					string path = Path.Combine(directory, "journal", tracking!.Id.ToString("N") + ".lyrecover");
+					byte[] previous = File.ReadAllBytes(path);
+					using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+					{
+						list.Add(new AnnotSpec { Id = "unsaved-second", Type = "line", Pts = [new(52,44), new(84,112)] });
+						session.Undo.Push(new LambdaCommand("Second edit", _ => { }, _ => { }));
+						await FlushCheckpointAsync(session);
+						RecoveryCheck(tracking.Failed && TxtStatus.Text.Contains(PdfViewer.Localization.UiText.L("无法更新本地恢复记录。请手动保存 PDF。"))
+							&& File.ReadAllBytes(path).SequenceEqual(previous), "Failed checkpoint lost last good record or warning.");
+						File.WriteAllText(resultPath, "PASS");
+						return;
+					}
+				}
+				if (mode == "stage-tabs")
+				{
+					string second = Path.Combine(directory, "occupied.pdf");
+					RecoveryCheck(await OpenPdfAsync(second), "Second tab failed.");
+					await RegionWaitAsync(() => _s.BookmarkReadOperations == 0, "second tab ready");
+					CommitSpec(new AnnotSpec { Type = "rect", Pts = [new(40, 70), new(91, 94)] });
+					await FlushCheckpointAsync(session);
+					string path = Path.Combine(directory, "journal", tracking!.Id.ToString("N") + ".lyrecover");
+					list.Add(new AnnotSpec { Id = "inactive-latest", Type = "rect", Pts = [new(151, 70), new(187, 102)] });
+					session.Undo.Push(new LambdaCommand("Inactive edit", _ => { }, _ => { }));
+					ScheduleDocumentCheckpoint(session, tracking);
+					_pageCommandProgressProbe = step => { if (step == "saveValidated") System.Threading.Thread.Sleep(900); };
+					RecoveryCheck((await SaveCurrentPdfAttemptAsync(_s, _s.Doc!, second)).Completed, "Second tab save failed.");
+					await RegionWaitAsync(() => File.Exists(path) && File.ReadAllText(path).Contains("inactive-latest"), "inactive tab resumed");
+					RecoveryCheck(Directory.GetFiles(Path.Combine(directory, "journal"), "*.lyrecover").Length == 1, "Stale tab wrote after save.");
+					File.WriteAllText(resultPath, "PASS");
+					return;
+				}
+				if (mode == "stage-save-cancel")
+				{
+					RecoveryCheck(!await SaveCurrentPdfAsync(() => null, saveAs: true), "Cancelled picker was accepted.");
+					RecoveryCheck(File.Exists(Path.Combine(directory, "journal", tracking!.Id.ToString("N") + ".lyrecover")), "Cancelled save lost edits.");
+					File.WriteAllText(resultPath, "PASS");
+					return;
+				}
+				if (mode == "stage-rapid")
+				{
+					bool delayed = false;
+					_pageCommandProgressProbe = step =>
+					{
+						if (step == "saveValidated")
+						{
+							System.Threading.Thread.Sleep(900);
+							delayed = true;
+						}
+					};
+					using var locked = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.Read);
+					var failed = await SaveCurrentPdfAttemptAsync(session, session.Doc!, source);
+					RecoveryCheck(delayed && failed.State == SaveState.Failed, "Expected the delayed, locked save to fail.");
+					RecoveryCheck(File.Exists(Path.Combine(directory, "journal", tracking!.Id.ToString("N") + ".lyrecover")),
+						"Immediate save lost the latest edit after the 400 ms checkpoint interval.");
+					File.WriteAllText(resultPath, "PASS");
+					return;
+				}
 				await RegionWaitAsync(() => File.Exists(Path.Combine(directory, "journal", tracking!.Id.ToString("N") + ".lyrecover")), "recovery checkpoint committed");
 				if (mode == "stage-discard")
 				{
@@ -90,6 +187,74 @@ public sealed partial class MainWindow
 				}
 				File.WriteAllText(resultPath, "PASS");
 				if (mode is "stage" or "stage-delete" or "stage-locked-save") return; // Parent force-terminates this actual editor process.
+			}
+			else if (mode == "review-fallback")
+			{
+				Task opening = ShowDocumentRecoveryAsync();
+				await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true, IsSecondaryButtonEnabled: true }, "fallback review");
+				var reviewDialog = _activeRecoveryDialog!;
+				reviewDialog.Hide();
+				await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true } prompt && prompt != reviewDialog, "fallback edit checkpoint");
+				_activeRecoveryDialog!.Hide();
+				await opening;
+				RecoveryCheck(_recoveryStore.FindAvailable().Length == 1, "Backup fallback removed pending edits.");
+				File.WriteAllText(resultPath, "PASS");
+			}
+			else if (mode is "review-backup" or "review-publish" or "review-conflict" or "review-offline")
+			{
+				var journal = _recoveryStore.Saves;
+				var entry = (await Task.Run(journal.Inactive)).Single();
+				var review = await Task.Run(() => AssemblyMergeDestination.Review(journal, entry));
+				var expected = mode switch
+				{
+					"review-publish" => AssemblyMergeDestination.Outcome.Published,
+					"review-conflict" => AssemblyMergeDestination.Outcome.Conflict,
+					"review-offline" => AssemblyMergeDestination.Outcome.Unconfirmed,
+					_ => AssemblyMergeDestination.Outcome.NotPublished
+				};
+				RecoveryCheck(review.Result == expected, "Wrong result " + review.Result);
+				Task opening = ShowDocumentRecoveryAsync();
+				await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true, IsSecondaryButtonEnabled: true }, "save review on restart");
+				RecoveryCheck(TypographyVisuals(_activeRecoveryDialog!).OfType<TextBlock>().Any(t => t.Text == ReviewHeading(expected)), "Wrong review status.");
+				RecoveryCheck(_activeRecoveryDialog!.IsPrimaryButtonEnabled == (mode != "review-offline"), "Unsafe save-as state.");
+				if (mode == "review-offline" && File.Exists(Path.Combine(directory, "version-test.fixture")))
+				{
+					var reviewDialog = _activeRecoveryDialog;
+					_reviewCopyPicker = () => Path.Combine(directory, "prior.pdf");
+					await ClickDocumentProbeDialogAsync(() => _activeRecoveryDialog, "SecondaryButton");
+					await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true } confirm && confirm != reviewDialog, "pending history");
+					await ClickDocumentProbeDialogAsync(() => _activeRecoveryDialog, "SecondaryButton");
+				}
+				else _activeRecoveryDialog.Hide();
+				await opening;
+				RecoveryCheck(journal.IsAvailable(entry), "Closing the dialog lost the record.");
+				if (mode != "review-offline")
+				{
+					_reviewCopyPicker = () => output;
+					Task manual = ShowDocumentRecoveryAsync(userRequested: true);
+					await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true }, "save review from Help");
+					await ClickDocumentProbeDialogAsync(() => _activeRecoveryDialog, "PrimaryButton");
+					await manual;
+					RecoveryCheck(File.Exists(output) && journal.IsAvailable(entry), "Verified save-as failed.");
+					if (mode == "review-publish")
+					{
+						Task finish = ShowDocumentRecoveryAsync(userRequested: true);
+						await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true, IsSecondaryButtonEnabled: true }, "finish review");
+						var first = _activeRecoveryDialog;
+						await ClickDocumentProbeDialogAsync(() => _activeRecoveryDialog, "SecondaryButton");
+						await RegionWaitAsync(() => _activeRecoveryDialog is { IsLoaded: true } confirm && confirm != first, "confirm review");
+						await ClickDocumentProbeDialogAsync(() => _activeRecoveryDialog, "PrimaryButton");
+						await finish;
+						RecoveryCheck(journal.Inactive().Length == 0 && _recoveryStore.FindAvailable(false).Length == 0,
+							"Completed review left an automatic reminder.");
+						await ShowDocumentRecoveryAsync();
+					}
+					using var gate = await PdfiumGate.EnterAsync();
+					using var pdf = new PdfDocument(output);
+					RecoveryCheck(AnnotPdfReader.Read(pdf).Values.SelectMany(p => p).Any(a => a.Id == annotationId)
+						&& pdf.GetBookmarksTree().Any(t => t.Title == parent && t.Children.Any(child => child.Title == title)), "Reviewed copy lost edits.");
+				}
+				File.WriteAllText(resultPath, "PASS");
 			}
 			else
 			{

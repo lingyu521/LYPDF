@@ -2,6 +2,17 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R023](R023.md) | 重复重排、保存与密集绘制 | [操作与边界](../development/beta10-save-stages.md) |
+| [R022](R022.md) | 重排内存与冷页取消 | [验收方法](../development/beta10-reorder.md) |
+| [R021](R021.md) | 页面编辑、回翻和密集图形 | [验收方法](../development/beta10-edit-memory.md) |
+| [R020](R020.md) | 大文件快照、原生流与近期只读页 | [内存管理](../development/beta10-reader-memory.md) |
+| [R019](R019.md) | 短线解析、分批绘制与跨倍率路径复用 | [绘制约束](../adr/0003-serial-rendering-and-tiles.md) |
+| [R018](R018.md) | 密集实线、可视区域和绘制状态复用 | [绘制约束](../adr/0003-serial-rendering-and-tiles.md) |
+| [R017](R017.md) | 签章批量读取与输出、矢量页解析 | [原生边界](../adr/0002-lypdfium-native-engine.md) |
+| [R016](R016.md) | 恢复重试、保护状态和分项保存 | [恢复](../adr/0033-local-document-versions.md) · [保存](../adr/0032-save-journal.md) |
+| [R015](R015.md) | beta.10 完整文档恢复及本机历史版本 | [存储决策](../adr/0033-local-document-versions.md) · [试用说明](../releases/1.0.0-beta.10.md) |
+| [R014](R014.md) | beta.10 立即保存和强退恢复、文件冲突、磁盘与共享故障边界 | [保存事务](../adr/0032-save-journal.md) · [试用说明](../releases/1.0.0-beta.10.md) |
+| [R013](R013.md) | beta.10 本地双渠道更新，偏好迁移与启动检查 | [渠道规则](../adr/0031-update-channels.md) · [试用说明](../releases/1.0.0-beta.10.md) |
 | [R012](R012.md) | beta.9 批注更新，安装、公开下载及更新检查 | [发布验收](../development/beta9-release.md) · [升级说明](../releases/1.0.0-beta.9.md) |
 | [R011](R011.md) | beta.9 本地样机，文本框及引注默认垂直居中 | [批注验收](../specifications/annotations.md) · [批注外观](../adr/0012-annotation-preview-and-assets.md) |
 | [R010](R010.md) | beta.9 本地样机，最小框高随字号变化、手动调整与重开 | [批注验收](../specifications/annotations.md) · [批注外观](../adr/0012-annotation-preview-and-assets.md) |

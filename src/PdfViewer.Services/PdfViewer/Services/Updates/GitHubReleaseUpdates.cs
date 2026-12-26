@@ -12,23 +12,43 @@ using System.Threading.Tasks;
 
 namespace PdfViewer.Services.Updates;
 
+public enum UpdateChannel
+{
+	StableOnly,
+	IncludeBeta
+}
+
 public sealed record UpdateBuild(string Version, long Number)
 {
+	public bool IsBeta => TryParse(Version, out var parsed) && parsed.Beta.HasValue;
+	public UpdateChannel DefaultChannel => IsBeta ? UpdateChannel.IncludeBeta : UpdateChannel.StableOnly;
+
 	public bool IsNewerThan(UpdateBuild current)
 	{
 		if (!TryParse(Version, out var candidate) || !TryParse(current.Version, out var installed))
 			return false;
-		int comparison = candidate.CompareTo(installed);
-		return comparison > 0 || (comparison == 0 && Number > current.Number);
+		int core = candidate.Core.CompareTo(installed.Core);
+		if (core != 0)
+			return core > 0;
+		// A final release supersedes all betas of its core version, regardless of build time.
+		if (candidate.Beta != installed.Beta)
+			return candidate.Beta == null || candidate.Beta > installed.Beta;
+		return Number > current.Number;
 	}
 
-	internal static bool TryParse(string version, out (System.Version Core, int Beta) result)
+	internal static bool TryParse(string version, out (System.Version Core, int? Beta) result)
 	{
 		result = default;
 		int separator = version.IndexOf("-beta.", StringComparison.Ordinal);
-		if (separator < 0 || !System.Version.TryParse(version[..separator], out var core) ||
-			core.Build < 0 || core.Revision >= 0 || core.ToString(3) != version[..separator])
+		string coreText = separator < 0 ? version : version[..separator];
+		if (!System.Version.TryParse(coreText, out var core) || core.Build < 0 ||
+			core.Revision >= 0 || core.ToString(3) != coreText)
 			return false;
+		if (separator < 0)
+		{
+			result = (core, null);
+			return true;
+		}
 		var betaText = version[(separator + 6)..];
 		if (!int.TryParse(betaText, NumberStyles.None, CultureInfo.InvariantCulture, out int beta) ||
 			beta < 1 || beta.ToString(CultureInfo.InvariantCulture) != betaText)
@@ -49,9 +69,11 @@ public sealed record UpdateBuild(string Version, long Number)
 			var rootValue = json.RootElement;
 			if (rootValue.ValueKind != JsonValueKind.Object ||
 				GitHubReleaseUpdates.StringProperty(rootValue, "version") != productVersion ||
-				GitHubReleaseUpdates.StringProperty(rootValue, "releaseChannel") != "internal-beta" ||
-				!TryParse(productVersion, out _) || !rootValue.TryGetProperty("updateBuildNumber", out var build) ||
-				build.ValueKind != JsonValueKind.Number || !build.TryGetInt64(out long number) || number <= 0)
+				!TryParse(productVersion, out var installed) ||
+				GitHubReleaseUpdates.StringProperty(rootValue, "releaseChannel") != (installed.Beta.HasValue ? "internal-beta" : "stable") ||
+				!rootValue.TryGetProperty("updateBuildNumber", out var build) ||
+				build.ValueKind != JsonValueKind.Number || !build.TryGetInt64(out long number) ||
+				number is < 1_000_000_000_000 or > 9_999_999_999_999)
 				return null;
 			return new UpdateBuild(productVersion, number);
 		}
@@ -82,7 +104,7 @@ public sealed class GitHubReleaseUpdates
 	private const string Repository = "lingyu521/LYPDF";
 	private const string Api = "https://api.github.com/repos/" + Repository + "/releases";
 	public static Uri ReleasesPage { get; } = new("https://github.com/" + Repository + "/releases");
-	private static readonly Regex TagPattern = new(@"\Av(?<version>[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+)-build\.(?<number>[0-9]{13})\z",
+	private static readonly Regex TagPattern = new(@"\Av(?<version>[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[0-9]+)?)-build\.(?<number>[1-9][0-9]{12})\z",
 		RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
 	private static readonly HttpClient SharedClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
@@ -94,7 +116,10 @@ public sealed class GitHubReleaseUpdates
 
 	public GitHubReleaseUpdates(HttpClient? client = null) => _client = client ?? SharedClient;
 
-	public async Task<UpdateCheckResult> CheckAsync(UpdateBuild current, CancellationToken cancellationToken)
+	public Task<UpdateCheckResult> CheckAsync(UpdateBuild current, CancellationToken cancellationToken) =>
+		CheckAsync(current, current.DefaultChannel, cancellationToken);
+
+	public async Task<UpdateCheckResult> CheckAsync(UpdateBuild current, UpdateChannel channel, CancellationToken cancellationToken)
 	{
 		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -125,7 +150,7 @@ public sealed class GitHubReleaseUpdates
 				timeout.Token.ThrowIfCancellationRequested();
 				foreach (var item in document.RootElement.EnumerateArray())
 				{
-					var release = ReadRelease(item);
+					var release = ReadRelease(item, channel);
 					if (release != null && (best == null || release.Build.IsNewerThan(best.Build)))
 						best = release;
 				}
@@ -152,11 +177,11 @@ public sealed class GitHubReleaseUpdates
 		return new(UpdateCheckStatus.Unavailable);
 	}
 
-	private static AvailableRelease? ReadRelease(JsonElement item)
+	private static AvailableRelease? ReadRelease(JsonElement item, UpdateChannel channel)
 	{
 		if (item.ValueKind != JsonValueKind.Object ||
 			!item.TryGetProperty("draft", out var draft) || draft.ValueKind != JsonValueKind.False ||
-			!item.TryGetProperty("prerelease", out var preview) || preview.ValueKind != JsonValueKind.True ||
+			!item.TryGetProperty("prerelease", out var preview) || preview.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
 			!item.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
 			return null;
 		string? tag = StringProperty(item, "tag_name");
@@ -166,15 +191,18 @@ public sealed class GitHubReleaseUpdates
 		if (!match.Success || !long.TryParse(match.Groups["number"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out long number) || number <= 0)
 			return null;
 		string version = match.Groups["version"].Value;
-		if (!UpdateBuild.TryParse(version, out _) || !assets.EnumerateArray().Any(asset => IsSetup(asset, version)))
+		if (!UpdateBuild.TryParse(version, out var parsed) ||
+			parsed.Beta.HasValue != preview.GetBoolean() ||
+			(parsed.Beta.HasValue && channel != UpdateChannel.IncludeBeta) ||
+			!assets.EnumerateArray().Any(asset => IsSetup(asset, version, parsed.Beta.HasValue)))
 			return null;
 		return new AvailableRelease(new UpdateBuild(version, number), new Uri(ReleasesPage.AbsoluteUri + "/tag/" + tag));
 	}
 
-	private static bool IsSetup(JsonElement asset, string version) =>
+	private static bool IsSetup(JsonElement asset, string version, bool beta) =>
 		StringProperty(asset, "name") is { } name &&
 		(name == $"LYPDF-{version}-setup.exe" ||
-		 (name.StartsWith($"LYPDF-{version}-", StringComparison.Ordinal) &&
+		 (beta && name.StartsWith($"LYPDF-{version}-", StringComparison.Ordinal) &&
 		  name.EndsWith("-win-x64-gplv3-internal-setup.exe", StringComparison.Ordinal))) &&
 		StringProperty(asset, "state") == "uploaded" &&
 		asset.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out long bytes) && bytes > 0;

@@ -4208,10 +4208,16 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
+                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                        <Button x:Name="BtnProtection" MinWidth="0" MinHeight="0" Width="26" Height="24" Padding="0"
+                                BorderThickness="0" Background="Transparent" Click="Protection_Click" Loaded="Protection_Loaded">
+                            <FontIcon x:Name="ProtectionIcon" Glyph="&#xE72E;" FontSize="15" />
+                        </Button>
+                        <TextBlock
                         x:Name="StPos"
                         VerticalAlignment="Center"
                         Style="{StaticResource UiCaptionTextBlockStyle}" />
+                    </StackPanel>
                     <TextBlock
                         x:Name="StSize"
                         Grid.Column="1"

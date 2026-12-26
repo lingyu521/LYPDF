@@ -22,12 +22,29 @@ public sealed class TabSession
 		Undo.StateChanged += (_, _) => Interlocked.Increment(ref _annotationPreviewRevision);
 	}
 
-	public PdfDocument? Doc { get; set; }
+	private PdfDocument? _doc;
+	internal event EventHandler? DocumentReplaced;
+	public PdfDocument? Doc
+	{
+		get => _doc;
+		set
+		{
+			if (ReferenceEquals(value, _doc)) return;
+			_doc = value;
+			DocumentReplaced?.Invoke(this, EventArgs.Empty);
+		}
+	}
 
 	public string? FilePath { get; set; }
 
 	// Independent of the mutable working document and its undo/redo snapshots.
 	internal Dialogs.AssemblyMergeDestination.Approval? DiskVersion { get; set; }
+
+	internal bool SaveNeedsReview { get; set; }
+
+	// A replacement document can lose the original security handler. Keep the
+	// source's recovery restriction for the lifetime of this open session.
+	internal bool DisallowLocalSnapshots { get; set; }
 
 	public bool RequiresSaveAs => Doc is { IsDisposed: false } && string.IsNullOrEmpty(FilePath);
 

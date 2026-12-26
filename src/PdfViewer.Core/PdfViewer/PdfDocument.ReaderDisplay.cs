@@ -17,8 +17,12 @@ public sealed partial class PdfDocument
 	public static PdfDocument OpenReaderFile(string path)
 	{
 		var doc = new PdfDocument(path);
-		doc._readerSource = doc.AllowsEditRecovery && PdfiumNative.FPDF_GetFormType(doc._doc) == 0;
-		return doc;
+		try
+		{
+			doc._readerSource = doc.AllowsEditRecovery && PdfiumNative.FPDF_GetFormType(doc._doc) == 0;
+			return doc;
+		}
+		catch { doc.Dispose(); throw; }
 	}
 
 	public bool CanReuseOriginalForReading =>
@@ -27,6 +31,8 @@ public sealed partial class PdfDocument
 	private void InvalidateReaderSource()
 	{
 		_readerSource = false;
+		_historySource = false;
+		ForgetRecentPage();
 		ReleaseReaderDisplay();
 	}
 
@@ -85,12 +91,12 @@ public sealed partial class PdfDocument
 	// The display document already parses the whole page. On a dense first
 	// frame use a metadata handle to validate the source, leaving content
 	// parsing on the original until a real operation (e.g. text selection).
-	private nint AcquireRenderPage(int index, bool showExternalAnnotations)
+	private nint AcquireRenderPage(int index, bool showExternalAnnotations, System.Threading.CancellationToken cancellation = default)
 	{
 		if (!showExternalAnnotations || !CanReuseOriginalForReading || _disableLineWeights ||
 			_heldIndex == index || _annotationPageCacheVersion != ContentVersion ||
 			!_annotationAppearanceUsage.ContainsKey(index))
-			return AcquirePage(index);
+			return cancellation.IsCancellationRequested ? 0 : AcquirePage(index, cancellation);
 
 		if (_readerDisplay is { } current && current._heldIndex == index &&
 			_readerAnnotationPages.TryGetValue(index, out var cached) && ReferenceEquals(cached, _readerDisplayInfo))
@@ -106,15 +112,15 @@ public sealed partial class PdfDocument
 					var info = GetReaderAnnotations(index, metadata);
 					if (info.External.Count != 0 && info.NonPainting.Count >= DenseMarkupThreshold)
 					{
-						ReleasePageCache();
-						if (TryGetReaderDisplay(index, metadata, info, out var display))
+						ReleasePageCacheCore(navigation: true);
+						if (TryGetReaderDisplay(index, metadata, info, out var display, cancellation))
 							return display;
 					}
 				}
 			}
 			finally { PdfiumNative.FPDF_ClosePage(metadata); }
 		}
-		return AcquirePage(index);
+		return cancellation.IsCancellationRequested ? 0 : AcquirePage(index, cancellation);
 	}
 
 	private static bool RemoveNonPaintingFromCopy(nint page, ReaderAnnotationPage info, int originalCount,
@@ -171,7 +177,7 @@ public sealed partial class PdfDocument
 	// Called only under PdfiumGate. Keep the original page and its annotation
 	// indices untouched for picking, editing, saving, printing and export. This
 	// disposable display copy is private to one held page, never returned by AcquirePage.
-	private bool TryGetReaderDisplay(int index, nint sourcePage, ReaderAnnotationPage info, out nint display)
+	private bool TryGetReaderDisplay(int index, nint sourcePage, ReaderAnnotationPage info, out nint display, System.Threading.CancellationToken cancellation = default)
 	{
 		if (ReferenceEquals(_readerDisplayInfo, info))
 		{
@@ -185,7 +191,7 @@ public sealed partial class PdfDocument
 		try
 		{
 			copy = CreateOriginalSnapshot("");
-			nint page = copy.AcquirePage(index);
+			nint page = copy.AcquirePage(index, cancellation);
 			int count = PdfiumNative.FPDFPage_GetAnnotCount(sourcePage);
 			if (page == 0 || PdfiumNative.FPDFPage_GetAnnotCount(page) != count)
 				return false;
@@ -214,6 +220,10 @@ public sealed partial class PdfDocument
 		{
 			return false;
 		}
-		finally { copy?.Dispose(); }
+		finally
+		{
+			copy?.Dispose();
+			if (display == 0 && cancellation.IsCancellationRequested) _readerDisplayInfo = null;
+		}
 	}
 }

@@ -266,6 +266,7 @@ public sealed partial class MainWindow
 
 	internal void SyncTabs()
 	{
+		RefreshProtection();
 		SyncDocumentFindSession();
 		CancelTabDrag();
 		if (_doc == null)
@@ -530,6 +531,8 @@ public sealed partial class MainWindow
 			Title = ProductInfo.Caption + " — " + s.DisplayName;
 			TxtTitle.Text = Title;
 			TxtStatus.Text = UiText.LF($"已切换到「{s.DisplayName}」（共 {_book.Count} 个文档）");
+			if (_recoverable.TryGetValue(s, out var tracking) && tracking.Failed)
+				TxtStatus.Text += " " + UiText.L("无法更新本地恢复记录。请手动保存 PDF。");
 			Logger.Info($"[TAB] pid={Environment.ProcessId} 激活「{s.DisplayName}」共={_book.Count}");
 			await Task.CompletedTask;
 		}

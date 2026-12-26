@@ -1,0 +1,402 @@
+diff --git a/fpdfsdk/fpdf_editpage.cpp b/fpdfsdk/fpdf_editpage.cpp
+--- a/fpdfsdk/fpdf_editpage.cpp
++++ b/fpdfsdk/fpdf_editpage.cpp
+@@ -9,6 +9,7 @@
+ #include "fpdfsdk/fpdf_lyguard.h"
+ 
+ #include <algorithm>
++#include <array>
+ #include <cstdlib>
+ #include <memory>
+ #include <sstream>
+@@ -17,6 +18,8 @@
+ 
+ #include "constants/page_object.h"
+ #include "core/fpdfapi/edit/cpdf_pagecontentgenerator.h"
++#include "core/fpdfapi/font/cpdf_font.h"
++#include "core/fpdfapi/page/cpdf_color.h"
+ #include "core/fpdfapi/page/cpdf_colorspace.h"
+ #include "core/fpdfapi/page/cpdf_docpagedata.h"
+ #include "core/fpdfapi/page/cpdf_form.h"
+@@ -356,6 +359,79 @@
+   return !!pPage->RemovePageObject(pPageObj).release();
+ }
+ 
++// Private LYPDF extension for the reader's single recent page. The cost is
++// an admission estimate, not a claim about process memory. No allocations,
++// decoding, native handles or per-document state survive this query.
++extern "C" FPDF_EXPORT uint64_t FPDF_CALLCONV
++FPDF_LYEstimatePageBytes(FPDF_PAGE page) {
++  constexpr uint64_t kBudget = 128ull << 20;
++  constexpr uint64_t kFixed = 16ull << 20;  // page, range index, CAD commands
++  constexpr uint64_t kPerObject = 1536;    // object, COW states, allocator
++  constexpr uint64_t kFontCost = 4ull << 20;
++  CPDF_Page* pdf_page = CPDFPageFromFPDFPage(page);
++  if (!IsPageObject(pdf_page) ||
++      !pdf_page->GetPageObjectCount() ||
++      pdf_page->GetPageObjectCount() > (kBudget - kFixed) / kPerObject ||
++      pdf_page->GetDict()->KeyExist("Annots") ||
++      pdf_page->GetDict()->KeyExist("Group")) {
++    return 0;
++  }
++  uint64_t total = kFixed + pdf_page->GetPageObjectCount() * kPerObject;
++  // Deduplicate only the standard fonts held by the text objects on this
++  // page. Never load embedded fonts or estimate an image from its file size.
++  std::array<const CPDF_Font*, 8> fonts = {};
++  size_t font_count = 0;
++  for (const auto& object : *pdf_page) {
++    if (!object || object->clip_path().HasRef() ||
++        object->GetContentMarks()->CountItems() ||
++        !object->GetGraphicsResourceNames().empty() ||
++        object->GetResourceName().GetLength() > 128 ||
++        object->general_state().GetSoftMask() ||
++        object->general_state().GetTR()) {
++      return 0;
++    }
++    const auto& colors = object->color_state();
++    if ((colors.HasFillColor() && colors.GetFillColor()->IsPattern()) ||
++        (colors.HasStrokeColor() && colors.GetStrokeColor()->IsPattern())) {
++      return 0;
++    }
++    const auto* graph = object->graph_state().GetObject();
++    if (graph && !graph->dash_array().empty()) {
++      return 0;
++    }
++    if (const auto* path = object->AsPath()) {
++      if (!path->path().GetObject()) {
++        return 0;
++      }
++      const auto& points = path->path().GetPoints();
++      if (points.empty() || points.capacity() > (kBudget - total) / 64) {
++        return 0;
++      }
++      total += 64 * points.capacity();
++    } else if (const auto* text = object->AsText()) {
++      auto font = text->GetFont();
++      if (!font || font->IsEmbedded() || !font->IsStandardFont()) {
++        return 0;
++      }
++      const auto known = std::ranges::find(fonts, font.Get());
++      if (known == std::end(fonts)) {
++        if (font_count == std::size(fonts) || kBudget - total < kFontCost) {
++          return 0;
++        }
++        fonts[font_count++] = font.Get();
++        total += kFontCost;
++      }
++      if (text->CharCount() > (kBudget - total) / 64) {
++        return 0;
++      }
++      total += 64 * text->CharCount();
++    } else {
++      return 0;
++    }
++  }
++  return total;
++}
++
+ FPDF_EXPORT int FPDF_CALLCONV FPDFPage_CountObjects(FPDF_PAGE page) {
+   CPDF_Page* pPage = CPDFPageFromFPDFPage(page);
+   if (!IsPageObject(pPage)) {
+diff --git a/core/fxge/skia/fx_skia_device.cpp b/core/fxge/skia/fx_skia_device.cpp
+--- a/core/fxge/skia/fx_skia_device.cpp
++++ b/core/fxge/skia/fx_skia_device.cpp
+@@ -723,11 +723,49 @@
+ CFX_ScopedCadCommands::CFX_ScopedCadCommands(const CFX_DIBitmap* target,
+                                            CFX_CadCommands* commands)
+     : target_(target), commands_(commands), previous_(g_cad_scope) {
++  FlushDots();
+   g_cad_scope = this;
+ }
+ 
+ CFX_ScopedCadCommands::~CFX_ScopedCadCommands() {
++  FlushDots();
+   g_cad_scope = previous_;
++}
++
++// SkCanvas::drawPoint itself issues a one-element kPoints_PointMode.
++// Keep the same CPU round-cap primitive, matrix, clip, order and per-dot
++// antialiasing. Never turn a non-zero segment into a point or a contour.
++bool CFX_ScopedCadCommands::QueueDot(const CFX_DIBitmap* bitmap,
++                                     SkCanvas* canvas,
++                                     const SkPaint& paint,
++                                     SkPoint point) {
++  auto* scope = g_cad_scope;
++  if (!scope || scope->target_ != bitmap ||
++      paint.getStrokeCap() != SkPaint::kRound_Cap) {
++    return false;
++  }
++  if (scope->dot_canvas_ != canvas || scope->dot_paint_ != &paint) {
++    FlushDots();
++    scope->dot_canvas_ = canvas;
++    scope->dot_paint_ = &paint;
++  }
++  scope->dots_[scope->dot_count_++] = point;
++  if (scope->dot_count_ == scope->dots_.size()) {
++    FlushDots();
++  }
++  return true;
++}
++
++void CFX_ScopedCadCommands::FlushDots() {
++  auto* scope = g_cad_scope;
++  if (!scope || !scope->dot_count_) {
++    return;
++  }
++  const size_t count = std::exchange(scope->dot_count_, 0);
++  auto* canvas = std::exchange(scope->dot_canvas_, nullptr);
++  const auto* paint = std::exchange(scope->dot_paint_, nullptr);
++  canvas->drawPoints(SkCanvas::kPoints_PointMode,
++                     SkSpan<const SkPoint>(scope->dots_.data(), count), *paint);
+ }
+ 
+ const SkPath* CFX_ScopedCadCommands::Find(const CFX_DIBitmap* target,
+@@ -741,10 +779,11 @@
+ }
+ 
+ // Batch the transform and paint, not the contours. Commit each stroke
+-// immediately, preserving the compositing order and pause checkpoints.
++// in order. A run of round dots drains before any different operation.
+ struct CFX_SkiaDeviceDriver::CadStroke {
+   void End(SkCanvas* canvas) {
+     if (restore) {
++      CFX_ScopedCadCommands::FlushDots();
+       canvas->setMatrix(*restore);
+       restore.reset();
+     }
+@@ -818,9 +857,14 @@
+     // is the original IsPathAPoint() case, including the original cap.
+     // It needs neither an allocated path nor an end to the current run.
+     if (!distinct) {
+-      canvas->drawPoint(xy[0], paint);
++      if (!CFX_ScopedCadCommands::QueueDot(driver->bitmap_.Get(), canvas,
++                                           paint, xy[0])) {
++        CFX_ScopedCadCommands::FlushDots();
++        canvas->drawPoint(xy[0], paint);
++      }
+       return true;
+     }
++    CFX_ScopedCadCommands::FlushDots();
+     const SkPath* command = nullptr;
+     if (!repeat) {
+       // Use the same conservative stroked bounds and current canvas clip as
+diff --git a/core/fxge/skia/fx_skia_device.h b/core/fxge/skia/fx_skia_device.h
+--- a/core/fxge/skia/fx_skia_device.h
++++ b/core/fxge/skia/fx_skia_device.h
+@@ -7,6 +7,7 @@
+ 
+ #include <stdint.h>
+ 
++#include <array>
+ #include <memory>
+ #include <optional>
+ 
+@@ -26,6 +27,8 @@
+ #include "third_party/skia/include/core/SkRefCnt.h"
+ 
+ class CFX_Font;
++class SkCanvas;
++class SkPaint;
+ class SkPath;
+ class CFX_CadCommands;
+ 
+@@ -40,16 +43,24 @@
+   CFX_ScopedCadCommands& operator=(const CFX_ScopedCadCommands&) = delete;
+   void Select(size_t ordinal) { ordinal_ = ordinal; }
+   static const SkPath* Find(const CFX_DIBitmap* target, SkPoint a, SkPoint b);
++  static bool QueueDot(const CFX_DIBitmap* bitmap,
++                       SkCanvas* canvas,
++                       const SkPaint& paint,
++                       SkPoint point);
++  static void FlushDots();
+ 
+  private:
+   const CFX_DIBitmap* const target_;
+   CFX_CadCommands* const commands_;
+   CFX_ScopedCadCommands* const previous_;
+   size_t ordinal_ = 0;
++  // Only consecutive drawPoint calls on the same bitmap and paint.
++  std::array<SkPoint, 64> dots_;
++  size_t dot_count_ = 0;
++  SkCanvas* dot_canvas_ = nullptr;
++  const SkPaint* dot_paint_ = nullptr;
+ };
+ 
+-class SkCanvas;
+-class SkPaint;
+ class SkSurface;
+ struct CFX_TextRenderOptions;
+ struct TextCharPos;
+diff --git a/core/fpdfapi/render/cpdf_progressiverenderer.cpp b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+--- a/core/fpdfapi/render/cpdf_progressiverenderer.cpp
++++ b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+@@ -95,6 +95,7 @@
+          clip_rect_.Height() < page_bounds.Height() * 0.8f);
+     int nObjsToGo = kStepLimit;
+     bool is_mask = false;
++    CPDF_RenderStatus::PathVisibility path_visibility;
+     while (iter != iterEnd) {
+       if (index_enabled_) {
+         const size_t offset =
+@@ -152,7 +153,8 @@
+           is_mask = true;
+         }
+         if (render_status_->ContinueSingleObject(
+-                pCurObj, current_layer_->GetMatrix(), pPause)) {
++                pCurObj, current_layer_->GetMatrix(), pPause,
++                &path_visibility)) {
+           return;
+         }
+         if (pCurObj->IsImage() && render_status_->GetRenderOptions()
+@@ -169,6 +171,12 @@
+       }
+       last_object_rendered_ = iter;
+       if (nObjsToGo == 0) {
++        path_visibility = {};
++#if defined(PDF_USE_SKIA)
++        if (pPause) {
++          CFX_ScopedCadCommands::FlushDots();
++        }
++#endif
+         if (pPause && pPause->NeedToPauseNow()) {
+           return;
+         }
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.h b/core/fpdfapi/render/cpdf_renderstatus.h
+--- a/core/fpdfapi/render/cpdf_renderstatus.h
++++ b/core/fpdfapi/render/cpdf_renderstatus.h
+@@ -32,6 +32,7 @@
+ class CPDF_ImageRenderer;
+ class CPDF_Object;
+ class CPDF_PageObject;
++class CPDF_ContentMarkItem;
+ class CPDF_PageObjectHolder;
+ class CPDF_PathObject;
+ class CPDF_RenderContext;
+@@ -75,9 +76,16 @@
+                         const CFX_Matrix& mtObj2Device);
+   void RenderSingleObject(CPDF_PageObject* pObj,
+                           const CFX_Matrix& mtObj2Device);
++  // Lives only for one uninterrupted progressive layer run. Never carried
++  // between frames, page objects of different kinds, or pause callbacks.
++  struct PathVisibility {
++    const CPDF_ContentMarkItem* mark = nullptr;
++    bool visible = false;
++  };
+   bool ContinueSingleObject(CPDF_PageObject* pObj,
+                             const CFX_Matrix& mtObj2Device,
+-                            PauseIndicatorIface* pPause);
++                            PauseIndicatorIface* pPause,
++                            PathVisibility* run = nullptr);
+   void ProcessClipPath(const CPDF_ClipPath& ClipPath,
+                        const CFX_Matrix& mtObj2Device);
+ 
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.cpp b/core/fpdfapi/render/cpdf_renderstatus.cpp
+--- a/core/fpdfapi/render/cpdf_renderstatus.cpp
++++ b/core/fpdfapi/render/cpdf_renderstatus.cpp
+@@ -73,6 +73,10 @@
+ #include "core/fxge/text_char_pos.h"
+ #include "core/fxge/text_glyph_pos.h"
+ 
++#if defined(PDF_USE_SKIA)
++#include "core/fxge/skia/fx_skia_device.h"
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+ #include "core/fpdfapi/render/cpdf_scaledrenderbuffer.h"
+ #endif
+@@ -256,7 +260,8 @@
+ 
+ bool CPDF_RenderStatus::ContinueSingleObject(CPDF_PageObject* pObj,
+                                              const CFX_Matrix& mtObj2Device,
+-                                             PauseIndicatorIface* pPause) {
++                                             PauseIndicatorIface* pPause,
++                                             PathVisibility* run) {
+   if (image_renderer_) {
+     if (image_renderer_->Continue(pPause)) {
+       return true;
+@@ -270,8 +275,26 @@
+   }
+ 
+   cur_obj_ = pObj;
+-  if (!options_.CheckPageObjectVisible(pObj)) {
+-    return false;
++  // CPDF_OCContext reads only the content marks. Path objects in the same
++  // marked-content sequence share the actual immutable item, not just the
++  // name. Nested marks and non-path objects always use the normal check.
++  const auto* marks = pObj->GetContentMarks();
++  if (run && pObj->IsPath() && marks->CountItems() == 1) {
++    const auto* mark = marks->GetItem(0);
++    if (!mark || mark != run->mark) {
++      run->mark = mark;
++      run->visible = options_.CheckPageObjectVisible(pObj);
++    }
++    if (!run->visible) {
++      return false;
++    }
++  } else {
++    if (run) {
++      run->mark = nullptr;
++    }
++    if (!options_.CheckPageObjectVisible(pObj)) {
++      return false;
++    }
+   }
+ 
+ #if defined(PDF_USE_SKIA)
+@@ -286,12 +309,11 @@
+       options_.ColorModeIs(CPDF_RenderOptions::Type::kNormal)) {
+     const auto& general = line->general_state();
+     const auto& color = line->color_state();
++    const auto* stroke = color.GetStrokeColor();
+     const auto* graph = line->graph_state().GetObject();
+     if (graph && graph->line_width() > 0 && graph->dash_array().empty() &&
+-        general.GetBlendType() == BlendMode::kNormal &&
+-        general.GetStrokeAlpha() == 1.0f && !general.GetSoftMask() &&
+-        !general.GetTR() && !MissingStrokeColor(&color) &&
+-        !color.GetStrokeColor()->IsPattern()) {
++        general.IsSimpleOpaqueStroke() && stroke && !stroke->IsNull() &&
++        !stroke->IsPattern()) {
+       const FX_COLORREF ref = color.GetStrokeColorRef();
+       if (ref != 0xFFFFFFFF) {
+         const CFX_Matrix matrix = line->matrix() * mtObj2Device;
+@@ -308,7 +330,12 @@
+       }
+     }
+   }
++  // Generic drawing may read back the current target or invoke callbacks.
++  CFX_ScopedCadCommands::FlushDots();
+ #endif
++  if (run) {
++    run->mark = nullptr;
++  }
+   ProcessClipPath(pObj->clip_path(), mtObj2Device);
+   if (ProcessTransparency(pObj, mtObj2Device)) {
+     return false;
+diff --git a/core/fpdfapi/page/cpdf_generalstate.h b/core/fpdfapi/page/cpdf_generalstate.h
+--- a/core/fpdfapi/page/cpdf_generalstate.h
++++ b/core/fpdfapi/page/cpdf_generalstate.h
+@@ -40,6 +40,7 @@
+   void SetFillAlpha(float alpha);
+ 
+   float GetStrokeAlpha() const;
++  bool IsSimpleOpaqueStroke() const;
+   void SetStrokeAlpha(float alpha);
+ 
+   RetainPtr<const CPDF_Dictionary> GetSoftMask() const;
+diff --git a/core/fpdfapi/page/cpdf_generalstate.cpp b/core/fpdfapi/page/cpdf_generalstate.cpp
+--- a/core/fpdfapi/page/cpdf_generalstate.cpp
++++ b/core/fpdfapi/page/cpdf_generalstate.cpp
+@@ -144,6 +144,13 @@
+   }
+ }
+ 
++bool CPDF_GeneralState::IsSimpleOpaqueStroke() const {
++  const StateData* state = ref_.GetObject();
++  return !state || (state->blend_type_ == BlendMode::kNormal &&
++                    state->stroke_alpha_ == 1.0f && !state->soft_mask_ &&
++                    !state->tr_);
++}
++
+ float CPDF_GeneralState::GetStrokeAlpha() const {
+   const StateData* pData = ref_.GetObject();
+   return pData ? pData->stroke_alpha_ : 1.0f;

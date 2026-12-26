@@ -674,6 +674,8 @@ The public release page provides the Windows x64 installer, corresponding source
 
 Starting with beta.3 build 1797172189486, open **Help → Check for updates** to check for releases anonymously. Automatic checks at startup are off by default. You choose when to open the release page and download an update.
 
+The [local beta.10 preview](docs/releases/1.0.0-beta.10.md) offers **Stable only** and **Stable and beta**. Switching runs a fresh check and saves the choice. The published beta.9 still recognizes beta releases only.
+
 If an older build asks for a token, download the new installer directly from [GitHub Releases](https://github.com/lingyu521/LYPDF/releases). After upgrading, you can remove a previously stored local token in **Check for updates**.
 
 <a name="checks-before-issuing-drawings"></a>

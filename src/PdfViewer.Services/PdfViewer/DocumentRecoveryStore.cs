@@ -22,6 +22,8 @@ public sealed class RecoveryTargetException(RecoveryTargetProblem problem, Excep
 	public RecoveryTargetProblem Problem { get; } = problem;
 }
 
+public sealed class RecoverySizeException() : IOException("Recovery checkpoint exceeds its size limit.");
+
 public sealed class DocumentRecoveryStore
 {
 	public const int MaxCheckpointBytes = DocumentCheckpoint.MaxBytes;
@@ -30,16 +32,36 @@ public sealed class DocumentRecoveryStore
 	private static readonly long ProcessStart = GetProcessStart();
 	private readonly string _directory;
 
+	public long ProtectionStorageBytes()
+	{
+		if (!Directory.Exists(_directory)) return 0;
+		return new DirectoryInfo(_directory).EnumerateFiles("*", new EnumerationOptions
+		{
+			RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false
+		}).Sum(f => f.Length);
+	}
+	public SaveTransactionJournal Saves { get; }
+	public ProtectedPdfStore Protected { get; }
+
 	public DocumentRecoveryStore(string? directory = null)
 	{
 		_directory = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LYPDF", "Recovery");
+		Protected = new ProtectedPdfStore(_directory, ReliabilityDiagnostics.IsProcessRunning);
+		Saves = new SaveTransactionJournal(Path.Combine(_directory, "Saves"), ReliabilityDiagnostics.IsProcessRunning);
 	}
 
 	public void Write(Guid id, PdfDocument original, string? annotations, string? bookmarks, int schema = 1)
 	{
+		var options = Protected.Options();
+		if (!options.Recovery || !options.Includes(original.FilePath)) return;
 		var checkpoint = new DocumentCheckpoint(id, Environment.ProcessId, ProcessStart, DateTimeOffset.UtcNow,
 			Path.GetFullPath(original.FilePath), original.GetOriginalSha256(), original.PageCount, annotations, bookmarks) { Schema = schema };
-		using var bytes = checkpoint.Encode();
+		using var bytes = Encode(checkpoint);
+		static MemoryStream Encode(DocumentCheckpoint checkpoint)
+		{
+			try { return checkpoint.Encode(); }
+			catch (IOException) { throw new RecoverySizeException(); }
+		}
 		Directory.CreateDirectory(_directory);
 		using var gate = LockStorage();
 		try
@@ -48,7 +70,7 @@ public sealed class DocumentRecoveryStore
 			PruneExpired(DateTime.UtcNow);
 			FileInfo[] retained = new DirectoryInfo(_directory).GetFiles("*.lyrecover").Where(f => f.FullName != path).ToArray();
 			if (retained.Length >= MaxRecords || retained.Sum(f => f.Length) + bytes.Length > StorageLimit)
-				throw new IOException("Recovery storage limit reached.");
+				throw new RecoverySizeException();
 			AtomicFile.Write(path, bytes.WriteTo);
 		}
 		finally { gate.ReleaseMutex(); }
@@ -84,7 +106,10 @@ public sealed class DocumentRecoveryStore
 			if ((file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
 			var entry = Read(file);
 			if (entry != null && !ReliabilityDiagnostics.IsProcessRunning(entry.Pid, entry.ProcessStart))
+			{
 				TryDelete(file);
+				if (!File.Exists(file.FullName)) Protected.EndOriginal(entry.Id);
+			}
 		}
 		foreach (var file in directory.EnumerateFiles("*.lyrecover.*.lypdf-tmp").Where(f => f.LastWriteTimeUtc < now.AddDays(-1)))
 			if ((file.Attributes & FileAttributes.ReparsePoint) == 0 && Guid.TryParseExact(file.Name.Split('.')[0], "N", out _))
@@ -99,6 +124,7 @@ public sealed class DocumentRecoveryStore
 			var file = new FileInfo(PathFor(preview.Id));
 			if (Read(file) != preview || ReliabilityDiagnostics.IsProcessRunning(preview.Pid, preview.ProcessStart)) return false;
 			file.Delete();
+			Protected.EndOriginal(preview.Id);
 			return true;
 		}
 		finally { gate.ReleaseMutex(); }
@@ -125,10 +151,17 @@ public sealed class DocumentRecoveryStore
 		finally { gate.ReleaseMutex(); }
 	}
 
+	// Only the owner finishing an entire live session may remove both record kinds.
+	public void EndSession(Guid id)
+	{
+		Remove(id);
+		Protected.EndRecovery(id);
+	}
+
 	public void Remove(Guid id)
 	{
 		using var gate = LockStorage();
-		try { File.Delete(PathFor(id)); }
+		try { File.Delete(PathFor(id)); Protected.EndOriginal(id); }
 		catch (DirectoryNotFoundException) { }
 		finally { gate.ReleaseMutex(); }
 	}
@@ -155,7 +188,9 @@ public sealed class DocumentRecoveryStore
 	public static bool Matches(DocumentCheckpoint checkpoint, byte[] original) =>
 		Convert.ToHexString(SHA256.HashData(original)).Equals(checkpoint.Sha256, StringComparison.OrdinalIgnoreCase);
 
-	public static string NewPdfPath(DocumentCheckpoint checkpoint, string target)
+	public static string NewPdfPath(DocumentCheckpoint checkpoint, string target) => NewPdfPath(checkpoint.Source, target);
+
+	public static string NewPdfPath(string source, string target)
 	{
 		string path;
 		try { path = Path.GetFullPath(target); }
@@ -174,7 +209,7 @@ public sealed class DocumentRecoveryStore
 				throw new RecoveryTargetException(RecoveryTargetProblem.Occupied);
 			path += ".pdf";
 		}
-		if (string.Equals(path, Path.GetFullPath(checkpoint.Source), StringComparison.OrdinalIgnoreCase))
+		if (source.Length > 0 && string.Equals(path, Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase))
 			throw new RecoveryTargetException(RecoveryTargetProblem.SourceFile);
 		if (File.Exists(path) || Directory.Exists(path))
 			throw new RecoveryTargetException(RecoveryTargetProblem.Occupied);

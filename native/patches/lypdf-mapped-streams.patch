@@ -1,0 +1,180 @@
+diff --git a/core/fpdfapi/parser/cpdf_read_validator.h b/core/fpdfapi/parser/cpdf_read_validator.h
+--- a/core/fpdfapi/parser/cpdf_read_validator.h
++++ b/core/fpdfapi/parser/cpdf_read_validator.h
+@@ -43,6 +43,8 @@
+   bool IsWholeFileAvailable();
+   bool CheckDataRangeAndRequestIfUnavailable(FX_FILESIZE offset, size_t size);
+   bool CheckWholeFileAndRequestIfUnavailable();
++  RetainPtr<IFX_SeekableReadStream> RetainSnapshotSlice(FX_FILESIZE offset,
++                                                       FX_FILESIZE size);
+ 
+   // IFX_SeekableReadStream overrides:
+   bool ReadBlockAtOffset(pdfium::span<uint8_t> buffer,
+diff --git a/core/fpdfapi/parser/cpdf_read_validator.cpp b/core/fpdfapi/parser/cpdf_read_validator.cpp
+--- a/core/fpdfapi/parser/cpdf_read_validator.cpp
++++ b/core/fpdfapi/parser/cpdf_read_validator.cpp
+@@ -8,6 +8,7 @@
+ #include <utility>
+ 
+ #include "core/fpdfapi/parser/cpdf_stream.h"
++#include "core/fxcrt/cfx_read_only_span_stream.h"
+ #include "core/fxcrt/fx_safe_types.h"
+ 
+ namespace {
+@@ -151,6 +152,19 @@
+   return false;
+ }
+ 
++RetainPtr<IFX_SeekableReadStream> CPDF_ReadValidator::RetainSnapshotSlice(
++    FX_FILESIZE offset,
++    FX_FILESIZE size) {
++  // Never bypass availability checks or retain a validator or a downloader.
++  if (file_avail_ || hints_ || !file_read_->IsReadOnlySpanStream() ||
++      offset < 0 || size <= 0 || offset > file_size_ ||
++      size > file_size_ - offset) {
++    return nullptr;
++  }
++  return file_read_.As<CFX_ReadOnlySpanStream>()->RetainSnapshotSlice(
++      pdfium::checked_cast<size_t>(offset), pdfium::checked_cast<size_t>(size));
++}
++
+ bool CPDF_ReadValidator::CheckWholeFileAndRequestIfUnavailable() {
+   if (IsWholeFileAvailable()) {
+     return true;
+diff --git a/core/fpdfapi/parser/cpdf_syntax_parser.cpp b/core/fpdfapi/parser/cpdf_syntax_parser.cpp
+--- a/core/fpdfapi/parser/cpdf_syntax_parser.cpp
++++ b/core/fpdfapi/parser/cpdf_syntax_parser.cpp
+@@ -853,16 +853,18 @@
+ 
+   RetainPtr<CPDF_Stream> stream;
+   if (substream) {
+-    // It is unclear from CPDF_SyntaxParser's perspective what object
+-    // `substream` is ultimately holding references to. To avoid unexpectedly
+-    // changing object lifetimes by handing `substream` to `stream`, make a
+-    // copy of the data here.
+-    auto data = FixedSizeDataVector<uint8_t>::Uninit(substream->GetSize());
+-    bool did_read = substream->ReadBlockAtOffset(data.span(), 0);
+-    CHECK(did_read);
+-    auto data_as_stream =
+-        pdfium::MakeRetain<CFX_ReadOnlyFixedSizeDataVectorStream>(
+-            std::move(data));
++    // An owned snapshot can outlive the source document. Never retain a
++    // ReadableSubStream here: it may reference caller-owned data or callbacks.
++    auto data_as_stream = GetValidator()->RetainSnapshotSlice(
++        header_offset_ + streamStartPos, substream->GetSize());
++    if (!data_as_stream) {
++      auto data = FixedSizeDataVector<uint8_t>::Uninit(substream->GetSize());
++      bool did_read = substream->ReadBlockAtOffset(data.span(), 0);
++      CHECK(did_read);
++      data_as_stream =
++          pdfium::MakeRetain<CFX_ReadOnlyFixedSizeDataVectorStream>(
++              std::move(data));
++    }
+ 
+     stream = pdfium::MakeRetain<CPDF_Stream>(std::move(data_as_stream),
+                                              std::move(dict));
+diff --git a/core/fxcrt/cfx_read_only_span_stream.h b/core/fxcrt/cfx_read_only_span_stream.h
+--- a/core/fxcrt/cfx_read_only_span_stream.h
++++ b/core/fxcrt/cfx_read_only_span_stream.h
+@@ -24,6 +24,13 @@
+ 
+   pdfium::span<const uint8_t> span() const { return span_; }
+ 
++  // Only return a slice if it owns the underlying immutable storage for its
++  // entire lifetime, including after import into another document. Borrowed
++  // spans and caller-managed memory must keep the copying path.
++  virtual RetainPtr<IFX_SeekableReadStream> RetainSnapshotSlice(
++      size_t offset,
++      size_t size);
++
+  protected:
+   explicit CFX_ReadOnlySpanStream(pdfium::span<const uint8_t> span);
+   ~CFX_ReadOnlySpanStream() override;
+diff --git a/fpdfsdk/fpdf_view.cpp b/fpdfsdk/fpdf_view.cpp
+--- a/fpdfsdk/fpdf_view.cpp
++++ b/fpdfsdk/fpdf_view.cpp
+@@ -356,6 +356,71 @@
+   return false;
+ }
+ 
++#if BUILDFLAG(IS_WIN)
++namespace {
++
++// The root owns one independent Windows view. Retained slices keep the root
++// alive across page imports, clones and disposal of the source document.
++class LY_MappedSnapshot final : public CFX_ReadOnlySpanStream {
++ public:
++  LY_MappedSnapshot(pdfium::span<const uint8_t> bytes,
++                    RetainPtr<CFX_ReadOnlySpanStream> parent)
++      : CFX_ReadOnlySpanStream(bytes), parent_(std::move(parent)) {}
++
++  ~LY_MappedSnapshot() override {
++    const void* address = span().data();
++    span_ = {};
++    if (!parent_) {
++      UnmapViewOfFile(address);
++    }
++  }
++
++  RetainPtr<IFX_SeekableReadStream> RetainSnapshotSlice(size_t offset,
++                                                       size_t size) override {
++    if (offset > span().size() || size > span().size() - offset) {
++      return nullptr;
++    }
++    return pdfium::MakeRetain<LY_MappedSnapshot>(
++        span().subspan(offset, size), pdfium::WrapRetain(this));
++  }
++
++ private:
++  RetainPtr<CFX_ReadOnlySpanStream> const parent_;
++};
++
++}  // namespace
++
++// Private LYPDF Windows extension. The host passes its exclusive, immutable
++// temporary snapshot, never a user file. No caller handle or pointer escapes.
++extern "C" FPDF_EXPORT FPDF_DOCUMENT FPDF_CALLCONV
++FPDF_LYLoadMappedDocument(void* file_handle,
++                          int size,
++                          FPDF_BYTESTRING password) {
++  LARGE_INTEGER actual;
++  if (!file_handle || file_handle == INVALID_HANDLE_VALUE || size <= 0 ||
++      GetFileType(file_handle) != FILE_TYPE_DISK ||
++      !GetFileSizeEx(file_handle, &actual) || actual.QuadPart != size) {
++    return nullptr;
++  }
++  HANDLE mapping =
++      CreateFileMappingW(file_handle, nullptr, PAGE_READONLY, 0, 0, nullptr);
++  if (!mapping) {
++    return nullptr;
++  }
++  const void* data = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, size);
++  CloseHandle(mapping);
++  if (!data) {
++    return nullptr;
++  }
++  // SAFETY: Windows mapped exactly the requested byte count. The root stream
++  // owns this view; all derived spans retain it, independently of the host.
++  auto bytes = UNSAFE_BUFFERS(pdfium::span(static_cast<const uint8_t*>(data),
++                                            static_cast<size_t>(size)));
++  return LoadDocumentImpl(
++      pdfium::MakeRetain<LY_MappedSnapshot>(bytes, nullptr), password);
++}
++#endif  // BUILDFLAG(IS_WIN)
++
+ FPDF_EXPORT FPDF_DOCUMENT FPDF_CALLCONV
+ FPDF_LoadMemDocument(const void* data_buf, int size, FPDF_BYTESTRING password) {
+   if (size < 0) {
+diff --git a/core/fxcrt/cfx_read_only_span_stream.cpp b/core/fxcrt/cfx_read_only_span_stream.cpp
+--- a/core/fxcrt/cfx_read_only_span_stream.cpp
++++ b/core/fxcrt/cfx_read_only_span_stream.cpp
+@@ -41,3 +41,9 @@
+ bool CFX_ReadOnlySpanStream::IsReadOnlySpanStream() {
+   return true;
+ }
++
++RetainPtr<IFX_SeekableReadStream> CFX_ReadOnlySpanStream::RetainSnapshotSlice(
++    size_t offset,
++    size_t size) {
++  return nullptr;
++}

@@ -51,6 +51,7 @@ try {
     Invoke-LyPdfCheck dotnet @('build', 'LYPDF.slnx', '--no-restore', '-c', 'Release', '-m:1', '-nr:false',
         '-p:UseSharedCompilation=false') 'build'
     & ./scripts/run-offline-tests.ps1 -EvidenceDirectory "$work/unit"
+    & ./scripts/test-update-tags.ps1
     & ./scripts/test-inno-payload-entries.ps1 -EvidenceDirectory "$work/installer-files"
     "MAIN_CHECK_PASSED=$work"
 } finally {

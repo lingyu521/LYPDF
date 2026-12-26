@@ -1,6 +1,6 @@
 {
   "product": "LYpdfium",
   "version": "1.0.0",
-  "directory": "dist/LYpdfium-1.0.0-2026-12-backports.1-groups.1-images.1-signatures.1/windows-x64",
-  "sha256": "48BCF08E5860874A109A3E1032F9CB97DC0F999D04804C026E04E7BFC189E3D1"
+  "directory": "dist/LYpdfium-1.0.0-2026-12-backports.1-groups.1-images.1-signatures.1-inventory.1-cad.1-strokes.1-program.1-compact.1-mapped.1-runs.1-segments.1-raster.1/windows-x64",
+  "sha256": "C914E8CA840664088DF02B1BB1EED366EE8A7CC67BF5591E4BE2B23F48582A7E"
 }

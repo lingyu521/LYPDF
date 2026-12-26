@@ -1,6 +1,6 @@
 # ADR-0016 公开仓库的匿名更新检查
 
-- 状态　已采纳，适用于 2026-12-13 的本机主线修订
+- 状态　已采纳，适用于 2026-12-13 的本机主线修订。单一测试版筛选已由 [ADR-0031](0031-update-channels.md) 在 beta.10 本地开发中替代。
 - 替代　[ADR-0015](0015-github-private-update-check.md) 的私有访问与令牌流程
 - 相关　[安装交付](0008-source-build-and-offline-installer.md) · [诊断](0009-consent-based-diagnostics.md)
 

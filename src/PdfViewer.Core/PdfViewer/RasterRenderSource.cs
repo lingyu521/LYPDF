@@ -21,7 +21,9 @@ public sealed class RasterRenderSource : IDisposable
 			Document = source;
 			return;
 		}
-		Document = source.CreateSavedSnapshot("", "RASTER_LINE_WEIGHT_COPY_FAILED");
+		Document = source.HasSignatures
+			? source.CreateOriginalSnapshot("")
+			: source.CreateSavedSnapshot("", "RASTER_LINE_WEIGHT_COPY_FAILED");
 	}
 
 	public nint OpenPage(int index, CancellationToken cancellation = default(CancellationToken))
@@ -34,7 +36,8 @@ public sealed class RasterRenderSource : IDisposable
 		}
 		try
 		{
-			if (PdfiumNative.FPDFPage_GetAnnotCount(num) > 0)
+			// Keep signed widgets live for the same screen-visibility pass as normal export.
+			if (!Document.HasSignatures && PdfiumNative.FPDFPage_GetAnnotCount(num) > 0)
 			{
 				if (PdfiumNative.FPDFPage_Flatten(num, 0) != 1)
 				{

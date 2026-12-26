@@ -1,0 +1,213 @@
+diff --git a/core/fpdfapi/render/cpdf_progressiverenderer.cpp b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+--- a/core/fpdfapi/render/cpdf_progressiverenderer.cpp
++++ b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+@@ -76,6 +76,14 @@
+     } else {
+       iter = current_layer_->GetObjectHolder()->begin();
+     }
++    // On a zoomed page, most objects are outside the tile. Look ahead in
++    // the current deque only; never cache a pointer across a pause or edit.
++    const CFX_FloatRect& page_bounds =
++        current_layer_->GetObjectHolder()->GetBBox();
++    const bool partial_page =
++        !index_enabled_ && iterEnd - iter >= 4096 &&
++        (clip_rect_.Width() < page_bounds.Width() * 0.8f ||
++         clip_rect_.Height() < page_bounds.Height() * 0.8f);
+     int nObjsToGo = kStepLimit;
+     bool is_mask = false;
+     while (iter != iterEnd) {
+@@ -94,14 +102,26 @@
+                  index_ranges_[index_range_cursor_].begin;
+         }
+       }
++      if (partial_page) {
++#if defined(__clang__) || defined(__GNUC__)
++        constexpr int kAhead = 16;
++        if (iterEnd - iter > kAhead) {
++          if (const auto* next = iter[kAhead].get()) {
++            __builtin_prefetch(&next->GetRect(), 0, 1);
++          }
++        }
++#endif
++      }
+       CPDF_PageObject* pCurObj = iter->get();
+       if (index_stats_ && pCurObj->IsActive()) {
+         ++index_stats_->bbox_tests;
+       }
+-      if (pCurObj->IsActive() && pCurObj->GetRect().left <= clip_rect_.right &&
+-          pCurObj->GetRect().right >= clip_rect_.left &&
+-          pCurObj->GetRect().bottom <= clip_rect_.top &&
+-          pCurObj->GetRect().top >= clip_rect_.bottom) {
++      // Reject by the existing inflated bounds first, before fetching the
++      // separate active flag. Keep the inclusive edge tests and draw order.
++      const CFX_FloatRect& rect = pCurObj->GetRect();
++      if (rect.left <= clip_rect_.right && rect.right >= clip_rect_.left &&
++          rect.bottom <= clip_rect_.top && rect.top >= clip_rect_.bottom &&
++          pCurObj->IsActive()) {
+         if (index_stats_) {
+           ++index_stats_->rendered_objects;
+         }
+diff --git a/core/fxge/skia/fx_skia_device.cpp b/core/fxge/skia/fx_skia_device.cpp
+--- a/core/fxge/skia/fx_skia_device.cpp
++++ b/core/fxge/skia/fx_skia_device.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <cmath>
+ #include <limits>
+ #include <memory>
+ #include <utility>
+@@ -662,6 +663,116 @@
+ 
+ }  // namespace
+ 
++// Per-device, value-only scratch state. Never stores a PDF object, a clip,
++// a canvas matrix stack entry or a composited pixel. The caller still draws
++// every visible stroke separately and in the original order.
++struct CFX_SkiaDeviceDriver::CadStroke {
++  bool TryDraw(CFX_SkiaDeviceDriver* driver,
++               const CFX_Path& path,
++               const CFX_Matrix& matrix,
++               const CFX_GraphStateData& state,
++               uint32_t color) {
++    const auto& points = path.GetPoints();
++    using Type = CFX_Path::Point::Type;
++    if (points.size() < 2 || points.size() > kCapacity ||
++        !points.front().IsTypeAndOpen(Type::kMove) ||
++        !state.dash_array().empty() || !(state.line_width() > 0) ||
++        !std::isfinite(state.line_width()) ||
++        !std::isfinite(state.miter_limit())) {
++      return false;
++    }
++
++    std::array<SkPoint, kCapacity> xy;
++    bool distinct = false;
++    bool repeat = count == points.size();
++    for (size_t i = 0; i < points.size(); ++i) {
++      const auto& pt = points[i];
++      if (i && !pt.IsTypeAndOpen(Type::kLine)) {
++        return false;
++      }
++      xy[i] = SkPoint::Make(pt.point_.x, pt.point_.y);
++      if (!xy[i].isFinite()) {
++        return false;
++      }
++      distinct |= xy[i] != xy[0];
++      repeat = repeat && xy[i] == previous[i];
++    }
++    if (!distinct) {
++      return false;
++    }
++
++    if (!saved_matrix || *saved_matrix != matrix) {
++      const SkMatrix transform = ToSkMatrix(matrix);
++      if (!transform.isFinite()) {
++        return false;
++      }
++      auto minimum = MinimumDeviceStrokeWidth(transform);
++      if (!minimum || !std::isfinite(*minimum) || *minimum <= 0) {
++        return false;
++      }
++      saved_matrix = matrix;
++      sk_matrix = transform;
++      min_width = *minimum;
++      paint_valid = false;
++    }
++    // Only opaque, antialiased solid strokes without a fill reach this path.
++    if (!paint_valid || width != state.line_width() ||
++        limit != state.miter_limit() || join != state.line_join() ||
++        cap != state.line_cap() || argb != color) {
++      width = state.line_width();
++      limit = state.miter_limit();
++      join = state.line_join();
++      cap = state.line_cap();
++      argb = color;
++      SetupStrokePaint(&paint, &state, min_width, driver->fill_options_);
++      paint.setColor(color);
++      paint_valid = true;
++    }
++
++    SkCanvas* canvas = driver->canvas_;
++    // The fast path never pushes a clip or layer; only the matrix changes.
++    const SkM44 saved = canvas->getLocalToDevice();
++    canvas->concat(sk_matrix);
++    if (!repeat) {
++      // Use the same conservative stroked bounds and current canvas clip as
++      // SkCanvas::onDrawPath, before allocating a new immutable SkPath.
++      const SkSpan<const SkPoint> span(xy.data(), points.size());
++      if (!canvas->isClipRect()) {
++        const SkRect bounds = SkRect::BoundsOrEmpty(span);
++        SkRect tmp;
++        if (paint.canComputeFastBounds() &&
++            canvas->quickReject(paint.computeFastBounds(bounds, &tmp))) {
++          canvas->setMatrix(saved);
++          return true;
++        }
++      }
++      shape = points.size() == 2
++                  ? SkPath::Line(xy[0], xy[1])
++                  : SkPath::Polygon(span, /*isClosed=*/false);
++      count = points.size();
++      std::copy_n(xy.begin(), count, previous.begin());
++    }
++    driver->DrawPathImpl(shape, paint);
++    canvas->setMatrix(saved);
++    return true;
++  }
++
++  static constexpr size_t kCapacity = 8;
++  std::array<SkPoint, kCapacity> previous = {};
++  size_t count = 0;
++  SkPath shape;
++  std::optional<CFX_Matrix> saved_matrix;
++  SkMatrix sk_matrix;
++  float min_width = 0;
++  SkPaint paint;
++  float width = 0;
++  float limit = 0;
++  uint32_t argb = 0;
++  CFX_GraphStateData::LineJoin join = CFX_GraphStateData::LineJoin::kMiter;
++  CFX_GraphStateData::LineCap cap = CFX_GraphStateData::LineCap::kButt;
++  bool paint_valid = false;
++};
++
+ // static
+ std::unique_ptr<CFX_SkiaDeviceDriver> CFX_SkiaDeviceDriver::Create(
+     RetainPtr<CFX_DIBitmap> pBitmap,
+@@ -1105,6 +1216,21 @@
+                                     uint32_t stroke_color,
+                                     const CFX_FillRenderOptions& fill_options) {
+   fill_options_ = fill_options;
++
++  if (surface_ && !group_knockout_ && cfx_transform_matrix && stroke_options &&
++      !fill_color && FXARGB_A(stroke_color) == 255 &&
++      fill_options.fill_type == CFX_FillRenderOptions::FillType::kNoFill &&
++      !fill_options.zero_area && !fill_options.aliased_path &&
++      !fill_options.full_cover && !fill_options.text_mode &&
++      !fill_options.stroke_text_mode) {
++    if (!cad_stroke_) {
++      cad_stroke_ = std::make_unique<CadStroke>();
++    }
++    if (cad_stroke_->TryDraw(this, cfx_path, *cfx_transform_matrix,
++                             *stroke_options, stroke_color)) {
++      return true;
++    }
++  }
+ 
+   SkPath path = BuildAndFinishPath(cfx_path);
+   path.setFillType(GetAlternateOrWindingFillType(fill_options));
+diff --git a/core/fxge/skia/fx_skia_device.h b/core/fxge/skia/fx_skia_device.h
+--- a/core/fxge/skia/fx_skia_device.h
++++ b/core/fxge/skia/fx_skia_device.h
+@@ -205,7 +205,9 @@
+   sk_sp<SkSurface> surface_;
+   UnownedPtr<SkCanvas> canvas_;
+   CFX_FillRenderOptions fill_options_;
+-  // Only numeric geometry is cached. Stroke state and paints remain per draw.
++  struct CadStroke;
++  std::unique_ptr<CadStroke> cad_stroke_;
++  // Generic paths still cache only the minimum stroke width.
+   std::optional<CFX_Matrix> minimum_stroke_matrix_;
+   std::optional<float> minimum_stroke_width_;
+   const bool rgb_byte_order_;

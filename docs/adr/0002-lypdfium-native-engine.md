@@ -132,3 +132,37 @@ Windows 11 使用 `native/tests/validate_runtime.py` 分进程验证基线 116 �
 仅强制开启表单绘制会遗漏原件保护，单独补画印章还会绕过可见性规则。改为有签名数据时也启用已有只读表单绘制。代价是打开和签名清单读取需要检查页面字典。若超长文档出现可复现的读取退化，再评估与文档版本绑定的索引。见[签章显示验证及上游用例差异](../development/beta9-signature-display.md)。
 
 beta.9 发行包固定使用 signatures.1。保留此前的 ABI，签署文件的桌面操作范围见 [ADR-0004](0004-document-transactions-and-recovery.md)。
+
+## beta.10 本机批量签章与 CAD 解析
+
+在 signatures.1 后依次应用[批量签章](../../native/patches/lypdf-signature-inventory.patch)和[解析状态复用](../../native/patches/lypdf-cad-style-prefix.patch)。固定原基线 b2eb88f 与七项配套库，独立目录 inventory.1-cad.1。保留原有 560 项导出，新增 FPDF_GetLypdfSignatureObjects，遵循 FPDF_CALLCONV。打开时仍独立计数和保护。详细读取持现有串行门，一次取最多 256 个借用句柄，不按索引反复遍历或跨文档缓存。错误、超限、计数变化和空句柄中止读取。容量不足返回所需数量且不写入。原生库与绑定必须配套回退。
+
+仅在一次 Parse 内相邻 Q q 同样式且转换前缀逐字一致时复用状态，普通数字坐标及 m/S 走快速分派。保留一般解析路径，绘制流和串行门不变。若对象、裁剪或像素出现差异，停用该优化并用原基线复测。签章图片使用屏幕意图，打印预览和设备绘制使用打印意图。忽略线宽时对签署原始字节副本处理，保留 Widget 外观。详见 [R017](../evidence/R017.md)。
+
+## beta.10 密集实线与局部裁剪
+
+在 inventory.1-cad.1 后追加[密集线条补丁](../../native/patches/lypdf-cad-strokes.patch)，单独锁定 strokes.1 运行目录。沿用 b2eb88f、七个配套库、签名清单约定和已有 ABI。以完整旧运行包作为对照，回退时同步恢复补丁顺序、活动目录与构建锁。见 [R018](../evidence/R018.md)。
+
+## beta.10 短线指令与跨倍率复用
+
+在 strokes.1 后追加[线段指令补丁](../../native/patches/lypdf-cad-program.patch)，单独锁定 program.1。保留 b2eb88f、七个配套库及现有 ABI。仅对完整简单的 m l S 指令缩短解析并复用小缓冲区，其他路径仍由通用解析器处理。回退需一并恢复活动目录、补丁序列与输入锁。见 [R019](../evidence/R019.md)。
+
+## beta.10 页面对象与原始流
+
+在 program.1 之后依次应用[页面对象](../../native/patches/lypdf-page-memory.patch)及[映射流](../../native/patches/lypdf-mapped-streams.patch)补丁。保留 b2eb88f、配套七件与已有 ABI。原矩形只由文字和图像保存，原矩阵仅由图像保存，路径对象减去 40 字节字段，保持原精度与独立编辑。Windows 新入口只接受宿主的私有文件快照，原生流持有独立只读映射，导入对象可安全跨越源文档关闭。无入口或返回空时沿用内存加载。若出现图形、导入或生命周期回归，同步回退活动包、输入锁和补丁序列。见 [R020](../evidence/R020.md)。
+
+## beta.10 近期页成本与绘制
+
+在 mapped.1 后追加[原生估算和绘制补丁](../../native/patches/lypdf-next.patch)，新目录 runs.1。保留 b2eb88f、七件配套和原接口。新增 FPDF_LYEstimatePageBytes，仅使用已经加载的页面，零值一律拒绝留存原生页。缺失导出时按上一版本的保守路径估计。CPU 仅将原本使用相同点原语、裁剪、变换和画笔的圆点分批，最多 64 个。非零线段仍独立描边。同一绘制段的单层同标记路径可复用图层判断，暂停等边界先提交。重复应用前在独立副本逆序验证全部运行补丁。回退时一起恢复活动目录、补丁列表和输入锁。见 [R021](../evidence/R021.md)。
+
+## R022 本机验证
+
+新增 FPDF_LYLoadPageCancelable 作为可选加载入口，复用现有暂停结构及调用约定。旧包独立保留。回退时同步恢复运行包选择、补丁序列和构建锁。见[验证记录](../evidence/R022.md)。
+
+runs.1 后追加[短线与取消补丁](../../native/patches/lypdf-cad-segments.patch)，活动包为 segments.1，沿用其余七件依赖。短整数线段可直接解析，路径内联两个点，重复 Q q 条件匹配时复用图形状态。CPU 同状态正宽独立实线每批最多 32 对端点，仍按顺序描边，不连接轮廓。已有区域索引命令缓存时沿用原逻辑。
+
+## R023 本机验证
+
+LYpdfium 与 Skia 按同一候选成对锁定，旧版两件完整保留。除完整反向重放外，验证固定细线补丁和运行补丁从空白副本按两种顺序应用，禁止单独替换一个 DLL。见[验证记录](../evidence/R023.md)。
+
+segments.1 之后追加[栅格绘制补丁](../../native/patches/lypdf-cad-raster.patch)，目录后缀 raster.1，另外六件不变。仅对该补丁固定 Git 输出为 LF，以兼容同一文件的细线补丁。运行库 ABI 不变。CPU 不透明实线与圆点在单次绘制中共用像素写入器，端帽、裁剪、抗锯齿仍按对象处理。区域索引中细线使用有界批处理，宽线保留原命令。合并完整包含的连续区间时仍逐对象检测，暂停后重新计算位置。

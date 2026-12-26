@@ -216,19 +216,6 @@ public sealed partial class MainWindow
 		};
 	}
 
-	private async Task<bool> SaveDirtyDocumentsAsync(IReadOnlyList<TabSession> dirty, bool forExit = false)
-	{
-		foreach (TabSession session in dirty)
-		{
-			if (!await SaveDocumentIfDirtyAsync(session))
-			{
-				return ReportUnsavedDocument(session, forExit);
-			}
-		}
-		TabSession? remaining = _book.Sessions.FirstOrDefault(session => session.HasUnsavedChanges);
-		return remaining == null || ReportUnsavedDocument(remaining, forExit);
-	}
-
 	private async Task<bool> SaveDocumentIfDirtyAsync(TabSession session)
 	{
 		if (session.Doc is not { IsDisposed: false } || !_book.Sessions.Contains(session))

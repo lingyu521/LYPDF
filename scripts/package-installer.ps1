@@ -52,7 +52,7 @@ $gplLicenseSha256 = '3972DC9744F6499F0F9B2DBF76696F2AE7AD8AF9B23DDE66D6AF86C9DFB
 if ($releaseLicense.version -ne $manifest.version -or $releaseLicense.fileVersion -ne $fileVersion -or
     $manifest.fileVersion -cne $fileVersion -or $manifest.releaseChannel -cne $releaseLicense.releaseChannel -or
     $manifest.gitTag -cne "v$($manifest.version)" -or
-    $releaseLicense.stage -ne 'internal-test' -or $releaseLicense.sourceDistribution -ne $true -or
+    $releaseLicense.sourceDistribution -ne $true -or
     $releaseLicense.edition -cne 'gpl-desktop' -or
     $releaseLicense.licenseId -cne 'GPL-3.0-only' -or $releaseLicense.spdx -cne 'GPL-3.0-only' -or
     $releaseLicense.agreementId -cne 'LYPDF-GPL-3.0-only-2026-12-06' -or
@@ -66,13 +66,8 @@ if ($manifest.version -notmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9
     $fileVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
     throw 'Unrecognized installer version.'
 }
-if ($manifest.releaseChannel -ceq 'internal-beta' -and $manifest.version -cnotmatch '-beta\.\d+$') {
-    throw 'A beta test release must carry a numbered beta product version.'
-}
-if ($manifest.releaseChannel -ceq 'internal-beta' -and
-    (!$manifest.Contains('updateBuildNumber') -or $manifest.updateBuildNumber -notmatch '^[1-9][0-9]{12}$')) {
-    throw 'An internal beta installer must carry a UTC update build number.'
-}
+$updateTag = & (Join-Path $PSScriptRoot 'get-update-tag.ps1') -Version $manifest.version -Channel $manifest.releaseChannel `
+    -Stage $releaseLicense.stage -BuildNumber $manifest.updateBuildNumber
 . (Join-Path $PSScriptRoot 'read-source-archive.ps1')
 $correspondingSource = Read-LYPDFSourceArchive $SourceArchive $manifest.version
 $installedSource = Get-Content -LiteralPath (Join-Path $candidate 'licenses/SOURCE-BUILD.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -405,9 +400,7 @@ $record = [ordered]@{
     }
     authenticode = (Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status.ToString()
 }
-if ($manifest.releaseChannel -ceq 'internal-beta') {
-    $record['updateTag'] = "v$($manifest.version)-build.$($manifest.updateBuildNumber)"
-}
+$record['updateTag'] = $updateTag
 $record | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $output 'installer-build.json') -Encoding utf8
 Copy-Item -LiteralPath $SourceArchive -Destination (Join-Path $output $correspondingSource.file)
 [ordered]@{ sha256 = $catalog; excluded = @($skipped) } | ConvertTo-Json -Depth 5 |

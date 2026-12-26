@@ -113,6 +113,160 @@ public class ReleaseUpdateTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CheckAsync(Current, new CancellationToken(true)));
     }
 
+    private static object Stable(long n, string version = "1.0.0") =>
+        Entry(n, version, prerelease: false);
+
+    [Theory]
+    [InlineData(UpdateChannel.StableOnly, "1.0.0")]
+    [InlineData(UpdateChannel.IncludeBeta, "1.1.0-beta.1")]
+    public async Task SelectedChannelFiltersAcrossPagesBeforeChoosingNewest(UpdateChannel channel, string expected)
+    {
+        long n = Current.Number;
+        using var client = new HttpClient(new Stub(i =>
+        {
+            var page = i == 1
+                ? Page(Entry(n + 6, "1.1.0-beta.1"), Stable(n + 9, "0.9.9"))
+                : Page(Stable(n), Entry(n + 11, "1.0.0-beta.10"), Stable(n + 2));
+            if (i == 1) page.Headers.Add("Link", "<https://example.invalid/>; rel=\"next\"");
+            return page;
+        }));
+        var result = await new GitHubReleaseUpdates(client).CheckAsync(Current, channel, default);
+        var build = expected == "1.0.0" ? n + 2 : n + 6;
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal(new UpdateBuild(expected, build), result.Release!.Build);
+        Assert.Equal($"https://github.com/lingyu521/LYPDF/releases/tag/v{expected}-build.{build}", result.Release.Page.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("1.0.0-beta.9", "1.0.0-beta.10", true)]
+    [InlineData("1.0.0-beta.10", "1.0.0", true)]
+    [InlineData("1.0.0-beta.2147483647", "1.0.0", true)]
+    [InlineData("1.0.0", "1.0.0-beta.99", false)]
+    [InlineData("1.1.0-beta.2", "1.0.9", false)]
+    [InlineData("1.0.0", "1.0.1-beta.1", true)]
+    [InlineData("1.9.5", "1.10.0", true)]
+    [InlineData("1.0.0", "1.0.0", false)]
+    public void BuildTimeCannotReverseVersionOrdering(string installed, string candidate, bool newer)
+    {
+        var next = new UpdateBuild(candidate, Current.Number - 1);
+        var prior = new UpdateBuild(installed, Current.Number);
+        Assert.Equal(newer, next.IsNewerThan(prior));
+        Assert.Equal(!newer, prior.IsNewerThan(next));
+        Assert.False(next.IsNewerThan(next));
+    }
+
+    [Fact]
+    public async Task UpgradingFromBetaGetsStableEvenWhenItsBuildIsEarlier()
+    {
+        long n = Current.Number;
+        using var client = new HttpClient(new Stub(_ => Page(Entry(n + 2, "1.0.0-beta.11"), Stable(n - 1))));
+        var update = await new GitHubReleaseUpdates(client).CheckAsync(new("1.0.0-beta.10", n), default);
+        Assert.Equal(new UpdateBuild("1.0.0", n - 1), update.Release!.Build);
+    }
+
+    [Theory]
+    [InlineData(true, UpdateCheckStatus.UpdateAvailable)]
+    [InlineData(false, UpdateCheckStatus.Current)]
+    public async Task StableDefaultSkipsNewerBetaAndChecksSameVersionReissues(bool reissue, UpdateCheckStatus status)
+    {
+        long n = Current.Number;
+        using var client = new HttpClient(new Stub(_ => Page(Stable(reissue ? n + 1 : n), Entry(n + 9, "2.0.0-beta.1"))));
+        var result = await new GitHubReleaseUpdates(client).CheckAsync(new("1.0.0", n), default);
+        Assert.Equal(status, result.Status);
+        Assert.Equal(reissue ? new UpdateBuild("1.0.0", n + 1) : null, result.Release?.Build);
+    }
+
+    [Fact]
+    public async Task StableChannelWithoutStableReleasesIsEmptyAndNeverDowngrades()
+    {
+        long n = Current.Number;
+        using var onlyBeta = new HttpClient(new Stub(_ => Page(Entry(n + 1, "2.0.0-beta.1"))));
+        var empty = await new GitHubReleaseUpdates(onlyBeta).CheckAsync(Current, UpdateChannel.StableOnly, default);
+        Assert.Equal(UpdateCheckStatus.NoRelease, empty.Status);
+        Assert.Null(empty.Release);
+        using var older = new HttpClient(new Stub(_ => Page(Stable(n + 200, "0.9.9"))));
+        var result = await new GitHubReleaseUpdates(older).CheckAsync(Current, UpdateChannel.StableOnly, default);
+        Assert.Equal(UpdateCheckStatus.Current, result.Status);
+        Assert.Null(result.Release);
+    }
+
+    [Theory]
+    [InlineData(UpdateChannel.StableOnly)]
+    [InlineData(UpdateChannel.IncludeBeta)]
+    public async Task RejectContradictoryMetadataAndInvalidStableDownloads(UpdateChannel channel)
+    {
+        long n = Current.Number;
+        using var client = new HttpClient(new Stub(_ => Page(Entry(n, "1.0.1"), Stable(n, "1.0.1-beta.10"),
+            Stable(n, "1.0.1-rc.1"), Stable(n, "1.00.1"), Stable(n, "1.0.0.1"), Stable(n, "1.0"),
+            Stable(1), Entry(n, "1.0.1", draft: true, prerelease: false),
+            Entry(n, "1.0.1", prerelease: false, state: "new"), Entry(n, "1.0.1", prerelease: false, size: 0),
+            Entry(n, "1.0.1", "LYPDF-1.0.0-setup.exe", prerelease: false),
+            Entry(n, "1.0.1", "LYPDF-1.0.1-old-win-x64-gplv3-internal-setup.exe", prerelease: false),
+            new { tag_name = "v1.0.1-build.1797100977069", draft = false, prerelease = "false",
+                assets = new[] { new { name = "LYPDF-1.0.1-setup.exe", state = "uploaded", size = 1 } } })));
+        var result = await new GitHubReleaseUpdates(client).CheckAsync(Current, channel, default);
+        Assert.Equal(UpdateCheckStatus.NoRelease, result.Status);
+        Assert.Null(result.Release);
+    }
+
+    [Theory]
+    [InlineData("1.0.0", "stable", true)]
+    [InlineData("1.0.0-beta.10", "internal-beta", true)]
+    [InlineData("1.0.0-beta.10", "stable", false)]
+    [InlineData("1.0.0", "internal-beta", false)]
+    [InlineData("1.0.0", "other", false)]
+    [InlineData("1.0.0-rc.1", "stable", false)]
+    public void InstalledReleaseRequiresConsistentChannelAndVersion(string version, string releaseChannel, bool valid)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(folder.FullName, "artifact.json");
+            void Write(long updateBuildNumber) => File.WriteAllText(path,
+                JsonSerializer.Serialize(new { version, releaseChannel, updateBuildNumber }));
+            Write(Current.Number);
+            Assert.Equal(valid ? new UpdateBuild(version, Current.Number) : null, UpdateBuild.ReadInstalled(folder.FullName, version));
+            Assert.Null(UpdateBuild.ReadInstalled(folder.FullName, "9.9.9"));
+            Write(123);
+            Assert.Null(UpdateBuild.ReadInstalled(folder.FullName, version));
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void ExplicitChannelSurvivesRestartsWithoutChangingConsentTokenOrDailyLimit()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(folder.FullName, "settings.json");
+            File.WriteAllText(path, """{"publicAutomatic":true,"protectedToken":"test-only-opaque"}""");
+            var first = new UpdatePreferences(folder.FullName);
+            var other = new UpdatePreferences(folder.FullName);
+            var stable = new UpdateBuild("1.0.0", Current.Number);
+            Assert.Equal(UpdateChannel.IncludeBeta, first.Snapshot().ChannelFor(Current));
+            Assert.Equal(UpdateChannel.StableOnly, first.Snapshot().ChannelFor(stable));
+            var now = DateTimeOffset.UtcNow;
+            Assert.True(first.TryClaimAutomaticCheck(now));
+            first.SetChannel(UpdateChannel.StableOnly);
+            Assert.Equal(UpdateChannel.StableOnly, other.Snapshot().ChannelFor(Current));
+            Assert.True(other.Snapshot().HasLegacyToken);
+            Assert.True(other.Snapshot().Automatic);
+            Assert.False(other.TryClaimAutomaticCheck(now.AddHours(23)));
+            other.SetChannel(UpdateChannel.IncludeBeta);
+            first.RemoveLegacyToken();
+            first.SetAutomatic(false);
+            var restored = new UpdatePreferences(folder.FullName).Snapshot();
+            Assert.False(restored.Automatic);
+            Assert.False(restored.HasLegacyToken);
+            Assert.Equal(UpdateChannel.IncludeBeta, restored.ChannelFor(stable));
+            File.WriteAllText(path, """{"channel":"other"}""");
+            Assert.Equal(UpdateChannel.StableOnly, other.Snapshot().ChannelFor(Current));
+            Assert.Throws<ArgumentOutOfRangeException>(() => first.SetChannel((UpdateChannel)99));
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [Fact]
     public void UpgradePreservesOpaqueTokenUntilRemovedAndRequiresPublicOptIn()
     {

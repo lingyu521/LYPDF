@@ -1786,7 +1786,11 @@ public sealed partial class MainWindow : Window
 
 	private sealed record DocumentFindState(WeakReference<PdfDocument> Document, int Version, string Query, DocumentFindHit[] Hits, int Index);
 
-	private sealed record DocumentHistoryFrame(byte[] Pdf, int Page, int Rotation, Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> Annotations, AnnotationHistoryValues Values, List<OutlineItem>? PendingBookmarks);
+	private sealed record DocumentHistoryFrame(byte[] Pdf, int Page, int Rotation, Dictionary<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> Annotations, AnnotationHistoryValues Values, List<OutlineItem>? PendingBookmarks)
+	{
+		public PdfEditSnapshot? Snapshot { get; init; }
+		public PdfDocument Open(string path) => Snapshot?.Open(path) ?? new PdfDocument(Pdf, path);
+	}
 
 	private sealed class FlattenSnapshotCommand : AsyncCommandBase
 	{
@@ -1928,8 +1932,26 @@ public sealed partial class MainWindow : Window
 
 	private sealed record CopiedThumbnailPages(byte[] Pdf, int[] Pages);
 
-	private sealed class PageMutationCommand(string description, Func<Task> apply, Func<Task> undo) : AsyncCommandBase
+	private sealed class PageHistoryScope : IDisposable
 	{
+		public PdfEditSnapshot? Before, After;
+		public bool Published;
+		public void Dispose()
+		{
+			if (Published) return;
+			Before?.Dispose();
+			After?.Dispose();
+		}
+	}
+
+	private sealed class PageMutationCommand(PageHistoryScope history, string description, Func<Task> apply, Func<Task> undo) : AsyncCommandBase, IHistoryResource
+	{
+		public void ReleaseHistory()
+		{
+			history.Before?.Dispose();
+			history.After?.Dispose();
+		}
+
 		public override string Description => description;
 
 		protected override Task DoApplyAsync(IEntityResolver resolver)
@@ -2033,6 +2055,8 @@ public sealed partial class MainWindow : Window
 			Console.WriteLine(message);
 		}
 	}
+
+	private sealed record ReturnRasterKey(BaseRasterKey Raster, int DpiGeneration, double Zoom, double Scale);
 
 	private sealed record BaseRasterKey(PdfDocument Document, int Page, int Version, int Rotation, int Width, int Height, bool DisableLineWeights, bool ShowAnnotations);
 
@@ -4345,6 +4369,7 @@ public sealed partial class MainWindow : Window
 		string[] args = Environment.GetCommandLineArgs();
 		foreach (var probe in new[]
 		{
+			(Program.RecoveryProbeSwitch, "LYPDF_RECOVERY_FIXTURES"),
 			(Program.RenderLifecycleProbeSwitch, "LYPDF_RENDER_LIFECYCLE_FIXTURES"),
 			(Program.DocumentCommandsProbeSwitch, "LYPDF_DOCUMENT_COMMANDS_FIXTURES")
 		})
@@ -18596,7 +18621,7 @@ public sealed partial class MainWindow : Window
 	private Task RestoreDocumentHistoryFrameAsync(TabSession session, DocumentHistoryFrame frame, PdfDocument? expectedDocument = null,
 		int? expectedVersion = null, Action? onCommitted = null, CancellationToken cancellation = default,
 		CancellationTokenSource? preserveRegionWorkflow = null, bool preserveCurrentPage = false) =>
-		RestoreHistoryCoreAsync(session, doc => Task.FromResult((frame, new PdfDocument(frame.Pdf, doc.FilePath))),
+		RestoreHistoryCoreAsync(session, doc => Task.FromResult((frame, frame.Open(doc.FilePath))),
 			expectedDocument, expectedVersion, onCommitted, cancellation, preserveRegionWorkflow, preserveCurrentPage);
 
 	// Prepare, validate and adopt the same handle under one gate lease. Never retain a
@@ -26321,6 +26346,9 @@ public sealed partial class MainWindow : Window
 		try
 		{
 			TxtStatus.Text = UiText.L("正在保存 PDF…");
+			// Protect outstanding edits before the immediate write takes the PDFium gate.
+			await FlushCheckpointAsync(session);
+			CheckSource();
 			var save = await PersistDocumentAsync(UiText.L("插入页"), doc, prepareEdit: PrepareInsertAsync);
 			if (!save.Completed)
 				return false;
@@ -26333,6 +26361,7 @@ public sealed partial class MainWindow : Window
 		{
 			_pageEditInFlight = false;
 			SaveEnableWindow(window, enabled);
+			RefreshDocumentEditCommands();
 			QueueVisibleThumbRender();
 		}
 
@@ -27039,7 +27068,7 @@ public sealed partial class MainWindow : Window
 
 	private async Task<(DocumentHistoryFrame Before, DocumentHistoryFrame After)> ApplyPageEditAsync(
 		TabSession session, PdfDocument source, int version,
-		Func<DocumentHistoryFrame, Func<byte[], PdfDocument>, DocumentHistoryFrame> edit)
+		PageHistoryScope history, Func<DocumentHistoryFrame, Func<PdfEditSnapshot, PdfDocument>, DocumentHistoryFrame> edit)
 	{
 		DocumentHistoryFrame before = null!, after = null!;
 		await RestoreHistoryCoreAsync(session, async document =>
@@ -27047,13 +27076,13 @@ public sealed partial class MainWindow : Window
 			if (_shutdownRequested)
 				throw new IOException(UiText.L("原文档已关闭。"));
 			_pageCommandProgressProbe?.Invoke("gate");
-			var bytes = await Task.Run(() => PageEditBaseline(document));
-			before = CaptureDocumentHistoryFrame(session, bytes);
+			history.Before = await Task.Run(() => PageEditBaseline(document));
+			before = CaptureDocumentHistoryFrame(session, []) with { Snapshot = history.Before };
 			_pageCommandProgressProbe?.Invoke("before");
 			PdfDocument? result = null;
 			try
 			{
-				after = await Task.Run(() => edit(before, OpenResult));
+				after = (await Task.Run(() => edit(before, OpenResult))) with { Snapshot = history.After };
 				_pageCommandProgressProbe?.Invoke("validated");
 				return (after, result ?? throw new IOException(UiText.L("原文档已改变。")));
 			}
@@ -27063,10 +27092,11 @@ public sealed partial class MainWindow : Window
 				throw;
 			}
 
-			PdfDocument OpenResult(byte[] output)
+			PdfDocument OpenResult(PdfEditSnapshot output)
 			{
 				if (result != null) throw new InvalidOperationException();
-				return result = new PdfDocument(output, document.FilePath);
+				history.After = output;
+				return result = output.Open(document.FilePath);
 			}
 		}, source, version);
 		return (before, after);
@@ -27074,14 +27104,11 @@ public sealed partial class MainWindow : Window
 
 	// Only untouched reader handles are eligible. Managed annotations and bookmarks
 	// are captured separately for undo and always applied to the private working copy.
-	private static byte[] PageEditBaseline(PdfDocument source) =>
-		source.CanReuseOriginalForReading ? source.GetOriginalBytes()
-			: source.SerializeSnapshot(UiText.L("无法创建页面编辑快照。"));
+	private static PdfEditSnapshot PageEditBaseline(PdfDocument source) =>
+		source.CapturePageBaseline(UiText.L("无法创建页面编辑快照。"));
 
-	private PdfDocument PageEditCopy(PdfDocument source, TabSession session, byte[]? baseline = null) =>
-		source.CanReuseOriginalForReading
-			? BuildEditableSnapshot(source, session, useReaderBytes: true).Document
-			: EditableSnapshot(source, session, baseline);
+	private PdfDocument PageEditCopy(PdfDocument source, TabSession session, PdfEditSnapshot? baseline = null) =>
+		BuildEditableSnapshot(source, session, useReaderBytes: true, pageBaseline: baseline).Document;
 
 	private PdfDocument PageImportSource(PdfDocument source, TabSession session) =>
 		source.HasSignatures ? ReadOnlySnapshot(source, session) : PageEditCopy(source, session);
@@ -27089,28 +27116,36 @@ public sealed partial class MainWindow : Window
 	private PdfDocument EditableSnapshot(PdfDocument source, TabSession session, byte[]? serializedSnapshot = null) =>
 		BuildEditableSnapshot(source, session, serializedSnapshot).Document;
 
-	private (PdfDocument Document, AnnotationSaveState AnnotationState, AnnotationSaveState.Delta Delta) BuildEditableSnapshot(
+	private (PdfDocument Document, AnnotationSaveState AnnotationState, AnnotationSaveState.Delta Delta, bool WroteBookmarks) BuildEditableSnapshot(
 		PdfDocument source, TabSession session, byte[]? serializedSnapshot = null,
-		AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets, bool useReaderBytes = false)
+		AnnotationStorageMode storage = AnnotationStorageMode.PackEditedAssets, bool useReaderBytes = false, PdfEditSnapshot? pageBaseline = null, Action<string>? phase = null)
 	{
 		if (source.HasSignatures)
 		{
 			throw new SignedDocumentProtectedException();
 		}
-		PdfDocument pdfDocument = useReaderBytes && source.CanReuseOriginalForReading
+		PdfDocument pdfDocument = pageBaseline != null ? pageBaseline.Open(source.FilePath)
+			: useReaderBytes && source.CanSharePageBaseline
 			? source.CreateOriginalSnapshot(source.FilePath)
 			: serializedSnapshot == null ? SnapshotDocument(source) : new PdfDocument(serializedSnapshot, source.FilePath);
 		try
 		{
-			var persisted = (serializedSnapshot == null ? session.SavedAnnotationsFor(source) : null) ??
+			phase?.Invoke("snapshot");
+			var persisted = (serializedSnapshot == null && (pageBaseline == null || source.CanReuseOriginalForReading) ? session.SavedAnnotationsFor(source) : null) ??
 				AnnotationSaveState.Capture(AnnotPdfReader.Read(pdfDocument));
 			var desired = AnnotationSaveState.Capture(session.AnnotsByPage);
 			var delta = persisted.Apply(pdfDocument, desired, session.AnnotsByPage, storage, PrepareCalloutWrite);
-			if (session.PendingBookmarks != null)
+			phase?.Invoke("annotations");
+			// Page commands also capture empty trees. Never skip a real deletion.
+			var pending = session.PendingBookmarks;
+			bool writeBookmarks = pending != null && (pending.Count != 0 || !pdfDocument.UsesMappedInput ||
+				PdfiumNative.FPDFBookmark_GetFirstChild(pdfDocument.DocPtr, 0) != 0);
+			if (writeBookmarks)
 			{
-				BookmarkObjects.Write(pdfDocument.DocPtr, session.PendingBookmarks, pdfDocument.PageCount);
+				BookmarkObjects.Write(pdfDocument.DocPtr, pending!, pdfDocument.PageCount);
 			}
-			return (pdfDocument, desired, delta);
+			phase?.Invoke("bookmarks");
+			return (pdfDocument, desired, delta, writeBookmarks);
 		}
 		catch
 		{
@@ -33493,11 +33528,12 @@ public sealed partial class MainWindow : Window
 			{
 				await ExitOverlayAsync();
 			}
-			var (before, after) = await ApplyPageEditAsync(session, document, version, (previous, openResult) =>
+			using var history = new PageHistoryScope();
+			var (before, after) = await ApplyPageEditAsync(session, document, version, history, (previous, openResult) =>
 			{
 				bool removedBookmark;
 				bool hasLabels;
-				using (PdfDocument pdfDocument = PageEditCopy(document, session, previous.Pdf))
+				using (PdfDocument pdfDocument = PageEditCopy(document, session, previous.Snapshot))
 				{
 					_pageCommandProgressProbe?.Invoke("copy");
 					for (int i = 0; i < originalCount; i++)
@@ -33519,7 +33555,7 @@ public sealed partial class MainWindow : Window
 							throw new IOException(UiText.L("PDFium 无法删除页面。"));
 						}
 					}
-					byte[] array = pdfDocument.SerializeSnapshot(UiText.L("无法创建页面编辑快照。"));
+					List<PageLabelRule>? labels = null;
 					_pageCommandProgressProbe?.Invoke("serialize");
 					if (hasLabels)
 					{
@@ -33528,10 +33564,9 @@ public sealed partial class MainWindow : Window
 							PageIndex = index,
 							Prefix = label
 						}).ToList();
-						array = PdfPageLabels.WithPageLabels(array, rules, retained.Length)
-							?? throw new IOException(UiText.L("PDF 页面标签写入失败。"));
+						labels = rules;
 					}
-					PdfDocument pdfDocument2 = openResult(array);
+					PdfDocument pdfDocument2 = openResult(pdfDocument.SavePageSnapshot(UiText.L("无法创建页面编辑快照。"), labels, retained.Length));
 					_pageCommandProgressProbe?.Invoke("labelsOpen");
 					if (pdfDocument2.PageCount != retained.Length)
 					{
@@ -33553,7 +33588,7 @@ public sealed partial class MainWindow : Window
 					}
 					Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = previous.Annotations.Where((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => oldToNew[p.Key], (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => p.Value);
 					Dictionary<int, List<AnnotSpec>> value = session.AnnotsByPage.Where((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew.ContainsKey(p.Key)).ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => oldToNew[p.Key], (KeyValuePair<int, List<AnnotSpec>> p) => p.Value);
-					return new DocumentHistoryFrame(array, current, session.Rotation, annotations, session.HistoryValues.Capture(value), list2);
+					return new DocumentHistoryFrame([], current, session.Rotation, annotations, session.HistoryValues.Capture(value), list2);
 				}
 				string ExpectedLabel(int old)
 				{
@@ -33593,7 +33628,8 @@ public sealed partial class MainWindow : Window
 			RestoreThumbnailImageCache(session, images.Where(p => oldToNew.ContainsKey(p.Key))
 				.ToDictionary(p => oldToNew[p.Key], p => p.Value));
 			session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
-			session.Undo.Push(new PageMutationCommand(UiText.L("删除页"), () => RestoreAsync(after, new int[1] { current }, afterView, afterTextSelections), () => RestoreAsync(before, previousSelection, beforeView, beforeTextSelections)));
+			session.Undo.Push(new PageMutationCommand(history, UiText.L("删除页"), () => RestoreAsync(after, new int[1] { current }, afterView, afterTextSelections), () => RestoreAsync(before, previousSelection, beforeView, beforeTextSelections)));
+			history.Published = true;
 			TxtStatus.Text = UiText.LF($"已删除 {targets.Length} 页，可撤销；Ctrl+S 保存。");
 			SyncTabs();
 			return true;
@@ -33608,6 +33644,7 @@ public sealed partial class MainWindow : Window
 		{
 			_pageEditInFlight = false;
 			SaveEnableWindow(window, enabled);
+			RefreshDocumentEditCommands();
 			QueueVisibleThumbRender();
 		}
 		async Task RestoreAsync(DocumentHistoryFrame frame, int[] selection, RegionViewport view, Dictionary<int, (int Start, int Length)> textSelections)
@@ -33984,14 +34021,15 @@ public sealed partial class MainWindow : Window
 			}
 			var selectedSources = sources.Select(source =>
 				(Source: source, Session: source.Bytes == null ? _book.FindByPath(source.Path) : null)).ToArray();
-			var (before, after) = await ApplyPageEditAsync(session, document, version, (previous, openResult) =>
+			using var history = new PageHistoryScope();
+			var (before, after) = await ApplyPageEditAsync(session, document, version, history, (previous, openResult) =>
 			{
-				using PdfDocument pdfDocument = PageEditCopy(document, session, previous.Pdf);
+				using PdfDocument pdfDocument = PageEditCopy(document, session, previous.Snapshot);
 				int num = document.PageCount;
 				_pageCommandProgressProbe?.Invoke("copy");
 				int num2 = session.CurrentPage;
 				int insertedCount = 0;
-				byte[] array2;
+				PdfEditSnapshot output;
 				if (rotationPages != null)
 				{
 					int[] array = rotationPages;
@@ -34003,7 +34041,7 @@ public sealed partial class MainWindow : Window
 					{
 						num2 = rotationPages[0];
 					}
-					array2 = SnapshotBytes(pdfDocument) ?? throw new IOException(UiText.L("旋转页面失败。"));
+					output = pdfDocument.SavePageSnapshot(UiText.L("旋转页面失败。"));
 				}
 				else
 				{
@@ -34035,7 +34073,7 @@ public sealed partial class MainWindow : Window
 					}
 					if (replacement != null)
 					{
-						array2 = replacement;
+						output = PdfEditSnapshot.FromBytes(replacement);
 					}
 					else
 					{
@@ -34054,13 +34092,12 @@ public sealed partial class MainWindow : Window
 								Prefix = string.IsNullOrEmpty(label) ? (index + 1).ToString() : label
 							});
 						}
-						array2 = pdfDocument.SerializeSnapshot(UiText.L("插页序列化失败。"));
+						output = pdfDocument.SavePageSnapshot(UiText.L("插页序列化失败。"), pageLabels, num);
+						history.After = output;
 						_pageCommandProgressProbe?.Invoke("serialize");
-						array2 = PdfPageLabels.WithPageLabels(array2, pageLabels, num)
-							?? throw new IOException(UiText.L("插页标签保存失败。"));
 					}
 				}
-				PdfDocument pdfDocument4 = openResult(array2);
+				PdfDocument pdfDocument4 = openResult(output);
 				_pageCommandProgressProbe?.Invoke("labelsOpen");
 				if (pdfDocument4.PageCount != num)
 				{
@@ -34089,7 +34126,7 @@ public sealed partial class MainWindow : Window
 				}
 				Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = dictionary.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => p.Key, (KeyValuePair<int, List<AnnotSpec>> p) => (List: p.Value, Members: p.Value.ToList()));
 				List<OutlineItem> pendingBookmarks = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument4.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-				return new DocumentHistoryFrame(array2, num2, session.Rotation, annotations, session.HistoryValues.Capture(dictionary), pendingBookmarks);
+				return new DocumentHistoryFrame([], num2, session.Rotation, annotations, session.HistoryValues.Capture(dictionary), pendingBookmarks);
 			});
 			if (rotationPages != null)
 				RestoreThumbnailSelection(session, rotationPages);
@@ -34097,7 +34134,8 @@ public sealed partial class MainWindow : Window
 				RestoreThumbnailImageCache(session, images.ToDictionary(
 					p => p.Key < page ? p.Key : p.Key + session.PageCount - oldCount, p => p.Value));
 			session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
-			session.Undo.Push(new PageMutationCommand(description, () => RestorePageMutationAsync(after, rotationPages ?? previousSelection), () => RestorePageMutationAsync(before, previousSelection)));
+			session.Undo.Push(new PageMutationCommand(history, description, () => RestorePageMutationAsync(after, rotationPages ?? previousSelection), () => RestorePageMutationAsync(before, previousSelection)));
+			history.Published = true;
 			TxtStatus.Text = description + UiText.L("完成，可撤销；Ctrl+S 保存。");
 			SyncTabs();
 			return true;
@@ -34115,6 +34153,7 @@ public sealed partial class MainWindow : Window
 		{
 			_pageEditInFlight = false;
 			SaveEnableWindow(window, enabled);
+			RefreshDocumentEditCommands();
 			QueueVisibleThumbRender();
 		}
 		async Task RestorePageMutationAsync(DocumentHistoryFrame frame, int[] selection)
@@ -34525,6 +34564,8 @@ public sealed partial class MainWindow : Window
 			}
 			await _gate.WaitAsync();
 			double gateWait = operationClock.Elapsed.TotalMilliseconds;
+			using var history = new PageHistoryScope();
+			bool reusedBaseline;
 			DocumentHistoryFrame before;
 			DocumentHistoryFrame after;
 			try
@@ -34533,20 +34574,28 @@ public sealed partial class MainWindow : Window
 				{
 					return false;
 				}
-				byte[] beforeBytes = await Task.Run(() => SnapshotBytes(document) ?? throw new IOException(UiText.L("无法创建页面编辑快照。")));
-				before = CaptureDocumentHistoryFrame(session, beforeBytes);
+				reusedBaseline = document.CanSharePageBaseline;
+				history.Before = await Task.Run(() => PageEditBaseline(document));
+				before = CaptureDocumentHistoryFrame(session, []) with { Snapshot = history.Before };
 				beforeSnapshotTime = operationClock.Elapsed.TotalMilliseconds - gateWait;
-				bool needsManagedWrite = session.HasManagedAnnotationChanges || session.PendingBookmarks != null;
+				// Only a frozen normalized frame may skip the first serialization.
 				DocumentHistoryFrame documentHistoryFrame = await Task.Run(() =>
 				{
-					using PdfDocument source = EditableSnapshot(document, session, beforeBytes);
-					PdfPageReorderResult pdfPageReorderResult = PdfPageReorder.Move(source, pages, insertionBoundary, needsManagedWrite ? null : beforeBytes);
-					_thumbnailLastReorderMetrics = pdfPageReorderResult.Metrics;
-					using PdfDocument pdfDocument = new PdfDocument(pdfPageReorderResult.Pdf, document.FilePath);
+					var edit = BuildEditableSnapshot(document, session, useReaderBytes: true, pageBaseline: history.Before);
+					using PdfDocument source = edit.Document;
+					PdfPageReorderMetrics? metrics;
+					if (history.Before.IsMapped && edit.Delta.Pages == 0 && !edit.WroteBookmarks)
+					{
+						source.Dispose(); // MoveFrozen reopens the unchanged frame independently.
+						history.After = PdfPageReorder.MoveFrozen(history.Before, document.FilePath, pages, insertionBoundary, out metrics);
+					}
+					else history.After = PdfPageReorder.MoveToSnapshot(source, pages, insertionBoundary, out _, out metrics);
+					_thumbnailLastReorderMetrics = metrics;
+					using PdfDocument pdfDocument = history.After.Open(document.FilePath);
 					Dictionary<int, (List<AnnotSpec>, List<AnnotSpec>)> annotations = before.Annotations.ToDictionary((KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => plan.OldToNew[p.Key], (KeyValuePair<int, (List<AnnotSpec> List, List<AnnotSpec> Members)> p) => p.Value);
 					Dictionary<int, List<AnnotSpec>> value = session.AnnotsByPage.ToDictionary((KeyValuePair<int, List<AnnotSpec>> p) => plan.OldToNew[p.Key], (KeyValuePair<int, List<AnnotSpec>> p) => p.Value);
 					List<OutlineItem> pendingBookmarks = ((IEnumerable<PdfDocument.PdfBookmark>)pdfDocument.GetBookmarksTree()).Select((Func<PdfDocument.PdfBookmark, OutlineItem>)((PdfDocument.PdfBookmark b) => b)).ToList();
-					return new DocumentHistoryFrame(pdfPageReorderResult.Pdf, afterView.Page, session.Rotation, annotations, session.HistoryValues.Capture(value), pendingBookmarks);
+					return new DocumentHistoryFrame([], afterView.Page, session.Rotation, annotations, session.HistoryValues.Capture(value), pendingBookmarks) { Snapshot = history.After };
 				});
 				after = documentHistoryFrame;
 				editTime = operationClock.Elapsed.TotalMilliseconds - gateWait - beforeSnapshotTime;
@@ -34558,8 +34607,9 @@ public sealed partial class MainWindow : Window
 			int[] nextSelection = plan.SelectedPages.Select((int p) => plan.OldToNew[p]).ToArray();
 			await RestoreOrderAsync(after, nextSelection, afterView, afterTextSelections, document, version);
 			session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
-			session.Undo.Push(new PageMutationCommand(UiText.L("拖动页面排序"), () => RestoreOrderAsync(after, nextSelection, afterView, afterTextSelections), () => RestoreOrderAsync(before, previousSelection, beforeView, beforeTextSelections)));
-			_thumbnailLastReorderTiming = new ThumbnailReorderTiming(operationClock.Elapsed.TotalMilliseconds, gateWait, beforeSnapshotTime, editTime, operationClock.Elapsed.TotalMilliseconds - gateWait - beforeSnapshotTime - editTime, beforeImages.Count, 1 + (_thumbnailLastReorderMetrics?.SaveCount ?? 0));
+			session.Undo.Push(new PageMutationCommand(history, UiText.L("拖动页面排序"), () => RestoreOrderAsync(after, nextSelection, afterView, afterTextSelections), () => RestoreOrderAsync(before, previousSelection, beforeView, beforeTextSelections)));
+			history.Published = true;
+			_thumbnailLastReorderTiming = new ThumbnailReorderTiming(operationClock.Elapsed.TotalMilliseconds, gateWait, beforeSnapshotTime, editTime, operationClock.Elapsed.TotalMilliseconds - gateWait - beforeSnapshotTime - editTime, beforeImages.Count, (reusedBaseline ? 0 : 1) + (_thumbnailLastReorderMetrics?.SaveCount ?? 0));
 			Logger.Info("[PAGE-ORDER-PERF] " + JsonSerializer.Serialize(new
 			{
 				Ui = _thumbnailLastReorderTiming,
@@ -40169,10 +40219,17 @@ public sealed partial class MainWindow : Window
 		await FindDocumentAsync(0);
 	}
 
-	private void UpdateStatus()
+	// These commands share FormatPainterOperationBusy. Re-evaluate both after
+	// releasing an edit/save guard, even if the last status update ran under it.
+	private void RefreshDocumentEditCommands()
 	{
 		RefreshFormatPainterUi();
 		RefreshDocumentRotationUi();
+	}
+
+	private void UpdateStatus()
+	{
+		RefreshDocumentEditCommands();
 		ValidateContentEditContext();
 		PdfDocument doc = _doc;
 		if (doc == null)
@@ -42978,6 +43035,16 @@ public sealed partial class MainWindow : Window
 			bitmap = writeableBitmap;
 			return true;
 		}
+		if (!DenseRasterBaselineEnabled && key.Document.TryReuseReaderBase(key.Page,
+			new ReturnRasterKey(key, _pageRasterGeneration, _zoom, _pageRasterScale)) is WriteableBitmap previous &&
+			previous.PixelWidth == key.Width && previous.PixelHeight == key.Height &&
+			_baseRasterKeys.TryGetValue(previous, out var original) && original == key)
+		{
+			bitmap = previous;
+			AdoptDisplayedBase(bitmap, key);
+			PageImage.Source = bitmap;
+			return true;
+		}
 		bitmap = null;
 		return false;
 	}
@@ -43013,14 +43080,24 @@ public sealed partial class MainWindow : Window
 	private void RememberBaseRaster(WriteableBitmap bitmap, BaseRasterKey key)
 	{
 		_baseRasterKeys.Add(bitmap, key);
-		if (!DenseRasterBaselineEnabled)
-		{
-			_ownedBaseRaster = (bitmap, key);
-		}
+		if (!DenseRasterBaselineEnabled) AdoptDisplayedBase(bitmap, key);
+	}
+
+	private ReturnRasterKey? _ownedReturnKey;
+
+	private void AdoptDisplayedBase(WriteableBitmap bitmap, BaseRasterKey key)
+	{
+		if (_ownedBaseRaster is { } old && _ownedReturnKey is { } prior && old.Key == prior.Raster &&
+			old.Key.Document == key.Document && old.Key.Version == key.Version && old.Key.Page != key.Page)
+			key.Document.OfferPreviousBase(old.Key.Page, key.Page, prior, old.Bitmap,
+				4L * old.Bitmap.PixelWidth * old.Bitmap.PixelHeight);
+		_ownedBaseRaster = (bitmap, key);
+		_ownedReturnKey = new ReturnRasterKey(key, _pageRasterGeneration, _zoom, _pageRasterScale);
 	}
 
 	private void ForgetBaseRaster()
 	{
+		_ownedReturnKey = null;
 		_ownedBaseRaster = null;
 	}
 

@@ -12,7 +12,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace PdfViewer.WinUI.Dialogs;
 
-internal static class AssemblyMergeDestination
+internal static partial class AssemblyMergeDestination
 {
 	internal sealed record Approval(string Path, string? Identity, string? Sha256, long? Length = null);
 
@@ -234,8 +234,22 @@ internal static class AssemblyMergeDestination
 
 	// Never approve an existing target by reading it again at save time. Only the
 	// opened version (or the previous staged file we published) may be replaced.
+	internal sealed class SavePhases
+	{
+		private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+		private readonly StringBuilder report = new();
+		private double last;
+		internal void Mark(string name)
+		{
+			double now = clock.Elapsed.TotalMilliseconds;
+			report.Append(FormattableString.Invariant($"{name}Ms={now - last:F1} "));
+			last = now;
+		}
+		public override string ToString() => report.ToString();
+	}
+
 	internal static Approval SaveDocument(Approval? opened, string target, bool createNew,
-		PdfDocument snapshot, Action<string>? retainedBackup = null)
+		PdfDocument snapshot, Action<string>? retainedBackup = null, SaveIntent? intent = null, SavePhases? phases = null)
 	{
 		string path = Path.GetFullPath(target);
 		var approval = createNew ? new Approval(path, null, null) : opened;
@@ -244,14 +258,15 @@ internal static class AssemblyMergeDestination
 			throw new VersionConflictException();
 
 		Approval? next = null;
-		string sha256 = snapshot.GetOriginalSha256();
+		string sha256 = null!;
 		long length = 0;
 		PublishCore(approval, stream =>
 		{
-			snapshot.WriteOriginalTo(stream);
+			sha256 = snapshot.WriteOriginalWithDigest(stream);
 			length = stream.Position;
 		}, CancellationToken.None, retainedBackup: retainedBackup,
-			stagedIdentity: id => next = new Approval(path, id, sha256, length));
+			stagedIdentity: id => next = new Approval(path, id, sha256, length),
+			intent: createNew ? null : intent, verifiedHash: () => sha256, phases: phases);
 		return next!;
 	}
 
@@ -272,14 +287,16 @@ internal static class AssemblyMergeDestination
 
 	internal static List<string> PublishCore(Approval approval, Action<Stream> write, CancellationToken cancellation,
 		Action<int, int>? progress = null, Action? beforeCommit = null, Action? afterBackup = null,
-		Action<string>? retainedBackup = null, Action<string>? stagedIdentity = null, Action<RenameStep>? beforeAcknowledgement = null)
+		Action<string>? retainedBackup = null, Action<string>? stagedIdentity = null, Action<RenameStep>? beforeAcknowledgement = null,
+		SaveIntent? intent = null, Func<string>? verifiedHash = null, SavePhases? phases = null)
 	{
 		string directoryName = Path.GetDirectoryName(approval.Path) ?? throw new IOException("Missing destination folder.");
 		if (approval.Identity == null) Directory.CreateDirectory(directoryName);
 		using (HoldDirectory(directoryName))
 		{
-			string path = Path.Combine(directoryName, ".lypdf-" + Guid.NewGuid().ToString("N") + ".tmp");
-			string text = Path.Combine(directoryName, ".lypdf-replaced-" + Guid.NewGuid().ToString("N") + ".pdf");
+			Guid id = Guid.NewGuid();
+			string path = InterruptedSave.StagingPath(approval.Path, id);
+			string text = InterruptedSave.BackupPath(approval.Path, id);
 			using FileLease fileLease = FileLease.Create(path);
 			FileLease? fileLease2 = null;
 			bool flag = false;
@@ -289,6 +306,7 @@ internal static class AssemblyMergeDestination
 			{
 				write(fileLease.Stream);
 				fileLease.Stream.Flush(flushToDisk: true);
+				phases?.Mark("writeFlush");
 				stagedIdentity?.Invoke(fileLease.Identity);
 				beforeCommit?.Invoke();
 				cancellation.ThrowIfCancellationRequested();
@@ -309,8 +327,20 @@ internal static class AssemblyMergeDestination
 					throw new VersionConflictException();
 				}
 				cancellation.ThrowIfCancellationRequested();
+				phases?.Mark("conflictCheck");
 				if (fileLease2 != null)
 				{
+					if (intent != null)
+					{
+						// Both leases exclude writers. The validated PDF snapshot supplied
+						// the output digest, and the original was just hashed under lease.
+						intent.Begin(id, approval.Path,
+							new(fileLease2.Identity, approval.Sha256!, fileLease2.Stream.Length),
+							new(fileLease.Identity, verifiedHash?.Invoke() ?? fileLease.Hash(), fileLease.Stream.Length));
+						phases?.Mark("journal");
+						intent.Backup(fileLease2.Stream);
+						phases?.Mark("backup");
+					}
 					Rename(fileLease2, text, RenameStep.Backup);
 					flag = true;
 					afterBackup?.Invoke();
@@ -318,6 +348,8 @@ internal static class AssemblyMergeDestination
 				cancellation.ThrowIfCancellationRequested();
 				Rename(fileLease, approval.Path, RenameStep.Publish);
 				flag2 = true;
+				intent?.Published();
+				phases?.Mark("commit");
 				if (fileLease2 != null)
 				{
 					try
@@ -361,7 +393,8 @@ internal static class AssemblyMergeDestination
 				{
 					// Never mark a handle for deletion after an ambiguous rename. It may
 					// now name the user's saved PDF rather than the staging file.
-					if (!flag2 && ex is not UnconfirmedSaveException)
+					if (!flag2 && ex is not UnconfirmedSaveException &&
+						!(ex is RecoveryException && intent?.Entry != null))
 					{
 						try
 						{
@@ -380,6 +413,8 @@ internal static class AssemblyMergeDestination
 				finally
 				{
 					fileLease2?.Dispose();
+					if (!flag2 && ex is not (UnconfirmedSaveException or RecoveryException))
+						intent?.Retire();
 				}
 			}
 
@@ -389,6 +424,7 @@ internal static class AssemblyMergeDestination
 				{
 					lease.Rename(destination);
 					beforeAcknowledgement?.Invoke(step);
+					intent?.AcknowledgementProbe?.Invoke(step);
 				}
 				catch (IOException error) when (SaveIoErrors.MayHaveLostAcknowledgement(error))
 				{

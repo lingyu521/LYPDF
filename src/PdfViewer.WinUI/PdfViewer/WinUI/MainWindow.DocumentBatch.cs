@@ -19,6 +19,10 @@ public sealed partial class MainWindow
 		MenuBarItem fileMenu = MainMenu.Items.Single(item => item.Items.Contains(MenuSave));
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 1,
 			MenuItem(UiText.L("保存全部 PDF"), () => _ = ObserveReaderWorkAsync(SaveAllDocumentsAsync(), "TAB-SAVE-ALL")));
+		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 2,
+			MenuItem(UiText.L("历史版本…"), () => _ = ObserveReaderWorkAsync(ShowHistoryAsync(), "DOCUMENT-HISTORY")));
+		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 3,
+			MenuItem(UiText.L("恢复与备份设置…"), () => _ = ObserveReaderWorkAsync(ShowProtectionSettingsAsync(), "DOCUMENT-PROTECTION")));
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuCloseFile) + 1,
 			MenuItem(UiText.L("关闭全部 PDF"), () => _ = ObserveReaderWorkAsync(CloseAllAsync(), "TAB-CLOSE-ALL")));
 	}
@@ -54,17 +58,17 @@ public sealed partial class MainWindow
 				return false;
 			}
 			TabSession[] dirty = _book.Sessions.Where(session => session.HasUnsavedChanges).ToArray();
-			if (!await SaveDirtyDocumentsAsync(dirty))
-			{
-				return false;
-			}
+			_lastBatchReport = "";
+			bool complete = dirty.Length > 1 ? await SaveBatchAsync(dirty) : await SaveDirtyDocumentsAsync(dirty);
+			complete &= !_book.Sessions.Any(session => session.HasUnsavedChanges);
 			if (original != null && _book.Sessions.Contains(original) && _book.Active != original)
 			{
 				await ActivateSessionAsync(original);
 			}
+			if (!complete) return false;
 			TxtStatus.Text = dirty.Length == 0
 				? UiText.L("所有打开的 PDF 均已保存")
-				: UiText.LF($"已保存 {dirty.Length} 个 PDF");
+				: UiText.LF($"已保存 {dirty.Length} 个 PDF") + (dirty.Length > 1 ? " · " + UiText.L("点击保护图标查看结果") : "");
 			return true;
 		}
 		finally

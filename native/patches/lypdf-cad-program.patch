@@ -1,0 +1,826 @@
+diff --git a/core/fpdfapi/page/cpdf_pageobjectrangeindex.h b/core/fpdfapi/page/cpdf_pageobjectrangeindex.h
+--- a/core/fpdfapi/page/cpdf_pageobjectrangeindex.h
++++ b/core/fpdfapi/page/cpdf_pageobjectrangeindex.h
+@@ -14,6 +14,7 @@
+ #include "core/fxcrt/span.h"
+ 
+ class CPDF_PageObjectHolder;
++class CFX_CadCommands;
+ 
+ enum class CPDF_RenderIndexFallback : uint32_t {
+   kNone = 0,
+@@ -32,6 +33,8 @@
+ 
+ // Internal representation deliberately does not include public SDK headers.
+ struct CPDF_RenderIndexStats {
++  // Private, not part of the public 112-byte FPDF_RENDER_INDEX_STATS.
++  std::shared_ptr<CFX_CadCommands> cad_commands;
+   bool index_used = false;
+   bool built = false;
+   bool cache_hit = false;
+@@ -68,6 +71,7 @@
+              CPDF_RenderIndexStats* stats) const;
+   uint64_t bytes() const { return bytes_; }
+   uint64_t leaf_count() const { return leaf_count_; }
++  std::shared_ptr<CFX_CadCommands>& cad_commands() { return cad_commands_; }
+ 
+  private:
+   struct Node {
+@@ -106,6 +110,7 @@
+   const uint32_t leaf_count_;
+   const uint64_t bytes_;
+   std::unique_ptr<Node[]> nodes_;
++  std::shared_ptr<CFX_CadCommands> cad_commands_;
+ };
+ 
+ // Only the private indexed entry point creates this synchronous scope. Exact
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -85,6 +85,45 @@
+     return static_cast<float>(result);
+   }
+   return FX_Number(word).GetFloat();
++}
++
++// Recognize only a complete "x y m u v l S" after reading x. Do not
++// consume a partial match: unusual syntax still goes through the tokenizer.
++size_t ReadLineTail(pdfium::span<const uint8_t> data,
++                    std::array<float, 3>* values) {
++  data = data.first(std::min<size_t>(data.size(), 80));
++  size_t i = 0;
++  auto skip = [&]() {
++    if (i >= data.size() || !PDFCharIsWhitespace(data[i])) {
++      return false;
++    }
++    do {
++      ++i;
++    } while (i < data.size() && PDFCharIsWhitespace(data[i]));
++    return i < data.size();
++  };
++  auto number = [&](float* out) {
++    if (!skip()) {
++      return false;
++    }
++    const size_t begin = i;
++    while (i < data.size() && PDFCharIsNumeric(data[i])) {
++      ++i;
++    }
++    if (i == begin || i - begin > 16 || i == data.size() ||
++        !PDFCharIsWhitespace(data[i])) {
++      return false;
++    }
++    *out = ReadPathCoordinate(ByteStringView(data.subspan(begin, i - begin)));
++    return true;
++  };
++  auto op = [&](uint8_t ch) { return skip() && data[i++] == ch; };
++  if (!number(&(*values)[0]) || !op('m') || !number(&(*values)[1]) ||
++      !number(&(*values)[2]) || !op('l') || !op('S') ||
++      i == data.size() || !PDFCharIsWhitespace(data[i])) {
++    return 0;
++  }
++  return i;
+ }
+ 
+ using OpCodes = std::map<uint32_t, void (CPDF_StreamContentParser::*)()>;
+@@ -1647,6 +1686,11 @@
+   parsed_path.GetPoints() = std::move(path_points);
+   CPDF_Path path;
+   path.Append(parsed_path, nullptr);
++  // Append owns a copy. Keep only the small, empty parser scratch buffer.
++  if (parsed_path.GetPoints().capacity() <= 32) {
++    parsed_path.GetPoints().clear();
++    path_points_.swap(parsed_path.GetPoints());
++  }
+ 
+   CFX_Matrix matrix =
+       cur_states_->current_transformation_matrix() * mt_content_to_user_;
+@@ -1778,9 +1822,24 @@
+         ClearAllParams();
+         break;
+       }
+-      case CPDF_StreamParser::ElementType::kNumber:
++      case CPDF_StreamParser::ElementType::kNumber: {
++        if (!param_count_ && path_points_.empty() &&
++            (phase == Prefix::kOff || phase == Prefix::kInBlock)) {
++          const auto pos = syntax_->GetPos();
++          std::array<float, 3> values;
++          const size_t length = ReadLineTail(pDataStart.subspan(pos), &values);
++          if (length) {
++            AddPathPoint({ReadPathCoordinate(syntax_->GetWord()), values[0]},
++                         CFX_Path::Point::Type::kMove);
++            AddPathPoint({values[1], values[2]}, CFX_Path::Point::Type::kLine);
++            syntax_->SetPos(pos + pdfium::checked_cast<uint32_t>(length));
++            Handle_StrokePath();
++            break;
++          }
++        }
+         AddNumberParam(syntax_->GetWord());
+         break;
++      }
+       case CPDF_StreamParser::ElementType::kName: {
+         auto word = syntax_->GetWord();
+         AddNameParam(word.Substr(1));
+diff --git a/core/fpdfapi/render/cpdf_progressiverenderer.cpp b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+--- a/core/fpdfapi/render/cpdf_progressiverenderer.cpp
++++ b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+@@ -20,6 +20,10 @@
+ #include "core/fxcrt/check.h"
+ #include "core/fxcrt/pauseindicator_iface.h"
+ #include "core/fxge/cfx_renderdevice.h"
++#if defined(PDF_USE_SKIA)
++#include "core/fxge/dib/cfx_dibitmap.h"
++#include "core/fxge/skia/fx_skia_device.h"
++#endif
+ 
+ CPDF_ProgressiveRenderer::CPDF_ProgressiveRenderer(
+     CPDF_RenderContext* context,
+@@ -67,6 +71,11 @@
+           CFX_FloatRect(device_->GetClipBox()));
+       PrepareRenderIndex();
+     }
++#if defined(PDF_USE_SKIA)
++    CFX_ScopedCadCommands commands(
++        device_->GetBitmap().Get(),
++        index_enabled_ ? index_stats_->cad_commands.get() : nullptr);
++#endif
+     CPDF_PageObjectHolder::const_iterator iter;
+     CPDF_PageObjectHolder::const_iterator iterEnd =
+         current_layer_->GetObjectHolder()->end();
+@@ -124,6 +133,11 @@
+           pCurObj->IsActive()) {
+         if (index_stats_) {
+           ++index_stats_->rendered_objects;
++#if defined(PDF_USE_SKIA)
++          if (index_enabled_) {
++            commands.Select(iter - current_layer_->GetObjectHolder()->begin());
++          }
++#endif
+         }
+         if (options_->GetOptions().bBreakForMasks && pCurObj->IsImage() &&
+             pCurObj->AsImage()->GetImage()->IsMask()) {
+@@ -247,4 +261,13 @@
+     return;
+   }
+   index_enabled_ = index->Query(clip_rect_, &index_ranges_, stats);
+-}
++#if defined(PDF_USE_SKIA)
++  if (index_enabled_) {
++    auto& commands = index->cad_commands();
++    if (!commands) {
++      commands = CFX_ScopedCadCommands::Create();
++    }
++    stats->cad_commands = commands;
++  }
++#endif
++}
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.cpp b/core/fpdfapi/render/cpdf_renderstatus.cpp
+--- a/core/fpdfapi/render/cpdf_renderstatus.cpp
++++ b/core/fpdfapi/render/cpdf_renderstatus.cpp
+@@ -274,6 +274,41 @@
+     return false;
+   }
+ 
++#if defined(PDF_USE_SKIA)
++  // Continue the current unmasked stroke run only with a matching clip.
++  // Optional-content visibility was checked above. Keep the original
++  // general path for patterns, type 3 glyphs, transfer functions and groups.
++  if (auto* line = pObj->AsPath();
++      line && line->stroke() &&
++      line->filltype() == CFX_FillRenderOptions::FillType::kNoFill &&
++      !type3_char_ && !IsPrint() && line->clip_path() == last_clip_path_ &&
++      (!last_clip_path_.HasRef() || !last_clip_path_.GetTextCount()) &&
++      options_.ColorModeIs(CPDF_RenderOptions::Type::kNormal)) {
++    const auto& general = line->general_state();
++    const auto& color = line->color_state();
++    const auto* graph = line->graph_state().GetObject();
++    if (graph && graph->line_width() > 0 && graph->dash_array().empty() &&
++        general.GetBlendType() == BlendMode::kNormal &&
++        general.GetStrokeAlpha() == 1.0f && !general.GetSoftMask() &&
++        !general.GetTR() && !MissingStrokeColor(&color) &&
++        !color.GetStrokeColor()->IsPattern()) {
++      const FX_COLORREF ref = color.GetStrokeColorRef();
++      if (ref != 0xFFFFFFFF) {
++        const CFX_Matrix matrix = line->matrix() * mtObj2Device;
++        if (IsAvailableMatrix(matrix) &&
++            !device_->DrawPath(
++                *line->path().GetObject(), &matrix, graph, 0,
++                AlphaAndColorRefToArgb(255, ref),
++                GetFillOptionsForDrawPathWithBlend(options_.GetOptions(), line,
++                                                   line->filltype(), true,
++                                                   false))) {
++          DrawObjWithBackground(line, mtObj2Device);
++        }
++        return false;
++      }
++    }
++  }
++#endif
+   ProcessClipPath(pObj->clip_path(), mtObj2Device);
+   if (ProcessTransparency(pObj, mtObj2Device)) {
+     return false;
+diff --git a/core/fxge/skia/fx_skia_device.cpp b/core/fxge/skia/fx_skia_device.cpp
+--- a/core/fxge/skia/fx_skia_device.cpp
++++ b/core/fxge/skia/fx_skia_device.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <cmath>
+ #include <limits>
+ #include <memory>
+@@ -663,10 +664,92 @@
+ 
+ }  // namespace
+ 
+-// Per-device, value-only scratch state. Never stores a PDF object, a clip,
+-// a canvas matrix stack entry or a composited pixel. The caller still draws
+-// every visible stroke separately and in the original order.
++namespace {
++thread_local CFX_ScopedCadCommands* g_cad_scope = nullptr;
++std::atomic<unsigned> g_cad_pages{0};
++constexpr unsigned kCadPageLimit = 4;
++}  // namespace
++
++// Page-range-index lifetime. Reuse only immutable two-point instructions,
++// never a canvas, PDF handle, stroke width, decision to paint, or output pixel.
++// Keep the first block on collision. At most 128 blocks of 256 commands
++// per index and four live command stores across all documents.
++class CFX_CadCommands {
++ public:
++  ~CFX_CadCommands() { --g_cad_pages; }
++
++  const SkPath* Line(size_t ordinal, SkPoint a, SkPoint b) {
++    const size_t block = ordinal / kStride;
++    auto& chunk = chunks_[block % chunks_.size()];
++    if (!chunk) {
++      chunk = std::make_unique<Chunk>();
++      chunk->number = block;
++    } else if (chunk->number != block) {
++      return nullptr;
++    }
++    Entry& entry = chunk->lines[ordinal % kStride];
++    if (entry.path.isEmpty()) {
++      entry.a = a;
++      entry.b = b;
++      entry.path = SkPath::Line(a, b);
++    } else if (entry.a != a || entry.b != b) {
++      // Geometry may have changed even if the host revision did not.
++      return nullptr;
++    }
++    return &entry.path;
++  }
++
++ private:
++  struct Entry {
++    SkPoint a, b;
++    SkPath path;
++  };
++  static constexpr size_t kStride = 256;
++  struct Chunk {
++    size_t number;
++    std::array<Entry, kStride> lines;
++  };
++  std::array<std::unique_ptr<Chunk>, 128> chunks_;
++};
++
++std::shared_ptr<CFX_CadCommands> CFX_ScopedCadCommands::Create() {
++  if (g_cad_pages.fetch_add(1) >= kCadPageLimit) {
++    --g_cad_pages;
++    return nullptr;
++  }
++  return std::make_shared<CFX_CadCommands>();
++}
++
++CFX_ScopedCadCommands::CFX_ScopedCadCommands(const CFX_DIBitmap* target,
++                                           CFX_CadCommands* commands)
++    : target_(target), commands_(commands), previous_(g_cad_scope) {
++  g_cad_scope = this;
++}
++
++CFX_ScopedCadCommands::~CFX_ScopedCadCommands() {
++  g_cad_scope = previous_;
++}
++
++const SkPath* CFX_ScopedCadCommands::Find(const CFX_DIBitmap* target,
++                                        SkPoint a,
++                                        SkPoint b) {
++  auto* scope = g_cad_scope;
++  if (!scope || !scope->commands_ || scope->target_ != target) {
++    return nullptr;
++  }
++  return scope->commands_->Line(scope->ordinal_, a, b);
++}
++
++// Batch the transform and paint, not the contours. Commit each stroke
++// immediately, preserving the compositing order and pause checkpoints.
+ struct CFX_SkiaDeviceDriver::CadStroke {
++  void End(SkCanvas* canvas) {
++    if (restore) {
++      canvas->setMatrix(*restore);
++      restore.reset();
++    }
++  }
++
+   bool TryDraw(CFX_SkiaDeviceDriver* driver,
+                const CFX_Path& path,
+                const CFX_Matrix& matrix,
+@@ -697,10 +780,6 @@
+       distinct |= xy[i] != xy[0];
+       repeat = repeat && xy[i] == previous[i];
+     }
+-    if (!distinct) {
+-      return false;
+-    }
+-
+     if (!saved_matrix || *saved_matrix != matrix) {
+       const SkMatrix transform = ToSkMatrix(matrix);
+       if (!transform.isFinite()) {
+@@ -719,6 +798,7 @@
+     if (!paint_valid || width != state.line_width() ||
+         limit != state.miter_limit() || join != state.line_join() ||
+         cap != state.line_cap() || argb != color) {
++      End(driver->raw_canvas_);
+       width = state.line_width();
+       limit = state.miter_limit();
+       join = state.line_join();
+@@ -729,10 +809,19 @@
+       paint_valid = true;
+     }
+ 
+-    SkCanvas* canvas = driver->canvas_;
+-    // The fast path never pushes a clip or layer; only the matrix changes.
+-    const SkM44 saved = canvas->getLocalToDevice();
+-    canvas->concat(sk_matrix);
++    SkCanvas* canvas = driver->raw_canvas_;
++    if (!restore) {
++      restore.emplace(canvas->getLocalToDevice());
++      canvas->concat(sk_matrix);
++    }
++    // An open stroke made solely of the same point is a CAD dot. This
++    // is the original IsPathAPoint() case, including the original cap.
++    // It needs neither an allocated path nor an end to the current run.
++    if (!distinct) {
++      canvas->drawPoint(xy[0], paint);
++      return true;
++    }
++    const SkPath* command = nullptr;
+     if (!repeat) {
+       // Use the same conservative stroked bounds and current canvas clip as
+       // SkCanvas::onDrawPath, before allocating a new immutable SkPath.
+@@ -742,18 +831,26 @@
+         SkRect tmp;
+         if (paint.canComputeFastBounds() &&
+             canvas->quickReject(paint.computeFastBounds(bounds, &tmp))) {
+-          canvas->setMatrix(saved);
+           return true;
+         }
+       }
+-      shape = points.size() == 2
+-                  ? SkPath::Line(xy[0], xy[1])
+-                  : SkPath::Polygon(span, /*isClosed=*/false);
+-      count = points.size();
+-      std::copy_n(xy.begin(), count, previous.begin());
+-    }
+-    driver->DrawPathImpl(shape, paint);
+-    canvas->setMatrix(saved);
++      if (points.size() == 2) {
++        command = CFX_ScopedCadCommands::Find(driver->bitmap_.Get(), xy[0],
++                                             xy[1]);
++        if (!command) {
++          shape = SkPath::Line(xy[0], xy[1]);
++        }
++      } else {
++        shape = SkPath::Polygon(span, /*isClosed=*/false);
++      }
++      if (!command) {
++        count = points.size();
++        std::copy_n(xy.begin(), count, previous.begin());
++      }
++    }
++    const SkPath& stroke = command ? *command : shape;
++    DebugShowSkiaDrawPath(driver, canvas, paint, stroke);
++    canvas->drawPath(stroke, paint);
+     return true;
+   }
+ 
+@@ -762,6 +859,7 @@
+   size_t count = 0;
+   SkPath shape;
+   std::optional<CFX_Matrix> saved_matrix;
++  std::optional<SkM44> restore;
+   SkMatrix sk_matrix;
+   float min_width = 0;
+   SkPaint paint;
+@@ -773,6 +871,15 @@
+   bool paint_valid = false;
+ };
+ 
++// Every non-batch operation, including save, restore and clipping, crosses
++// this boundary. The private bitmap canvas is never returned mid-batch.
++SkCanvas* CFX_SkiaDeviceDriver::Canvas() const {
++  if (cad_stroke_) {
++    cad_stroke_->End(raw_canvas_);
++  }
++  return raw_canvas_;
++}
++
+ // static
+ std::unique_ptr<CFX_SkiaDeviceDriver> CFX_SkiaDeviceDriver::Create(
+     RetainPtr<CFX_DIBitmap> pBitmap,
+@@ -782,7 +889,7 @@
+   auto driver = pdfium::WrapUnique(
+       new CFX_SkiaDeviceDriver(std::move(pBitmap), bRgbByteOrder,
+                                std::move(pBackdropBitmap), bGroupKnockout));
+-  if (!driver->canvas_) {
++  if (!driver->raw_canvas_) {
+     return nullptr;
+   }
+ 
+@@ -830,7 +937,7 @@
+         !bitmap_->TransferBitmap(width, height, original_bitmap_,
+                                  /*src_left=*/0, /*src_top=*/0)) {
+       // Skip creating SkCanvas if the 32-bpp bitmap creation fails.
+-      // CFX_SkiaDeviceDriver::Create() will check for the missing `canvas_`
++      // CFX_SkiaDeviceDriver::Create() will check for the missing `raw_canvas_`
+       // and not use `this`.
+       // Also reset `original_bitmap_` so the dtor does not try to transfer
+       // `bitmap_` back to `original_bitmap_`.
+@@ -854,14 +961,14 @@
+       bitmap_->GetWidth(), bitmap_->GetHeight(), color_type, alpha_type);
+   surface_ = SkSurfaces::WrapPixels(
+       imageInfo, bitmap_->GetWritableBuffer().data(), bitmap_->GetPitch());
+-  canvas_ = surface_->getCanvas();
++  raw_canvas_ = surface_->getCanvas();
+ }
+ 
+ CFX_SkiaDeviceDriver::CFX_SkiaDeviceDriver(SkCanvas& canvas)
+-    : canvas_(&canvas), rgb_byte_order_(false), group_knockout_(false) {
+-  int width = canvas_->imageInfo().width();
+-  int height = canvas_->imageInfo().height();
+-  DCHECK_EQ(kUnknown_SkColorType, canvas_->imageInfo().colorType());
++    : raw_canvas_(&canvas), rgb_byte_order_(false), group_knockout_(false) {
++  int width = raw_canvas_->imageInfo().width();
++  int height = raw_canvas_->imageInfo().height();
++  DCHECK_EQ(kUnknown_SkColorType, raw_canvas_->imageInfo().colorType());
+ 
+   static constexpr uint32_t kMagenta = 0xffff00ff;
+   static constexpr uint32_t kGreen = 0xff00ff00;
+@@ -870,6 +977,9 @@
+ }
+ 
+ CFX_SkiaDeviceDriver::~CFX_SkiaDeviceDriver() {
++  if (cad_stroke_) {
++    cad_stroke_->End(raw_canvas_);
++  }
+   // Convert and transfer the internal processed result to the original 24 bpp
+   // bitmap provided by the render device if needed.
+   SyncInternalBitmaps();
+@@ -903,11 +1013,11 @@
+   SkFont font = SkFontFromCFXFont(pFont, font_size, options);
+   font.setTypeface(typeface);
+ 
+-  SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
++  SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
+   const float horizontal_flip = font_size < 0 ? -1.f : 1.f;
+   const float vertical_flip = pFont->IsVertical() ? -1.f : 1.f;
+   SkMatrix skMatrix = ToFlippedSkMatrix(mtObject2Device, horizontal_flip);
+-  canvas_->concat(skMatrix);
++  Canvas()->concat(skMatrix);
+   DataVector<SkPoint> positions(pCharPos.size());
+   DataVector<uint16_t> glyphs(pCharPos.size());
+ 
+@@ -932,28 +1042,28 @@
+         auto blob =
+             SkTextBlob::MakeFromText(&glyphs[index], sizeof(glyphs[index]),
+                                      font, SkTextEncoding::kGlyphID);
+-        canvas_->drawTextBlob(blob, positions[index].fX, positions[index].fY,
++        Canvas()->drawTextBlob(blob, positions[index].fX, positions[index].fY,
+                               paint);
+         font.setScaleX(SkIntToScalar(1));
+       } else {
+-        SkAutoCanvasRestore scoped_save_restore2(canvas_, /*doSave=*/true);
++        SkAutoCanvasRestore scoped_save_restore2(Canvas(), /*doSave=*/true);
+         SkMatrix adjust;
+         adjust.preTranslate(positions[index].fX, -positions[index].fY);
+         adjust.setScaleX(cp.adjust_matrix_[0]);
+         adjust.setSkewX(cp.adjust_matrix_[1]);
+         adjust.setSkewY(cp.adjust_matrix_[2]);
+         adjust.setScaleY(cp.adjust_matrix_[3]);
+-        canvas_->concat(adjust);
++        Canvas()->concat(adjust);
+         auto blob =
+             SkTextBlob::MakeFromText(&glyphs[index], sizeof(glyphs[index]),
+                                      font, SkTextEncoding::kGlyphID);
+-        canvas_->drawTextBlob(blob, 0, 0, paint);
++        Canvas()->drawTextBlob(blob, 0, 0, paint);
+       }
+     } else {
+       auto blob =
+           SkTextBlob::MakeFromText(&glyphs[index], sizeof(glyphs[index]), font,
+                                    SkTextEncoding::kGlyphID);
+-      canvas_->drawTextBlob(blob, positions[index].fX, positions[index].fY,
++      Canvas()->drawTextBlob(blob, positions[index].fX, positions[index].fY,
+                             paint);
+     }
+   }
+@@ -1025,15 +1135,15 @@
+     font.setTypeface(sk_ref_sp(pFont->GetFace()->GetOrCreateSkTypeface()));
+   }
+ 
+-  SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
+-  canvas_->concat(ToFlippedSkMatrix(matrix, horizontal_flip));
++  SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
++  Canvas()->concat(ToFlippedSkMatrix(matrix, horizontal_flip));
+ 
+   const DataVector<uint16_t>& glyphs = char_details_.GetGlyphs();
+   if (!rsxform_.empty()) {
+     sk_sp<SkTextBlob> blob = SkTextBlob::MakeFromRSXform(
+         glyphs.data(), glyphs.size() * sizeof(uint16_t), rsxform_, font,
+         SkTextEncoding::kGlyphID);
+-    canvas_->drawTextBlob(blob, 0, 0, skPaint);
++    Canvas()->drawTextBlob(blob, 0, 0, skPaint);
+     return true;
+   }
+   const DataVector<SkPoint>& positions = char_details_.GetPositions();
+@@ -1055,7 +1165,7 @@
+     auto blob = SkTextBlob::MakeFromPosText(&glyphs[i], sizeof(uint16_t),
+                                             positions_span.subspan(i), font,
+                                             SkTextEncoding::kGlyphID);
+-    canvas_->drawTextBlob(blob, 0, 0, skPaint);
++    Canvas()->drawTextBlob(blob, 0, 0, skPaint);
+   }
+   return true;
+ }
+@@ -1072,7 +1182,7 @@
+     SkPaint paint;
+     paint.setAlphaf(alpha);
+     paint.setBlendMode(SkBlendMode::kDstIn);
+-    canvas_->drawPaint(paint);
++    Canvas()->drawPaint(paint);
+   }
+   return true;
+ }
+@@ -1089,7 +1199,7 @@
+ 
+   SkPaint paint;
+   paint.setBlendMode(SkBlendMode::kDstIn);
+-  canvas_->drawImageRect(skia_mask, SkRect::Make(canvas_->imageInfo().bounds()),
++  Canvas()->drawImageRect(skia_mask, SkRect::Make(Canvas()->imageInfo().bounds()),
+                          SkSamplingOptions(), &paint);
+   return true;
+ }
+@@ -1131,11 +1241,11 @@
+ }
+ 
+ int CFX_SkiaDeviceDriver::GetPixelWidth() const {
+-  return canvas_->imageInfo().width();
++  return Canvas()->imageInfo().width();
+ }
+ 
+ int CFX_SkiaDeviceDriver::GetPixelHeight() const {
+-  return canvas_->imageInfo().height();
++  return Canvas()->imageInfo().height();
+ }
+ 
+ int CFX_SkiaDeviceDriver::GetBitsPerPixel() const {
+@@ -1143,13 +1253,13 @@
+ }
+ 
+ void CFX_SkiaDeviceDriver::SaveState() {
+-  canvas_->save();
++  Canvas()->save();
+ }
+ 
+ void CFX_SkiaDeviceDriver::RestoreState(bool bKeepSaved) {
+-  canvas_->restore();
++  Canvas()->restore();
+   if (bKeepSaved) {
+-    canvas_->save();
++    Canvas()->save();
+   }
+ }
+ 
+@@ -1186,8 +1296,8 @@
+     skClipPath = skClipPathBuilder.detach();
+   }
+ 
+-  canvas_->clipPath(skClipPath, SkClipOp::kIntersect, true);
+-  DebugShowCanvasClip(this, canvas_);
++  Canvas()->clipPath(skClipPath, SkClipOp::kIntersect, true);
++  DebugShowCanvasClip(this, Canvas());
+   return true;
+ }
+ 
+@@ -1204,8 +1314,8 @@
+   SkPathBuilder dst_path;
+   skpathutils::FillPathWithPaint(skPath, skPaint, &dst_path);
+   dst_path.transform(skMatrix);
+-  canvas_->clipPath(dst_path.detach(), SkClipOp::kIntersect, true);
+-  DebugShowCanvasClip(this, canvas_);
++  Canvas()->clipPath(dst_path.detach(), SkClipOp::kIntersect, true);
++  DebugShowCanvasClip(this, Canvas());
+   return true;
+ }
+ 
+@@ -1261,8 +1371,8 @@
+     }
+   }
+ 
+-  SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
+-  canvas_->concat(transform_matrix);
++  SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
++  Canvas()->concat(transform_matrix);
+ 
+   // Draw the fill (and the stroke if it's a knockout group)
+   const bool is_point_path = IsPathAPoint(path);
+@@ -1279,7 +1389,7 @@
+       // Draw the knockout group path on a separate layer so blend modes can be
+       // adjusted. When restore() is called path_paint is used to composite the
+       // layer.
+-      canvas_->saveLayer(nullptr, &path_paint);
++      Canvas()->saveLayer(nullptr, &path_paint);
+       SkPaint layer_paint = stroke_paint;
+ 
+       // kSrc means the top-most object fully overwrites any pixels it draws.
+@@ -1318,7 +1428,7 @@
+     stroke_paint.setColor(stroke_color);
+     if (!path.isLastContourClosed() && is_point_path) {
+       CHECK_GE(path.countPoints(), 1);
+-      canvas_->drawPoint(path.getPoint(0), stroke_paint);
++      Canvas()->drawPoint(path.getPoint(0), stroke_paint);
+     } else if (is_point_path &&
+                stroke_paint.getStrokeCap() != SkPaint::kRound_Cap) {
+       // Do nothing. A closed 0-length closed path can be rendered only if
+@@ -1336,8 +1446,8 @@
+   spaint.setColor(fill_color);
+   SkRect srect = SkRect::MakeLTRB(rect.left, std::min(rect.top, rect.bottom),
+                                   rect.right, std::max(rect.bottom, rect.top));
+-  DebugShowSkiaDrawRect(this, canvas_, spaint, srect);
+-  canvas_->drawRect(srect, spaint);
++  DebugShowSkiaDrawRect(this, Canvas(), spaint, srect);
++  Canvas()->drawRect(srect, spaint);
+   return true;
+ }
+ 
+@@ -1479,17 +1589,17 @@
+     skPath.addRect(skRect);
+     skPath.transform(inverse);
+   }
+-  SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
++  SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
+   if (!skClip.isEmpty()) {
+-    canvas_->clipPath(skClip.detach(), SkClipOp::kIntersect, true);
+-  }
+-  canvas_->concat(skMatrix);
++    Canvas()->clipPath(skClip.detach(), SkClipOp::kIntersect, true);
++  }
++  Canvas()->concat(skMatrix);
+   DrawPathImpl(skPath.detach(), paint);
+   return true;
+ }
+ 
+ FX_RECT CFX_SkiaDeviceDriver::GetClipBox() const {
+-  SkIRect clip = canvas_->getDeviceClipBounds();
++  SkIRect clip = Canvas()->getDeviceClipBounds();
+   return FX_RECT(clip.fLeft, clip.fTop, clip.fRight, clip.fBottom);
+ }
+ 
+@@ -1504,7 +1614,7 @@
+   uint8_t* output_buffer = bitmap->GetWritableBuffer().data();
+   DCHECK(output_buffer);
+ 
+-  SkImageInfo input_info = canvas_->imageInfo();
++  SkImageInfo input_info = Canvas()->imageInfo();
+   sk_sp<SkImage> input = SkImages::RasterFromPixmap(
+       SkPixmap(input_info, input_buffer, bitmap_->GetPitch()),
+       /*rasterReleaseProc=*/nullptr, /*releaseContext=*/nullptr);
+@@ -1561,10 +1671,10 @@
+ 
+   CFX_Matrix matrix = CFX_RenderDevice::GetFlipMatrix(dest_width, dest_height,
+                                                       dest_left, dest_top);
+-  SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
++  SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
+   SkRect skClipRect = SkRect::MakeLTRB(pClipRect->left, pClipRect->bottom,
+                                        pClipRect->right, pClipRect->top);
+-  canvas_->clipRect(skClipRect, SkClipOp::kIntersect, true);
++  Canvas()->clipRect(skClipRect, SkClipOp::kIntersect, true);
+ 
+   // `bNoSmoothing` prevents linear sampling when rendering bitmaps.
+   FXDIB_ResampleOptions sampling_options;
+@@ -1656,13 +1766,13 @@
+   DCHECK_EQ(skia_mask->colorType(), kAlpha_8_SkColorType);
+ 
+   {
+-    SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
++    SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
+ 
+     const int src_width = bitmap->GetWidth();
+     const int src_height = bitmap->GetHeight();
+     SkMatrix skMatrix;
+     SetBitmapMatrix(matrix, src_width, src_height, &skMatrix);
+-    canvas_->concat(skMatrix);
++    Canvas()->concat(skMatrix);
+     SkPaint paint;
+     SetBitmapPaintForMerge(bitmap->IsMaskFormat(), !fill_options_.aliased_path,
+                            alpha, blend_type, &paint);
+@@ -1672,7 +1782,7 @@
+         SkTileMode::kClamp, SkTileMode::kClamp, SkSamplingOptions());
+     paint.setShader(SkShaders::Blend(
+         SkBlendMode::kSrcIn, std::move(mask_shader), std::move(source_shader)));
+-    canvas_->drawRect(
++    Canvas()->drawRect(
+         SkRect::MakeWH(SkIntToScalar(src_width), SkIntToScalar(src_height)),
+         paint);
+   }
+@@ -1716,7 +1826,7 @@
+ }
+ 
+ void CFX_SkiaDeviceDriver::Clear(uint32_t color) {
+-  canvas_->clear(color);
++  Canvas()->clear(color);
+ }
+ 
+ bool CFX_SkiaDeviceDriver::StartDIBitsSkia(RetainPtr<const CFX_DIBBase> bitmap,
+@@ -1734,13 +1844,13 @@
+   }
+ 
+   {
+-    SkAutoCanvasRestore scoped_save_restore(canvas_, /*doSave=*/true);
++    SkAutoCanvasRestore scoped_save_restore(Canvas(), /*doSave=*/true);
+ 
+     const int width = bitmap->GetWidth();
+     const int height = bitmap->GetHeight();
+     SkMatrix skMatrix;
+     SetBitmapMatrix(matrix, width, height, &skMatrix);
+-    canvas_->concat(skMatrix);
++    Canvas()->concat(skMatrix);
+     SkPaint paint;
+     SetBitmapPaint(bitmap->IsMaskFormat(), !fill_options_.aliased_path, alpha,
+                    color, blend_type, &paint);
+@@ -1762,7 +1872,7 @@
+           SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear);
+     }
+ 
+-    canvas_->drawImageRect(skia_source,
++    Canvas()->drawImageRect(skia_source,
+                            SkRect::MakeLTRB(src_rect.left, src_rect.top,
+                                             src_rect.right, src_rect.bottom),
+                            SkRect::MakeWH(src_rect.Width(), src_rect.Height()),
+@@ -1776,8 +1886,8 @@
+ 
+ void CFX_SkiaDeviceDriver::DrawPathImpl(const SkPath& path,
+                                         const SkPaint& paint) {
+-  DebugShowSkiaDrawPath(this, canvas_, paint, path);
+-  canvas_->drawPath(path, paint);
++  DebugShowSkiaDrawPath(this, Canvas(), paint, path);
++  Canvas()->drawPath(path, paint);
+ }
+ 
+ CFX_SkiaDeviceDriver::CharDetail::CharDetail() = default;
+diff --git a/core/fxge/skia/fx_skia_device.h b/core/fxge/skia/fx_skia_device.h
+--- a/core/fxge/skia/fx_skia_device.h
++++ b/core/fxge/skia/fx_skia_device.h
+@@ -26,10 +26,30 @@
+ #include "third_party/skia/include/core/SkRefCnt.h"
+ 
+ class CFX_Font;
++class SkPath;
++class CFX_CadCommands;
++
++// Only the bound bitmap may record or replay immutable local-space strokes.
++// Nested renders and cancellation unwind to the caller's scope.
++class CFX_ScopedCadCommands {
++ public:
++  static std::shared_ptr<CFX_CadCommands> Create();
++  CFX_ScopedCadCommands(const CFX_DIBitmap* target, CFX_CadCommands* commands);
++  ~CFX_ScopedCadCommands();
++  CFX_ScopedCadCommands(const CFX_ScopedCadCommands&) = delete;
++  CFX_ScopedCadCommands& operator=(const CFX_ScopedCadCommands&) = delete;
++  void Select(size_t ordinal) { ordinal_ = ordinal; }
++  static const SkPath* Find(const CFX_DIBitmap* target, SkPoint a, SkPoint b);
++
++ private:
++  const CFX_DIBitmap* const target_;
++  CFX_CadCommands* const commands_;
++  CFX_ScopedCadCommands* const previous_;
++  size_t ordinal_ = 0;
++};
+ 
+ class SkCanvas;
+ class SkPaint;
+-class SkPath;
+ class SkSurface;
+ struct CFX_TextRenderOptions;
+ struct TextCharPos;
+@@ -203,7 +223,8 @@
+   RetainPtr<CFX_DIBitmap> original_bitmap_;
+ 
+   sk_sp<SkSurface> surface_;
+-  UnownedPtr<SkCanvas> canvas_;
++  SkCanvas* Canvas() const;
++  UnownedPtr<SkCanvas> raw_canvas_;
+   CFX_FillRenderOptions fill_options_;
+   struct CadStroke;
+   std::unique_ptr<CadStroke> cad_stroke_;

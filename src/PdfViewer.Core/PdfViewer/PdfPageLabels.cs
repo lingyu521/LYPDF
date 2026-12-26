@@ -470,6 +470,16 @@ public static class PdfPageLabels
 	/// <summary>Append the label revision in memory. The original bytes may belong to an undo frame.</summary>
 	public static byte[]? WithPageLabels(byte[] array, List<PageLabelRule>? rules, int pageCount)
 	{
+		var suffix = LabelSuffix(array, rules, pageCount);
+		if (suffix == null) return null;
+		var result = GC.AllocateUninitializedArray<byte>(checked(array.Length + suffix.Length));
+		array.CopyTo(result, 0);
+		suffix.CopyTo(result, array.Length);
+		return result;
+	}
+
+	internal static byte[]? LabelSuffix(ReadOnlySpan<byte> array, List<PageLabelRule>? rules, int pageCount)
+	{
 		try
 		{
 			int num = LastIndexOfBytes(array, "startxref");
@@ -505,7 +515,7 @@ public static class PdfPageLabels
 			}
 			string valueRef = $"{num3} 0 R";
 			string text2 = ReplaceOrInsertKey(text, "PageLabels", valueRef);
-			long length = array.LongLength;
+			long length = array.Length;
 			string s = $"{num3} 0 obj\n{value}\nendobj\n";
 			byte[] bytes = Encoding.ASCII.GetBytes(s);
 			long length2 = length + bytes.Length;
@@ -528,11 +538,10 @@ public static class PdfPageLabels
 				.Append(length3)
 				.Append("\n%%EOF");
 			byte[] bytes3 = Encoding.ASCII.GetBytes(stringBuilder.ToString());
-			var output = GC.AllocateUninitializedArray<byte>(checked((int)length3 + bytes3.Length));
-			array.CopyTo(output, 0);
-			bytes.CopyTo(output, length);
-			bytes2.CopyTo(output, length2);
-			bytes3.CopyTo(output, length3);
+			var output = GC.AllocateUninitializedArray<byte>(checked(bytes.Length + bytes2.Length + bytes3.Length));
+			bytes.CopyTo(output, 0);
+			bytes2.CopyTo(output, bytes.Length);
+			bytes3.CopyTo(output, bytes.Length + bytes2.Length);
 			Log($"wrote {list.Count} page-label rules as obj#{num3}, catalog updated as obj#{rootObjNum}, xref@{length3}");
 			return output;
 		}
@@ -612,7 +621,7 @@ public static class PdfPageLabels
 		return objStr.Substring(0, num3) + " /" + key + " " + valueRef + objStr.Substring(num3);
 	}
 
-	private static bool TryParseXrefTable(byte[] pdf, int xrefOffset, out Dictionary<int, long> objOffsets, out int rootObjNum, out int size)
+	private static bool TryParseXrefTable(ReadOnlySpan<byte> pdf, int xrefOffset, out Dictionary<int, long> objOffsets, out int rootObjNum, out int size)
 	{
 		objOffsets = new Dictionary<int, long>();
 		rootObjNum = -1;
@@ -642,7 +651,7 @@ public static class PdfPageLabels
 				{
 					return false;
 				}
-				if (pdf[num + 17] == 'n' && long.TryParse(pdf.AsSpan(num, 10), NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
+				if (pdf[num + 17] == 'n' && long.TryParse(pdf.Slice(num, 10), NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
 				{
 					objOffsets[val + i] = result;
 				}
@@ -671,17 +680,17 @@ public static class PdfPageLabels
 		return false;
 	}
 
-	private static string ReadObjectString(byte[] pdf, int offset)
+	private static string ReadObjectString(ReadOnlySpan<byte> pdf, int offset)
 	{
 		int num = FindKeywordFrom(pdf, offset, "endobj");
 		if (num < 0)
 		{
 			return "";
 		}
-		return Encoding.ASCII.GetString(pdf, offset, num + 6 - offset);
+		return Encoding.ASCII.GetString(pdf.Slice(offset, num + 6 - offset));
 	}
 
-	private static string ReadDictString(byte[] pdf, int start)
+	private static string ReadDictString(ReadOnlySpan<byte> pdf, int start)
 	{
 		int num = 0;
 		int num2 = start;
@@ -706,7 +715,7 @@ public static class PdfPageLabels
 				num2++;
 			}
 		}
-		return Encoding.ASCII.GetString(pdf, start, num2 - start);
+		return Encoding.ASCII.GetString(pdf.Slice(start, num2 - start));
 	}
 
 	private static int ExtractIndirectRefObj(string dict, string key)
@@ -903,7 +912,7 @@ public static class PdfPageLabels
 		return num2;
 	}
 
-	private static bool MatchAt(byte[] pdf, int pos, string keyword)
+	private static bool MatchAt(ReadOnlySpan<byte> pdf, int pos, string keyword)
 	{
 		if (pos + keyword.Length > pdf.Length)
 		{
@@ -919,7 +928,7 @@ public static class PdfPageLabels
 		return true;
 	}
 
-	private static int SkipWs(byte[] pdf, int pos)
+	private static int SkipWs(ReadOnlySpan<byte> pdf, int pos)
 	{
 		while (pos < pdf.Length && (pdf[pos] == 32 || pdf[pos] == 9 || pdf[pos] == 13 || pdf[pos] == 10))
 		{
@@ -928,7 +937,7 @@ public static class PdfPageLabels
 		return pos;
 	}
 
-	private static int SkipLineEnd(byte[] pdf, int pos)
+	private static int SkipLineEnd(ReadOnlySpan<byte> pdf, int pos)
 	{
 		if (pos < pdf.Length && pdf[pos] == 13)
 		{
@@ -941,7 +950,7 @@ public static class PdfPageLabels
 		return pos;
 	}
 
-	private static bool TryReadInt(byte[] pdf, ref int pos, out int val)
+	private static bool TryReadInt(ReadOnlySpan<byte> pdf, ref int pos, out int val)
 	{
 		val = 0;
 		int num = pos;
@@ -953,11 +962,11 @@ public static class PdfPageLabels
 		{
 			return false;
 		}
-		val = int.Parse(Encoding.ASCII.GetString(pdf, num, pos - num), CultureInfo.InvariantCulture);
+		val = int.Parse(Encoding.ASCII.GetString(pdf.Slice(num, pos - num)), CultureInfo.InvariantCulture);
 		return true;
 	}
 
-	private static int FindKeywordFrom(byte[] pdf, int from, string keyword)
+	private static int FindKeywordFrom(ReadOnlySpan<byte> pdf, int from, string keyword)
 	{
 		for (int i = from; i <= pdf.Length - keyword.Length; i++)
 		{
@@ -969,7 +978,7 @@ public static class PdfPageLabels
 		return -1;
 	}
 
-	private static int LastIndexOfBytes(byte[] pdf, string keyword)
+	private static int LastIndexOfBytes(ReadOnlySpan<byte> pdf, string keyword)
 	{
 		for (int num = pdf.Length - keyword.Length; num >= 0; num--)
 		{
@@ -981,7 +990,7 @@ public static class PdfPageLabels
 		return -1;
 	}
 
-	private static long ReadLongAscii(byte[] pdf, int pos)
+	private static long ReadLongAscii(ReadOnlySpan<byte> pdf, int pos)
 	{
 		pos = SkipWs(pdf, pos);
 		int num = pos;
@@ -993,7 +1002,7 @@ public static class PdfPageLabels
 		{
 			return -1L;
 		}
-		return long.Parse(Encoding.ASCII.GetString(pdf, num, pos - num), CultureInfo.InvariantCulture);
+		return long.Parse(Encoding.ASCII.GetString(pdf.Slice(num, pos - num)), CultureInfo.InvariantCulture);
 	}
 
 	private static bool IsDelim(char c)

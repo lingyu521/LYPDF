@@ -17,6 +17,7 @@ public sealed partial class MainWindow
 {
 	private Action<string>? _saveAfterWriteProbe;
 	private Action<bool>? _saveSnapshotProbe;
+	private Action<AssemblyMergeDestination.RenameStep>? _renameAcknowledgementProbe;
 
 	private void WarnCommittedSave(Exception error)
 	{
@@ -44,7 +45,7 @@ public sealed partial class MainWindow
 		(await PersistDocumentAsync(reason, expectedDocument)).Completed;
 
 	private async Task<SaveResult> PersistDocumentAsync(string reason, PdfDocument? expectedDocument = null, string? outputPath = null, bool createNew = false,
-		Func<Task<StagedEdit>>? prepareEdit = null)
+		Func<Task<StagedEdit>>? prepareEdit = null, AssemblyMergeDestination.SavePhases? phases = null)
 	{
 		PdfDocument source = expectedDocument ?? _doc;
 		if (source == null)
@@ -57,6 +58,7 @@ public sealed partial class MainWindow
 			return default;
 		}
 		AssemblyMergeDestination.Approval? published = null;
+		AssemblyMergeDestination.SaveIntent? intent = null;
 		string? retainedBackup = null;
 		DocumentHistoryFrame? flattenAfter = null;
 		bool keptBookmarkTree = false;
@@ -89,12 +91,29 @@ public sealed partial class MainWindow
 			_stagedEdits.TryGetValue(source, out StagedEdit staged);
 			PdfDocument document = staged?.Document ?? source;
 			var savedBookmarks = staged?.PersistedBookmarks is { } items ? JsonSerializer.Serialize(items) : null;
+			// Pending bookmark destinations already refer to PDF page objects on the
+			// insertion copy. Read the resulting page numbers after serialization.
+			bool rebaseBookmarks = prepareEdit != null && session.PendingBookmarks != null;
 			var approval = session.DiskVersion;
+			if (!cacheOnly && !createNew && !firstSave)
+			{
+				if (session.SaveNeedsReview) throw new AssemblyMergeDestination.VersionConflictException();
+				intent = new AssemblyMergeDestination.SaveIntent(_recoveryStore.Saves, _recoverable.GetValueOrDefault(session)?.Id,
+					!session.DisallowLocalSnapshots && source.AllowsEditRecovery ? _recoveryStore.Protected : null)
+				{
+					AcknowledgementProbe = _renameAcknowledgementProbe
+				};
+			}
 			// Blank-page insertion publishes immediately with input locked, just like an explicit save.
+			phases?.Mark("stage");
 			var (savedState, pdfDocument) = _saveRunning || prepareEdit != null ? await Task.Run(Prepare) : Prepare();
 			try
 			{
-				if (published != null) session.DiskVersion = published;
+				if (published != null)
+				{
+					session.DiskVersion = published;
+					session.SaveNeedsReview = false;
+				}
 				_pageCommandProgressProbe?.Invoke("persisted");
 				session.Doc = pdfDocument;
 				session.FilePath = cacheOnly ? null : target;
@@ -152,7 +171,8 @@ public sealed partial class MainWindow
 				{
 					keptBookmarkTree = session == _book.Active;
 					session.SavedBookmarks = savedBookmarks;
-					if (session.PendingBookmarks != null && JsonSerializer.Serialize(session.PendingBookmarks) == session.SavedBookmarks)
+					if (rebaseBookmarks) keptBookmarkTree = false;
+					if (rebaseBookmarks || (session.PendingBookmarks != null && JsonSerializer.Serialize(session.PendingBookmarks) == session.SavedBookmarks))
 					{
 						session.PendingBookmarks = null;
 					}
@@ -178,8 +198,14 @@ public sealed partial class MainWindow
 					: document.CreateSavedSnapshot(target, UiText.L("PDFium 无法写入，编辑状态已保留。"));
 				try
 				{
+					phases?.Mark("serializeOpen");
 					_pageCommandProgressProbe?.Invoke("serializedAndOpened");
 					staged?.ShxConversion?.Verify(pdfDocument2);
+					if (rebaseBookmarks)
+					{
+						var tree = pdfDocument2.GetBookmarksTree().Cast<OutlineItem>().ToList();
+						savedBookmarks = JsonSerializer.Serialize(tree);
+					}
 					pdfDocument2.DisableLineWeights = source.DisableLineWeights;
 					// PageCount describes the opened revision. Insertions can change the native count in place.
 					if (pdfDocument2.PageCount != PdfiumNative.FPDF_GetPageCount(document.DocPtr))
@@ -198,9 +224,10 @@ public sealed partial class MainWindow
 					}
 					if (!cacheOnly)
 					{
+						phases?.Mark("validate");
 						_pageCommandProgressProbe?.Invoke("saveValidated");
 						published = AssemblyMergeDestination.SaveDocument(approval, target, firstSave || createNew,
-							pdfDocument2, path => retainedBackup = path);
+							pdfDocument2, path => retainedBackup = path, intent, phases);
 					}
 					return (state, pdfDocument2);
 				}
@@ -217,8 +244,11 @@ public sealed partial class MainWindow
 			{
 				return NeedsReload(ex);
 			}
+			if (ex is AssemblyMergeDestination.UnconfirmedSaveException or AssemblyMergeDestination.RecoveryException)
+				session.SaveNeedsReview = true;
 			Logger.Warn($"[{reason}] 保存未确认：{ex}");
-			TxtStatus.Text = ex is AssemblyMergeDestination.UnconfirmedSaveException uncertain
+			TxtStatus.Text = ex is AssemblyMergeDestination.HistoryWriteException ? HistoryFailureText() :
+				ex is AssemblyMergeDestination.UnconfirmedSaveException uncertain
 				? UnconfirmedSaveDetails(uncertain)
 				: ex is AssemblyMergeDestination.RecoveryException rollback
 				? UiText.L("保留了原文件的备份") + " " + rollback.BackupPath
@@ -235,15 +265,22 @@ public sealed partial class MainWindow
 					value.Document.Dispose();
 			}
 			finally { _gate.Release(); }
+			// Retire the old checkpoint even when history/bookmark/UI refresh failed
+			// after publication. Keep the intent until the old record was drained.
+			if (published != null)
+			{
+				try
+				{
+					bool drained = await EndDocumentRecoveryAsync(session);
+					if (session.Doc != source && _book.Sessions.Contains(session)) TrackDocumentRecovery(session);
+					if (drained && intent?.Entry != null) await Task.Run(intent.Retire);
+				}
+				catch (Exception cleanup) { Logger.Exception("Post-commit recovery cleanup", cleanup); }
+			}
 		}
 		try
 		{
-			if (!cacheOnly)
-			{
-				_saveAfterWriteProbe?.Invoke("presentation");
-				await EndDocumentRecoveryAsync(session);
-				if (_book.Sessions.Contains(session)) TrackDocumentRecovery(session);
-			}
+			if (!cacheOnly) _saveAfterWriteProbe?.Invoke("presentation");
 			if (session == _book.Active)
 			{
 				AbortInteraction();
@@ -265,6 +302,11 @@ public sealed partial class MainWindow
 			}
 			TxtStatus.Text = cacheOnly ? UiText.LF($"{reason} 已应用。") : UiText.LF($"{reason} 已保存并重载。");
 			Logger.Info("[" + reason + "] 事务提交并重载完成");
+			if (intent?.HistoryWarning == true)
+			{
+				TxtStatus.Text = UiText.L("PDF 已保存，历史版本尚待核对。请重启后核对这次保存。");
+				return new(SaveState.PublishedWithBackup, BackupPath: retainedBackup);
+			}
 			if (retainedBackup != null)
 			{
 				TxtStatus.Text = UiText.L("保留了原文件的备份") + " " + retainedBackup;
@@ -275,6 +317,7 @@ public sealed partial class MainWindow
 		{
 			return NeedsReload(error);
 		}
+		phases?.Mark("reload");
 		return new(cacheOnly ? SaveState.AppliedInMemory : SaveState.Published);
 
 		SaveResult NeedsReload(Exception error)

@@ -20,6 +20,7 @@ public sealed partial class MainWindow
 	private Func<Uri, Task<bool>> _openUpdatePage = async page => await Windows.System.Launcher.LaunchUriAsync(page);
 	private CancellationTokenSource? _startupUpdateCancellation;
 	private AvailableRelease? _startupUpdate;
+	private UpdateChannel _startupUpdateChannel;
 	private ContentDialog? _updateDialog;
 
 	private async void MenuCheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -29,7 +30,7 @@ public sealed partial class MainWindow
 
 	internal async Task CheckForUpdatesAtStartupAsync()
 	{
-		if (_startupUpdateCancellation != null || !_updatePreferences.Snapshot().Automatic)
+		if (_startupUpdateCancellation != null || _updateDialog != null || !_updatePreferences.Snapshot().Automatic)
 			return;
 		using var cancellation = new CancellationTokenSource();
 		_startupUpdateCancellation = cancellation;
@@ -37,16 +38,23 @@ public sealed partial class MainWindow
 		{
 			await Task.Delay(TimeSpan.FromSeconds(4), cancellation.Token);
 			var current = UpdateBuild.ReadInstalled(AppContext.BaseDirectory, ProductInfo.Version);
-			if (current == null)
+			if (current == null || _updateDialog != null)
 				return;
 			if (!await Task.Run(() => _updatePreferences.TryClaimAutomaticCheck(DateTimeOffset.UtcNow), cancellation.Token))
 				return;
-			var outcome = await _releaseUpdates.CheckAsync(current, cancellation.Token);
-			if (outcome.Release is { } release && !cancellation.IsCancellationRequested)
+			var settings = _updatePreferences.Snapshot();
+			if (!settings.Automatic || _updateDialog != null)
+				return;
+			var channel = settings.ChannelFor(current);
+			var outcome = await _releaseUpdates.CheckAsync(current, channel, cancellation.Token);
+			var latest = _updatePreferences.Snapshot();
+			if (outcome.Release is { } release && !cancellation.IsCancellationRequested &&
+				latest.Automatic && latest.ChannelFor(current) == channel && _updateDialog == null)
 			{
 				_startupUpdate = release;
+				_startupUpdateChannel = channel;
 				StartupUpdateNotice.Title = UiText.L("发现 LYPDF 新版本");
-				StartupUpdateNotice.Message = UiText.LF($"版本 {release.Build.Version} · 构建 {release.Build.Number}");
+				StartupUpdateNotice.Message = DescribeAvailableUpdate(release.Build);
 				StartupUpdateNotice.IsOpen = true;
 			}
 		}
@@ -60,10 +68,29 @@ public sealed partial class MainWindow
 
 	internal void CancelStartupUpdateCheck() => _startupUpdateCancellation?.Cancel();
 
+	private static string DescribeAvailableUpdate(UpdateBuild build) => build.IsBeta
+		? UiText.LF($"可更新至测试版 {build.Version} · 构建 {build.Number}")
+		: UiText.LF($"可更新至正式版 {build.Version} · 构建 {build.Number}");
+
+	private void ClearStartupUpdate()
+	{
+		CancelStartupUpdateCheck();
+		_startupUpdate = null;
+		StartupUpdateNotice.IsOpen = false;
+	}
+
 	private async void StartupUpdateDownload_Click(object sender, RoutedEventArgs e)
 	{
+		var settings = _updatePreferences.Snapshot();
+		var current = UpdateBuild.ReadInstalled(AppContext.BaseDirectory, ProductInfo.Version);
+		if (!settings.Automatic || current == null || settings.ChannelFor(current) != _startupUpdateChannel)
+		{
+			ClearStartupUpdate();
+			await ShowUpdateDialogAsync();
+			return;
+		}
 		if (_startupUpdate is { } release && await OpenReleasePageAsync(release.Page))
-			StartupUpdateNotice.IsOpen = false;
+			ClearStartupUpdate();
 	}
 
 	private async Task ShowUpdateDialogAsync()
@@ -72,7 +99,9 @@ public sealed partial class MainWindow
 			return;
 
 		var current = UpdateBuild.ReadInstalled(AppContext.BaseDirectory, ProductInfo.Version);
+		ClearStartupUpdate();
 		var settings = _updatePreferences.Snapshot();
+		var channel = settings.ChannelFor(current);
 		var version = new TextBlock
 		{
 			Text = current != null
@@ -80,6 +109,21 @@ public sealed partial class MainWindow
 				: UiText.LF($"本机版本 {ProductInfo.Version}"),
 			TextWrapping = TextWrapping.Wrap
 		};
+		var stable = new RadioButton
+		{
+			Content = UiText.L("仅正式版"), Tag = "updateStable", IsChecked = channel == UpdateChannel.StableOnly
+		};
+		var includeBeta = new RadioButton
+		{
+			Content = UiText.L("正式版和测试版"), Tag = "updateIncludeBeta", IsChecked = channel == UpdateChannel.IncludeBeta
+		};
+		var channelLabel = new TextBlock { Text = UiText.L("更新渠道"), VerticalAlignment = VerticalAlignment.Center };
+		var channels = new StackPanel
+		{
+			Orientation = Orientation.Horizontal, Spacing = 16,
+			Children = { channelLabel, stable, includeBeta }
+		};
+		AutomationProperties.SetName(channels, channelLabel.Text);
 		var status = new TextBlock { Tag = "updateStatus", TextWrapping = TextWrapping.Wrap };
 		AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
 		var progress = new ProgressRing { Width = 18, Height = 18, Visibility = Visibility.Collapsed };
@@ -115,24 +159,25 @@ public sealed partial class MainWindow
 		var body = new StackPanel
 		{
 			MinWidth = 410, MaxWidth = 500, Spacing = 11,
-			Children = { version, statusRow, actions, automatic, privacy, removeToken }
+			Children = { version, channels, statusRow, actions, automatic, privacy, removeToken }
 		};
 		var dialog = new ContentDialog { Title = UiText.L("检查更新"), CloseButtonText = UiText.L("关闭"), Content = body };
 		using var lifetime = new CancellationTokenSource();
 		AvailableRelease? available = null;
-		bool checking = false;
+		CancellationTokenSource? pending = null;
 		_updateDialog = dialog;
 
 		void UpdateControls()
 		{
-			check.IsEnabled = removeToken.IsEnabled = !checking;
+			check.IsEnabled = removeToken.IsEnabled = pending == null;
 			download.Visibility = available != null ? Visibility.Visible : Visibility.Collapsed;
 		}
 
 		async Task CheckAsync()
 		{
-			if (checking || lifetime.IsCancellationRequested)
+			if (lifetime.IsCancellationRequested)
 				return;
+			pending?.Cancel();
 			available = null;
 			if (current == null)
 			{
@@ -141,44 +186,94 @@ public sealed partial class MainWindow
 				return;
 			}
 
-			checking = true;
+			using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+			pending = request;
+			var requested = channel;
 			progress.Visibility = Visibility.Visible;
 			progress.IsActive = true;
 			status.Text = UiText.L("正在检查更新…");
 			UpdateControls();
 			try
 			{
-				var result = await _releaseUpdates.CheckAsync(current, lifetime.Token);
-				if (lifetime.IsCancellationRequested)
+				var result = await _releaseUpdates.CheckAsync(current, requested, request.Token);
+				if (request.IsCancellationRequested || pending != request)
 					return;
+				if (SyncChannel())
+				{
+					await CheckAsync();
+					return;
+				}
 				available = result.Release;
 				status.Text = available is { } release
-					? UiText.LF($"可更新至 {release.Build.Version} · 构建 {release.Build.Number}")
+					? DescribeAvailableUpdate(release.Build)
 					: result.Status switch
 					{
-						UpdateCheckStatus.Current => UiText.L("当前已是最新测试版本。"),
-						UpdateCheckStatus.NoRelease => UiText.L("暂无可下载的测试版本。"),
+						UpdateCheckStatus.Current => UiText.L("当前渠道没有更高版本。"),
+						UpdateCheckStatus.NoRelease when channel == UpdateChannel.StableOnly => UiText.L("暂无可下载的正式版。"),
+						UpdateCheckStatus.NoRelease => UiText.L("暂无可下载的正式版或测试版。"),
 						UpdateCheckStatus.AccessDenied => UiText.L("无法访问公开版本列表，请稍后重试或打开 GitHub 发布页。"),
 						_ => UiText.L("暂时无法检查更新，请稍后再试。")
 					};
-				if (result.Status == UpdateCheckStatus.Current)
-					StartupUpdateNotice.IsOpen = false;
 			}
-			catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+			catch (OperationCanceledException) when (request.IsCancellationRequested) { }
 			finally
 			{
-				checking = false;
-				progress.IsActive = false;
-				progress.Visibility = Visibility.Collapsed;
-				UpdateControls();
+				if (pending == request)
+				{
+					pending = null;
+					progress.IsActive = false;
+					progress.Visibility = Visibility.Collapsed;
+					UpdateControls();
+				}
 			}
 		}
 
-		check.Click += async (_, _) => await CheckAsync();
+		// Another window may have changed the shared preference during a request.
+		bool SyncChannel()
+		{
+			var saved = _updatePreferences.Snapshot().ChannelFor(current);
+			if (channel == saved)
+				return false;
+			channel = saved;
+			(channel == UpdateChannel.StableOnly ? stable : includeBeta).IsChecked = true;
+			return true;
+		}
+
+		async void ChannelChecked(object sender, RoutedEventArgs args)
+		{
+			var selected = ReferenceEquals(sender, stable) ? UpdateChannel.StableOnly : UpdateChannel.IncludeBeta;
+			if (channel == selected || lifetime.IsCancellationRequested)
+				return;
+			try
+			{
+				_updatePreferences.SetChannel(selected);
+			}
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+			{
+				(channel == UpdateChannel.StableOnly ? stable : includeBeta).IsChecked = true;
+				pending?.Cancel();
+				available = null;
+				status.Text = UiText.L("无法保存更新设置。");
+				UpdateControls();
+				return;
+			}
+			channel = selected;
+			ClearStartupUpdate();
+			await CheckAsync();
+		}
+
+		stable.Checked += ChannelChecked;
+		includeBeta.Checked += ChannelChecked;
+		check.Click += async (_, _) => { SyncChannel(); await CheckAsync(); };
 		download.Click += async (_, _) =>
 		{
+			if (SyncChannel())
+			{
+				await CheckAsync();
+				return;
+			}
 			if (available is { } release && await OpenReleasePageAsync(release.Page))
-				StartupUpdateNotice.IsOpen = false;
+				ClearStartupUpdate();
 		};
 		removeToken.Click += (_, _) =>
 		{
@@ -204,10 +299,7 @@ public sealed partial class MainWindow
 			{
 				_updatePreferences.SetAutomatic(automatic.IsChecked == true);
 				if (automatic.IsChecked != true)
-				{
-					CancelStartupUpdateCheck();
-					StartupUpdateNotice.IsOpen = false;
-				}
+					ClearStartupUpdate();
 			}
 			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 			{

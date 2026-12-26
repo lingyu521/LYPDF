@@ -19,7 +19,7 @@ internal static partial class CadPdfPageUnits
 
 	private sealed record Name(string Value);
 
-	private sealed partial class Parser(byte[] bytes, bool inspectVectorPlot = false, bool packedGeometry = false)
+	private sealed partial class Parser(PdfBytes bytes, bool inspectVectorPlot = false, bool packedGeometry = false)
 	{
 		private const int ProbeTokenLimit = 1_000_000;
 		private const int ProbeTokenBytes = 64 * 1024;
@@ -46,7 +46,7 @@ internal static partial class CadPdfPageUnits
 
 		public double[] ReadPages()
 		{
-			string text = Encoding.ASCII.GetString(bytes, Math.Max(0, bytes.Length - 4096), Math.Min(4096, bytes.Length));
+			string text = Encoding.ASCII.GetString(bytes.Span[Math.Max(0, bytes.Length - 4096)..]);
 			int num = text.LastIndexOf("startxref", StringComparison.Ordinal);
 			if (num < 0)
 			{
@@ -239,7 +239,7 @@ internal static partial class CadPdfPageUnits
 			{
 				throw new IOException("CAD PDF encoded content exceeds its safety budget.");
 			}
-			byte[] array = bytes.AsSpan(value.Item1, value.Item2).ToArray();
+			byte[] array = bytes.Span.Slice(value.Item1, value.Item2).ToArray();
 			object obj = Resolve(Get(stream, "Filter"));
 			List<object> list2;
 			if (obj is List<object> list)
@@ -750,7 +750,7 @@ internal static partial class CadPdfPageUnits
 				_pos++;
 			}
 			CheckTokenBoundary(limit);
-			string text = Encoding.ASCII.GetString(bytes, pos, _pos - pos);
+			string text = Encoding.ASCII.GetString(bytes.Span.Slice(pos, _pos - pos));
 			if (b == 47 && text.Contains('#'))
 			{
 				text = Regex.Replace(text, "#([0-9A-Fa-f]{2})", (Match m) => ((char)Convert.ToByte(m.Groups[1].Value, 16)).ToString());
@@ -844,7 +844,7 @@ internal static partial class CadPdfPageUnits
 	// only geometry, never the parser, decoded streams or native handles.
 	internal sealed record PageTree(double[] Units, PdfRect?[] MediaBoxes);
 
-	internal static PageTree? TryReadSourceGeometry(byte[] source, int count, bool packedGeometry = false)
+	internal static PageTree? TryReadSourceGeometry(PdfBytes source, int count, bool packedGeometry = false)
 	{
 		try
 		{
@@ -864,8 +864,8 @@ internal static partial class CadPdfPageUnits
 		{
 			return value.Units;
 		}
-		byte[] bytes = SnapshotBytes(document);
-		Parser parser = new Parser(bytes);
+		using var input = SnapshotBytes(document);
+		Parser parser = new Parser(input.Bytes);
 		double[] array = parser.ReadPages();
 		if (array.Length != document.PageCount)
 		{
@@ -924,7 +924,8 @@ internal static partial class CadPdfPageUnits
 		{
 			cached = null;
 		}
-		Parser parser = new Parser(SnapshotBytes(document));
+		using var input = SnapshotBytes(document);
+		Parser parser = new Parser(input.Bytes);
 		double[] array = parser.ReadPages();
 		if (array.Length != document.PageCount)
 		{
@@ -941,18 +942,12 @@ internal static partial class CadPdfPageUnits
 		return cache;
 	}
 
-	private static byte[] SnapshotBytes(PdfDocument document)
+	private static PdfInput SnapshotBytes(PdfDocument document)
 	{
-		if (document.HasSignatures)
-		{
-			return document.GetOriginalBytes();
-		}
-		using MemoryStream memoryStream = new MemoryStream();
-		if (!PdfiumSave.SaveTo(document.DocPtr, memoryStream).ok)
-		{
-			throw new IOException("CAD page inspection could not create a read-only snapshot.");
-		}
-		return memoryStream.ToArray();
+		if (document.HasSignatures) return document.LeaseInput();
+		if (document.UsesMappedInput && document.AllowsEditRecovery)
+			return PdfInput.GeometrySnapshot(document.DocPtr);
+		return new PdfInput(document.SerializeSnapshot("CAD page inspection could not create a read-only snapshot."));
 	}
 
 	internal static double[] Parse(byte[] bytes, int expectedPages)
@@ -965,7 +960,7 @@ internal static partial class CadPdfPageUnits
 		return array;
 	}
 
-	internal static VectorPlotDpi.Page?[]? ReadVectorPlotPages(byte[] source, int expectedPages)
+	internal static VectorPlotDpi.Page?[]? ReadVectorPlotPages(PdfBytes source, int expectedPages)
 	{
 		try
 		{

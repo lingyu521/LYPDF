@@ -253,6 +253,7 @@ public sealed partial class MainWindow
 				{
 					FilePath = path,
 					DiskVersion = opened.DiskVersion,
+					DisallowLocalSnapshots = !pdfDocument.AllowsEditRecovery,
 					PageCount = pdfDocument.PageCount,
 					ContinuousReading = (pdfDocument.PageCount > 1),
 					UseHandCursor = opened.UseHandCursor,

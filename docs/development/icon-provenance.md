@@ -1,8 +1,17 @@
 # 运行时 SVG 来源与复验
 
-2026-12-24，适用于 Windows 测试版 1.0.0-beta.9 本地样机。运行时目录为 `Resources/Icons`。WinUI 用键名读取 SVG，并将 `currentColor` 替换为主题前景色。
+2026-12-26，适用于 Windows 测试版 1.0.0-beta.10 本地样机。运行时目录为 `Resources/Icons`。WinUI 用键名读取 SVG，并将 `currentColor` 替换为主题前景色。
 
-[逐项清单](icon-evidence.json)记录运行文件及其 SHA-256、采用或修改方式、来源键、文字许可位置及原件 SHA-256。上游 URL 固定到提交。54 份上游原件均按固定提交向对应 GitHub 仓库核对 Git blob 身份并记录。核查范围限于运行时 SVG，不覆盖应用、文件关联和预览用的 ICO、PNG、字体或其他 UI 资源。清单不能替代权利人授权或整体许可评估。四套应用和 PDF 文件关联 ICO 及 PNG 的项目方分发权已由权利人于 2026-12-12 确认，详见[产品图标声明](../legal/THIRD-PARTY-NOTICES.md)。
+[逐项清单](icon-evidence.json)记录运行文件及其 SHA-256、采用或修改方式、来源键、文字许可位置及原件 SHA-256。上游 URL 固定到提交。现用 52 份上游原件均按固定提交向对应 GitHub 仓库核对 Git blob 身份并记录。核查范围限于运行时 SVG，不覆盖应用、文件关联和预览用的 ICO、PNG、字体或其他 UI 资源。清单不能替代权利人授权或整体许可评估。四套应用和 PDF 文件关联 ICO 及 PNG 的项目方分发权已由权利人于 2026-12-12 确认，详见[产品图标声明](../legal/THIRD-PARTY-NOTICES.md)。
+
+## beta.10 旋转及 SHX 图标
+
+109 份运行时 SVG 中，47 份为项目图形。本次六枚均为项目原绘，按 GPL-3.0-only 分发。24 × 24 画布沿用主题前景色。ViewRotateLeft、ViewRotateRight 用屏幕表示视图旋转，DocRotateCcw、DocRotateCw 用折角纸张表示当前页旋转，缩略图菜单复用后两枚。ShxToText 使用转换箭头和文字，ShxClean 使用橡皮擦。
+
+Search 继续使用 Ant Design Icons（MIT）。两枚旧旋转原件保留在版本库中，退出当前源码归档清单。
+
+- DocRotateCcw 旧稿的[上游原件](https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-left.svg)，SHA-256 为 `CFC00441751E1CBBB1F60D0100A283363407846ED2F49F4D00565A2E0A69456D`。
+- DocRotateCw 旧稿的[上游原件](https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/packages/icons-svg/svg/outlined/rotate-right.svg)，SHA-256 为 `F9365BE0395958FF7DEE5D7816495CC0DE4CFFD25367FEABBCFD194F5EE35F3D`。
 
 ## beta.9 本地样机的批注显示开关
 
@@ -37,7 +46,7 @@
 
 本轮新绘制的 28 份 SVG 直接以 24 单位画布、路径、圆弧、矩形和变换定义。使用项目的 GPL-3.0-only 分发口径，SVG 本身为可编辑源文件。其余上游原图及改编图形保留各自的许可和归属。现有素材的原许可未作变更。
 
-## 对应原件及许可
+## beta.3 历史统计与现行许可
 
 | 类别 | 运行 SVG | 上游原件 | 原文 |
 | --- | ---: | ---: | --- |
