@@ -2,6 +2,7 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R024](R024.md) | beta.10 公开发行与安装升级 | [双语说明](../releases/1.0.0-beta.10.md) |
 | [R023](R023.md) | 重复重排、保存与密集绘制 | [操作与边界](../development/beta10-save-stages.md) |
 | [R022](R022.md) | 重排内存与冷页取消 | [验收方法](../development/beta10-reorder.md) |
 | [R021](R021.md) | 页面编辑、回翻和密集图形 | [验收方法](../development/beta10-edit-memory.md) |

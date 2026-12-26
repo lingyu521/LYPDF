@@ -1,6 +1,6 @@
 # ADR-0033　完整文档异常恢复与历史版本备份
 
-状态　beta.10 本地试用，2026-12-26。覆盖 REC-01、SAVE-01 与 EDIT-01。扩展 [0032](0032-save-journal.md)，继续遵守 [0003](0003-serial-rendering-and-tiles.md)、[0004](0004-document-transactions-and-recovery.md) 和 [0025](0025-save-outcomes-history-and-redraw.md)。
+状态　beta.10 公开测试版，2026-12-26。覆盖 REC-01、SAVE-01 与 EDIT-01。扩展 [0032](0032-save-journal.md)，继续遵守 [0003](0003-serial-rendering-and-tiles.md)、[0004](0004-document-transactions-and-recovery.md) 和 [0025](0025-save-outcomes-history-and-redraw.md)。
 
 ## 目标和备选
 
@@ -29,3 +29,7 @@
 ## R016 写入失败与保护状态
 
 重试仅限本机恢复记录。沿用同会话的串行写入和文档有效性检查，失败后按 2、5、15、60 秒退避，后续每分钟再试。标签关闭时取消等待，排除或停用时停止调度。调度重新读取现行内容和策略，不保留待重放的 PDF 写入命令。状态栏优先展示失败标签，打开详情时才异步读取存储占用。避免每次变更都扫描目录。最近成功时间仅限当前会话，未提交输入不在承诺范围。
+
+## 公开测试版验收
+
+2026-12-27 · [构建 1798314993247 与验证边界](../evidence/R024.md)。

@@ -28,6 +28,17 @@ function Run-EditorProbe([string]$Path,[string]$Mode,[switch]$ForceClose) {
         Check (Test-Path -LiteralPath $result) "Editor did not finish $Mode; exited=$($p.HasExited)"
         $actual=Get-Content -LiteralPath $result -Raw
         Check ($actual -eq 'PASS') "$Mode failed: $actual"
+        if ($ForceClose -and $Mode -eq 'stage' -and $FullDocuments -and (Split-Path -Leaf $Path) -eq 'offline') {
+            # The edit journal is committed first. Offline replay also needs its paired original.
+            $entries = @(Get-ChildItem -LiteralPath "$Path/journal" -File -Filter '*.lyrecover')
+            Check ($entries.Count -eq 1) 'Expected one edit journal before the offline interruption'
+            $paired = Join-Path "$Path/journal/Snapshots" ($entries[0].BaseName + '.lybase')
+            $until = [DateTime]::UtcNow.AddSeconds(30)
+            while (!$p.HasExited -and !(Test-Path -LiteralPath $paired -PathType Leaf) -and [DateTime]::UtcNow -lt $until) {
+                Start-Sleep -Milliseconds 40
+            }
+            Check ((Test-Path -LiteralPath $paired -PathType Leaf) -and (Get-Item -LiteralPath $paired).Length -gt 0) 'No completed paired original for offline replay'
+        }
         if ($ForceClose) {
             Check (!$p.HasExited -and $p.Path -eq $exe -and $p.StartTime -eq $created) "Unexpected test process: $Mode"
             $p.Kill()
