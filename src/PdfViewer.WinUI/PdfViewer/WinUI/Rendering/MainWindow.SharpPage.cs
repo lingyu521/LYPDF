@@ -114,7 +114,7 @@ public sealed partial class MainWindow
 		{
 			return Task.CompletedTask;
 		}
-		if (sharpPageKey == _sharpPendingKey && SharpBoundsCover(_sharpPendingBounds, rect))
+		if (_sharpRenderCancel?.IsCancellationRequested != true && sharpPageKey == _sharpPendingKey && SharpBoundsCover(_sharpPendingBounds, rect))
 		{
 			return _sharpRenderTask;
 		}
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
 		_sharpNativeChunks = Array.Empty<SharpNativeChunk>();
 		_sharpPresentedKey = null;
 		InvalidateMultiplyPresentation();
-		return _sharpRenderTask = RenderCachedSharpPageAsync(sharpPageKey, generation, rect2, list, cancel);
+		return _sharpRenderTask = RenderCachedSharpPageAsync(sharpPageKey, generation, rect2, rect, list, cancel);
 	}
 
 	private List<SharpCell> SharpVisibleCells(SharpPageKey key, Rect visible) =>
@@ -227,72 +227,6 @@ public sealed partial class MainWindow
 		}
 	}
 
-	private static List<SharpCell> TakeSharpMissingRectangle(List<SharpCell> remaining)
-	{
-		int num = 8;
-		SharpCell item = remaining[0];
-		Dictionary<(int, int), SharpCell> dictionary = remaining.ToDictionary((SharpCell cell) => (X: cell.X, Y: cell.Y));
-		List<SharpCell> list = new List<SharpCell> { item };
-		int num2 = item.Width;
-		while (list.Count < num)
-		{
-			if (list[list.Count - 1].Width != 256 || !dictionary.TryGetValue((item.X + num2, item.Y), out var value) || value.Height != item.Height || num2 + value.Width > 2048)
-			{
-				break;
-			}
-			list.Add(value);
-			num2 += value.Width;
-		}
-		List<SharpCell> list2 = new List<SharpCell> { item };
-		long num3 = (long)item.Width * (long)item.Height;
-		for (int num4 = 1; num4 <= list.Count; num4++)
-		{
-			List<SharpCell> list3 = list.Take(num4).ToList();
-			int num5 = list3.Sum((SharpCell cell) => cell.Width);
-			int num6 = item.Height;
-			int num7 = 1;
-			int height = item.Height;
-			for (; num7 < num; num7++)
-			{
-				if (height != 256)
-				{
-					break;
-				}
-				int item2 = item.Y + num6;
-				if (!dictionary.TryGetValue((item.X, item2), out var value2) || num6 + value2.Height > 2048)
-				{
-					break;
-				}
-				List<SharpCell> list4 = new List<SharpCell>();
-				for (int num8 = 0; num8 < num4; num8++)
-				{
-					SharpCell sharpCell = list[num8];
-					if (!dictionary.TryGetValue((sharpCell.X, item2), out var value3) || value3.Width != sharpCell.Width || value3.Height != value2.Height)
-					{
-						break;
-					}
-					list4.Add(value3);
-				}
-				if (list4.Count != num4)
-				{
-					break;
-				}
-				list3.AddRange(list4);
-				num6 += value2.Height;
-				height = value2.Height;
-			}
-			long num9 = (long)num5 * (long)num6;
-			if (num9 > num3 || (num9 == num3 && list3.Count > list2.Count))
-			{
-				list2 = list3;
-				num3 = num9;
-			}
-		}
-		HashSet<SharpCell> selected = list2.ToHashSet();
-		remaining.RemoveAll((SharpCell cell) => selected.Contains(cell));
-		return list2;
-	}
-
 	private static RenderedBitmap ExtractSharpCell(RenderedBitmap source, SharpCell sourceBounds, SharpCell cell)
 	{
 		if (source.Pixels == null || source.Width < sourceBounds.Width || source.Height < sourceBounds.Height)
@@ -313,7 +247,7 @@ public sealed partial class MainWindow
 		return new RenderedBitmap(cell.Width, cell.Height, source.DpiX, source.DpiY, array);
 	}
 
-	private async Task RenderCachedSharpPageAsync(SharpPageKey key, int generation, Rect bounds, List<SharpCell> cells, CancellationTokenSource cancel)
+	private async Task RenderCachedSharpPageAsync(SharpPageKey key, int generation, Rect bounds, Rect visible, List<SharpCell> cells, CancellationTokenSource cancel)
 	{
 		CancellationToken nativeCancellation = cancel.Token;
 		_sharpInFlight++;
@@ -359,13 +293,15 @@ public sealed partial class MainWindow
 					return;
 				}
 			}
-			while (missing.Count > 0)
+			var groups = PlanSharpGroups(missing, (visible.X + visible.Width / 2) * key.Scale,
+				(visible.Y + visible.Height / 2) * key.Scale, nativeCancellation);
+			for (int index = 0; index < groups.Count; index++)
 			{
 				if (!Current())
 				{
 					return;
 				}
-				List<SharpCell> group = TakeSharpMissingRectangle(missing);
+				List<SharpCell> group = groups[index];
 				int num = group.Min((SharpCell cell) => cell.X);
 				int num2 = group.Min((SharpCell cell) => cell.Y);
 				SharpCell nativeBounds = new SharpCell(num, num2, group.Max((SharpCell cell) => cell.X + cell.Width) - num, group.Max((SharpCell cell) => cell.Y + cell.Height) - num2);
@@ -442,9 +378,9 @@ public sealed partial class MainWindow
 					firstPiece = true;
 					_sharpFirstPieceCount++;
 				}
-				if (missing.Count != 0)
+				if (index + 1 < groups.Count)
 				{
-					await Task.Delay(1, cancel.Token);
+					await Task.Yield();
 				}
 			}
 			if (!Current() || ready.Count != cells.Count)
@@ -529,7 +465,7 @@ public sealed partial class MainWindow
 		{
 			return Task.CompletedTask;
 		}
-		if (sharpPageKey == _sharpPendingKey && SharpBoundsCover(_sharpPendingBounds, inner))
+		if (_sharpRenderCancel?.IsCancellationRequested != true && sharpPageKey == _sharpPendingKey && SharpBoundsCover(_sharpPendingBounds, inner))
 		{
 			return _sharpRenderTask;
 		}

@@ -1,0 +1,614 @@
+diff --git a/core/fpdfapi/page/cpdf_contentparser.cpp b/core/fpdfapi/page/cpdf_contentparser.cpp
+--- a/core/fpdfapi/page/cpdf_contentparser.cpp
++++ b/core/fpdfapi/page/cpdf_contentparser.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "core/fpdfapi/page/cpdf_contentparser.h"
+ 
++#include <algorithm>
++#include <limits>
+ #include <utility>
+ #include <variant>
+ 
+@@ -19,14 +21,175 @@
+ #include "core/fpdfapi/parser/cpdf_dictionary.h"
+ #include "core/fpdfapi/parser/cpdf_stream.h"
+ #include "core/fpdfapi/parser/cpdf_stream_acc.h"
++#include "core/fpdfapi/parser/fpdf_parser_decode.h"
++#include "core/fxcodec/flate/flatemodule.h"
++#include "core/fxcrt/cfx_read_only_span_stream.h"
+ #include "core/fxcrt/check.h"
+ #include "core/fxcrt/check_op.h"
+ #include "core/fxcrt/fixed_size_data_vector.h"
+ #include "core/fxcrt/fx_safe_types.h"
++#include "core/fxcrt/fx_system.h"
+ #include "core/fxcrt/pauseindicator_iface.h"
+ #include "core/fxcrt/span_util.h"
+ #include "core/fxcrt/stl_util.h"
+ #include "core/fxge/cfx_fillrenderoptions.h"
++
++#if defined(_WIN64)
++// A page parser uses 32-bit absolute offsets. Reserve address space once for
++// this parse only. Commit at most one extra block and return complete prefixes
++// to Windows as soon as the token parser no longer holds a span into them.
++class CPDF_ContentParser::PageBuffer final : public FlateModule::PageOutput {
++ public:
++  PageBuffer()
++      : base_(static_cast<uint8_t*>(
++            VirtualAlloc(nullptr, kLimit + 1, MEM_RESERVE, PAGE_READWRITE))) {}
++  ~PageBuffer() override {
++    if (base_) {
++      VirtualFree(base_, 0, MEM_RELEASE);
++    }
++  }
++  bool valid() const { return base_ != nullptr; }
++  uint32_t size() const { return static_cast<uint32_t>(used_); }
++  pdfium::span<uint8_t> NextBlock() override {
++    if (used_ >= kLimit) {
++      return {};
++    }
++    if (used_ == committed_) {
++      // SAFETY: each aligned block is inside the reserved 32-bit range.
++      if (!VirtualAlloc(UNSAFE_BUFFERS(base_ + used_), kBlock, MEM_COMMIT,
++                        PAGE_READWRITE)) {
++        return {};
++      }
++      committed_ += kBlock;
++    }
++    const size_t n = std::min(committed_, kLimit) - used_;
++    // SAFETY: only expose the writable portion of the committed region.
++    return UNSAFE_BUFFERS(pdfium::span(base_ + used_, std::min(n, kBlock)));
++  }
++  void Advance(size_t bytes) override {
++    CHECK_LE(bytes, std::min(committed_, kLimit) - used_);
++    used_ += bytes;
++  }
++  bool Append(pdfium::span<const uint8_t> bytes, PauseIndicatorIface* abort) {
++    while (!bytes.empty()) {
++      if (abort && abort->NeedToPauseNow()) {
++        return false;
++      }
++      auto block = NextBlock();
++      if (block.empty()) {
++        return false;
++      }
++      size_t n = std::min(bytes.size(), block.size());
++      fxcrt::spancpy(block, bytes.first(n));
++      Advance(n);
++      bytes = bytes.subspan(n);
++    }
++    return true;
++  }
++  bool AppendStream(RetainPtr<const CPDF_Stream> stream,
++                    PauseIndicatorIface* abort) {
++    if (!stream) {
++      return true;
++    }
++    const auto filters = GetDecoderArray(stream->GetDict());
++    if (filters && filters->size() == 1) {
++      const auto& [name, parameters] = filters->front();
++      auto dict = ToDictionary(parameters);
++      if ((name == "FlateDecode" || name == "Fl") &&
++          (!dict || dict->size() == 0 ||
++           (dict->size() == 1 && dict->GetIntegerFor("Predictor") == 1))) {
++        auto raw = stream->SnapshotData();
++        if (raw && !raw->span().empty()) {
++          const size_t start = used_;
++          auto status = FlateModule::InflatePage(raw->span(), *this, abort);
++          if (status == FlateModule::PageResult::kStop) {
++            return false;
++          }
++          if (status == FlateModule::PageResult::kComplete && used_ > start) {
++            return true;
++          }
++          // Empty streams follow the original raw-data fallback.
++          CHECK_EQ(used_, start);
++        }
++      }
++    }
++    if (abort && abort->NeedToPauseNow()) {
++      return false;
++    }
++    auto legacy = pdfium::MakeRetain<CPDF_StreamAcc>(std::move(stream));
++    legacy->LoadAllDataFiltered();
++    return Append(legacy->GetSpan(), abort);
++  }
++  pdfium::span<const uint8_t> Remaining(size_t offset) const {
++    CHECK_GE(offset, released_);
++    CHECK_LE(offset, used_);
++    // SAFETY: the initialized suffix stays committed throughout ParseRemaining.
++    return UNSAFE_BUFFERS(pdfium::span(base_ + offset, used_ - offset));
++  }
++  void ReleasePrefix(size_t offset) {
++    const size_t end = offset / kBlock * kBlock;
++    if (end > released_) {
++      // SAFETY: only complete, already consumed blocks can be decommitted.
++      if (VirtualFree(UNSAFE_BUFFERS(base_ + released_), end - released_,
++                      MEM_DECOMMIT)) {
++        released_ = end;
++      }
++    }
++  }
++
++ private:
++  static constexpr size_t kLimit = (std::numeric_limits<uint32_t>::max)();
++  static constexpr size_t kBlock = 256 * 1024;
++  uint8_t* const base_;
++  size_t used_ = 0;
++  size_t committed_ = 0;
++  size_t released_ = 0;
++};
++
++bool CPDF_ContentParser::PreparePageBuffer(PauseIndicatorIface* abort) {
++  auto content = page_object_holder_->GetDict()->GetArrayFor(
++      pdfium::page_object::kContents);
++  if (single_stream_) {
++    const auto& stream = single_stream_->GetStream();
++    if (!stream->HasFilter() || stream->GetRawSize() < 2048) {
++      return true;
++    }
++  } else if (!content || !streams_) {
++    return true;
++  }
++  auto buffer = std::make_unique<PageBuffer>();
++  if (!buffer->valid()) {
++    return !abort;
++  }
++  std::vector<uint32_t> offsets;
++  const uint32_t count = single_stream_ ? 1 : streams_;
++  for (uint32_t i = 0; i < count; ++i) {
++    if (abort && abort->NeedToPauseNow()) {
++      return false;
++    }
++    auto stream = single_stream_ ? single_stream_->GetStream()
++                                 : ToStream(content->GetDirectObjectAt(i));
++    offsets.push_back(buffer->size());
++    if (!buffer->AppendStream(std::move(stream), abort)) {
++      return !abort;
++    }
++    if (!single_stream_) {
++      // The single separating space also follows the final array element.
++      auto space = buffer->NextBlock();
++      if (space.empty()) {
++        return !abort;
++      }
++      space.front() = ' ';
++      buffer->Advance(1);
++    }
++  }
++  stream_segment_offsets_ = std::move(offsets);
++  stream_array_.clear();
++  page_buffer_ = std::move(buffer);
++  current_stage_ = Stage::kParse;
++  return true;
++}
++#endif
+ 
+ CPDF_ContentParser::CPDF_ContentParser(CPDF_Page* pPage)
+     : current_stage_(Stage::kGetContent), page_object_holder_(pPage) {
+@@ -130,6 +293,17 @@
+ // Continue() should be called again. Returning |false| means that we've
+ // completed the parse and Continue() is complete.
+ bool CPDF_ContentParser::Continue(PauseIndicatorIface* pPause) {
++  if (current_stage_ == Stage::kGetContent && current_offset_ == 0) {
++#if defined(_WIN64)
++    if ((!pPause || discard_on_pause_) && !PreparePageBuffer(pPause)) {
++      return true;
++    }
++#endif
++    if (current_stage_ == Stage::kGetContent && single_stream_) {
++      single_stream_->LoadAllDataFiltered();
++      current_stage_ = Stage::kPrepareContent;
++    }
++  }
+   while (current_stage_ == Stage::kGetContent) {
+     current_stage_ = GetContent();
+     if (pPause && pPause->NeedToPauseNow()) {
+@@ -222,6 +396,20 @@
+         page_object_holder_->GetBBox(), nullptr, &recursion_state_);
+     parser_->GetCurStates()->mutable_color_state().SetDefault();
+   }
++  static constexpr uint32_t kParseStepLimit = 100;
++#if defined(_WIN64)
++  if (page_buffer_) {
++    if (current_offset_ >= page_buffer_->size()) {
++      page_buffer_.reset();
++      return Stage::kCheckClip;
++    }
++    current_offset_ += parser_->ParseRemaining(
++        page_buffer_->Remaining(current_offset_), current_offset_,
++        kParseStepLimit, stream_segment_offsets_, abort);
++    page_buffer_->ReleasePrefix(current_offset_);
++    return Stage::kParse;
++  }
++#endif
+   if (current_offset_ >= GetData().size()) {
+     return Stage::kCheckClip;
+   }
+@@ -230,7 +418,6 @@
+     stream_segment_offsets_.push_back(0);
+   }
+ 
+-  static constexpr uint32_t kParseStepLimit = 100;
+   current_offset_ += parser_->Parse(GetData(), current_offset_, kParseStepLimit,
+                                     stream_segment_offsets_, abort);
+   return Stage::kParse;
+@@ -275,8 +462,7 @@
+ void CPDF_ContentParser::HandlePageContentStream(const CPDF_Stream* pStream) {
+   single_stream_ =
+       pdfium::MakeRetain<CPDF_StreamAcc>(pdfium::WrapRetain(pStream));
+-  single_stream_->LoadAllDataFiltered();
+-  current_stage_ = Stage::kPrepareContent;
++  // Wait for Continue() to supply the page-specific cancellation callback.
+ }
+ 
+ bool CPDF_ContentParser::HandlePageContentArray(const CPDF_Array* pArray) {
+diff --git a/core/fpdfapi/page/cpdf_contentparser.h b/core/fpdfapi/page/cpdf_contentparser.h
+--- a/core/fpdfapi/page/cpdf_contentparser.h
++++ b/core/fpdfapi/page/cpdf_contentparser.h
+@@ -58,6 +58,11 @@
+   };
+ 
+   Stage GetContent();
++#if defined(_WIN64)
++  class PageBuffer;
++  bool PreparePageBuffer(PauseIndicatorIface* abort);
++  std::unique_ptr<PageBuffer> page_buffer_;
++#endif
+   Stage PrepareContent();
+   Stage Parse(PauseIndicatorIface* abort);
+   Stage CheckClip();
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -1760,8 +1760,16 @@
+     PauseIndicatorIface* abort) {
+   DCHECK_LT(start_offset, pData.size());
+ 
+-  // Parsing will be done from within |pDataStart|.
+-  pdfium::span<const uint8_t> pDataStart = pData.subspan(start_offset);
++  return ParseRemaining(pData.subspan(start_offset), start_offset, max_cost,
++                        stream_start_offsets, abort);
++}
++
++uint32_t CPDF_StreamContentParser::ParseRemaining(
++    pdfium::span<const uint8_t> pDataStart,
++    uint32_t start_offset,
++    uint32_t max_cost,
++    const std::vector<uint32_t>& stream_start_offsets,
++    PauseIndicatorIface* abort) {
+   start_parse_offset_ = start_offset;
+   if (recursion_state_->parsed_set.size() > kMaxFormLevel ||
+       pdfium::Contains(recursion_state_->parsed_set, pDataStart.data())) {
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.h b/core/fpdfapi/page/cpdf_streamcontentparser.h
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.h
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.h
+@@ -63,6 +63,11 @@
+                  uint32_t max_cost,
+                  const std::vector<uint32_t>& stream_start_offsets,
+                  PauseIndicatorIface* abort = nullptr);
++  uint32_t ParseRemaining(pdfium::span<const uint8_t> remaining,
++                          uint32_t start_offset,
++                          uint32_t max_cost,
++                          const std::vector<uint32_t>& stream_start_offsets,
++                          PauseIndicatorIface* abort);
+   bool WasAborted() const { return aborted_; }
+   CPDF_PageObjectHolder* GetPageObjectHolder() const { return object_holder_; }
+   CPDF_AllStates* GetCurStates() const { return cur_states_.get(); }
+diff --git a/core/fpdfapi/render/cpdf_progressiverenderer.cpp b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+--- a/core/fpdfapi/render/cpdf_progressiverenderer.cpp
++++ b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+@@ -101,8 +101,11 @@
+     size_t offset = index_enabled_
+                         ? iter - current_layer_->GetObjectHolder()->begin()
+                         : 0;
++    // The cursor only needs a lookup at a range boundary. This local end
++    // is rebuilt on resume, so no iterator or transform outlives a slice.
++    size_t range_end = 0;
+     while (iter != iterEnd) {
+-      if (index_enabled_) {
++      if (index_enabled_ && offset >= range_end) {
+         while (index_range_cursor_ < index_ranges_.size() &&
+                index_ranges_[index_range_cursor_].end <= offset) {
+           ++index_range_cursor_;
+@@ -114,6 +117,7 @@
+           offset = index_ranges_[index_range_cursor_].begin;
+           iter = current_layer_->GetObjectHolder()->begin() + offset;
+         }
++        range_end = index_ranges_[index_range_cursor_].end;
+       }
+       if (partial_page) {
+ #if defined(__clang__) || defined(__GNUC__)
+diff --git a/core/fxcodec/flate/flatemodule.cpp b/core/fxcodec/flate/flatemodule.cpp
+--- a/core/fxcodec/flate/flatemodule.cpp
++++ b/core/fxcodec/flate/flatemodule.cpp
+@@ -25,6 +25,7 @@
+ #include "core/fxcrt/fx_safe_types.h"
+ #include "core/fxcrt/notreached.h"
+ #include "core/fxcrt/numerics/safe_conversions.h"
++#include "core/fxcrt/pauseindicator_iface.h"
+ #include "core/fxcrt/raw_span.h"
+ #include "core/fxcrt/span.h"
+ #include "core/fxcrt/span_util.h"
+@@ -776,6 +777,55 @@
+ }  // namespace
+ 
+ // static
++FlateModule::PageResult FlateModule::InflatePage(
++    pdfium::span<const uint8_t> source,
++    PageOutput& sink,
++    PauseIndicatorIface* abort) {
++  std::unique_ptr<z_stream, FlateDeleter> context(FlateInit());
++  if (!context) {
++    return PageResult::kStop;
++  }
++  // Bound both high-ratio output and compressed input with little output.
++  // Retain the same inflate state, including the window, across all chunks.
++  constexpr size_t kInput = 64 * 1024;
++  for (;;) {
++    if (abort && abort->NeedToPauseNow()) {
++      return PageResult::kStop;
++    }
++    if (!context->avail_in && !source.empty()) {
++      size_t n = std::min(source.size(), kInput);
++      FlateInput(context.get(), source.first(n));
++      source = source.subspan(n);
++    }
++    auto block = sink.NextBlock();
++    if (block.empty()) {
++      return PageResult::kStop;
++    }
++    // Keep FlateUncompress's per-stream output ceiling. Never allocate or
++    // inflate a tail that the caller would discard.
++    block = block.first(std::min<size_t>(
++        block.size(), kMaxTotalOutSize - context->total_out));
++    context->next_out = block.data();
++    context->avail_out = pdfium::checked_cast<uint32_t>(block.size());
++    const auto before = context->avail_in;
++    int status = inflate(context.get(), Z_SYNC_FLUSH);
++    size_t written = block.size() - context->avail_out;
++    sink.Advance(written);
++    if (status == Z_STREAM_END || context->total_out >= kMaxTotalOutSize) {
++      return PageResult::kComplete;
++    }
++    if (status == Z_MEM_ERROR) {
++      return PageResult::kStop;
++    }
++    if (status != Z_OK || (!written && context->avail_in == before)) {
++      // As in FlateOutput, retain the decoded prefix of truncated streams.
++      // Retry through the original decoder only for zero-length output.
++      return context->total_out ? PageResult::kComplete : PageResult::kFallback;
++    }
++  }
++}
++
++// static
+ std::unique_ptr<ScanlineDecoder> FlateModule::CreateDecoder(
+     pdfium::span<const uint8_t> src_span,
+     int width,
+diff --git a/core/fxcodec/flate/flatemodule.h b/core/fxcodec/flate/flatemodule.h
+--- a/core/fxcodec/flate/flatemodule.h
++++ b/core/fxcodec/flate/flatemodule.h
+@@ -15,12 +15,28 @@
+ #include "core/fxcrt/data_vector.h"
+ #include "core/fxcrt/span.h"
+ 
++class PauseIndicatorIface;
++
+ namespace fxcodec {
+ 
+ class ScanlineDecoder;
+ 
+ class FlateModule {
+  public:
++  class PageOutput {
++   public:
++    virtual ~PageOutput() = default;
++    virtual pdfium::span<uint8_t> NextBlock() = 0;
++    virtual void Advance(size_t bytes) = 0;
++  };
++
++  // Only plain, predictor-free page contents use this path. A stop (including
++  // storage exhaustion) must never be interpreted as a partial decode.
++  enum class PageResult { kComplete, kFallback, kStop };
++  static PageResult InflatePage(pdfium::span<const uint8_t> source,
++                                PageOutput& sink,
++                                PauseIndicatorIface* abort);
++
+   static std::unique_ptr<ScanlineDecoder> CreateDecoder(
+       pdfium::span<const uint8_t> src_span,
+       int width,
+diff --git a/core/fxge/skia/fx_skia_device.cpp b/core/fxge/skia/fx_skia_device.cpp
+--- a/core/fxge/skia/fx_skia_device.cpp
++++ b/core/fxge/skia/fx_skia_device.cpp
+@@ -774,16 +774,10 @@
+       !canvas->isClipRect()) {
+     return false;
+   }
+-  // Indexed views keep their individual paths for wide strokes. For
+-  // simple thin strokes, let the CPU rasterizer reuse a single blitter
+-  // within this batch. Skia still decides actual coverage and clipping.
+-  if (scope->commands_) {
+-    const auto matrix = canvas->getTotalMatrix();
+-    if (!matrix.isScaleTranslate() ||
+-        !(std::abs(matrix.getScaleX()) * paint.getStrokeWidth() <= 1.0f) ||
+-        !(std::abs(matrix.getScaleY()) * paint.getStrokeWidth() <= 1.0f)) {
+-      return false;
+-    }
++  // Indexed views may also reuse the CPU blitter for solid wide strokes.
++  // Preserve the per-path fallback for non-axis-aligned transforms.
++  if (scope->commands_ && !canvas->getTotalMatrix().isScaleTranslate()) {
++    return false;
+   }
+   if (!scope->lines_ || scope->dot_canvas_ != canvas ||
+       scope->dot_paint_ != &paint) {
+diff --git a/third_party/skia/src/core/SkDraw.cpp b/third_party/skia/src/core/SkDraw.cpp
+--- a/third_party/skia/src/core/SkDraw.cpp
++++ b/third_party/skia/src/core/SkDraw.cpp
+@@ -43,6 +43,8 @@
+ #include "src/core/SkDrawTypes.h"
+ #include "src/core/SkImageInfoPriv.h"
+ #include "src/core/SkMask.h"
++#include "src/core/SkMatrixPriv.h"
++#include "src/core/SkStroke.h"
+ #include "src/core/SkMaskFilterBase.h"
+ #include "src/core/SkMatrixUtils.h"
+ #include "src/core/SkMipmap.h"
+@@ -1035,7 +1037,7 @@
+         if (const auto bounds = SkRect::Bounds(line)) {
+             const SkPathRaw raw = {
+                 line, verbs, {}, *bounds, origSrcPath.getFillType(),
+-                SkPathPriv::ComputeConvexity(line, verbs, {}), SkPath::kLine_SegmentMask,
++                SkPathConvexity::kConvex_Degenerate, SkPath::kLine_SegmentMask,
+             };
+             this->drawDevPath(raw, *paint, drawCoverage, customBlitter, false);
+         }
+@@ -1287,6 +1289,10 @@
+                     // branch of SkPathData::MakeTransform, in fixed local storage.
+                     const SkPathRawShapes::Oval circle(
+                             SkRect::MakeLTRB(-radius, -radius, radius, radius));
++                    // Translating a fixed circle does not change the linear
++                    // transform used to select the convexity direction.
++                    const auto direction = SkPathPriv::TransformConvexity(
++                            *fCTM, circle.points(), circle.convexity());
+                     SkAutoBlitterChoose blit(*this, nullptr, newPaint, SkRect::MakeEmpty());
+                     for (const auto& pt : points) {
+                         SkMatrix preMatrix = SkMatrix::Translate(pt.fX, pt.fY);
+@@ -1305,8 +1311,7 @@
+                             }
+                             matrix.mapPoints(local, circle.points());
+                             raw.fPoints = local;
+-                            raw.fConvexity = SkPathPriv::TransformConvexity(
+-                                    matrix, circle.points(), circle.convexity());
++                            raw.fConvexity = direction;
+                             if (raw.fConvexity == SkPathConvexity::kUnknown) {
+                                 raw.fConvexity = SkPathPriv::ComputeConvexity(
+                                         local, raw.verbs(), raw.conics());
+@@ -1355,10 +1360,30 @@
+                         if (const auto bounds = SkRect::Bounds(line)) {
+                             const SkPathRaw raw = {
+                                 line, verbs, {}, *bounds, SkPathFillType::kWinding,
+-                                SkPathPriv::ComputeConvexity(line, verbs, {}),
++                                SkPathConvexity::kConvex_Degenerate,
+                                 SkPath::kLine_SegmentMask,
+                             };
+                             this->drawDevPath(raw, *thin, SkDrawCoverage::kNo, blit.get(), false);
++                        }
++                    }
++                    break;
++                }
++                if (!thin && points.size() > 2 && SkIsFinite(paint.getStrokeWidth())) {
++                    // The no-effect, stroke-only branch of FillPathWithPaint.
++                    // Expand each pair independently without allocating a
++                    // source path. Never reuse geometry across draw calls.
++                    SkStroke stroke(paint);
++                    stroke.setResScale(SkMatrixPriv::ComputeResScaleForStroking(*fCTM));
++                    SkAutoBlitterChoose blit(*this, nullptr, paint, SkRect::MakeEmpty());
++                    for (size_t i = 0; i < points.size(); i += 2) {
++                        SkPathBuilder builder;
++                        stroke.strokeLine(points[i], points[i + 1], &builder);
++                        if (!builder.isFinite()) {
++                            continue;
++                        }
++                        builder.transform(*fCTM);
++                        if (auto raw = SkPathPriv::Raw(builder, SkResolveConvexity::kYes)) {
++                            this->drawDevPath(*raw, paint, SkDrawCoverage::kNo, blit.get(), true);
+                         }
+                     }
+                     break;
+diff --git a/third_party/skia/src/core/SkStroke.cpp b/third_party/skia/src/core/SkStroke.cpp
+--- a/third_party/skia/src/core/SkStroke.cpp
++++ b/third_party/skia/src/core/SkStroke.cpp
+@@ -185,7 +185,7 @@
+ 
+ class SkPathStroker {
+ public:
+-    SkPathStroker(const SkPath& src,
++    SkPathStroker(int pointCount,
+                   SkScalar radius, SkScalar miterLimit, SkPaint::Cap,
+                   SkPaint::Join, SkScalar resScale,
+                   bool canIgnoreCenter);
+@@ -394,7 +394,7 @@
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+-SkPathStroker::SkPathStroker(const SkPath& src,
++SkPathStroker::SkPathStroker(int pointCount,
+                              SkScalar radius, SkScalar miterLimit,
+                              SkPaint::Cap cap, SkPaint::Join join, SkScalar resScale,
+                              bool canIgnoreCenter)
+@@ -426,9 +426,9 @@
+     //
+     // 3x for result == inner + outer + join (swag)
+     // 1x for inner == 'wag' (worst contour length would be better guess)
+-    fOuter.incReserve(src.countPoints() * 3);
++    fOuter.incReserve(pointCount * 3);
+     fOuter.setIsVolatile(true);
+-    fInner.incReserve(src.countPoints());
++    fInner.incReserve(pointCount);
+     fInner.setIsVolatile(true);
+     // TODO : write a common error function used by stroking and filling
+     // The '4' below matches the fill scan converter's error term
+@@ -1427,6 +1427,18 @@
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+ 
++void SkStroke::strokeLine(SkPoint start, SkPoint end, SkPathBuilder* dst) const {
++    SkASSERT(!fDoFill);
++    const float radius = fWidth / 2.f;
++    if (radius > 0) {
++        SkPathStroker stroker(2, radius, fMiterLimit, this->getCap(), this->getJoin(),
++                              fResScale, false);
++        stroker.moveTo(start);
++        stroker.lineTo(end);
++        stroker.done(dst, true);
++    }
++}
++
+ void SkStroke::strokePath(const SkPath& src, SkPathBuilder* dst) const {
+     SkASSERT(dst);
+ 
+@@ -1438,6 +1450,15 @@
+ 
+     const auto raw = SkPathPriv::Raw(src, SkResolveConvexity::kNo);
+     if (!raw) {
++        return;
++    }
++
++    // A single open segment has no following tangent or join. Reuse the
++    // normal stroker (including cap construction and degenerate handling)
++    // without walking the verbs or probing for a rectangle.
++    if (!fDoFill && !src.isInverseFillType() && raw->verbs().size() == 2 &&
++        raw->verbs()[0] == SkPathVerb::kMove && raw->verbs()[1] == SkPathVerb::kLine) {
++        this->strokeLine(raw->points()[0], raw->points()[1], dst);
+         return;
+     }
+ 
+@@ -1462,7 +1483,7 @@
+     bool ignoreCenter = fDoFill && (src.getSegmentMasks() == SkPath::kLine_SegmentMask) &&
+                         src.isLastContourClosed() && src.isConvex();
+ 
+-    SkPathStroker   stroker(src, radius, fMiterLimit, this->getCap(), this->getJoin(),
++    SkPathStroker   stroker(src.countPoints(), radius, fMiterLimit, this->getCap(), this->getJoin(),
+                             fResScale, ignoreCenter);
+ 
+     SkPath::Iter iter(src, false);
+diff --git a/third_party/skia/src/core/SkStroke.h b/third_party/skia/src/core/SkStroke.h
+--- a/third_party/skia/src/core/SkStroke.h
++++ b/third_party/skia/src/core/SkStroke.h
+@@ -10,6 +10,7 @@
+ 
+ #include "include/core/SkPaint.h"
+ #include "include/core/SkPathTypes.h"
++#include "include/core/SkPoint.h"
+ #include "include/core/SkScalar.h"
+ #include "include/private/SkAssert.h"
+ #include "include/private/SkDebug.h"
+@@ -72,6 +73,7 @@
+     void    strokeRect(const SkRect& rect, SkPathBuilder* result,
+                        SkPathDirection = SkPathDirection::kCW) const;
+     void    strokePath(const SkPath& path, SkPathBuilder*) const;
++    void    strokeLine(SkPoint start, SkPoint end, SkPathBuilder*) const;
+ 
+     ////////////////////////////////////////////////////////////////
+ 

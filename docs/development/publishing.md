@@ -24,6 +24,10 @@
 | `native/dist/LYpdfium-1.0.0-2026-12-backports.1-groups.1/windows-x64/` | beta.4 内测增加标注组写入，沿用其余七个原生依赖，详见 [ADR-0002](../adr/0002-lypdfium-native-engine.md) |
 | `native/active-runtime.json` | 默认发布内核的目录、独立版本及 SHA-256；发布前核对哈希 |
 
+## 本机搜索构建
+
+beta.12 桌面宿主引用 [PdfViewer.Search](../../src/PdfViewer.Search/README.md)。Windows x64 离线构建需要 Visual Studio MSVC C17 工具与 Windows SDK。构建输入锁的 search 节点单列原生源、脚本、首字母表和 Unicode 许可。发布前对照 searchSha256 检查根目录 LYPDF.Search.Native.dll 及 licenses/Unicode-LICENSE.txt，managedSha256 另核 PdfViewer.Search.dll。R041 使用检索 ABI 7，须同步托管库、原生库及输入锁。与 R040 共用 v2 目录和索引格式，更早版本的目录保留。原生搜索库不进入阅读引擎清单。不得携带索引、查询或本机偏好。详见 [ADR-0034](../adr/0034-local-pdf-search.md)。
+
 ## 主线验证
 
 ### 第九阶段研发记录

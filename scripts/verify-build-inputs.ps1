@@ -40,6 +40,10 @@ foreach ($patchSet in 'annotationPatchSha256','renderPatchSha256','maintenancePa
         Test-LockedFiles (Join-Path $root 'native/patches') $lock.native[$patchSet]
     }
 }
+if ($lock.search.abi -ne 7 -or $lock.search.inputs.Count -lt 7 -or
+    $lock.search.payload.Count -ne 2 -or !$lock.search.payload['LYPDF.Search.Native.dll'] -or
+    !$lock.search.payload['licenses/Unicode-LICENSE.txt']) { throw 'Invalid local search lock.' }
+Test-LockedFiles (Join-Path $root 'src/PdfViewer.Search') $lock.search.inputs
 if (!$SkipActiveNative) {
     $activeFile = Join-Path $root 'native\active-runtime.json'
     $selection = Get-Content -LiteralPath $activeFile -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable

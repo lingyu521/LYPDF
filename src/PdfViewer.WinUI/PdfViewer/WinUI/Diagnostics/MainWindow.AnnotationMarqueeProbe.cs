@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using PdfViewer.Annotations;
 using Windows.Foundation;
@@ -105,6 +106,16 @@ public sealed partial class MainWindow
 					SetCursorMode(CursorMode.Select);
 				}
 			}
+			var square = Mark("box", "rect", 60, 60, 110, 110);
+			var circle = Mark("circle", "ellipse", 130, 60, 180, 110);
+			AnnotsHere.AddRange([square, circle]);
+			SelectAnnotationSet([square, circle]);
+			RebuildAnnotLayer();
+			var frames = AnnotLayer.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>()
+				.Where(r => r.Tag as string == "hl-band:seladorn" && r.StrokeDashArray?.Count > 0).ToArray();
+			RegionCheck(frames.Length == 2 && frames.Any(r =>
+				Math.Abs((r.Width - ViewportZoomMath.PtToDip(50)) * _zoom - 6) < .01),
+				"the dashed rectangle selection clears its solid border in a mixed selection");
 			record(new { step = "directional pointer marquee", directions, grouped = true, additive = true,
 				clickAndCancel = true, embeddedImageClickAndDrag = true, handAndOutsidePan = true });
 		}

@@ -192,6 +192,11 @@ public sealed partial class MainWindow
 			if (_closed || Opening || o._shutdownRequested || o._saveRunning || o._pageEditInFlight ||
 				o._historyRunning || o._contentTextEditor!=null || o._contentEditBusy || o._flattenInFlight || o._eraseInFlight ||
 				o._documentOutputBusy || o._layerEditBusy || o._colorWorkflowRunning || o._pickingLayer || DialogHost.IsOpen) return false;
+			if (o.HasIssueDraft)
+			{
+				Message(DraftText("请先记录或取消当前复审，再切换图纸。","Record or discard the current review before changing drawings."));
+				return false;
+			}
 			if (o.ContinuousInteractionInProgress || o._draftStart!=null || o._calloutCloudReady ||
 				o._marqueeActive || o._dragging || o._pendingLeader!=null || o._imageLeaderSource!=null)
 			{

@@ -46,10 +46,11 @@ public sealed partial class MainWindow
 			internal readonly Border Highlight=new(){BorderBrush=new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue),
 				BorderThickness=new Thickness(2),IsHitTestVisible=false,Visibility=Visibility.Collapsed};
 			internal readonly Grid View;
+			internal readonly TextBlock Caption;
 			internal Pane(string label)
 			{
 				Area.Children.Add(Drawing);Area.Children.Add(Highlight);
-				View=MarkGrid("a1",MarkText(label),Area);
+				Caption=MarkText(label);View=MarkGrid("a1",Caption,Area);
 				AutomationProperties.SetName(Area,label);
 			}
 			public (double X,double Y) Map(Windows.Foundation.Point p) =>
@@ -61,7 +62,30 @@ public sealed partial class MainWindow
 		private readonly ComboBox mode=OutputChoice("",FlatText("双图对比","Compare"),FlatText("原图","Original"),FlatText("删除预览","After"));
 		private readonly TextBlock zoomText=MarkText("100%");
 		private double x=.5,y=.5,zoom=1,aspect=1;
-		private MarkBox? box,drag;
+		private MarkBox? box,drag,hot;
+		private readonly Microsoft.UI.Xaml.Shapes.Rectangle hotspot=new()
+		{
+			Stroke=new SolidColorBrush(Microsoft.UI.Colors.DarkOrange),StrokeThickness=2,
+			StrokeDashArray=new DoubleCollection{4,2},Visibility=Visibility.Collapsed,IsHitTestVisible=false
+		};
+		private bool output;
+		public void ShowReview()
+		{
+			output=false;Select(false);mode.SelectedIndex=0;mode.Visibility=Visibility.Visible;
+			Clear(true);UpdateMode();
+		}
+		public void ShowOutput()
+		{
+			output=true;Select(false);mode.SelectedIndex=1;mode.Visibility=Visibility.Collapsed;
+			Clear(true);UpdateMode();
+		}
+		public void Hotspot(MarkBox? bounds,bool remove)
+		{
+			hot=bounds;
+			left.Caption.Text=(output?FlatText("处理结果","Result"):FlatText("原图","Original"))+
+				(hot==null?"":remove?FlatText(" · 虚线热点拟删除"," · Dashed link to remove"):FlatText(" · 虚线热点保留"," · Dashed link retained"));
+			Layout();
+		}
 		private Pane? active;
 		private Windows.Foundation.Point start;
 		private bool selecting;
@@ -72,6 +96,7 @@ public sealed partial class MainWindow
 		internal bool HasAfter=>right.Drawing.Source!=null;
 		public MarkViewport(MainWindow owner)
 		{
+			left.Area.Children.Add(hotspot);
 			mode.Header=null;mode.MinWidth=0;mode.Name="WatermarkCompare";
 			images=MarkGrid(">11",left.View,right.View);
 			images.Background=owner.ContractBrush("HeaderBg");
@@ -145,6 +170,7 @@ public sealed partial class MainWindow
 		}
 		public void Clear(bool all)
 		{
+			hotspot.Visibility=Visibility.Collapsed;hot=null;
 			if(all)left.Drawing.Source=null;
 			right.Drawing.Source=null;right.Highlight.Visibility=Visibility.Collapsed;
 		}
@@ -152,7 +178,7 @@ public sealed partial class MainWindow
 		{
 			left.Drawing.Source=original;right.Drawing.Source=edited;
 			aspect=(double)original.PixelWidth/original.PixelHeight;box=target;
-			if(focus)Focus(target);else Layout();
+			if(focus)Focus(hot is {} link && target is {} b ? b.Union(link) : target);else Layout();
 		}
 		private void Focus(MarkBox? region)
 		{
@@ -178,6 +204,17 @@ public sealed partial class MainWindow
 				double oy=dh<=h?(h-dh)/2:Math.Clamp(h/2-y*dh,h-dh,0);
 				p.Drawing.Width=dw;p.Drawing.Height=dh;
 				Canvas.SetLeft(p.Drawing,ox);Canvas.SetTop(p.Drawing,oy);
+				if(p==left)
+				{
+					hotspot.Visibility=Visibility.Collapsed;
+					if(hot is {} hbox && p.Drawing.Source!=null)
+					{
+						Canvas.SetLeft(hotspot,ox+hbox.X*dw);
+						Canvas.SetTop(hotspot,oy+hbox.Y*dh);
+						hotspot.Width=hbox.Width*dw;hotspot.Height=hbox.Height*dh;
+						hotspot.Visibility=Visibility.Visible;
+					}
+				}
 				if((drag??box) is {} b && p.Drawing.Source!=null && (p==left || drag!=null))
 				{
 					p.Highlight.Visibility=Visibility.Visible;

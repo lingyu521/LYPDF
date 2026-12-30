@@ -207,6 +207,9 @@
       "pdfviewer.localization": {
         "type": "Project"
       },
+      "pdfviewer.search": {
+        "type": "Project"
+      },
       "pdfviewer.services": {
         "type": "Project",
         "dependencies": {

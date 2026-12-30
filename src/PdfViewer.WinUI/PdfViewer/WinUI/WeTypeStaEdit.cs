@@ -50,6 +50,7 @@ internal sealed class WeTypeStaEdit
     private readonly Action<NativeImeEditResult> _closed;
     private readonly Action<NativeImeEditResult>? _changed;
     private readonly Action<bool>? _ready;
+    private Action<int, bool>? _searchKey;
     private readonly bool _multiline, _keepOnEscape;
     private readonly bool _pageBacked;
     private readonly WeTypeInputProfile.Selection _inputProfile;
@@ -100,13 +101,14 @@ internal sealed class WeTypeStaEdit
         Action<NativeImeEditResult> closed, Action<NativeImeEditResult>? changed = null,
         bool multiline = false, bool keepTextOnEscape = false, string? fontFamily = null, int fontPixelHeight = 0,
         uint? textColorRef = null, uint? backgroundColorRef = null, Action<bool>? ready = null,
-        WeTypeAnnotationLayout? annotationLayout = null, int dialogTextLimit = 0)
+        WeTypeAnnotationLayout? annotationLayout = null, int dialogTextLimit = 0, Action<int, bool>? searchKey = null)
     {
         var ui = DispatcherQueue.GetForCurrentThread();
         if (ui == null || owner == 0 || bounds.Width < 8 || bounds.Height < 8 || GetForegroundWindow() != owner ||
             GetWindowThreadProcessId(owner, out _) != GetCurrentThreadId() || !WeTypeInputProfile.TryGetActive(out var profile)) return null;
         var session = new WeTypeStaEdit(owner, bounds, text, selectionStart, selectionLength, closed, changed,
             multiline, keepTextOnEscape, fontFamily, fontPixelHeight, textColorRef, backgroundColorRef, ready, ui, annotationLayout, profile, dialogTextLimit);
+        session._searchKey = searchKey;
         var worker = new Thread(session.Run) { IsBackground = true, Name = "LYPDF desktop text input" };
         worker.SetApartmentState(ApartmentState.STA);
         worker.Start();
@@ -267,9 +269,28 @@ internal sealed class WeTypeStaEdit
                     if (_activeWeType && !_announcedReady) PublishReady();
                     continue;
                 }
+                // Search owns only these commands, never the keystroke that chose
+                // or cancelled a candidate. Consume before TranslateMessage (no WM_CHAR).
+                if (_searchKey is { } command && m.Window == _edit && m.Id == 0x0100 &&
+                    !_composing && !_native.IsComposing())
+                {
+                    int key = (int)m.WParam;
+                    bool ctrl = GetKeyState(0x11) < 0;
+                    if (key == 'F' && ctrl)
+                    {
+                        SendMessageW(_edit, EmSetSelection, 0, -1);
+                        continue;
+                    }
+                    if (key is 13 or 27 or 33 or 34 or 38 or 40 or 116)
+                    {
+                        CaptureConfirmedValue();
+                        _ui.TryEnqueue(() => command(key, ctrl));
+                        continue;
+                    }
+                }
                 // Route Tab back to the dialog only when the input method has finished selecting a word.
-                if (_dialogTextLimit > 0 && m.Window == _edit && m.Id == 0x0100 && m.WParam == 9 &&
-                    !_composing && !_native.HasUncommittedComposition())
+                if ((_dialogTextLimit > 0 || _searchKey != null) && m.Window == _edit && m.Id == 0x0100 && m.WParam == 9 &&
+                    !_composing && !(_searchKey != null ? _native.IsComposing() : _native.HasUncommittedComposition()))
                 {
                     _native.FlushAndClose();
                     if (_final is { } last)

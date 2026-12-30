@@ -10,6 +10,34 @@ public sealed class WatermarkReviewTests
         [(new(0,0,400,300),0),(new(10,20,410,320),1)],CancellationToken.None);
 
     [Theory]
+    [InlineData("样本",true)]
+    [InlineData("仅供内部使用",true)]
+    [InlineData("SAMPLE",true)]
+    [InlineData("试阅 example.org 请核对",true)]
+    [InlineData("工程编号 A-01.DWG",false)]
+    [InlineData("A-01.DWG",false)]
+    [InlineData("目录",false)]
+    [InlineData("Title example.org",false)]
+    [InlineData("图号 example.org",false)]
+    [InlineData("a@example.org",false)]
+    [InlineData("one.org two.org",false)]
+    public void MarginLabelEvidenceIsConservative(string text,bool expected) =>
+        Assert.Equal(expected,WatermarkReview.ScanTextReader.IsMarginLabel(text));
+
+    [Fact]
+    public void MarginSampleRequiresLocalCoverage()
+    {
+        MarkBox label=new(.03,.2,.02,.3);
+        Assert.True(WatermarkReview.MarginSample(new(.02,.18,.04,.35),label));
+        Assert.False(WatermarkReview.MarginSample(new(0,0,1,1),label));
+        Assert.False(WatermarkReview.MarginSample(new(.049,.2,.02,.3),label));
+        Assert.False(WatermarkReview.MarginSample(new(.03,.51,.02,.3),label));
+        Assert.False(WatermarkReview.MarginSample(new(-.01,.2,.06,.3),label));
+        Assert.False(new MarkItem("label",0,label,MarkKind.MarginText,MarkEvidence.Exact,
+            MarkConfidence.Explicit,true,null).DefaultSelected);
+    }
+
+    [Theory]
     [InlineData("Watermark",true)]
     [InlineData("AcmeTrialWatermark",true)]
     [InlineData("Water#6Dark",true)]
@@ -39,13 +67,50 @@ public sealed class WatermarkReviewTests
     }
 
     [Fact]
+    public void MarginLinksMustAlignAndHaveBoundedCoverage()
+    {
+        MarkBox label=new(.02,.03,.01,.3);
+        MarkBox match=new(.021,.04,.021,.61);
+        Assert.True(WatermarkReview.MarginHotspot(label,match));
+        Assert.True(WatermarkReview.IsolatedHotspot(label,match,[match,new(.4,.2,.1,.3),new(.2,.8,.2,.1)]));
+        Assert.False(WatermarkReview.IsolatedHotspot(label,match,[match,match]));
+        Assert.False(WatermarkReview.IsolatedHotspot(label,match,[match,new(.038,.55,.1,.01)]));
+        Assert.False(WatermarkReview.IsolatedHotspot(label,match,[match,default]));
+        Assert.False(WatermarkReview.MarginHotspot(label,new(.025,.04,.02,.6)));
+        Assert.False(WatermarkReview.MarginHotspot(label,new(.02,.03,.03,.6)));
+        Assert.False(WatermarkReview.MarginHotspot(label,new(.02,.23,.01,.3)));
+        Assert.False(WatermarkReview.MarginHotspot(label,new(0,0,1,1)));
+        Assert.False(WatermarkReview.MarginHotspot(label,new(.02,.03,.3,.01)));
+        Assert.Equal("sample.org",WatermarkReview.ScanTextReader.SingleDomain("试阅 sample.org"));
+        Assert.Null(WatermarkReview.ScanTextReader.SingleDomain("one.org two.org"));
+        Assert.Equal("sample.org",WatermarkReview.ScanTextReader.SingleDomain("https://sample.org/doc.pdf?id=1#p"));
+        Assert.Null(WatermarkReview.ScanTextReader.SingleDomain("https://first.org/?next=https://two.org"));
+        Assert.Null(WatermarkReview.ScanTextReader.SingleDomain("https://user@sample.org/"));
+    }
+
+    [Fact]
     public void RemovesOnlyLinkedItemsWhoseParentIsSelected()
     {
-        var plan=Read(Mark("AcmeWatermark")+"\n"+Mark("AcmeWatermark",150,40),true).Scan();
+        string body=Mark("AcmeWatermark")+"\n"+Mark("AcmeWatermark",150,40);
+        Assert.DoesNotContain(Read(body,true).Scan().Items,i=>i.Kind==MarkKind.Link && i.CanRemove);
+        var plan=new WatermarkReview(Make(body,true,ordinaryLinkBox:"150 40 190 62"),"memory",
+            [(new(0,0,400,300),0),(new(10,20,410,320),1)],CancellationToken.None).Scan();
         var all=plan.Items.Where(i=>i.DefaultSelected).Select(i=>i.Id).ToArray();
-        Assert.Equal(6,all.Length);
+        Assert.Equal(5,all.Length);
         var link=Assert.Single(plan.Items,i=>i.Kind==MarkKind.Link && i.CanRemove);
         Assert.Contains(plan.Items,i=>i.Reason==MarkEvidence.AmbiguousLink && !i.CanRemove);
+        Assert.False(link.DefaultSelected);
+        var selected=all.ToHashSet();
+        MarkPlan.SyncLinks(plan.Items,selected,true);
+        Assert.Contains(link.Id,plan.Select(selected));
+        Assert.DoesNotContain(link.Id,plan.Select(selected,[1]));
+        selected.Remove(link.Parent!);
+        MarkPlan.SyncLinks(plan.Items,selected,true);
+        Assert.DoesNotContain(link.Id,selected);
+        selected.Add(link.Parent!);
+        MarkPlan.SyncLinks(plan.Items,selected,true);
+        MarkPlan.SyncLinks(plan.Items,selected,false);
+        Assert.DoesNotContain(link.Id,selected);
         Assert.Empty(plan.Select([link.Id]));
         Assert.Equal(2,plan.Select([link.Id,link.Parent!]).Length);
         Assert.Single(plan.Select([link.Parent!]));
@@ -53,6 +118,44 @@ public sealed class WatermarkReviewTests
         Assert.DoesNotContain(link.Id,plan.Select(all.Except([link.Parent!])));
         Assert.Throws<InvalidOperationException>(()=>plan.Select(["invalid"]));
         Assert.Throws<InvalidOperationException>(()=>plan.Select([plan.Items.First(i=>!i.CanRemove).Id]));
+    }
+
+    [Fact]
+    public void SinglePreviewBindsOnlyThePickedInvocation()
+    {
+        string body=Object("Symbol",40,180)+" "+Object("Symbol",98,180);
+        var review=Read(body);
+        var sample=review.Scan(samplePage:0,sample:new(.09,.30,.27,.13));
+        Assert.Equal(2,sample.Items.Count);
+        var id=sample.Items[1].Id;
+        Assert.Throws<IOException>(()=>review.Apply(sample,[id]));
+        Assert.Throws<IOException>(()=>Read(body).OnlyHere(sample,id));
+        Assert.Throws<IOException>(()=>review.OnlyHere(sample,"unknown"));
+        var one=review.OnlyHere(sample,id);
+        Assert.Equal(id,Assert.Single(one.Items).Id);
+        Assert.False(one.Items[0].DefaultSelected);
+        Assert.Throws<InvalidOperationException>(()=>one.Select([sample.Items[0].Id]));
+        Assert.Throws<IOException>(()=>review.OnlyHere(one,id));
+        var huge=review.Scan(samplePage:0,sample:new(0,0,1,1));
+        Assert.False(review.CanOnlyHere(huge,huge.Items[0].Id));
+    }
+
+    [Fact]
+    public void PossibleLinkRequiresIndividualConsent()
+    {
+        var review=Read(Object("Symbol",40,180));
+        var parent=new MarkItem("p",0,new(.1,.1,.2,.1),MarkKind.MarginText,MarkEvidence.MarginText,MarkConfidence.Possible,true,null);
+        var link=parent with {Id="l",Kind=MarkKind.Link,Reason=MarkEvidence.ReviewLink,Parent="p"};
+        var plan=new MarkPlan(review,[new(parent,0,2,-1,[],false),new(link,-1,-1,0,[],false)]);
+        var picked=new HashSet<string>{"p"};
+        MarkPlan.SyncLinks(plan.Items,picked,true);
+        Assert.DoesNotContain("l",picked);
+        picked.Add("l");
+        Assert.Equal(2,plan.Select(picked).Length);
+        Assert.Empty(plan.Select(picked,[1]));
+        picked.Remove("p");
+        MarkPlan.SyncLinks(plan.Items,picked,true);
+        Assert.Empty(picked);
     }
 
     [Fact]
@@ -137,6 +240,45 @@ public sealed class WatermarkReviewTests
             Assert.DoesNotContain(review.Scan().Items,i=>i.CanRemove);
             Assert.DoesNotContain(review.Scan(samplePage:0,sample:new(0,0,1,1)).Items,i=>i.CanRemove);
         }
+    }
+
+    [Fact]
+    public void TiledSampleRequiresEvidenceAndIsolatesTheSharedLegend()
+    {
+        var calls=Enumerable.Range(0,16).Select(i=>Mark("Watermark",30+75*(i%4),40+55*(i/4)));
+        var review=Read(string.Join("\n",calls)+"\n"+Object("Symbol",30,255));
+        var tile=review.Scan().Items.First(i=>i.Rule?.IsTile==true);
+        var sample=review.Scan(samplePage:0,sample:tile.Bounds);
+        var picked=Assert.Single(sample.Items,i=>i.CanRemove);
+        var local=review.Scan(rule:picked.Rule,matchPage:0);
+        Assert.Equal(16,local.Items.Count);
+        Assert.All(local.Items,i=>Assert.True(i.Page==0 && i.Rule!.IsTile && i.CanRemove && !i.DefaultSelected));
+        Assert.Equal(15,local.Select(local.Items.Skip(1).Select(i=>i.Id)).Length);
+        Assert.Throws<IOException>(()=>review.Scan(matchPage:0));
+        Assert.Throws<IOException>(()=>review.Scan(matchPage:2,rule:picked.Rule));
+        Assert.Throws<InvalidOperationException>(()=>local.ContinueReview());
+        Assert.Throws<IOException>(()=>review.Recheck([],local,[picked.Id]));
+        Assert.Throws<OperationCanceledException>(()=>review.Scan(new CancellationToken(true),rule:picked.Rule));
+    }
+
+    [Fact]
+    public void PatternAloneCannotAuthorizeTileDeletion()
+    {
+        var body=string.Join("\n",Enumerable.Range(0,16).Select(i=>Object("Symbol",30+75*(i%4),40+55*(i/4))));
+        var review=Read(body);
+        var sample=review.Scan(samplePage:0,sample:new(.07,.78,.12,.10));
+        Assert.NotEmpty(sample.Items);
+        Assert.All(sample.Items,i=>Assert.True(!i.CanRemove && i.Rule?.IsTile!=true));
+    }
+
+    [Fact]
+    public void LimitPrecedesFingerprintBuckets()
+    {
+        var calls=Enumerable.Range(0,1025).Select(i=>Mark("Watermark",20+i%10,20+i%11));
+        var review=Read(string.Join("\n",calls));
+        var plan=review.Scan(samplePage:0,sample:new(.05,.85,.1,.08));
+        Assert.All(plan.Items,i=>Assert.False(i.CanRemove));
+        Assert.Equal(MarkEvidence.Limit,Assert.Single(plan.Items).Reason);
     }
 
     [Fact]

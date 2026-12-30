@@ -8,8 +8,10 @@ using Microsoft.UI.Xaml.Shapes;
 using PdfViewer.Annotations;
 using PdfViewer.Localization;
 using PdfViewer.UndoRedo;
+using PdfViewer.WinUI.Dialogs;
 using PdfViewer.WinUI.Sessions;
 using Windows.Foundation;
+using Windows.System;
 
 namespace PdfViewer.WinUI;
 
@@ -405,8 +407,50 @@ public sealed partial class MainWindow
 			return;
 
 		var before = move.Members.ToDictionary(member => member.Spec.Id, member => member.Original, StringComparer.Ordinal);
-		var session = move.Session;
-		int page = move.Page;
+		RecordAnnotationMove(move.Session, move.Page, before, delta);
+	}
+
+	private void FocusSelectedTextOnCanvas()
+	{
+		// Called only on pointer selection. A later visit to a property field owns its arrows.
+		if (_selSpec != null && _inlineTextEditor == null && _contentTextEditor == null && !DialogHost.IsOpen &&
+			GetSelectedAnnotationSet().Any(a => a.Type == "text"))
+			Scroller.Focus(FocusState.Programmatic);
+	}
+
+	private bool TryHandleAnnotationNudge(VirtualKey key)
+	{
+		if (key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down) ||
+			_selSpec == null || !_annotationsVisible || _annotationListCrossPageSelection ||
+			BookmarkModifier(VirtualKey.Control) || BookmarkModifier(VirtualKey.Shift) || BookmarkModifier(VirtualKey.Menu) ||
+			BookmarkModifier(VirtualKey.LeftWindows) || BookmarkModifier(VirtualKey.RightWindows) ||
+			AnnotationDrawingCommandBlocked() || !AnnotationReadingSurfaceFocused() || EditingReview?.Aligning == true ||
+			_annotTool != null || _pendingLeader != null || _dragging || _spacePan || _marqueeActive ||
+			_textSelecting || _ocrTextDragging || RegionCommandCursorActive || _annotationMove != null)
+			return false;
+
+		var selected = GetSelectedAnnotationSet();
+		if (!selected.Contains(_selSpec)) return false;
+		// Transform two screen positions through the same page layer as a drag.
+		// Normalize to one PDF point so zoom and pixel density do not change the edit.
+		int dx = key == VirtualKey.Left ? -1 : key == VirtualKey.Right ? 1 : 0;
+		int dy = key == VirtualKey.Up ? -1 : key == VirtualKey.Down ? 1 : 0;
+		var inverse = RootGrid.TransformToVisual(SelectionLayer);
+		var origin = inverse.TransformPoint(default);
+		var tip = inverse.TransformPoint(new Point(64 * dx, 64 * dy));
+		if (!AnnotationTextSelection.TryNudge(selected, tip.X - origin.X, tip.Y - origin.Y, out var delta) ||
+			!AnnotationSetCanEdit(selected)) return false;
+
+		var before = new Dictionary<string, AnnotationGrouping.Geometry>(StringComparer.Ordinal);
+		foreach (var mark in selected)
+			if (!before.TryAdd(mark.Id, AnnotationGrouping.Geometry.Capture(mark))) return false;
+		RecordAnnotationMove(_s, _page, before, delta);
+		return true;
+	}
+
+	private void RecordAnnotationMove(TabSession session, int page,
+		IReadOnlyDictionary<string, AnnotationGrouping.Geometry> before, PdfPoint delta)
+	{
 		string command = UiText.L("移动所选批注");
 		session.Undo.Push(new LambdaCommand(command,
 			_ => ApplyAnnotationMove(session, page, before, delta),

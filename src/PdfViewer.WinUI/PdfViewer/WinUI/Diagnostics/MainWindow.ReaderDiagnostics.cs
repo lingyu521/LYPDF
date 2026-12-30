@@ -1292,6 +1292,19 @@ public sealed partial class MainWindow
 			Check(AnnotsHere.Count == count + 1 && AnnotsHere[^1].Pts.Count == 3 &&
 				_annotTool == null, "起点闭合不重复记录节点");
 			await _undo.UndoAsync();
+			foreach (bool close in new[] { false, true })
+			{
+				SetAnnotTool("polyline");
+				AnnotPointerPressed((80, 80));
+				AnnotPointerPressed((180, 80));
+				AnnotPointerPressed((180, 140));
+				AnnotPointerMoved((80, 80));
+				if (close) AnnotPointerPressed((80, 80));
+				else AnnotMultiPointFinish();
+				Check(AnnotsHere.Count == count + 1 && AnnotsHere[^1].Pts.Count == 3 &&
+					AnnotsHere[^1].Type == (close ? "polygon" : "polyline"), "折线仅点回起点时闭合");
+				await _undo.UndoAsync();
+			}
 			AnnotSpec spec2 = new AnnotSpec
 			{
 				Type = "line",
@@ -1638,6 +1651,18 @@ public sealed partial class MainWindow
 			ResolveDrawingDrag(new PdfPoint(160.0, 120.0), new PdfPoint(160.0, 120.0), true);
 			Check(Math.Abs(_annotTo.X - _annotFrom.X) == Math.Abs(_annotTo.Y - _annotFrom.Y), "Shift 在生产绘制路径形成正圆");
 			Check(BuildSpec("ellipse", _annotFrom, _annotTo) != null, "正圆可以提交");
+			SetAnnotTool(null);
+			SetAnnotTool("rect");
+			foreach (int dx in new[] { -60, 60 })
+			foreach (int dy in new[] { -30, 30 })
+			{
+				_annotRawFrom = _annotFrom = new PdfPoint(120, 120);
+				var corner = new PdfPoint(120 + dx, 120 + dy);
+				ResolveDrawingDrag(corner, corner, true);
+				Check(_annotTo.Equals(new PdfPoint(120 + dx, 120 + 2 * dy)), "Shift 矩形保持四向等边");
+				ResolveDrawingDrag(corner, corner, false);
+				Check(_annotTo.Equals(corner), "松开 Shift 恢复矩形原始对角");
+			}
 			SetAnnotTool(null);
 			PdfPoint[] array3 = new PdfPoint[4]
 			{

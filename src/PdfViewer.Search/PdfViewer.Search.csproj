@@ -1,0 +1,26 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Optimize>true</Optimize>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <SearchNativeDir>$(BaseIntermediateOutputPath)$(Configuration)\$(RuntimeIdentifier)\search-native</SearchNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="data\initials.bin" LogicalName="PdfViewer.Search.Initials" />
+    <None Update="data\Unicode-LICENSE.txt" TargetPath="licenses\Unicode-LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(SearchNativeDir)\LYPDF.Search.Native.dll" TargetPath="LYPDF.Search.Native.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildSearchNative" BeforeTargets="PrepareForBuild"
+          Inputs="native\build.ps1;native\pdf_index.c;native\pdf_index.h;native\pdf_index.def;native\search.inc"
+          Outputs="$(SearchNativeDir)\LYPDF.Search.Native.dll"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -File &quot;$(MSBuildProjectDirectory)\native\build.ps1&quot; -OutputDir &quot;$(SearchNativeDir)&quot;" />
+  </Target>
+</Project>

@@ -152,6 +152,8 @@ public sealed partial class MainWindow
 						await Task.Delay(25);
 					}
 				}
+				if (!await CanLeaveIssueSessionAsync()) return;
+				using var pause = SuspendAnnotationEditing();
 				if (!await ConfirmUnsavedWindowCloseAsync())
 				{
 					return;
@@ -247,6 +249,7 @@ public sealed partial class MainWindow
 			return _shutdownTask;
 		}
 		_shutdownRequested = true;
+		DisposeAnnotationWorkspace();
 		EditingReview?.Close(true);
 		UpdatePdfLoadingNotice();
 		_externalAnnotationReadCancel?.Cancel();
@@ -284,7 +287,7 @@ public sealed partial class MainWindow
 		_bookmarkDialog?.Hide();
 		CancelPageRenderWork();
 		_wheelSharpRequest = null;
-		_lastSharpWheelTime = 0;
+		_wheelCadence = default;
 		_thumbGen++;
 		_warmGen++;
 		_overlayDocBGen++;
@@ -300,6 +303,12 @@ public sealed partial class MainWindow
 
 	private async Task DrainAndDisposeAsync()
 	{
+		if (_pdfSearch is { } search)
+		{
+			_pdfSearch = null;
+			try { await search.Shutdown(); }
+			catch { Logger.Warn("Search shutdown incomplete."); }
+		}
 		await StopAutomationAsync();
 		await ObserveReaderWorkAsync(_pageRenderTask ?? Task.CompletedTask, "PAGE-RENDER-SHUTDOWN");
 		await ObserveReaderWorkAsync(_ocrTask ?? Task.CompletedTask, "OCR-SHUTDOWN");

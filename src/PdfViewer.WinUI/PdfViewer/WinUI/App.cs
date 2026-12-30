@@ -282,7 +282,7 @@ public partial class App : Application
 			Task startup = win.OpenStartupFiles(_startupRead);
 			_openRouter?.Attach(win, startup);
 			if (safeStartup) win.ReportSafeStartup();
-			_ = win.ShowDocumentRecoveryAsync();
+			_ = win.ShowStartupRecoveryAsync();
 			if (!_args.Any(argument => argument.StartsWith("--selftest", StringComparison.Ordinal)))
 			{
 				win.ScheduleDiagnosticCleanup();

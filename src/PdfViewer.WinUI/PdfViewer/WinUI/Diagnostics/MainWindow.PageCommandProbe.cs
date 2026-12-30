@@ -123,9 +123,23 @@ public sealed partial class MainWindow
 				RegionCheck(await Observe("redo delete", 5) == deleted, "redo deletion");
 				await session.Undo.RedoAsync();
 				RegionCheck(await Observe("redo insert", 6) == inserted, "redo insertion");
+				bool checkReuse = Environment.GetEnvironmentVariable("LYPDF_HISTORY_CHECKPOINT_REUSE") == "1";
+				LocalPdf? published = null;
+				if (checkReuse)
+				{
+					await FlushCheckpointAsync(session);
+					published = _recoverable[session].PublishedSnapshot;
+					RegionCheck(published != null, "initial full recovery generation");
+				}
 				RegionCheck(await MutateThumbnailPagesAsync("Rotate", 0, null, null, 1, null, [0]), "rotate");
 				await session.Undo.UndoAsync();
 				RegionCheck(await Observe("undo rotation", 6) == inserted, "undo rotation");
+				if (checkReuse)
+				{
+					await FlushCheckpointAsync(session, forSave: true);
+					RegionCheck(_recoverable[session].PublishedSnapshot == published && !_recoverable[session].Failed,
+						"authenticated immutable snapshot reused across rotation and undo");
+				}
 				RegionCheck(await SaveCurrentPdfAsync(), "save");
 				using (await PdfiumGate.EnterAsync())
 				using (var saved = new PdfDocument(path))

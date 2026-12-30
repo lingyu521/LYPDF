@@ -14,9 +14,14 @@ public sealed partial class PdfDocument
 
 	// Opt in only for the initial reader file. Edit snapshots, recovery documents,
 	// exports and in-memory assembly results must not opt in implicitly.
-	public static PdfDocument OpenReaderFile(string path)
+	public static PdfDocument OpenReaderFile(string path) => PrepareReader(new PdfDocument(path));
+
+	// The caller owns a verified file lease. Never reopen its path to obtain bytes.
+	public static PdfDocument OpenReaderFile(string path, FileStream source) =>
+		PrepareReader(new PdfDocument(PdfInput.FromReaderStream(source), path, IntPtr.Zero));
+
+	private static PdfDocument PrepareReader(PdfDocument doc)
 	{
-		var doc = new PdfDocument(path);
 		try
 		{
 			doc._readerSource = doc.AllowsEditRecovery && PdfiumNative.FPDF_GetFormType(doc._doc) == 0;
@@ -160,7 +165,8 @@ public sealed partial class PdfDocument
 
 			if (shouldYield()) return true;
 			using var copy = CreateOriginalSnapshot("");
-			nint page = copy.AcquirePage(index);
+			nint page = copy.AcquirePreviewPage(index, shouldYield);
+			if (shouldYield()) return true;
 			if (page == 0 || PdfiumNative.FPDFPage_GetAnnotCount(page) != count) return false;
 			bool interrupted = false;
 			if (!RemoveNonPaintingFromCopy(page, info, count, () => interrupted = shouldYield()))

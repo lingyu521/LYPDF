@@ -145,6 +145,7 @@ internal static partial class BluebeamCalloutInterop
 			Author = AnnotPdfReader.StringValue(annotation, "T", 8192),
 			Subject = subject.Length == 0 || subject == (cloud ? "Cloud+" : "Callout") ? null : subject,
 			Created = PdfDocument.ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annotation, "CreationDate", 64)) ?? DateTime.UnixEpoch,
+			TrackingIssue = previous?.TrackingIssue,
 			GroupId = previous?.GroupId
 		};
 		spec.ImportedLayout = RevuTextLayout.Read(annotation, spec);

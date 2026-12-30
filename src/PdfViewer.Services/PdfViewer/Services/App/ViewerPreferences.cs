@@ -22,7 +22,29 @@ public sealed class ViewerPreferences
 
 	public bool AnnotationListDockBottom { get; set; } = true;
 
-	public double AnnotationListBottomHeight { get; set; } = 310.0;
+	// A zero height uses one third of the workspace until the first manual resize.
+	public double AnnotationListBottomHeight { get; set; }
+
+	public sealed record AnnotationPlacement(int Left, int Top, int Width, int Height, bool Maximized);
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public AnnotationPlacement? AnnotationWindow { get; set; }
+
+	public sealed record AnnotationColumn(double Width, int Order, bool Visible);
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public AnnotationColumn[]? AnnotationListColumns { get; set; }
+
+	public int AnnotationListSortColumn { get; set; } = -1;
+	public bool AnnotationListSortDescending { get; set; }
+	public bool AnnotationListFit { get; set; }
+
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public AnnotationColumn[]? IssueColumns { get; set; }
+
+	public int IssueSortColumn { get; set; } = -1;
+	public bool IssueSortDescending { get; set; }
+	public bool IssueFit { get; set; }
 
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string? AnnotationAuthor { get; set; }

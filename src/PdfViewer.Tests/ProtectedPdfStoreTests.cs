@@ -30,6 +30,21 @@ public sealed class ProtectedPdfStoreTests : IDisposable
 	}
 
 	[Fact]
+	public void TimedHistoryVerifiesAllBlocksAndShortTail()
+	{
+		var data = Data(2 * 1024 * 1024 + 17);
+		using var input = new MemoryStream(data);
+		var timing = new ProtectedPdfStore.HistoryTiming();
+		var id = Guid.NewGuid();
+		Assert.True(Store.PrepareHistory(id, Source, input, Hash(data), timing));
+		Store.CommitHistory(id, Source, Hash(data));
+		Assert.Equal(data, Store.Read(Assert.Single(Store.List(LocalPdfKind.History).Files)));
+		Assert.True(timing.EncodeMs > 0 && timing.ReadbackMs > 0);
+		Assert.True(timing.ReadMs > 0 && timing.EncryptMs > 0 && timing.WriteMs > 0);
+		Assert.True(timing.ReadMs + timing.EncryptMs + timing.WriteMs <= timing.EncodeMs);
+	}
+
+	[Fact]
 	public void OnlyTheCurrentAuthenticatedGenerationCanBeReused()
 	{
 		var data = Data();

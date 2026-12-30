@@ -89,7 +89,7 @@ public static class TextAnnotationGeometry
 						select value.Start - start - offset).DefaultIfEmpty(num4).Min());
 				}
 			}
-			num += Math.Clamp((num2 > 0.0 && double.IsFinite(num2)) ? num2 : spec.FontSize, 4.0, 288.0) * (spec.WrapText ? spec.TextWrapLineScale : 1.4);
+			num += Math.Clamp((num2 > 0.0 && double.IsFinite(num2)) ? num2 : spec.FontSize, 4.0, 288.0) * (spec.WrapText ? spec.WrapLineScale : 1.4);
 			start = num3 + 1;
 		}
 		return num;
@@ -102,7 +102,7 @@ public static class TextAnnotationGeometry
 
 	public static double HorizontalOffset(AnnotSpec spec) =>
 		spec.TextContentWidth.HasValue
-			? Math.Max(0.0, FrameWidth(spec) - ContentWidth(spec)) * (Math.Clamp(spec.TextAlignment, 0, 2) / 2.0)
+			? Math.Max(0.0, FrameWidth(spec) - ContentWidth(spec)) * (Math.Clamp(spec.PdfTextAlignment, 0, 2) / 2.0)
 			: 0.0;
 
 	public static double FrameWidth(AnnotSpec spec) =>

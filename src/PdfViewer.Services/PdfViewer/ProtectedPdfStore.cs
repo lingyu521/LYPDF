@@ -131,10 +131,28 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 
 	// A fresh key per generation, protected together with the source and digest by current-user DPAPI.
 	// Fixed-size authenticated blocks bound peak memory during backup of large drawings.
-	private static void Encode(Stream output, Stream input, LocalPdf item)
+	private sealed class Transfer(long length)
+	{
+		private readonly int size = checked((int)Math.Min(length, Block));
+		private byte[]? plain, cipher;
+		public byte[] Plain => plain ??= new byte[size];
+		public byte[] Cipher => cipher ??= new byte[size + 16];
+	}
+
+	public sealed class HistoryTiming
+	{
+		public double ReadMs { get; internal set; }
+		public double EncryptMs { get; internal set; }
+		public double WriteMs { get; internal set; }
+		public double EncodeMs { get; internal set; }
+		public double FlushMs { get; internal set; }
+		public double ReadbackMs { get; internal set; }
+	}
+
+	private static void Encode(Stream output, Stream input, LocalPdf item, Transfer buffers, HistoryTiming? timing)
 	{
 		var key = RandomNumberGenerator.GetBytes(32);
-		byte[] plain = new byte[Block], cipher = new byte[Block + 16];
+		byte[] plain = buffers.Plain, cipher = buffers.Cipher;
 		try
 		{
 			var clear = JsonSerializer.SerializeToUtf8Bytes(new Header(Format, item, key));
@@ -150,17 +168,26 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 			for (long offset = 0; offset < item.Length; offset += Block)
 			{
 				int n = (int)Math.Min(Block, item.Length - offset);
+				long readStart = timing == null ? 0 : Stopwatch.GetTimestamp();
 				input.ReadExactly(plain.AsSpan(0, n));
+				long encryptStart = timing == null ? 0 : Stopwatch.GetTimestamp();
 				BitConverter.TryWriteBytes(nonce, offset);
 				aes.Encrypt(nonce, plain.AsSpan(0, n), cipher.AsSpan(0, n), cipher.AsSpan(n, 16));
+				long writeStart = timing == null ? 0 : Stopwatch.GetTimestamp();
 				output.Write(cipher, 0, n + 16);
+				if (timing != null)
+				{
+					timing.WriteMs += Stopwatch.GetElapsedTime(writeStart).TotalMilliseconds;
+					timing.ReadMs += Stopwatch.GetElapsedTime(readStart, encryptStart).TotalMilliseconds;
+					timing.EncryptMs += Stopwatch.GetElapsedTime(encryptStart, writeStart).TotalMilliseconds;
+				}
 			}
 			if (input.ReadByte() != -1) throw new IOException("Source length changed.");
 		}
 		finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(plain); }
 	}
 
-	private static LocalPdf Decode(string path, Guid id, LocalPdfKind kind, Stream? destination, LocalPdf? expected = null)
+	private static LocalPdf Decode(string path, Guid id, LocalPdfKind kind, Stream? destination, LocalPdf? expected = null, Transfer? buffers = null)
 	{
 		CheckPath(path);
 		using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -184,9 +211,10 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 				file.Length - file.Position != item.Length + ((item.Length + Block - 1) / Block) * 16 ||
 				(expected != null && item != expected)) throw new InvalidDataException("Invalid local PDF record.");
 			if (destination == null) return item;
+			buffers ??= new Transfer(item.Length);
 			using var aes = new AesGcm(header.Key, 16);
 			using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-			byte[] plain = new byte[Block], cipher = new byte[Block + 16];
+			byte[] plain = buffers.Plain, cipher = buffers.Cipher;
 			Span<byte> nonce = stackalloc byte[12];
 			nonce.Clear();
 			try
@@ -212,18 +240,25 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 	private static LocalPdf Create(Guid id, LocalPdfKind kind, string source, Stream bytes, string sha256) =>
 		new(id, kind, source, bytes.Length, sha256, DateTimeOffset.UtcNow, Environment.ProcessId, Start, Guid.NewGuid());
 
-	private static void Store(string path, LocalPdf item, Stream input, bool replace)
+	private static void Store(string path, LocalPdf item, Stream input, bool replace, Transfer? buffers = null, HistoryTiming? timing = null)
 	{
 		string temporary = path + "." + item.Generation.ToString("N") + ".writing";
 		try
 		{
 			input.Position = 0;
+			buffers ??= new Transfer(item.Length);
 			using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
 			{
-				Encode(output, input, item);
+				long start = Stopwatch.GetTimestamp();
+				Encode(output, input, item, buffers, timing);
+				if (timing != null) timing.EncodeMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+				start = Stopwatch.GetTimestamp();
 				output.Flush(true);
+				if (timing != null) timing.FlushMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
 			}
-			Decode(temporary, item.Id, item.Kind, Stream.Null, item);
+			long check = Stopwatch.GetTimestamp();
+			Decode(temporary, item.Id, item.Kind, Stream.Null, item, buffers);
+			if (timing != null) timing.ReadbackMs = Stopwatch.GetElapsedTime(check).TotalMilliseconds;
 			File.Move(temporary, path, replace);
 		}
 		finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -249,7 +284,8 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 		var kind = original ? LocalPdfKind.Original : LocalPdfKind.Snapshot;
 		string path = FileName(id, kind);
 		stream.Position = 0;
-		var item = Create(id, kind, source, stream, Convert.ToHexString(SHA256.HashData(stream)));
+		var buffers = new Transfer(stream.Length);
+		var item = Create(id, kind, source, stream, SourceDigest(stream, buffers));
 		if (new DirectoryInfo(Rescue).EnumerateFiles().Where(f => !Same(f.FullName, path)).Sum(f => f.Length)
 			+ item.Length + MaxHeader + 32768 > RescueLimit) throw new IOException("Local recovery capacity exceeded.");
 		if (!original && expected is { Kind: LocalPdfKind.Snapshot } && expected.Id == id &&
@@ -261,7 +297,7 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 			try
 			{
 				if (!Dismissed(expected))
-					return Decode(path, id, kind, Stream.Null, expected);
+					return Decode(path, id, kind, Stream.Null, expected, buffers);
 			}
 			catch (Exception error) when (error is InvalidDataException or IOException or
 				CryptographicException or System.ComponentModel.Win32Exception or JsonException)
@@ -269,9 +305,26 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 				// Missing, stale or damaged. Publish a fresh verified generation below.
 			}
 		}
-		Store(path, item, stream, true);
+		Store(path, item, stream, true, buffers);
 		return item;
 	});
+
+	// Read mapped payloads in full blocks, then reuse the same bounded
+	// workspace for authentication, encoding and independent readback.
+	private static string SourceDigest(Stream input, Transfer buffers)
+	{
+		if (input.Length < Block) return Convert.ToHexString(SHA256.HashData(input));
+		using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+		var block = buffers.Plain;
+		try
+		{
+			int read;
+			while ((read = input.Read(block, 0, block.Length)) != 0)
+				hash.AppendData(block, 0, read);
+			return Convert.ToHexString(hash.GetHashAndReset());
+		}
+		finally { CryptographicOperations.ZeroMemory(block); }
+	}
 
 	public void EndOriginal(Guid id) => Locked(() =>
 	{
@@ -375,13 +428,16 @@ public sealed class ProtectedPdfStore(string root, Func<int, long, bool> running
 		return true;
 	});
 
-	public bool PrepareHistory(Guid id, string path, Stream original, string sha256) => Locked(() =>
+	public bool PrepareHistory(Guid id, string path, Stream original, string sha256) =>
+		PrepareHistory(id, path, original, sha256, null);
+
+	public bool PrepareHistory(Guid id, string path, Stream original, string sha256, HistoryTiming? timing) => Locked(() =>
 	{
 		var options = Options();
 		if (!options.History || !options.Includes(path) || (!options.SharedHistory && DocumentProtectionOptions.Shared(path))) return false;
 		if (original.Length > options.CapacityMiB * 1048576L) throw new IOException("Version exceeds history capacity.");
 		Ensure(History);
-		Store(Pending(id), Create(id, LocalPdfKind.History, path, original, sha256), original, false);
+		Store(Pending(id), Create(id, LocalPdfKind.History, path, original, sha256), original, false, timing: timing);
 		return true;
 	});
 

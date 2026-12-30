@@ -242,7 +242,7 @@ try {
 
     $managedHashes = [ordered]@{}
     $applications = @('LYPDF.WinUI', 'LYPDF.Mcp', 'LYPDF.Automation.Worker', 'LYPDF.Cad.Worker')
-    $libraries = @('LYPDF.Cursors', 'PdfViewer.Automation', 'PdfViewer.Localization', 'PdfViewer.Core', 'PdfViewer.Services')
+    $libraries = @('LYPDF.Cursors', 'PdfViewer.Automation', 'PdfViewer.Localization', 'PdfViewer.Core', 'PdfViewer.Services', 'PdfViewer.Search')
     foreach ($assembly in ($applications + $libraries)) {
         $dll = "$assembly.dll"
         $namedHost = $hosts.GetEnumerator() | Where-Object { $_.Key.EndsWith("/$assembly") } | Select-Object -First 1
@@ -379,6 +379,15 @@ try {
             throw "Staged WinUI resource does not match its build output: $($resource.Key)"
         }
     }
+    # Search is a desktop-only dependency. Do not expand the PDF engine set in workers.
+    $searchHashes = [ordered]@{}
+    $searchLock = (Get-Content -LiteralPath (Join-Path $root 'build-inputs.lock.json') -Raw | ConvertFrom-Json -AsHashtable).search
+    foreach ($entry in $searchLock.payload.GetEnumerator()) {
+        $actual = (Get-FileHash -LiteralPath (Join-Path $staging $entry.Key)).Hash
+        if ($actual -ne $entry.Value) { throw "Unexpected desktop search dependency: $($entry.Key)" }
+        $searchHashes[$entry.Key] = $actual
+    }
+    $manifest['searchSha256'] = $searchHashes
     $manifest['managedSha256'] = $managedHashes
     $manifest['desktopNativeSha256'] = $nativeHashes
     $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $staging 'artifact.json') -Encoding utf8

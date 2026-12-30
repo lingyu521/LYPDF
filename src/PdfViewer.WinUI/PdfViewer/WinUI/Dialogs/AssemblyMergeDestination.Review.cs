@@ -29,10 +29,10 @@ internal static partial class AssemblyMergeDestination
 		private bool _pending;
 		internal bool HistoryWarning { get; private set; }
 
-		internal void Backup(Stream verified)
+		internal void Backup(Stream verified, ProtectedPdfStore.HistoryTiming? timing = null)
 		{
 			if (vault == null || Entry == null) return;
-			try { _pending = vault.PrepareHistory(Entry.Id, Entry.Target, verified, Entry.Original.Sha256); }
+			try { _pending = vault.PrepareHistory(Entry.Id, Entry.Target, verified, Entry.Original.Sha256, timing); }
 			catch (Exception ex) { throw new HistoryWriteException(ex); }
 		}
 

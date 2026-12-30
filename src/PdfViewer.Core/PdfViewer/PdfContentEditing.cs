@@ -9,41 +9,27 @@ using System.Text;
 
 namespace PdfViewer;
 
-public static class PdfContentEditing
+public static partial class PdfContentEditing
 {
-	private sealed record ParagraphFont(nint Font, double BaselineShift, nint MetricsFont = 0);
+	// Check the live document before making a working copy, and check every
+	// native write path independently (including paragraph reconstruction).
+	public static void RequireEditable(PdfDocument document)
+	{
+		ObjectDisposedException.ThrowIf(document.IsDisposed, document);
+		PdfSignatureProtection.RequireUnsignedForRewrite(document.DocPtr);
+		if (!PdfiumNative.CanModifyPageContent(document.DocPtr))
+			throw new UnauthorizedAccessException("This PDF does not allow content editing.");
+	}
+
+	private sealed record ParagraphFont(nint Font, double BaselineShift, nint MetricsFont = 0,
+		double Tracking = 0, double? SpaceWidth = null);
 
 	private sealed record LayoutRun(int Start, int Length, string Text, PdfPoint Baseline);
 
 	private sealed record TextLineStyle(nint ScopeFont, float Size, float A, float B, float C, float D, uint R, uint G, uint Bc, uint Alpha, PdfRect? Clip);
 
-	public static IReadOnlyList<PdfContentObject> ReadObjects(PdfDocument document, int pageIndex)
-	{
-		nint num = document.OpenPage(pageIndex);
-		if (num == IntPtr.Zero)
-		{
-			throw new IOException("Unable to load the content-editing page.");
-		}
-		try
-		{
-			Origin(num, out var left, out var top);
-			int num2 = PdfiumNative.FPDFPage_CountObjects(num);
-			List<PdfContentObject> list = new List<PdfContentObject>(Math.Clamp(num2, 0, 100000));
-			for (int i = 0; i < num2; i++)
-			{
-				nint num3 = PdfiumNative.FPDFPage_GetObject(num, i);
-				if (num3 != IntPtr.Zero && PdfiumNative.FPDFPageObj_GetBounds(num3, out var left2, out var bottom, out var right, out var top2) != 0 && float.IsFinite(left2 + bottom + right + top2) && !(right < left2) && !(top2 < bottom))
-				{
-					list.Add(new PdfContentObject(i, Kind(PdfiumNative.FPDFPageObj_GetType(num3)), new PdfRect((double)left2 - left, top - (double)top2, right - left2, top2 - bottom)));
-				}
-			}
-			return list;
-		}
-		finally
-		{
-			PdfiumNative.FPDF_ClosePage(num);
-		}
-	}
+	public static IReadOnlyList<PdfContentObject> ReadObjects(PdfDocument document, int pageIndex) =>
+		ReadContentPage(document, pageIndex, PdfContentTextScope.Object, textOnly: false, includeEmpty: true);
 
 	public static PdfContentObject ReadDetails(PdfDocument document, int pageIndex, PdfContentObject expected)
 	{
@@ -106,11 +92,15 @@ public static class PdfContentEditing
 				}
 				return expected with
 				{
-					Text = ReadText(num2, num3),
+					Text = expected.CanEditText ? ReadEncodedText(num2, num3) : ReadText(num2, num3),
 					FontSize = size,
 					FontFamily = Encoding.UTF8.GetString(array).TrimEnd('\0'),
 					TextAngle = (0.0 - Math.Atan2(matrix.b, matrix.a)) * 180.0 / Math.PI,
 					TextPlacement = new PdfTextPlacement(new PdfPoint((double)matrix.e - left, top - (double)matrix.f), new PdfPoint(matrix.a, 0f - matrix.b), new PdfPoint(0f - matrix.c, matrix.d), inkWidth, inkHeight)
+					{
+						AdvanceWidth = expected.TextPlacement?.AdvanceWidth ?? 0,
+						Tracking = expected.TextPlacement?.Tracking
+					}
 				};
 			}
 			finally
@@ -171,16 +161,20 @@ public static class PdfContentEditing
 		}
 	}
 
-	private static PdfTextEditGeometry ReadTextGeometryOnObject(nint page, nint obj, PdfContentObject expected)
+	private static PdfTextEditGeometry ReadTextGeometryOnObject(nint page, nint obj, PdfContentObject expected,
+		nint sharedTextPage = 0, IReadOnlyList<int>? indices = null, string? verifiedText = null)
 	{
-		nint num = PdfiumNative.FPDFText_LoadPage(page);
+		nint num = sharedTextPage != 0 ? sharedTextPage : PdfiumNative.FPDFText_LoadPage(page);
 		if (num == IntPtr.Zero)
 		{
 			throw new IOException("Unable to read the selected text object.");
 		}
 		try
 		{
-			string text = ReadText(obj, num);
+			// PDFium's extracted string may contain generated gaps and newlines.
+			// Use the same actual glyphs for the editor text and its caret offsets.
+			string text = verifiedText ?? ReadEncodedText(obj, num, indices);
+			if (text == "\0") throw new InvalidOperationException("This text object can only be moved.");
 			Origin(page, out var left, out var top);
 			PdfRect pdfRect = expected.Bounds;
 			if (PdfiumNative.FPDFPageObj_GetBounds(obj, out var left2, out var bottom, out var right, out var top2) != 0)
@@ -192,16 +186,15 @@ public static class PdfContentEditing
 			List<PdfPoint> list = new List<PdfPoint>();
 			List<PdfRect> list2 = new List<PdfRect>();
 			StringBuilder stringBuilder = new StringBuilder();
-			List<bool> list3 = new List<bool>();
 			List<PdfPoint> list4 = new List<PdfPoint>();
 			Dictionary<uint, double> widths = new Dictionary<uint, double>();
 			nint font = PdfiumNative.FPDFTextObj_GetFont(obj);
 			PdfPoint pdfPoint = new PdfPoint((double)matrix.e - left, top - (double)matrix.f);
 			PdfPoint pdfPoint2 = new PdfPoint(0.0, 0.0);
-			int i = 0;
-			for (int num2 = PdfiumNative.FPDFText_CountChars(num); i < num2; i++)
+			for (int cursor = 0, count = indices?.Count ?? PdfiumNative.FPDFText_CountChars(num); cursor < count; cursor++)
 			{
-				if (PdfiumNative.FPDFText_GetTextObject(num, i) != obj)
+				int i = indices?[cursor] ?? cursor;
+				if (indices == null && (PdfiumNative.FPDFText_GetTextObject(num, i) != obj || PdfiumNative.FPDFText_IsGenerated(num, i) != 0))
 				{
 					continue;
 				}
@@ -217,14 +210,12 @@ public static class PdfContentEditing
 					}
 					stringBuilder.Append(text2);
 					PdfPoint pdfPoint4 = Advance(num3);
-					bool item2 = PdfiumNative.FPDFText_IsGenerated(num, i) != 0;
 					string text3 = text2;
 					for (int j = 0; j < text3.Length; j++)
 					{
 						_ = text3[j];
 						list.Add(pdfPoint3);
 						list2.Add(item);
-						list3.Add(item2);
 						list4.Add(pdfPoint4);
 					}
 					pdfPoint = pdfPoint3;
@@ -233,7 +224,7 @@ public static class PdfContentEditing
 			}
 			PdfPoint pdfPoint5 = new PdfPoint(pdfPoint.X + pdfPoint2.X, pdfPoint.Y + pdfPoint2.Y);
 			string text4 = stringBuilder.ToString();
-			if (text4 == text && list.Count == text.Length && !list3.Any((bool value) => value))
+			if (text4 == text && list.Count == text.Length)
 			{
 				list.Add(pdfPoint5);
 				return new PdfTextEditGeometry(text, list.ToArray(), list2.ToArray(), ExactMapping: true);
@@ -271,10 +262,6 @@ public static class PdfContentEditing
 					int num8 = num4 - num6;
 					int num9 = num5 - num7;
 					bool flag2 = num8 == num9;
-					for (int num10 = num7; (num10 < num5) & flag2; num10++)
-					{
-						flag2 = !list3[num10];
-					}
 					if (flag2)
 					{
 						for (int num11 = num7; num11 < num5; num11++)
@@ -290,7 +277,7 @@ public static class PdfContentEditing
 					}
 					flag = true;
 					PdfPoint pdfPoint6 = ((num7 > 0) ? new PdfPoint(list[num7 - 1].X + list4[num7 - 1].X, list[num7 - 1].Y + list4[num7 - 1].Y) : new PdfPoint((double)matrix.e - left, top - (double)matrix.f));
-					if (num9 > 0 && !list3[num7])
+					if (num9 > 0)
 					{
 						pdfPoint6 = list[num7];
 					}
@@ -343,7 +330,7 @@ public static class PdfContentEditing
 		}
 		finally
 		{
-			PdfiumNative.FPDFText_ClosePage(num);
+			if (sharedTextPage == 0) PdfiumNative.FPDFText_ClosePage(num);
 		}
 		static string Plain(string value)
 		{
@@ -358,6 +345,7 @@ public static class PdfContentEditing
 
 	public static void Resize(PdfDocument document, int pageIndex, PdfContentObject expected, double scaleX, double scaleY)
 	{
+		RequireTextWrite(document, pageIndex, expected);
 		bool flag = !double.IsFinite(scaleX);
 		if (!flag)
 		{
@@ -391,6 +379,7 @@ public static class PdfContentEditing
 
 	public static void Delete(PdfDocument document, int pageIndex, PdfContentObject expected)
 	{
+		RequireTextWrite(document, pageIndex, expected);
 		if (expected.TextParts.Count > 1)
 		{
 			Mutate(document, pageIndex, expected.TextParts[0], (nint page, nint obj) =>
@@ -411,6 +400,11 @@ public static class PdfContentEditing
 
 	public static void ReplaceText(PdfDocument document, int pageIndex, PdfContentObject expected, string text)
 	{
+		if (RequireTextWrite(document, pageIndex, expected, allowInPlace: true) is { } layer)
+		{
+			EditInPlace(document, pageIndex, layer, text, layer.Source.EffectiveFontSize, null);
+			return;
+		}
 		if (expected.Kind != PdfContentKind.Text)
 		{
 			throw new ArgumentException("The selected object is not text.");
@@ -457,6 +451,12 @@ public static class PdfContentEditing
 
 	public static void EditText(PdfDocument document, int pageIndex, PdfContentObject expected, string text, double fontSize, byte[]? replacementFont = null)
 	{
+		if (RequireTextWrite(document, pageIndex, expected, allowInPlace: true) is { } layer)
+		{
+			EditInPlace(document, pageIndex, layer, text, fontSize * layer.Source.EffectiveFontSize / layer.Source.FontSize, replacementFont);
+			return;
+		}
+		RequireEmbedding(replacementFont);
 		bool flag = !double.IsFinite(fontSize);
 		if (!flag)
 		{
@@ -470,64 +470,42 @@ public static class PdfContentEditing
 		EditTextCore(document, pageIndex, expected, text, fontSize, replacementFont);
 	}
 
-	public static void EditTextAtPointSize(PdfDocument document, int pageIndex, PdfContentObject expected, string text, double pointSize, byte[]? replacementFont = null)
-	{
-		if (expected.TextLines.Count > 0)
-		{
-			EditParagraph(document, pageIndex, expected, text, pointSize, replacementFont);
-		}
-		else
-		{
-			EditTextCore(document, pageIndex, expected, text, IntrinsicTextSize(document, pageIndex, expected, pointSize), replacementFont);
-		}
-	}
+	public static void EditTextAtPointSize(PdfDocument document, int pageIndex, PdfContentObject expected,
+		string text, double pointSize, byte[]? replacementFont = null) =>
+		EditTextAtPointSizeWithGeometry(document, pageIndex, expected, text, pointSize, replacementFont);
 
-	public static PdfTextEditGeometry EditTextAtPointSizeWithGeometry(PdfDocument document, int pageIndex, PdfContentObject expected, string text, double pointSize, byte[]? replacementFont = null)
-	{
-		if (expected.TextLines.Count > 0)
-		{
-			return EditParagraph(document, pageIndex, expected, text, pointSize, replacementFont);
-		}
-		PdfTextEditGeometry geometry = null;
-		EditTextCore(document, pageIndex, expected, text, IntrinsicTextSize(document, pageIndex, expected, pointSize), replacementFont, (PdfTextEditGeometry result) =>
-		{
-			geometry = result;
-		});
-		return geometry ?? ReadTextGeometry(document, pageIndex, expected);
-	}
+	public static PdfTextEditGeometry EditTextAtPointSizeWithGeometry(PdfDocument document, int pageIndex,
+		PdfContentObject expected, string text, double pointSize, byte[]? replacementFont = null) =>
+		ChangeTextAtPointSize(document, pageIndex, expected, text, pointSize, replacementFont, previewOnly: false);
 
-	private static double IntrinsicTextSize(PdfDocument document, int pageIndex, PdfContentObject expected, double pointSize)
+	/// <summary>For a disposable render-only draft. Commit on a fresh copy of the same baseline.</summary>
+	public static PdfTextEditGeometry PreviewTextAtPointSizeWithGeometry(PdfDocument document, int pageIndex,
+		PdfContentObject expected, string text, double pointSize, byte[]? replacementFont = null) =>
+		ChangeTextAtPointSize(document, pageIndex, expected, text, pointSize, replacementFont, previewOnly: true);
+
+	private static PdfTextEditGeometry ChangeTextAtPointSize(PdfDocument document, int pageIndex,
+		PdfContentObject expected, string text, double pointSize, byte[]? replacementFont, bool previewOnly)
 	{
-		if (!double.IsFinite(pointSize) || pointSize <= 0.0)
+		if (RequireTextWrite(document, pageIndex, expected, allowInPlace: true) is { } layer)
+			return EditInPlace(document, pageIndex, layer, text, pointSize, replacementFont, previewOnly);
+		RequireEmbedding(replacementFont);
+		if (expected.Kind != PdfContentKind.Text) throw new ArgumentException("The selected object is not text.");
+		if (expected.WidthMode == PdfTextWidthMode.Fixed &&
+			(!double.IsFinite(expected.TextBlockWidth) || expected.TextBlockWidth <= 0))
+			throw new ArgumentOutOfRangeException(nameof(expected.TextBlockWidth));
+		if (expected.TextPlacement == null) expected = ReadDetails(document, pageIndex, expected);
+
+		if (expected.TextLines.Count == 0)
 		{
-			throw new ArgumentOutOfRangeException("pointSize");
+			// A single object/line uses the same layout engine without ever claiming
+			// another native object's text. Keep the original paragraph width optional.
+			expected = expected with
+			{
+				TextLines = [expected],
+				TextLineHeight = expected.TextLineHeight > 0 ? expected.TextLineHeight : expected.EffectiveFontSize * 1.25
+			};
 		}
-		PdfContentObject pdfContentObject = ReadDetails(document, pageIndex, expected);
-		if (pdfContentObject.Kind != PdfContentKind.Text)
-		{
-			throw new ArgumentException("The selected object is not text.");
-		}
-		bool flag = !(Math.Abs(pointSize - pdfContentObject.EffectiveFontSize) <= 1E-06);
-		if (flag)
-		{
-			bool flag2 = ((pointSize < 1.0 || pointSize > 1000.0));
-			flag = flag2;
-		}
-		if (flag)
-		{
-			throw new ArgumentOutOfRangeException("pointSize");
-		}
-		double num = ((pdfContentObject.FontSize != 0.0) ? (pdfContentObject.EffectiveFontSize / pdfContentObject.FontSize) : 0.0);
-		if (!double.IsFinite(num) || num < 1E-09)
-		{
-			throw new InvalidOperationException("The selected text has an invalid placement matrix.");
-		}
-		double num2 = pointSize / num;
-		if (!double.IsFinite(num2) || num2 > 100000000.0)
-		{
-			throw new ArgumentOutOfRangeException("pointSize");
-		}
-		return num2;
+		return EditParagraph(document, pageIndex, expected, text, pointSize, replacementFont);
 	}
 
 	private static void EditTextCore(PdfDocument document, int pageIndex, PdfContentObject expected, string text, double fontSize, byte[]? replacementFont, Action<PdfTextEditGeometry>? captureGeometry = null, Action<nint>? afterEdit = null)
@@ -753,24 +731,72 @@ public static class PdfContentEditing
 
 	private static void Mutate(PdfDocument document, int pageIndex, PdfContentObject expected, Action<nint, nint> action)
 	{
+		RequireEditable(document);
 		nint num = document.OpenPage(pageIndex);
 		if (num == IntPtr.Zero)
 		{
 			throw new IOException("Unable to load the content-editing page.");
 		}
+		int expectedImages;
 		try
 		{
+			if (expected.Kind == PdfContentKind.Text &&
+				(expected.PreserveStream || expected.TextRestriction == PdfTextEditRestriction.UnsafeRewrite ||
+				PdfiumNative.FPDFPage_CountObjects(num) > MaxGroupObjects))
+				throw UnsafeRewrite();
 			action(num, Resolve(num, expected));
-			if (PdfiumNative.FPDFPage_GenerateContent(num) == 0)
-			{
-				throw new IOException("The edited content could not be written.");
-			}
+			expectedImages = GenerateEditedContent(num);
 		}
 		finally
 		{
 			PdfiumNative.FPDF_ClosePage(num);
 		}
+		VerifyEditedPage(document, pageIndex, expectedImages);
+	}
+
+	private const string ImageIntegrityError = "LYPDF_EDIT_IMAGE_INTEGRITY";
+
+	private static int CountPageImages(nint page)
+	{
+		int count = PdfiumNative.FPDFPage_CountObjects(page);
+		if (count < 0) throw new IOException(ImageIntegrityError);
+		int images = 0;
+		for (int i = 0; i < count; i++)
+		{
+			nint obj = PdfiumNative.FPDFPage_GetObject(page, i);
+			int type = obj == 0 ? 0 : PdfiumNative.FPDFPageObj_GetType(obj);
+			if (type is < 1 or > 5) throw new IOException(ImageIntegrityError);
+			if (type == 3) images++;
+		}
+		return images;
+	}
+
+	private static int GenerateEditedContent(nint page)
+	{
+		// Count after the requested operation (including an intentional image
+		// deletion). m1 can drop inline images when regenerating a dirty stream.
+		int expectedImages = CountPageImages(page);
+		if (PdfiumNative.FPDFPage_GenerateContent(page) == 0)
+			throw new IOException("The edited content could not be written.");
+		return expectedImages;
+	}
+
+	private static void VerifyEditedPage(PdfDocument document, int pageIndex, int expectedImages)
+	{
+		// Only edit disposable working documents. On failure the caller must
+		// discard this copy before producing a preview, snapshot or history item.
+		// The original page handle still reports pre-serialization objects. Close
+		// it first, then parse the generated streams without the reader cache.
 		document.InvalidatePageHandle();
+		if (PdfiumNative.FPDF_GetFormType(document.DocPtr) is not (0 or 1))
+			throw new IOException(ImageIntegrityError); // XFA can return a cached page.
+		nint fresh = PdfiumNative.FPDF_LoadPage(document.DocPtr, pageIndex);
+		if (fresh == 0) throw new IOException(ImageIntegrityError);
+		try
+		{
+			if (CountPageImages(fresh) != expectedImages) throw new IOException(ImageIntegrityError);
+		}
+		finally { PdfiumNative.FPDF_ClosePage(fresh); }
 	}
 
 	private static nint Resolve(nint page, PdfContentObject expected)
@@ -814,16 +840,16 @@ public static class PdfContentEditing
 			select (char)c).ToArray());
 	}
 
-	private static string ReadEncodedText(nint obj, nint textPage)
+	private static string ReadEncodedText(nint obj, nint textPage, IReadOnlyList<int>? indices = null)
 	{
 		StringBuilder stringBuilder = new StringBuilder();
-		int i = 0;
-		for (int num = PdfiumNative.FPDFText_CountChars(textPage); i < num; i++)
+		for (int cursor = 0, count = indices?.Count ?? PdfiumNative.FPDFText_CountChars(textPage); cursor < count; cursor++)
 		{
-			if (PdfiumNative.FPDFText_GetTextObject(textPage, i) == obj && PdfiumNative.FPDFText_IsGenerated(textPage, i) == 0)
+			int i = indices?[cursor] ?? cursor;
+			if (indices != null || PdfiumNative.FPDFText_GetTextObject(textPage, i) == obj && PdfiumNative.FPDFText_IsGenerated(textPage, i) == 0)
 			{
 				uint num2 = PdfiumNative.FPDFText_GetUnicode(textPage, i);
-				if (num2 > 1114111)
+				if (!Rune.IsValid((int)num2) || PdfiumNative.FPDFText_HasUnicodeMapError(textPage, i) != 0)
 				{
 					return "\0";
 				}
@@ -885,7 +911,8 @@ public static class PdfContentEditing
 			}
 		}
 		byte[] array = null;
-		if (PdfiumNative.FPDFFont_GetFontData(font, null, 0u, out var required) != 0 && required >= 12 && required <= 67108864)
+		if (text.EnumerateRunes().Any(r => !hashSet.Contains(r.Value)) &&
+			PdfiumNative.FPDFFont_GetFontData(font, null, 0u, out var required) != 0 && required >= 12 && required <= MaxSourceProgramBytes)
 		{
 			array = new byte[(uint)required];
 			if (PdfiumNative.FPDFFont_GetFontData(font, array, required, out var required2) == 0 || required2 != required)
@@ -915,189 +942,154 @@ public static class PdfContentEditing
 		}
 	}
 
-	private static ParagraphFont[] ParagraphFonts(nint page, PdfContentObject block, IReadOnlyDictionary<int, nint> originals, string input, nint replacement, nint spacingFont)
+	private static ParagraphFont[] ParagraphFonts(nint page, PdfContentObject block,
+		IReadOnlyDictionary<int, nint> originals, string input, byte[]? replacement, nint spacingFont)
 	{
-		PdfContentObject pdfContentObject = ((block.TextParts.Count > 0) ? block.TextParts[0] : block);
-		ParagraphFont element = new ParagraphFont((replacement != IntPtr.Zero) ? replacement : PdfiumNative.FPDFTextObj_GetFont(originals[pdfContentObject.Index]), 0.0);
-		ParagraphFont[] array = Enumerable.Repeat(element, input.Length).ToArray();
-		if (replacement != IntPtr.Zero)
+		bool replaceAll = replacement != null && !block.FallbackOnly;
+		var source = SourceStyles(block, originals);
+		var fonts = source.Select(s => s.Font).Distinct().ToArray();
+		var known = fonts.ToDictionary(f => f, _ => new HashSet<int>());
+		nint textPage = replaceAll ? 0 : PdfiumNative.FPDFText_LoadPage(page);
+		if (textPage != 0)
 		{
-			for (int i = 0; i < input.Length; i++)
+			try
 			{
-				if (input[i] == ' ' && spacingFont != IntPtr.Zero)
+				int n = PdfiumNative.FPDFText_CountChars(textPage);
+				for (int i = 0; i < n; i++)
 				{
-					array[i] = new ParagraphFont(spacingFont, 0.0, replacement);
+					nint obj = PdfiumNative.FPDFText_GetTextObject(textPage, i);
+					if (obj != 0 && PdfiumNative.FPDFText_IsGenerated(textPage, i) == 0 &&
+						PdfiumNative.FPDFText_HasUnicodeMapError(textPage, i) == 0 &&
+						known.TryGetValue(PdfiumNative.FPDFTextObj_GetFont(obj), out var set))
+						set.Add((int)PdfiumNative.FPDFText_GetUnicode(textPage, i));
 				}
 			}
-			return array;
+			finally { PdfiumNative.FPDFText_ClosePage(textPage); }
 		}
-		ParagraphFont[] array2 = Enumerable.Repeat(element, block.Text.Length).ToArray();
-		List<ParagraphFont> list = new List<ParagraphFont>();
-		int num = 0;
-		IReadOnlyList<PdfContentObject> readOnlyList2;
-		if (block.TextLines.Count <= 0)
+
+		int budget = MaxSourceProgramBytes;
+		var programs = new Dictionary<nint, byte[]?>();
+		var available = new Dictionary<(nint, int), bool>();
+		var missing = new HashSet<string>(StringComparer.Ordinal);
+		var styles = new ParagraphFont[input.Length];
+		var map = EditMapping(block.Text, input);
+		int[] starts = StringInfo.ParseCombiningCharacters(input);
+		for (int k = 0; k < starts.Length; k++)
 		{
-			IReadOnlyList<PdfContentObject> readOnlyList = new PdfContentObject[1] { block };
-			readOnlyList2 = readOnlyList;
-		}
-		else
-		{
-			readOnlyList2 = block.TextLines;
-		}
-		IReadOnlyList<PdfContentObject> readOnlyList3 = readOnlyList2;
-		for (int j = 0; j < readOnlyList3.Count; j++)
-		{
-			PdfContentObject pdfContentObject2 = readOnlyList3[j];
-			PdfTextPlacement textPlacement = pdfContentObject2.TextPlacement;
-			double num2 = Math.Sqrt(textPlacement.DownAxis.X * textPlacement.DownAxis.X + textPlacement.DownAxis.Y * textPlacement.DownAxis.Y);
-			IReadOnlyList<PdfContentObject> readOnlyList4;
-			if (pdfContentObject2.TextParts.Count <= 0)
+			int start = starts[k], end = k + 1 == starts.Length ? input.Length : starts[k + 1];
+			string element = input[start..end];
+			int sourceIndex = start < map.Prefix ? start : start >= map.NewEnd ? start + map.OldEnd - map.NewEnd : map.Prefix;
+			var original = source[Math.Clamp(sourceIndex, 0, source.Length - 1)];
+			if (start >= map.Prefix && start < map.NewEnd)
 			{
-				IReadOnlyList<PdfContentObject> readOnlyList = new PdfContentObject[1] { pdfContentObject2 };
-				readOnlyList4 = readOnlyList;
+				// A newly typed glyph inherits the surrounding style, never the
+				// absolute gap used by a synthetic inter-object space.
+				original = original with { SpaceWidth = null };
 			}
-			else
+			nint font = original.Font;
+			if (element != "\n")
 			{
-				readOnlyList4 = pdfContentObject2.TextParts;
+				if (replaceAll) font = 0;
+				else if (!Supports(font, element))
+					font = fonts.FirstOrDefault(f => f != original.Font && Supports(f, element));
+
+				if (element == " " && spacingFont != 0 && !replaceAll &&
+					(font == 0 || original.SpaceWidth.HasValue || !known[font].Contains(' ')))
+				{
+					var style = original with { Font = spacingFont, MetricsFont = font };
+					styles[start] = style;
+					continue;
+				}
+				if (font == 0 && !Supports(0, element)) missing.Add(element);
 			}
-			IReadOnlyList<PdfContentObject> readOnlyList5 = readOnlyList4;
-			string text;
-			for (int k = 0; k < readOnlyList5.Count; k++)
+			var selected = original with { Font = font };
+			Array.Fill(styles, selected, start, end - start);
+		}
+		if (missing.Count != 0)
+			throw new PdfTextFontException(replacement == null ? "The original paragraph fonts are missing the requested glyphs."
+				: "The selected font is missing the requested glyphs.", string.Concat(missing));
+		return styles;
+
+		bool Supports(nint font, string element)
+		{
+			foreach (var rune in element.EnumerateRunes())
 			{
-				PdfContentObject pdfContentObject3 = readOnlyList5[k];
-				PdfPoint baseline = pdfContentObject3.TextPlacement.Baseline;
-				double value = ((baseline.X - textPlacement.Baseline.X) * textPlacement.DownAxis.X + (baseline.Y - textPlacement.Baseline.Y) * textPlacement.DownAxis.Y) / num2;
-				ParagraphFont style = new ParagraphFont(PdfiumNative.FPDFTextObj_GetFont(originals[pdfContentObject3.Index]), Math.Round(value, 4));
-				if (!list.Any((ParagraphFont f) => f.Font == style.Font))
+				if (font != 0 && known[font].Contains(rune.Value)) continue;
+				if (!available.TryGetValue((font, rune.Value), out bool supported))
 				{
-					list.Add(style);
-				}
-				if (k > 0 && LineSpace(readOnlyList5[k - 1], pdfContentObject3) && num < array2.Length)
-				{
-					array2[num++] = style;
-				}
-				text = pdfContentObject3.Text;
-				for (int num3 = 0; num3 < text.Length; num3++)
-				{
-					_ = text[num3];
-					if (num < array2.Length)
+					byte[]? data = replacement;
+					if (font != 0 && !programs.TryGetValue(font, out data))
 					{
-						array2[num++] = style;
+						if (PdfiumNative.FPDFFont_GetFontData(font, null, 0, out var length) != 0 &&
+							length >= 12 && length <= (nuint)budget)
+						{
+							budget -= (int)length;
+							data = new byte[(int)length];
+							if (PdfiumNative.FPDFFont_GetFontData(font, data, length, out var read) == 0 || read != length)
+								data = null;
+						}
+						programs[font] = data;
 					}
+					supported = data != null && FontGlyphCoverage.Contains(data, rune.Value) == true;
+					if (available.Count < 32_768) available[(font, rune.Value)] = supported;
 				}
+				if (!supported) return false;
 			}
-			if (j >= readOnlyList3.Count - 1)
+			return true;
+		}
+	}
+
+	internal static (int Prefix, int OldEnd, int NewEnd) EditMapping(string original, string input)
+	{
+		int prefix = 0, oldEnd = original.Length, newEnd = input.Length;
+		while (prefix < oldEnd && prefix < newEnd && original[prefix] == input[prefix]) prefix++;
+		while (oldEnd > prefix && newEnd > prefix && original[oldEnd - 1] == input[newEnd - 1])
+		{
+			oldEnd--;
+			newEnd--;
+		}
+		return (prefix, oldEnd, newEnd);
+	}
+
+	private static ParagraphFont[] SourceStyles(PdfContentObject block, IReadOnlyDictionary<int, nint> originals)
+	{
+		var result = new ParagraphFont[block.Text.Length];
+		int offset = 0;
+		PdfContentObject? previousLine = null;
+		foreach (var line in block.TextLines)
+		{
+			if (previousLine != null && ParagraphGlue(previousLine, line).Length != 0)
 			{
-				continue;
+				var previousStyle = result[offset - 1];
+				result[offset++] = previousStyle with { Tracking = 0, SpaceWidth = null };
 			}
-			text = ParagraphGlue(pdfContentObject2, readOnlyList3[j + 1]);
-			for (int num3 = 0; num3 < text.Length; num3++)
+			previousLine = line;
+			var p = line.TextPlacement!;
+			double ny = double.Hypot(p.DownAxis.X, p.DownAxis.Y);
+			IReadOnlyList<PdfContentObject> parts = line.TextParts.Count == 0 ? [line] : line.TextParts;
+			PdfContentObject? previous = null;
+			foreach (var part in parts)
 			{
-				_ = text[num3];
-				if (num < array2.Length)
+				var placement = part.TextPlacement!;
+				double shift = ((placement.Baseline.X - p.Baseline.X) * p.DownAxis.X +
+					(placement.Baseline.Y - p.Baseline.Y) * p.DownAxis.Y) / ny;
+				var style = new ParagraphFont(PdfiumNative.FPDFTextObj_GetFont(originals[part.Index]), Math.Round(shift, 4));
+				if (previous != null)
 				{
-					array2[num++] = list[list.Count - 1];
+					var anchor = previous.TextPlacement!;
+					double gap = Along(anchor, placement.Baseline) - anchor.AdvanceWidth * double.Hypot(anchor.XAxis.X, anchor.XAxis.Y);
+					if (LineSpace(previous, part)) result[offset++] = style with { SpaceWidth = Math.Max(0, gap) };
+					else if (Math.Abs(gap) > .015 && anchor.AdvanceWidth > 0)
+						result[offset - 1] = result[offset - 1] with { Tracking = gap };
 				}
+				for (int i = 0; i < part.Text.Length; i++)
+					result[offset++] = placement.Tracking is { } extra ? style with { Tracking = extra[i] } : style;
+				previous = part;
 			}
 		}
-		if (num != block.Text.Length)
-		{
+		if (offset == 0 || offset != result.Length)
 			throw new IOException("The paragraph's source-font ranges could not be mapped safely.");
-		}
-		Dictionary<nint, HashSet<int>> known = list.Select((ParagraphFont f) => f.Font).Distinct().ToDictionary((nint f) => f, (nint _) => new HashSet<int>());
-		nint num4 = PdfiumNative.FPDFText_LoadPage(page);
-		try
-		{
-			int num5 = 0;
-			for (int num6 = ((num4 != IntPtr.Zero) ? PdfiumNative.FPDFText_CountChars(num4) : 0); num5 < num6; num5++)
-			{
-				nint num7 = PdfiumNative.FPDFText_GetTextObject(num4, num5);
-				if (num7 != IntPtr.Zero && PdfiumNative.FPDFText_HasUnicodeMapError(num4, num5) == 0 && known.TryGetValue(PdfiumNative.FPDFTextObj_GetFont(num7), out var value2))
-				{
-					value2.Add((int)PdfiumNative.FPDFText_GetUnicode(num4, num5));
-				}
-			}
-		}
-		finally
-		{
-			if (num4 != IntPtr.Zero)
-			{
-				PdfiumNative.FPDFText_ClosePage(num4);
-			}
-		}
-		Dictionary<nint, byte[]?> programs = new Dictionary<nint, byte[]>();
-		Dictionary<(nint, string), bool> supported = new Dictionary<(nint, string), bool>();
-		int num8;
-		for (num8 = 0; num8 < block.Text.Length && num8 < input.Length && block.Text[num8] == input[num8]; num8++)
-		{
-		}
-		int num9 = block.Text.Length;
-		int num10 = input.Length;
-		while (num9 > num8 && num10 > num8 && block.Text[num9 - 1] == input[num10 - 1])
-		{
-			num9--;
-			num10--;
-		}
-		int[] array3 = StringInfo.ParseCombiningCharacters(input);
-		for (int num11 = 0; num11 < array3.Length; num11++)
-		{
-			int num12 = array3[num11];
-			int num13 = ((num11 + 1 < array3.Length) ? array3[num11 + 1] : input.Length);
-			int num3 = num12;
-			string element2 = input.Substring(num3, num13 - num3);
-			int value3;
-			if (num12 < num8)
-			{
-				value3 = num12;
-			}
-			else
-			{
-				value3 = ((num12 >= num10) ? (num12 + num9 - num10) : num8);
-			}
-			ParagraphFont paragraphFont = array2[Math.Clamp(value3, 0, array2.Length - 1)];
-			string text = element2;
-			bool flag = ((text == "\n" || text == "\r"));
-			ParagraphFont paragraphFont2 = ((flag || Supports(paragraphFont.Font, element2)) ? paragraphFont : list.FirstOrDefault((ParagraphFont f) => Supports(f.Font, element2)));
-			if (element2 == " " && spacingFont != IntPtr.Zero)
-			{
-				nint num14 = (paragraphFont2 ?? paragraphFont).Font;
-				if (PdfiumNative.FPDFFont_GetGlyphWidth(num14, 32u, 12f, out var width) == 0 || width <= 0f)
-				{
-					num14 = IntPtr.Zero;
-				}
-				paragraphFont2 = new ParagraphFont(spacingFont, 0.0, num14);
-			}
-			if (paragraphFont2 == null)
-			{
-				throw new PdfTextFontException("The original paragraph fonts are missing the requested glyphs.", element2);
-			}
-			for (int num15 = num12; num15 < num13; num15++)
-			{
-				array[num15] = paragraphFont2;
-			}
-		}
-		return array;
-		bool Supports(nint font, string text2)
-		{
-			if (supported.TryGetValue((font, text2), out var value4))
-			{
-				return value4;
-			}
-			if (!programs.TryGetValue(font, out byte[] program))
-			{
-				program = null;
-				if (PdfiumNative.FPDFFont_GetFontData(font, null, 0u, out var required) != 0 && required >= 12 && required <= 67108864)
-				{
-					program = new byte[(uint)required];
-					if (PdfiumNative.FPDFFont_GetFontData(font, program, required, out var required2) == 0 || required2 != required)
-					{
-						program = null;
-					}
-				}
-				programs[font] = program;
-			}
-			return supported[(font, text2)] = text2.EnumerateRunes().All((Rune r) => known[font].Contains(r.Value) || (program != null && FontGlyphCoverage.Contains(program, r.Value) == true));
-		}
+		return result;
 	}
 
 	private static string ParagraphGlue(PdfContentObject left, PdfContentObject right)
@@ -1204,6 +1196,8 @@ public static class PdfContentEditing
 					{
 						break;
 					}
+					if (lines.Sum(o => Math.Max(1, o.TextParts.Count)) + Math.Max(1, candidate.Item.TextParts.Count) > MaxSourceParts ||
+						lines.Sum(o => o.Text.Length + 1) + candidate.Item.Text.Length > MaxTextLength) break;
 					lines.Add(candidate.Item);
 					used.Add(candidate.Item.Index);
 					num = ((num == 0.0) ? num2 : ((num + num2) / 2.0));
@@ -1308,6 +1302,7 @@ public static class PdfContentEditing
 
 	private static PdfTextEditGeometry EditParagraph(PdfDocument document, int pageIndex, PdfContentObject block, string input, double pointSize, byte[]? replacementFont)
 	{
+		RequireEditable(document);
 		string text = input.Replace("\r\n", "\n").Replace('\r', '\n');
 		if (text.Length > 5000 || string.IsNullOrWhiteSpace(text) || text.Any((char c2) => char.IsControl(c2) && c2 != '\n'))
 		{
@@ -1317,7 +1312,10 @@ public static class PdfContentEditing
 		{
 			throw new ArgumentOutOfRangeException("pointSize");
 		}
-		if (!block.ReflowText && replacementFont == null && text == block.Text && Math.Abs(pointSize - block.EffectiveFontSize) < 1E-05)
+		if (text.Any(char.IsSurrogate))
+			throw new InvalidOperationException("Supplementary-plane characters are not supported by this text editor.");
+		if (block.WidthMode == PdfTextWidthMode.Auto && !block.ReflowText && replacementFont == null &&
+			text == block.Text && Math.Abs(pointSize - block.EffectiveFontSize) < 1E-05)
 		{
 			return ReadParagraphGeometry(document, pageIndex, block);
 		}
@@ -1329,6 +1327,8 @@ public static class PdfContentEditing
 		nint num = IntPtr.Zero;
 		nint num2 = IntPtr.Zero;
 		List<nint> list = new List<nint>();
+		int expectedImages;
+		PdfTextEditGeometry geometry;
 		try
 		{
 			IReadOnlyList<PdfContentObject> readOnlyList2;
@@ -1344,24 +1344,6 @@ public static class PdfContentEditing
 			IReadOnlyList<PdfContentObject> source = readOnlyList2;
 			nint[] originals = source.Select((PdfContentObject o) => Resolve(page, o)).ToArray();
 			nint num3 = originals[0];
-			PdfiumNative.FPDFTextObj_GetFont(num3);
-			if (replacementFont != null)
-			{
-				string text2 = string.Concat(from rune in (from rune in text.EnumerateRunes()
-						where rune.Value != 10
-						select rune).Distinct()
-					where FontGlyphCoverage.Contains(replacementFont, rune.Value) != true
-					select rune.ToString());
-				if (text2.Length > 0)
-				{
-					throw new PdfTextFontException("The selected font is missing the requested glyphs.", text2);
-				}
-				num = PdfiumNative.FPDFText_LoadFont(document.DocPtr, replacementFont, (uint)replacementFont.Length, 2, 1);
-				if (num == IntPtr.Zero)
-				{
-					throw new IOException("Unable to embed the selected font.");
-				}
-			}
 			PdfiumNative.FPDFPageObj_GetMatrix(num3, out var matrix);
 			PdfiumNative.FPDFPageObj_GetFillColor(num3, out var r, out var g, out var b, out var a);
 			PdfTextPlacement placement = block.TextPlacement;
@@ -1369,12 +1351,27 @@ public static class PdfContentEditing
 			double ny = Math.Sqrt(placement.DownAxis.X * placement.DownAxis.X + placement.DownAxis.Y * placement.DownAxis.Y);
 			double intrinsic = pointSize / ny;
 			double leading = block.TextLineHeight * pointSize / Math.Max(1E-05, block.EffectiveFontSize);
-			double num4 = Math.Max(pointSize, block.TextBlockWidth);
+			// Paragraph detection also wraps isolated, single-line drawing labels in
+			// a block. Its measured ink width is not an explicit wrapping constraint:
+			// one inserted character must not spill onto the annotation below it.
+			bool wrap = block.WidthMode == PdfTextWidthMode.Fixed || block.WidthMode == PdfTextWidthMode.Auto &&
+				(block.ReflowText || block.TextLines.Count > 1);
+			double lineWidth = block.TextBlockWidth;
+			if (wrap && (!double.IsFinite(lineWidth) || lineWidth <= 0)) throw new ArgumentOutOfRangeException(nameof(block.TextBlockWidth));
 			if (text.Contains(' '))
 			{
 				num2 = PdfiumNative.FPDFText_LoadStandardFont(document.DocPtr, "Helvetica");
 			}
-			ParagraphFont[] fontStyles = ParagraphFonts(page, block, source.Select((PdfContentObject leaf, int i) => (Index: leaf.Index, Object: originals[i])).ToDictionary(((int Index, nint Object) x) => x.Index, ((int Index, nint Object) x) => x.Object), text, num, num2);
+			var handles = source.Select((leaf, i) => (leaf.Index, Object: originals[i])).ToDictionary(p => p.Index, p => p.Object);
+			ParagraphFont[] fontStyles = ParagraphFonts(page, block, handles, text, replacementFont, num2);
+			// Delay embedding until coverage has been verified and a run actually needs it.
+			if (replacementFont != null && fontStyles.Any(f => f.Font == 0))
+			{
+				num = PdfiumNative.FPDFText_LoadFont(document.DocPtr, replacementFont, (uint)replacementFont.Length, 2, 1);
+				if (num == 0) throw new IOException("Unable to embed the selected font.");
+				for (int i = 0; i < fontStyles.Length; i++)
+					if (fontStyles[i].Font == 0) fontStyles[i] = fontStyles[i] with { Font = num };
+			}
 			Dictionary<(nint, string), double> widths = new Dictionary<(nint, string), double>();
 			List<LayoutRun> list2 = new List<LayoutRun>();
 			int num5 = 0;
@@ -1406,7 +1403,7 @@ public static class PdfContentEditing
 						num13 = array2[num9];
 						string text4 = text3.Substring(num13, num12 - num13);
 						double num14 = Measure(text4, num5 + array2[num9]);
-						if (num11 + num14 > num4 + 0.01 && num9 > num8)
+						if (wrap && num11 + num14 > lineWidth + 0.01 && num9 > num8)
 						{
 							break;
 						}
@@ -1460,9 +1457,11 @@ public static class PdfContentEditing
 				while (num18 < item.Length)
 				{
 					ParagraphFont paragraphFont = fontStyles[item.Start + num18];
-					int num19;
-					for (num19 = num18 + 1; num19 < item.Length && fontStyles[item.Start + num19] == paragraphFont; num19++)
+					int num19 = num18 + StringInfo.GetNextTextElementLength(item.Text.AsSpan(num18));
+					while (num19 < item.Length && paragraphFont.Tracking == 0 &&
+						paragraphFont.SpaceWidth == null && fontStyles[item.Start + num19] == paragraphFont)
 					{
+						num19 += StringInfo.GetNextTextElementLength(item.Text.AsSpan(num19));
 					}
 					string text5 = item.Text;
 					int num7 = num18;
@@ -1520,71 +1519,8 @@ public static class PdfContentEditing
 				}
 				PdfiumNative.FPDFPageObj_Destroy(num23);
 			}
-			nint num24 = PdfiumNative.FPDFText_LoadPage(page);
-			try
-			{
-				foreach (var item3 in list3)
-				{
-					if (item3.Item2 != IntPtr.Zero)
-					{
-						string text7 = text.Substring(item3.Item3, item3.Item4);
-						string text8 = ((num24 == IntPtr.Zero) ? "\0" : ReadEncodedText(item3.Item2, num24));
-						if (text8 != text7 && (text8.Length != 0 || !text7.All((char c2) => c2 == ' ') || fontStyles[item3.Item3].Font != num2))
-						{
-							throw new PdfTextFontException("The original font cannot reliably encode the requested characters.", text7);
-						}
-					}
-				}
-			}
-			finally
-			{
-				if (num24 != IntPtr.Zero)
-				{
-					PdfiumNative.FPDFText_ClosePage(num24);
-				}
-			}
-			PdfPoint[] array4 = new PdfPoint[text.Length + 1];
-			PdfRect[] array5 = new PdfRect[text.Length];
-			List<PdfTextVisualLine> list4 = new List<PdfTextVisualLine>();
-			foreach (LayoutRun run in list2)
-			{
-				PdfPoint pdfPoint = run.Baseline;
-				foreach (var item4 in list3.Where(((LayoutRun Run, nint Obj, int Start, int Length) item) => (object)item.Run == run))
-				{
-					if (item4.Item2 != IntPtr.Zero)
-					{
-						PdfTextEditGeometry pdfTextEditGeometry = ReadTextGeometryOnObject(page, item4.Item2, block with
-						{
-							TextLines = Array.Empty<PdfContentObject>(),
-							TextParts = Array.Empty<PdfContentObject>()
-						});
-						string text9 = text.Substring(item4.Item3, item4.Item4);
-						for (int num25 = 0; num25 < item4.Item4; num25++)
-						{
-							int num26 = PdfTextSelectionMap.MapIndex(text9, pdfTextEditGeometry.Text, num25);
-							array4[item4.Item3 + num25] = pdfTextEditGeometry.Carets[Math.Min(num26, pdfTextEditGeometry.Carets.Count - 1)];
-							array5[item4.Item3 + num25] = ((num26 < pdfTextEditGeometry.CharacterBounds.Count) ? pdfTextEditGeometry.CharacterBounds[num26] : new PdfRect(array4[item4.Item3 + num25].X, array4[item4.Item3 + num25].Y, 0.0, 0.0));
-						}
-						IReadOnlyList<PdfPoint> carets = pdfTextEditGeometry.Carets;
-						pdfPoint = carets[carets.Count - 1];
-					}
-				}
-				array4[run.Start + run.Length] = pdfPoint;
-				list4.Add(new PdfTextVisualLine(run.Start, run.Length, run.Baseline, pdfPoint));
-				if (run.Start + run.Length < text.Length && text[run.Start + run.Length] == '\n')
-				{
-					array5[run.Start + run.Length] = new PdfRect(pdfPoint.X, pdfPoint.Y, 0.0, 0.0);
-				}
-			}
-			if (PdfiumNative.FPDFPage_GenerateContent(page) == 0)
-			{
-				throw new IOException("The edited content could not be written.");
-			}
-			document.InvalidatePageHandle();
-			return new PdfTextEditGeometry(text, array4, array5, ExactMapping: true)
-			{
-				Lines = list4
-			};
+			geometry = ReadWrittenGeometry(page, block, text, list2, list3, fontStyles, num2);
+			expectedImages = GenerateEditedContent(page);
 			PdfPoint Baseline(int line)
 			{
 				return new PdfPoint(placement.Baseline.X + placement.DownAxis.X / ny * leading * (double)line, placement.Baseline.Y + placement.DownAxis.Y / ny * leading * (double)line);
@@ -1592,10 +1528,13 @@ public static class PdfContentEditing
 			double Measure(string element, int index)
 			{
 				ParagraphFont paragraphFont2 = fontStyles[index];
+				double scale = pointSize / block.EffectiveFontSize;
+				if (paragraphFont2.SpaceWidth is { } gap) return gap * scale;
+				double tracking = paragraphFont2.Tracking * scale;
 				nint num27 = ((paragraphFont2.MetricsFont != IntPtr.Zero) ? paragraphFont2.MetricsFont : paragraphFont2.Font);
 				if (widths.TryGetValue((num27, element), out var value))
 				{
-					return value;
+					return Math.Max(0, value + tracking);
 				}
 				double num28 = 0.0;
 				foreach (Rune item5 in element.EnumerateRunes())
@@ -1606,7 +1545,8 @@ public static class PdfContentEditing
 					}
 					num28 += (double)width * nx;
 				}
-				return widths[(num27, element)] = Math.Max(0.0, num28);
+				widths[(num27, element)] = num28;
+				return Math.Max(0, num28 + tracking);
 			}
 		}
 		finally
@@ -1625,6 +1565,8 @@ public static class PdfContentEditing
 			}
 			PdfiumNative.FPDF_ClosePage(page);
 		}
+		VerifyEditedPage(document, pageIndex, expectedImages);
+		return geometry;
 	}
 
 	private static bool TryTextRectangleClip(nint page, nint obj, PdfRect bounds, out PdfRect? rectangle)
@@ -1727,79 +1669,92 @@ public static class PdfContentEditing
 		return false;
 	}
 
-	public static IReadOnlyList<PdfContentObject> ReadEditableObjects(PdfDocument document, int pageIndex, bool paragraphs = false)
+	public static IReadOnlyList<PdfContentObject> ReadEditableObjects(PdfDocument document, int pageIndex, bool paragraphs = false) =>
+		ReadEditableObjects(document, pageIndex, paragraphs ? PdfContentTextScope.Paragraph : PdfContentTextScope.Line);
+
+	public static IReadOnlyList<PdfContentObject> ReadEditableObjects(PdfDocument document, int pageIndex,
+		PdfContentTextScope scope, bool textOnly = false) =>
+		ReadContentPage(document, pageIndex, scope, textOnly, includeEmpty: false);
+
+	private static IReadOnlyList<PdfContentObject> ReadContentPage(PdfDocument document, int pageIndex,
+		PdfContentTextScope scope, bool textOnly, bool includeEmpty)
 	{
-		IReadOnlyList<PdfContentObject> readOnlyList = ReadObjects(document, pageIndex);
-		List<PdfContentObject> result = new List<PdfContentObject>(readOnlyList.Count);
+		if (!Enum.IsDefined(scope)) throw new ArgumentOutOfRangeException(nameof(scope));
 		nint num = document.OpenPage(pageIndex);
-		if (num == IntPtr.Zero)
-		{
-			return readOnlyList;
-		}
-		nint num2 = PdfiumNative.FPDFText_LoadPage(num);
-		if (num2 == IntPtr.Zero)
-		{
-			PdfiumNative.FPDF_ClosePage(num);
-			return readOnlyList;
-		}
+		if (num == 0) throw new IOException("Unable to load the content-editing page.");
+		nint num2 = 0;
 		try
 		{
-			bool flag = TryTextRules(num, readOnlyList, out IReadOnlyList<PdfContentObject> rules);
-			PdfContentObject[] paint = readOnlyList.Where((PdfContentObject o) => o.Kind != PdfContentKind.Text).ToArray();
-			Dictionary<nint, List<(uint, double, double)>> dictionary = new Dictionary<nint, List<(uint, double, double)>>();
-			int num3 = 0;
-			for (int num4 = PdfiumNative.FPDFText_CountChars(num2); num3 < num4; num3++)
+			Origin(num, out double left, out double top);
+			int count = PdfiumNative.FPDFPage_CountObjects(num);
+			bool paragraphs = scope == PdfContentTextScope.Paragraph;
+			bool group = scope != PdfContentTextScope.Object && count <= MaxGroupObjects;
+			var result = new List<PdfContentObject>(Math.Clamp(count, 0, textOnly ? MaxGroupText : 500_000));
+			var targets = new Dictionary<nint, SourceGlyphs>();
+			var indices = new List<(int Position, nint Handle)>();
+			for (int i = 0; i < count; i++)
 			{
-				nint num5 = PdfiumNative.FPDFText_GetTextObject(num2, num3);
-				if (num5 != IntPtr.Zero && PdfiumNative.FPDFText_IsGenerated(num2, num3) == 0 && PdfiumNative.FPDFText_GetCharOrigin(num2, num3, out var x, out var y) != 0)
+				nint obj = PdfiumNative.FPDFPage_GetObject(num, i);
+				if (obj == 0) continue;
+				var kind = Kind(PdfiumNative.FPDFPageObj_GetType(obj));
+				if (textOnly && !group && kind != PdfContentKind.Text) continue;
+				if (PdfiumNative.FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0 ||
+					!float.IsFinite(l + b + r + t) || r < l || t < b) continue;
+				var item = new PdfContentObject(i, kind, new PdfRect(l - left, top - t, r - l, t - b));
+				if (kind == PdfContentKind.Text)
 				{
-					if (!dictionary.TryGetValue(num5, out var value))
+					if (targets.Count >= MaxGroupObjects) item = item with { TextRestriction = PdfTextEditRestriction.ResourceLimit };
+					else
 					{
-						value = (dictionary[num5] = new List<(uint, double, double)>());
+						targets.Add(obj, new SourceGlyphs());
+						indices.Add((result.Count, obj));
 					}
-					value.Add((PdfiumNative.FPDFText_GetUnicode(num2, num3), x, y));
 				}
+				result.Add(item);
 			}
-			List<(PdfContentObject, TextLineStyle)> list2 = new List<(PdfContentObject, TextLineStyle)>();
-			foreach (PdfContentObject item2 in readOnlyList)
+			if (indices.Count == 0)
 			{
-				nint num6 = PdfiumNative.FPDFPage_GetObject(num, item2.Index);
-				if (!((item2.Kind == PdfContentKind.Text && PdfiumNative.FPDFTextObj_GetTextRenderMode(num6) == 0 && PdfiumNative.FPDFPageObj_CountMarks(num6) == 0 && PdfiumNative.FPDFPageObj_HasTransparency(num6) == 0) & TryTextRectangleClip(num, num6, item2.Bounds, out var rectangle)))
-				{
-					result.Add(item2);
-					continue;
-				}
-				string encodedText = (dictionary.TryGetValue(num6, out var value2) ? string.Concat(value2.Select(((uint Code, double X, double Y) tuple) => (!Rune.IsValid((int)tuple.Code)) ? "\0" : char.ConvertFromUtf32((int)tuple.Code))) : null);
-				PdfContentObject pdfContentObject = DescribeLinePart(num, num2, num6, item2, encodedText) with
-				{
-					TextClipBounds = rectangle
-				};
-				if (string.IsNullOrEmpty(pdfContentObject.Text) || pdfContentObject.Text.Any(char.IsControl))
-				{
-					result.Add(item2);
-					continue;
-				}
-				if (!flag)
-				{
-					result.Add(pdfContentObject);
-					continue;
-				}
-				PdfiumNative.FPDFPageObj_GetMatrix(num6, out var matrix);
-				PdfiumNative.FPDFPageObj_GetFillColor(num6, out var r, out var g, out var b, out var a);
-				double num7 = Math.Sqrt(matrix.c * matrix.c + matrix.d * matrix.d);
-				if (!double.IsFinite(num7) || num7 < 1E-09 || !double.IsFinite(pdfContentObject.EffectiveFontSize))
-				{
-					result.Add(item2);
-					continue;
-				}
-				if (dictionary.TryGetValue(num6, out var value3) && !DefaultAdvances(num6, pdfContentObject, matrix, value3))
-				{
-					result.Add(pdfContentObject);
-					continue;
-				}
-				TextLineStyle item = new TextLineStyle(paragraphs ? 0 : PdfiumNative.FPDFTextObj_GetFont(num6), (float)(Math.Round(pdfContentObject.EffectiveFontSize * 4.0) / 4.0), (float)Math.Round((double)matrix.a / num7, 2), (float)Math.Round((double)matrix.b / num7, 2), (float)Math.Round((double)matrix.c / num7, 2), (float)Math.Round((double)matrix.d / num7, 2), r, g, b, a, rectangle);
-				list2.Add((pdfContentObject, item));
+				if (textOnly) result.Clear();
+				return result;
 			}
+			num2 = PdfiumNative.FPDFText_LoadPage(num);
+			var error = ReadGlyphs(num2, targets);
+			foreach (var (position, handle) in indices)
+			{
+				var item = InspectText(num, num2, handle, result[position], targets[handle], error);
+				result[position] = count > MaxGroupObjects
+					? item with { PreserveStream = true, InPlaceOnly = item.CanEditText } : item;
+			}
+
+			// Keep all graphic identities in native order. Skip the extra paint arrays,
+			// sorting, path walks and pairwise grouping on dense or ambiguous pages.
+			if (!group || indices.Count > MaxGroupText || error != PdfTextEditRestriction.None ||
+				!TryTextRules(num, result, out var rules) ||
+				(long)(rules.Count + result.Count) * indices.Count > 4_000_000)
+			{
+				if (!includeEmpty) result.RemoveAll(o => o.TextRestriction == PdfTextEditRestriction.Empty ||
+					textOnly && o.Kind != PdfContentKind.Text);
+				return result;
+			}
+
+			var paint = result.Where(o => o.Kind != PdfContentKind.Text).ToArray();
+			var list2 = new List<(PdfContentObject, TextLineStyle)>(indices.Count);
+			foreach (var (position, handle) in indices)
+			{
+				var part = result[position];
+				if (!part.CanEditText || part.InPlaceOnly || part.TextPlacement?.Tracking != null ||
+					PdfiumNative.FPDFPageObj_GetMatrix(handle, out var matrix) == 0 ||
+					PdfiumNative.FPDFPageObj_GetFillColor(handle, out var r, out var g, out var b, out var a) == 0) continue;
+				double height = double.Hypot(matrix.c, matrix.d);
+				var style = new TextLineStyle(paragraphs ? 0 : PdfiumNative.FPDFTextObj_GetFont(handle),
+					(float)Math.Round(part.EffectiveFontSize, 2), (float)Math.Round(matrix.a / height, 3),
+					(float)Math.Round(matrix.b / height, 3), (float)Math.Round(matrix.c / height, 3),
+					(float)Math.Round(matrix.d / height, 3), r, g, b, a, part.TextClipBounds);
+				list2.Add((part, style));
+				result[position] = null!;
+			}
+			result.RemoveAll(o => o == null || o.TextRestriction == PdfTextEditRestriction.Empty ||
+				textOnly && o.Kind != PdfContentKind.Text);
 			List<PdfContentObject> parts = new List<PdfContentObject>();
 			foreach (IGrouping<TextLineStyle, (PdfContentObject, TextLineStyle)> item3 in list2.GroupBy(((PdfContentObject Part, TextLineStyle Style) p) => p.Style))
 			{
@@ -1835,13 +1790,13 @@ public static class PdfContentEditing
 							current4 = enumerator4.Current;
 							if (parts.Count > 0)
 							{
-								if (parts.Count < 256)
+								if (parts.Count < MaxSourceParts)
 								{
 									List<PdfContentObject> list3 = parts;
 									if (ConsecutiveText(list3[list3.Count - 1], current4))
 									{
 										List<PdfContentObject> list4 = parts;
-										if (!TextRuleBetween(list4[list4.Count - 1], current4, rules, rows: false) && !InterleavedTextPaint(parts, current4, paint) && parts.Sum((PdfContentObject p) => p.Text.Length) + current4.Text.Length <= 5000)
+										if (!TextRuleBetween(list4[list4.Count - 1], current4, rules, rows: false) && !InterleavedTextPaint(parts, current4, paint) && parts.Sum(p => p.Text.Length + 1) + current4.Text.Length <= MaxTextLength)
 										{
 											continue;
 										}
@@ -1910,13 +1865,17 @@ public static class PdfContentEditing
 		}
 		finally
 		{
-			PdfiumNative.FPDFText_ClosePage(num2);
+			if (num2 != 0) PdfiumNative.FPDFText_ClosePage(num2);
 			PdfiumNative.FPDF_ClosePage(num);
 		}
 	}
 
-	private static bool DefaultAdvances(nint obj, PdfContentObject part, PdfiumNative.FS_MATRIX matrix, IReadOnlyList<(uint Code, double X, double Y)> glyphs)
+	private static bool TryReadTracking(nint obj, PdfContentObject part, PdfiumNative.FS_MATRIX matrix,
+		IReadOnlyList<(uint Code, double X, double Y)> glyphs, out double[]? tracking)
 	{
+		tracking = null;
+		if (glyphs.Count < 2) return true;
+		double axis = double.Hypot(matrix.a, matrix.b);
 		nint font = PdfiumNative.FPDFTextObj_GetFont(obj);
 		Dictionary<uint, float> dictionary = new Dictionary<uint, float>();
 		for (int i = 1; i < glyphs.Count; i++)
@@ -1933,11 +1892,16 @@ public static class PdfContentEditing
 			}
 			double num = tuple2.Item2 - tuple.Item2 - (double)(matrix.a * value);
 			double num2 = tuple2.Item3 - tuple.Item3 - (double)(matrix.b * value);
-			if (!double.IsFinite(num + num2) || Math.Sqrt(num * num + num2 * num2) > Math.Max(0.35, part.EffectiveFontSize * 0.05))
-			{
-				return false;
-			}
+			double extra = (num * matrix.a + num2 * matrix.b) / axis;
+			double across = (num2 * matrix.a - num * matrix.b) / axis;
+			if (!double.IsFinite(extra + across) || Math.Abs(across) > Math.Max(.1, part.EffectiveFontSize * .03) ||
+				extra + axis * value < -.01) return false;
+			if (Math.Abs(extra) > Math.Max(.015, part.EffectiveFontSize * .001))
+				(tracking ??= new double[glyphs.Count])[i - 1] = extra;
 		}
+		if (tracking != null &&
+			tracking.Take(tracking.Length - 1).Max() - tracking.Take(tracking.Length - 1).Min() < .02)
+			tracking[^1] = tracking[0];
 		return true;
 	}
 
@@ -2017,7 +1981,8 @@ public static class PdfContentEditing
 		double num5 = num2 - ((textPlacement.AdvanceWidth > 0.0) ? textPlacement.AdvanceWidth : textPlacement.InkWidth) * num;
 		if (num2 > 0.0 && num3 < Math.Max(0.3, effectiveFontSize * 0.1) && num4 >= (0.0 - effectiveFontSize) * 0.18)
 		{
-			return num5 <= effectiveFontSize * 0.8;
+			double maxGap = left.Text.Length == 1 || right.Text.Length == 1 ? .6 : .45;
+			return num5 <= effectiveFontSize * maxGap;
 		}
 		return false;
 	}

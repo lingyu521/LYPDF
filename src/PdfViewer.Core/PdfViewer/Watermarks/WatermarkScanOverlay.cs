@@ -204,6 +204,95 @@ public sealed partial class WatermarkReview
 		return new(new(item,0,label.End,-1,copies.Count==1?[copies[0]]:[],false,overlay.OpenState),"");
 	}
 
+	// Require an isolated trailing text run after the entire scan. No resource
+	// deletion, text rewriting, page-wide URL search or link inference.
+	private Candidate? MarginLabel(int page,string text,Dict resources,ScanTextReader scans)
+	{
+		if(text.Length>32768 || !text.Contains("Tj",StringComparison.Ordinal) ||
+			!text.Contains("Do",StringComparison.Ordinal))return null;
+		var op=new Operators(text);
+		bool At(string name,int count=0)
+		{
+			if(op.Op!=name || op.Count!=count)return false;
+			for(int i=0;i<count;i++)
+			{
+				var arg=op.Arg(i);
+				if(i==0 && name is "Do" or "Tf") { if(!arg.StartsWith('/') || arg.Length<2)return false; }
+				else if(name=="Tj") { if(!arg.StartsWith('(') && (!arg.StartsWith('<') || arg.StartsWith("<<",StringComparison.Ordinal)))return false; }
+				else if(!float.TryParse(arg,NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,
+					CultureInfo.InvariantCulture,out float n) || !float.IsFinite(n))return false;
+			}
+			return true;
+		}
+		bool Next(string name,int count=0)=>op.Next() && At(name,count);
+		if(!Next("q"))return null;
+		int depth=1;
+		bool image=false;
+		while(depth!=0)
+		{
+			if(!op.Next())return null;
+			if(At("Q")){depth--;continue;}
+			if(image)return null;
+			if(At("q") && depth<8){depth++;continue;}
+			if(At("cm",6) && op.N(0)!=0 && op.N(1)==0 && op.N(2)==0 && op.N(3)!=0)continue;
+			if(At("m",2) || At("re",4))
+			{
+				if(At("m",2))
+				{
+					float x=op.N(0),y=op.N(1);
+					if(!Next("l",2) || op.N(1)!=y || op.N(0)==x)return null;
+					float right=op.N(0);
+					if(!Next("l",2) || op.N(0)!=right || op.N(1)==y)return null;
+					float top=op.N(1);
+					if(!Next("l",2) || op.N(0)!=x || op.N(1)!=top || !Next("h"))return null;
+				}
+				else if(op.N(2)==0 || op.N(3)==0)return null;
+				if(!op.Next() || !(At("W") || At("W*")) || !Next("n"))return null;
+				continue;
+			}
+			if(!At("Do",1))return null;
+			var pic=Child(Child(resources,"XObject"),Name(op.Arg(0)));
+			if(Value(pic,"Subtype")!="/Image" || pic.Keys.Any(k=>k is "Mask" or "SMask" or "OC" or
+				"SMaskInData" or "Alternates" or "ImageMask") || Value(pic,"Filter")=="/JPXDecode")return null;
+			image=true;
+		}
+		if(!image || !Next("q"))return null;
+		int start=op.Start;
+		if(!op.Next())return null;
+		PdfiumNative.FS_RECTF? clip=null;
+		if(At("re",4))
+		{
+			clip=new PdfiumNative.FS_RECTF { left=op.N(0),bottom=op.N(1),right=op.N(0)+op.N(2),top=op.N(1)+op.N(3) };
+			if(!Next("W") || !Next("n") || !op.Next())return null;
+		}
+		if(At("cm",6))
+		{
+			if(op.N(0)!=1 || op.N(1)!=0 || op.N(2)!=0 || op.N(3)!=1 || op.N(4)!=0 || op.N(5)!=0 || !op.Next())return null;
+		}
+		if(At("BT") && (!Next("Tf",2) || op.N(1)<=0 || !Child(resources,"Font").ContainsKey(Name(op.Arg(0))) || !Next("TL",1) || !Next("ET") || !op.Next()))return null;
+		if(!At("rg",3) || op.N(0) is <0 or >1 || op.N(1) is <0 or >1 || op.N(2) is <0 or >1 || !Next("BT") || !Next("Tm",6) || op.N(0)!=1 || op.N(1)!=0 ||
+			op.N(2)!=0 || op.N(3)!=1 || !Next("Tf",2) || op.N(1) is <=0 or >36)return null;
+		var font=Child(Child(resources,"Font"),Name(op.Arg(0)));
+		if(Value(font,"Subtype") is not ("/TrueType" or "/Type1" or "/Type0") ||
+			!op.Next() || At("TL",1) && !op.Next() || !At("Tj",1) || op.Arg(0).Length>2048 ||
+			!op.Next() || At("T*") && !op.Next() || !At("ET") || !Next("Q"))return null;
+		int end=op.End;
+		if(op.Next() || !scans.ReadMargin(page,out var label,out var rect,out var scan))return null;
+		if(clip is { } cut && (!float.IsFinite(cut.right) || !float.IsFinite(cut.top) || rect.left<cut.left || rect.right>cut.right || rect.bottom<cut.bottom || rect.top>cut.top))return null;
+		var paper=geometry[page].Box;
+		if(rect.left<paper.Left || rect.right>paper.Right || rect.top>paper.Top || rect.bottom<paper.Bottom)return null;
+		var bounds=Box(page,Matrix3x2.Identity,rect.left,rect.bottom,rect.right,rect.top);
+		if(Box(page,Matrix3x2.Identity,scan.left,scan.bottom,scan.right,scan.top).Area<.95 ||
+			!bounds.Valid || bounds.Area>.05 || Math.Min(bounds.Width,bounds.Height)>.06 ||
+			Math.Min(Math.Min(bounds.Right,1-bounds.X),Math.Min(bounds.Bottom,1-bounds.Y))>.10)return null;
+		var key=HashBytes(Encoding.UTF8.GetBytes(FormattableString.Invariant(
+			$"margin:{geometry[page].Rotation}:{bounds.X:F4}:{bounds.Y:F4}:{bounds.Width:F4}:{bounds.Height:F4}:{label}:{Digest(text[start..end])}")));
+		var rule=new MarkRule(MarkKind.MarginText,key,"",bounds,bounds.Width/bounds.Height,1,geometry[page].Rotation,1,false,0,false);
+		var item=new MarkItem($"{page}:c:{start}:{end}",page,bounds,MarkKind.MarginText,MarkEvidence.MarginText,
+			MarkConfidence.Possible,true,rule,null,label);
+		return new(new(item,start,end,-1,[],false),"");
+	}
+
 	internal static bool MayCoverUrl(nint page)
 	{
 		if(page==0 || PdfiumNative.FPDFPage_CountObjects(page) is not (2 or 3))return false;
@@ -218,10 +307,93 @@ public sealed partial class WatermarkReview
 
 	// Lazy, per-scan document owned under the existing PDFium gate. The actual
 	// decoded glyphs must match the operand, and the opaque image must paint next.
-	private sealed class ScanTextReader(byte[] pdf) : IDisposable
+	internal sealed class ScanTextReader(byte[] pdf) : IDisposable
 	{
 		private PdfDocument? doc;
+		internal PdfDocument Document => doc ??= new PdfDocument(pdf);
 		public void Dispose()=>doc?.Dispose();
+		public bool ReadMargin(int index,out string label,out PdfiumNative.FS_RECTF box,out PdfiumNative.FS_RECTF scan)
+		{
+			label="";box=scan=default;
+			doc??=new PdfDocument(pdf);
+			nint page=doc.OpenPage(index);
+			if(page==0)return false;
+			try
+			{
+				if(PdfiumNative.FPDFPage_CountObjects(page)!=2)return false;
+				var image=PdfiumNative.FPDFPage_GetObject(page,0);
+				var obj=PdfiumNative.FPDFPage_GetObject(page,1);
+				if(image==0 || obj==0 || PdfiumNative.FPDFPageObj_GetType(image)!=PdfiumNative.FPDF_PAGEOBJ_IMAGE ||
+					PdfiumNative.FPDFPageObj_GetType(obj)!=PdfiumNative.FPDF_PAGEOBJ_TEXT ||
+					PdfiumNative.FPDFTextObj_GetTextRenderMode(obj)!=0 ||
+					PdfiumNative.FPDFPageObj_GetFillColor(obj,out var r,out var g,out var b,out var a)==0 || a!=255 ||
+					Math.Max(r,Math.Max(g,b))-Math.Min(r,Math.Min(g,b))<80 ||
+					PdfiumNative.FPDFPageObj_GetBounds(image,out var l,out var bot,out var right,out var top)==0 ||
+					PdfiumNative.FPDFPageObj_GetBounds(obj,out var x,out var y,out var x2,out var y2)==0 ||
+					x<l || y<bot || x2>right || y2>top || x>=x2 || y>=y2)return false;
+				var text=PdfiumNative.FPDFText_LoadPage(page);
+				if(text==0)return false;
+				try
+				{
+					ulong size=PdfiumNative.FPDFTextObj_GetText(obj,text,Array.Empty<ushort>(),0);
+					if(size is <6 or >258 || size%2!=0)return false;
+					var chars=new ushort[size/2];
+					if(PdfiumNative.FPDFTextObj_GetText(obj,text,chars,size)!=size || chars[^1]!=0)return false;
+					label=new string(chars[..^1].Select(v=>(char)v).ToArray());
+					if(label.Any(c=>char.IsControl(c) || c=='\uFFFD' ||
+						char.GetUnicodeCategory(c)==UnicodeCategory.Format) || !IsMarginLabel(label))return false;
+					box=new(){left=x,bottom=y,right=x2,top=y2};
+					scan=new(){left=l,bottom=bot,right=right,top=top};
+					return true;
+				}
+				finally {PdfiumNative.FPDFText_ClosePage(text);}
+			}
+			finally {PdfiumNative.FPDF_ClosePage(page);}
+		}
+
+		internal static bool IsMarginLabel(string text)
+		{
+			if (text.Length>128 || ProtectedName(text) || text.Contains('@') ||
+				new[]{"图号","图名","项目名称","设计单位","工程名称","页码","编号","编制","版权","copyright","title","drawing","sheet ","page "}
+					.Any(s=>text.Contains(s,StringComparison.OrdinalIgnoreCase)))return false;
+			return text.Trim().ToUpperInvariant() is "样本" or "仅供内部使用" or "SAMPLE" or "DRAFT" or "INTERNAL USE ONLY" || SingleDomain(text)!=null;
+		}
+
+		internal static string? SingleDomain(string text)
+		{
+			// A file extension in the path is not another host. Keep rejecting credentials
+			// and any second URL in the suffix, even when a query embeds one.
+			if(text.Contains('@') || text.Contains('\\'))return null;
+			var link=text.Trim();
+			if(!link.Any(char.IsWhiteSpace))
+			{
+				int scheme=link.IndexOf("://",StringComparison.Ordinal);
+				if(scheme>=0 && !(link.StartsWith("https://",StringComparison.OrdinalIgnoreCase) ||
+					link.StartsWith("http://",StringComparison.OrdinalIgnoreCase)))return null;
+				int start=scheme<0?0:scheme+3;
+				int path=link.IndexOfAny(['/','?','#'],start);
+				if(path>start && link.AsSpan(start,path-start).Contains('.'))
+				{
+					if(link[path..].Contains("//",StringComparison.Ordinal))return null;
+					text=link[start..path];
+				}
+			}
+			var parts=new string(text.Select(c=>char.IsAsciiLetterOrDigit(c) || c is '.' or '-' ? c : ' ').ToArray());
+			string? domain=null;
+			foreach(var run in parts.Split(' ',StringSplitOptions.RemoveEmptyEntries))
+			{
+				var names=run.Trim('.').Split('.');
+				if(names.Length<2)continue;
+				var suffix=names[^1].ToLowerInvariant();
+				if(suffix is not ("com" or "net" or "org" or "info" or "edu" or "gov" or "biz" or "online" or "site" or "xyz" or "design")
+					&& !(suffix.Length==2 && suffix.All(char.IsAsciiLetter)))return null;
+				if(run.StartsWith('.') || !names.All(n=>n.Length is >0 and <=63 && n[0]!='-' && n[^1]!='-') || !names[^2].Any(char.IsAsciiLetter))return null;
+				if(domain!=null)return null;
+				domain=run.TrimEnd('.');
+			}
+			return domain;
+		}
+
 		public bool TryRead(int index,string address,out PdfiumNative.FS_RECTF box)
 		{
 			box=default;

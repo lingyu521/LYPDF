@@ -1,0 +1,299 @@
+diff --git a/core/fpdfapi/page/cpdf_docpagedata.cpp b/core/fpdfapi/page/cpdf_docpagedata.cpp
+--- a/core/fpdfapi/page/cpdf_docpagedata.cpp
++++ b/core/fpdfapi/page/cpdf_docpagedata.cpp
+@@ -220,6 +220,19 @@
+     return pdfium::WrapRetain(it->second.Get());
+   }
+ 
++  // Bound inactive embedded faces. Live pages, text objects and public font
++  // handles retain their own references. A font destructor also releases its
++  // filtered font stream through MaybePurgeFontFileStreamAcc().
++  if (font_map_.size() >= next_font_sweep_) {
++    std::erase_if(font_map_, [](const auto& entry) {
++      const auto& cached = entry.second;
++      return cached && cached->HasOneRef() && !cached->IsType3Font() &&
++             cached->IsEmbedded();
++    });
++    // Amortize scans even if most entries are still held or not eligible.
++    const size_t kept = font_map_.size();
++    next_font_sweep_ = std::max<size_t>(48, kept + kept / 4);
++  }
+   RetainPtr<CPDF_Font> font = CPDF_Font::Create(GetDocument(), font_dict, this);
+   if (!font) {
+     return nullptr;
+diff --git a/core/fpdfapi/page/cpdf_docpagedata.h b/core/fpdfapi/page/cpdf_docpagedata.h
+--- a/core/fpdfapi/page/cpdf_docpagedata.h
++++ b/core/fpdfapi/page/cpdf_docpagedata.h
+@@ -118,6 +118,7 @@
+       std::function<void(wchar_t, wchar_t, CPDF_Array*)> Insert);
+ 
+   bool force_clear_ = false;
++  size_t next_font_sweep_ = 48;
+ 
+   // Specific destruction order may be required between maps.
+   std::map<HashIccProfileKey, RetainPtr<const CPDF_Stream>>
+diff --git a/core/fpdfapi/render/cpdf_progressiverenderer.cpp b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+--- a/core/fpdfapi/render/cpdf_progressiverenderer.cpp
++++ b/core/fpdfapi/render/cpdf_progressiverenderer.cpp
+@@ -147,7 +147,8 @@
+           }
+ #endif
+         }
+-        if (options_->GetOptions().bBreakForMasks && pCurObj->IsImage() &&
++        const bool path = pCurObj->IsPath();
++        if (!path && options_->GetOptions().bBreakForMasks && pCurObj->IsImage() &&
+             pCurObj->AsImage()->GetImage()->IsMask()) {
+ #if BUILDFLAG(IS_WIN)
+           if (device_->GetDeviceType() == DeviceType::kPrinter) {
+@@ -164,13 +165,13 @@
+                 &path_visibility)) {
+           return;
+         }
+-        if (pCurObj->IsImage() && render_status_->GetRenderOptions()
++        if (!path && pCurObj->IsImage() && render_status_->GetRenderOptions()
+                                       .GetOptions()
+                                       .bLimitedImageCache) {
+           context_->GetPageCache()->CacheOptimization(
+               render_status_->GetRenderOptions().GetCacheSizeLimit());
+         }
+-        if (pCurObj->IsForm() || pCurObj->IsShading()) {
++        if (!path && (pCurObj->IsForm() || pCurObj->IsShading())) {
+           nObjsToGo = 0;
+         } else {
+           --nObjsToGo;
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.cpp b/core/fpdfapi/render/cpdf_renderstatus.cpp
+--- a/core/fpdfapi/render/cpdf_renderstatus.cpp
++++ b/core/fpdfapi/render/cpdf_renderstatus.cpp
+@@ -279,7 +279,9 @@
+   // marked-content sequence share the actual immutable item, not just the
+   // name. Nested marks and non-path objects always use the normal check.
+   const auto* marks = pObj->GetContentMarks();
+-  if (run && pObj->IsPath() && marks->CountItems() == 1) {
++  auto* line = pObj->AsPath();
++  const size_t mark_count = marks->CountItems();
++  if (run && line && mark_count == 1) {
+     const auto* mark = marks->GetItem(0);
+     if (!mark || mark != run->mark) {
+       run->mark = mark;
+@@ -292,7 +294,7 @@
+     if (run) {
+       run->mark = nullptr;
+     }
+-    if (!options_.CheckPageObjectVisible(pObj)) {
++    if (mark_count && !options_.CheckPageObjectVisible(pObj)) {
+       return false;
+     }
+   }
+@@ -301,8 +303,7 @@
+   // Continue the current unmasked stroke run only with a matching clip.
+   // Optional-content visibility was checked above. Keep the original
+   // general path for patterns, type 3 glyphs, transfer functions and groups.
+-  if (auto* line = pObj->AsPath();
+-      line && line->stroke() &&
++  if (line && line->stroke() &&
+       line->filltype() == CFX_FillRenderOptions::FillType::kNoFill &&
+       !type3_char_ && !IsPrint() && line->clip_path() == last_clip_path_ &&
+       (!last_clip_path_.HasRef() || !last_clip_path_.GetTextCount()) &&
+diff --git a/core/fxge/cfx_renderdevice.cpp b/core/fxge/cfx_renderdevice.cpp
+--- a/core/fxge/cfx_renderdevice.cpp
++++ b/core/fxge/cfx_renderdevice.cpp
+@@ -773,33 +773,26 @@
+   if (fill && stroke_alpha == 0 && !fill_options.stroke &&
+       !fill_options.text_mode) {
+     bool adjust = !!device_driver_->GetDriverType();
+-    std::vector<CFX_Path::Point> sub_path;
++    // Each contour is already contiguous and stays alive for DrawPath().
++    // Keep the original curve grouping and never copy the points to a vector.
++    size_t start = 0;
+     for (size_t i = 0; i < points.size(); i++) {
+       CFX_Path::Point::Type point_type = points[i].type_;
+       if (point_type == CFX_Path::Point::Type::kMove) {
+-        // Process the existing sub path.
+-        DrawZeroAreaPath(sub_path, pObject2Device, adjust,
+-                         fill_options.aliased_path, fill_color, fill_alpha);
+-        sub_path.clear();
+-
+-        // Start forming the next sub path.
+-        sub_path.push_back(points[i]);
+-        continue;
+-      }
+-
+-      if (point_type == CFX_Path::Point::Type::kBezier) {
+-        sub_path.push_back(points[i]);
+-        sub_path.push_back(points[i + 1]);
+-        sub_path.push_back(points[i + 2]);
++        if (i > start) {
++          DrawZeroAreaPath(points.subspan(start, i - start), pObject2Device,
++                           adjust, fill_options.aliased_path, fill_color,
++                           fill_alpha);
++        }
++        start = i;
++      } else if (point_type == CFX_Path::Point::Type::kBezier) {
++        if (points.size() - i < 3) {
++          return false;
++        }
+         i += 2;
+-        continue;
+-      }
+-
+-      DCHECK_EQ(point_type, CFX_Path::Point::Type::kLine);
+-      sub_path.push_back(points[i]);
+-    }
+-    // Process the last sub paths.
+-    DrawZeroAreaPath(sub_path, pObject2Device, adjust,
++      }
++    }
++    DrawZeroAreaPath(points.subspan(start), pObject2Device, adjust,
+                      fill_options.aliased_path, fill_color, fill_alpha);
+   }
+ 
+@@ -942,7 +935,7 @@
+ }
+ 
+ void CFX_RenderDevice::DrawZeroAreaPath(
+-    const std::vector<CFX_Path::Point>& path,
++    pdfium::span<const CFX_Path::Point> path,
+     const CFX_Matrix* matrix,
+     bool adjust,
+     bool aliased_path,
+diff --git a/core/fxge/cfx_renderdevice.h b/core/fxge/cfx_renderdevice.h
+--- a/core/fxge/cfx_renderdevice.h
++++ b/core/fxge/cfx_renderdevice.h
+@@ -295,7 +295,7 @@
+                         const CFX_PointF& ptLineTo,
+                         uint32_t color,
+                         const CFX_FillRenderOptions& fill_options);
+-  void DrawZeroAreaPath(const std::vector<CFX_Path::Point>& path,
++  void DrawZeroAreaPath(pdfium::span<const CFX_Path::Point> path,
+                         const CFX_Matrix* matrix,
+                         bool adjust,
+                         bool aliased_path,
+diff --git a/third_party/skia/src/core/SkResourceCache.cpp b/third_party/skia/src/core/SkResourceCache.cpp
+--- a/third_party/skia/src/core/SkResourceCache.cpp
++++ b/third_party/skia/src/core/SkResourceCache.cpp
+@@ -27,6 +27,7 @@
+ #endif
+ 
+ #include <algorithm>
++#include <array>
+ 
+ using namespace skia_private;
+ 
+@@ -82,7 +83,21 @@
+ }  // namespace
+ 
+ class SkResourceCache::Hash :
+-    public THashTable<SkResourceCache::Rec*, SkResourceCache::Key, HashTraits> {};
++    public THashTable<SkResourceCache::Rec*, SkResourceCache::Key, HashTraits> {
++public:
++    // Non-owning hints only. A collision or a lost hint uses the original
++    // ordered walk. No record is kept alive and the LRU budget is unchanged.
++    struct Slot {
++        Rec* recent = nullptr;
++        int count = 0;
++    };
++    Slot& slot(uint64_t id) {
++        const uint32_t mixed = (uint32_t)(id ^ (id >> 32)) * 0x9e3779b9u;
++        return slots[mixed >> 22];
++    }
++private:
++    std::array<Slot, 1024> slots{};
++};
+ 
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+@@ -172,6 +187,11 @@
+ 
+     this->addToHead(rec);
+     fHash->set(rec);
++    if (const uint64_t id = rec->getKey().getSharedID()) {
++        auto& slot = fHash->slot(id);
++        ++slot.count;
++        slot.recent = rec;
++    }
+     rec->postAddInstall(payload);
+ 
+     if (gDumpCacheTransactions) {
+@@ -192,6 +212,14 @@
+     SkASSERT(used <= fTotalBytesUsed);
+ 
+     this->release(rec);
++    if (const uint64_t id = rec->getKey().getSharedID()) {
++        auto& slot = fHash->slot(id);
++        SkASSERT(slot.count > 0);
++        --slot.count;
++        if (slot.recent == rec) {
++            slot.recent = nullptr;
++        }
++    }
+     fHash->remove(rec->getKey());
+ 
+     fTotalBytesUsed -= used;
+@@ -247,6 +275,20 @@
+     if (0 == sharedID) {
+         return;
+     }
++
++#ifndef SK_TRACK_PURGE_SHAREDID_HITRATE
++    const auto& slot = fHash->slot(sharedID);
++    if (!slot.count) {
++        return;
++    }
++    if (slot.count == 1 && slot.recent) {
++        Rec* rec = slot.recent;
++        if (rec->getKey().getSharedID() == sharedID && rec->canBePurged()) {
++            this->remove(rec);
++        }
++        return;
++    }
++#endif
+ 
+ #ifdef SK_TRACK_PURGE_SHAREDID_HITRATE
+     gPurgeCallCounter += 1;
+diff --git a/third_party/skia/src/core/SkScan_Antihair.cpp b/third_party/skia/src/core/SkScan_Antihair.cpp
+--- a/third_party/skia/src/core/SkScan_Antihair.cpp
++++ b/third_party/skia/src/core/SkScan_Antihair.cpp
+@@ -562,6 +562,18 @@
+     for (size_t i = 0; i < src.size() - 1; ++i) {
+         SkPoint pts[2];
+ 
++        // Interior segments need neither scalar clip. Use the same fixed
++        // conversion and the same ordered per-segment antialiaser below.
++        if (!clip && src[i].fX > -max && src[i].fX < max &&
++            src[i].fY > -max && src[i].fY < max &&
++            src[i+1].fX > -max && src[i+1].fX < max &&
++            src[i+1].fY > -max && src[i+1].fY < max) {
++            do_anti_hairline(SkScalarToFDot6(src[i].fX), SkScalarToFDot6(src[i].fY),
++                             SkScalarToFDot6(src[i+1].fX), SkScalarToFDot6(src[i+1].fY),
++                             nullptr, blitter);
++            continue;
++        }
++
+         // We have to pre-clip the line to fit in a SkFixed, so we just chop
+         // the line. TODO find a way to actually draw beyond that range.
+         if (!SkLineClipper::IntersectLine(&src[i], fixedBounds, pts)) {
+diff --git a/third_party/skia/src/core/SkScan_Hairline.cpp b/third_party/skia/src/core/SkScan_Hairline.cpp
+--- a/third_party/skia/src/core/SkScan_Hairline.cpp
++++ b/third_party/skia/src/core/SkScan_Hairline.cpp
+@@ -800,7 +800,20 @@
+         verbs[1] == SkPathVerb::kLine &&
+         clip.quickContains(raw.bounds().roundOut().makeOutset(2, 2))) {
+         SkPoint p[] = {raw.points()[0], raw.points()[1]};
+-        extend_pts<SkPaint::kRound_Cap>(SkPathVerb::kMove, std::nullopt, p);
++        // For axis-aligned open lines the unit tangent is exact. Leave
++        // coincident points, diagonals and exceptional values to extend_pts.
++        const SkScalar offset = SK_ScalarPI / 8;
++        if (p[0].fX == p[1].fX && p[0].fY != p[1].fY && SkIsFinite(p[0].fY - p[1].fY)) {
++            const SkScalar d = p[0].fY < p[1].fY ? offset : -offset;
++            p[0].fY -= d;
++            p[1].fY += d;
++        } else if (p[0].fY == p[1].fY && p[0].fX != p[1].fX && SkIsFinite(p[0].fX - p[1].fX)) {
++            const SkScalar d = p[0].fX < p[1].fX ? offset : -offset;
++            p[0].fX -= d;
++            p[1].fX += d;
++        } else {
++            extend_pts<SkPaint::kRound_Cap>(SkPathVerb::kMove, std::nullopt, p);
++        }
+         AntiHairLineRgn(p, nullptr, blitter);
+         return;
+     }

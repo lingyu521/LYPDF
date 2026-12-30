@@ -3,8 +3,27 @@ using System.Collections.Generic;
 
 namespace PdfViewer;
 
+public enum PdfContentTextScope { Object, Line, Paragraph }
+public enum PdfTextEditRestriction { None, UnicodeMapping, UnsupportedLayout, ResourceLimit, Empty, UnsafeRewrite }
+public enum PdfTextWidthMode { Auto, Extend, Fixed }
+
+[Flags]
+public enum PdfTextLayoutWarning { None = 0, OutsidePage = 1, ExceedsWidth = 2, NearbyContent = 4 }
+
 public sealed record PdfContentObject(int Index, PdfContentKind Kind, PdfRect Bounds, string Text = "", double FontSize = 0.0)
 {
+	public PdfTextEditRestriction TextRestriction { get; init; }
+
+	public bool CanEditText => Kind == PdfContentKind.Text && TextRestriction == PdfTextEditRestriction.None;
+
+	public bool InPlaceOnly { get; init; }
+
+	public bool PreserveStream { get; init; }
+
+	public PdfTextWidthMode WidthMode { get; init; }
+
+	public bool FallbackOnly { get; init; }
+
 	public IReadOnlyList<PdfContentObject> TextParts { get; init; } = Array.Empty<PdfContentObject>();
 
 	public IReadOnlyList<PdfContentObject> TextLines { get; init; } = Array.Empty<PdfContentObject>();

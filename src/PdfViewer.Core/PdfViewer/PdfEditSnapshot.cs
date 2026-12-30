@@ -53,6 +53,24 @@ public sealed partial class PdfDocument
 		return bytes;
 	}
 
+	// A view owns its mapping independently of the document and the temporary snapshot.
+	public Stream OpenOriginalRecoveryStream()
+	{
+		using var input = LeaseInput();
+		return input.Mapped ? input.OpenSnapshotStream() : input.Bytes.Open(0, input.Bytes.Length);
+	}
+
+	public Stream OpenVerifiedRecoveryStream(int expectedPages)
+	{
+		if (!UsesMappedInput)
+			return new MemoryStream(SerializeRecoverySnapshot(expectedPages), writable: false);
+		using var frame = SavePageSnapshot("Unable to serialize recovery PDF.");
+		using var verified = frame.Open("");
+		if (!verified.AllowsEditRecovery || verified.PageCount != expectedPages)
+			throw new InvalidDataException("Recovery document mismatch.");
+		return verified.UsesMappedInput ? verified.OpenMappedHistoryStream() : verified.OpenOriginalRecoveryStream();
+	}
+
 	public Stream OpenMappedHistoryStream()
 	{
 		if (!CanShareHistoryInput || !UsesMappedInput) throw new InvalidOperationException();
@@ -76,7 +94,7 @@ public sealed partial class PdfDocument
 		Func<PdfBytes, byte[]?>? inspect, bool preparingMove = false)
 	{
 		ObjectDisposedException.ThrowIf(_disposed, this);
-		if (UsesMappedInput || OriginalByteLength >= PdfInput.MapThreshold)
+		if (OriginalByteLength >= PdfInput.MapThreshold || UsesMappedInput && PdfInput.CanSpillEdit(OriginalByteLength))
 			return new PdfEditSnapshot(PdfInput.Edited(stream =>
 			{
 				if (!PdfiumSave.SaveTo(_doc, stream).ok) throw new IOException(failure);

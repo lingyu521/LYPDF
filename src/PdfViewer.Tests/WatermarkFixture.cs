@@ -23,7 +23,8 @@ internal static class WatermarkFixture
     internal const string WhiteUrl="q BT /DeviceRGB cs 1 1 1 scn /F1 12 Tf 130 90 Td [("+SampleUrl+")] TJ ET Q ";
 
     internal static byte[] Make(string content,bool annotate=false,bool signed=false,bool alternate=false,
-        string? layerText=null,bool privateMark=true,bool locked=false,string? urlCopy=null,string imageProperties="")
+        string? layerText=null,bool privateMark=true,bool locked=false,string? urlCopy=null,string imageProperties="",
+        string ordinaryLinkBox="30 40 70 62")
     {
         string Stream(string data,string attributes="") =>
             $"<< {attributes} /Length {data.Length} >>\nstream\n{data}\nendstream";
@@ -50,7 +51,7 @@ internal static class WatermarkFixture
             Stream(content),form,bitmap,
             "<< /S/URI /URI(https://sample.invalid/art) >>",
             "<< /Type/Annot/Subtype/Link/Rect[30 40 70 62]/Border[0 0 0]/Private/Acme/A 8 0 R >>",
-            "<< /Type/Annot/Subtype/Link/Rect[30 40 70 62]/Border[0 0 0]/A 8 0 R >>",
+            $"<< /Type/Annot/Subtype/Link/Rect[{ordinaryLinkBox}]/Border[0 0 0]/A 8 0 R >>",
             "<< /Type/Annot/Subtype/Link/Rect[220 60 260 82]/Border[0 0 0]/Private/Acme/A 8 0 R >>",
             "<< /Type/Annot/Subtype/Watermark/Rect[90 120 130 142]/AP<</N 6 0 R>> >>",
             "<< /Type/Annot/Subtype/FreeText/Rect[175 140 215 162]/Contents(review)/AP<</N 6 0 R>> >>",

@@ -8,12 +8,30 @@ namespace PdfViewer.Annotations;
 
 public static class AnnotationPagePlacement
 {
-	public static PdfPoint Map(PdfPoint point, AnnotationPageFrame source, AnnotationPageFrame target)
+	public static PdfPoint Map(PdfPoint point, AnnotationPageFrame source, AnnotationPageFrame target) =>
+		Map(point, source, target, default);
+
+	public static PdfPoint Map(PdfPoint point, AnnotationPageFrame source, AnnotationPageFrame target, PdfPoint offset)
 	{
 		PdfRect pdfRect = source.Frame.ToDisplay(new PdfRect(point.X, point.Y, 0.0, 0.0));
-		double x = target.Frame.CropPage.DisplayWidth + (pdfRect.X - source.Frame.CropPage.DisplayWidth) * source.UserUnit / target.UserUnit;
-		double y = target.Frame.CropPage.DisplayHeight + (pdfRect.Y - source.Frame.CropPage.DisplayHeight) * source.UserUnit / target.UserUnit;
-		return target.Frame.FromDisplay(x, y);
+		var mapped = Align(new(pdfRect.X, pdfRect.Y), source, target);
+		return target.Frame.FromDisplay(mapped.X + offset.X, mapped.Y + offset.Y);
+	}
+
+	private static PdfPoint Align(PdfPoint display, AnnotationPageFrame from, AnnotationPageFrame to) =>
+		new(to.Frame.CropPage.DisplayWidth + (display.X - from.Frame.CropPage.DisplayWidth) * from.UserUnit / to.UserUnit,
+			to.Frame.CropPage.DisplayHeight + (display.Y - from.Frame.CropPage.DisplayHeight) * from.UserUnit / to.UserUnit);
+
+	public static PdfPoint AxisOffset(AnnotationPageFrame source, PdfPoint oldDisplay,
+		AnnotationPageFrame target, PdfPoint newDisplay)
+	{
+		static bool Inside(AnnotationPageFrame page, PdfPoint point) => page.IsValid &&
+			point.X >= 0 && point.X <= page.Frame.CropPage.DisplayWidth &&
+			point.Y >= 0 && point.Y <= page.Frame.CropPage.DisplayHeight;
+		if (!Inside(source, oldDisplay) || !Inside(target, newDisplay))
+			throw new InvalidDataException("The alignment point must lie on the visible page.");
+		var before = Align(oldDisplay, source, target);
+		return new(newDisplay.X - before.X, newDisplay.Y - before.Y);
 	}
 
 	private static PdfRect Bounds(IEnumerable<PdfPoint> points)
@@ -29,11 +47,22 @@ public static class AnnotationPagePlacement
 		return (angle % 360.0 + 360.0) % 360.0;
 	}
 
-	public static void Apply(AnnotSpec spec, AnnotationPageFrame source, AnnotationPageFrame target)
+	public static void Apply(AnnotSpec spec, AnnotationPageFrame source, AnnotationPageFrame target) =>
+		Apply(spec, source, target, default);
+
+	public static void Apply(AnnotSpec spec, AnnotationPageFrame source, AnnotationPageFrame target, PdfPoint offset)
 	{
-		if (!source.IsValid || !target.IsValid)
+		if (!source.IsValid || !target.IsValid || !double.IsFinite(offset.X) || !double.IsFinite(offset.Y))
 		{
 			throw new InvalidDataException("Invalid annotation page geometry.");
+		}
+		if (source == target && !offset.Equals(default))
+		{
+			// Pure translation must not reconstruct rotated text boxes or normalize
+			// a shape that already has the correct physical dimensions.
+			var delta = Map(default, source, target, offset);
+			AnnotationClipboard.Translate([spec], delta.X, delta.Y);
+			return;
 		}
 		double scale = source.UserUnit / target.UserUnit;
 		double angle = (source.Frame.CropPage.Turns - target.Frame.CropPage.Turns) * 90;
@@ -186,7 +215,7 @@ public static class AnnotationPagePlacement
 		}
 		PdfPoint M(PdfPoint p)
 		{
-			return Map(p, source, target);
+			return Map(p, source, target, offset);
 		}
 		PdfRect R(PdfRect r)
 		{

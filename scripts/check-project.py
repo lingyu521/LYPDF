@@ -64,7 +64,7 @@ def projects(files):
                   "$(LYPdfRuntimePatch)" in text(path), f"Host runtime mismatch: {path.name}")
             hosts.append(path.stem)
     list(TopologicalSorter(graph).static_order())
-    for leaf in ["PdfViewer.Core", "PdfViewer.Automation", "PdfViewer.Localization", "LYPDF.Cursors"]:
+    for leaf in ["PdfViewer.Core", "PdfViewer.Automation", "PdfViewer.Localization", "LYPDF.Cursors", "PdfViewer.Search"]:
         check(not graph[leaf], f"Unexpected dependency from {leaf}")
     check(graph["LYPDF.Mcp"] == {"PdfViewer.Automation"}, "MCP must use the neutral contract")
     check(graph["PdfViewer.Services"] <= {"PdfViewer.Core", "PdfViewer.Automation"}, "Services layer drift")

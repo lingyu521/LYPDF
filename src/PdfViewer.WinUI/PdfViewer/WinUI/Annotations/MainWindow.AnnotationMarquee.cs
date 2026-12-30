@@ -168,7 +168,12 @@ public sealed partial class MainWindow
 				rejectedGroups.Add(annotation.GroupId);
 		}
 		hits.RemoveAll(a => a.GroupId != null && rejectedGroups.Contains(a.GroupId));
-		SelectAnnotationSet(_marqueeAddSelection ? GetSelectedAnnotationSet().Concat(hits) : hits);
+		var selection = _marqueeAddSelection ? GetSelectedAnnotationSet().Union(hits).ToList() : hits;
+		// In a mixed marquee the topmost mark can be a shape. Keep the shared
+		// text controls reachable when the user has selected several labels.
+		var primary = selection.Count(a => a.Type == "text") >= 2 ? selection.Last(a => a.Type == "text") : null;
+		SelectAnnotationSet(selection, primary);
+		FocusSelectedTextOnCanvas();
 		int count = _annotationSelectedIds.Count;
 		TxtStatus.Text = count == 0 ? UiText.L("框选：未命中任何批注") : UiText.LF($"已选中 {count} 个批注");
 		Logger.Info($"[MARQUEE] 框选 {(_marqueeContainsOnly ? "包含" : "相交")} 命中={hits.Count} 选中={count}");

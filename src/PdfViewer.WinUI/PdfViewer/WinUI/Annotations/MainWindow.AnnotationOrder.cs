@@ -304,6 +304,14 @@ public sealed partial class MainWindow
 			if (Current())
 				LocateExternalAnnotation(item);
 		}));
+		var deletion = fromList ? ExternalDeleteRows() : new[] { item };
+		var remove = MenuItem(UiText.L("删除所选批注"), () =>
+		{
+			if (Current() && (fromList ? deletion.SequenceEqual(ExternalDeleteRows()) : item.Page == _page))
+				RunWindowCommand(() => DeleteExternalSelectionAsync(deletion));
+		}, AnnotationOrderAvailable && deletion.Contains(item) && document?.CanDeleteExternalAnnotations(deletion) == true);
+		AutomationProperties.SetAutomationId(remove, "ExternalAnnotationDelete");
+		menu.Items.Add(remove);
 		if (item.CanAdopt)
 			menu.Items.Add(MenuItem(UiText.L("转为可编辑批注"), () =>
 			{

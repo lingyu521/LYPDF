@@ -26,6 +26,15 @@ def check_sources(files):
     """Check git archive contents before creating any deliverable on disk."""
     graphics = json.loads(files.read("LYPDF/build/reviewed-graphics.json"))
     seen = set()
+    lock_name = "LYPDF/build-inputs.lock.json"
+    lock = json.loads(files.read(lock_name)) if lock_name in files.namelist() else {}
+    inputs = lock.get("search", {}).get("inputs", {})
+    required = {"native/build.ps1", "native/pdf_index.c", "native/pdf_index.def",
+                "native/pdf_index.h", "native/search.inc", "data/initials.bin",
+                "data/make_initials.py", "data/Unicode-LICENSE.txt"}
+    if "search" in lock and set(inputs) != required:
+        raise ValueError("Unexpected desktop search source lock")
+    pending = {"src/PdfViewer.Search/" + key: value for key, value in inputs.items()}
     for entry in files.infolist():
         if entry.is_dir() or not entry.filename.startswith("LYPDF/"):
             continue
@@ -35,6 +44,10 @@ def check_sources(files):
         if segments & {"training", "train", "dataset", "datasets", "annotations-data", "checkpoints",
                        "samples", "test-data", "ocr-source", "labels", "crops", "training-data"}:
             raise ValueError("Private training or test directory in release archive")
+        if name in pending:
+            if hashlib.sha256(files.read(entry)).hexdigest().upper() != pending.pop(name):
+                raise ValueError("Desktop search source hash mismatch")
+            continue
         # Historical JPEG screenshots need an exact path and digest too.
         screenshot = path.parent == PurePosixPath("docs/assets/screenshots") and path.suffix.lower() == ".jpg"
         if path.suffix.lower() in {".png", ".ico"} or screenshot:
@@ -48,6 +61,8 @@ def check_sources(files):
                 raise ValueError("Unreviewed plain text input in source distribution")
         elif name not in NON_CODE and path.suffix.lower() not in TEXT_SUFFIXES:
             raise ValueError("Unexpected source file type. Review the distribution scope before packaging.")
+    if pending:
+        raise ValueError("Missing locked desktop search source")
     if seen != set(graphics):
         raise ValueError("Reviewed artwork missing from source distribution")
     return len(seen)

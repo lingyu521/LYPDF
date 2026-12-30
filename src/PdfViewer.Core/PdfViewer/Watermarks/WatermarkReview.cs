@@ -29,26 +29,46 @@ public readonly record struct MarkBox(double X, double Y, double Width, double H
 		Math.Max(Right, b.Right) - Math.Min(X, b.X), Math.Max(Bottom, b.Bottom) - Math.Min(Y, b.Y));
 }
 
-public enum MarkKind { Form, Image, Vector, Annotation, Link, Protected, HiddenUrl }
+public enum MarkKind { Form, Image, Vector, Annotation, Link, Protected, HiddenUrl, MarginText, Removed }
+public enum MarkDisposition { None, Removed, Kept, Suspected, RetainedLink, Unverified, Scan }
 public enum MarkEvidence { Own, Standard, Artifact, Resource, Associated, Exact, Similar, Repeat, Unmarked,
-	Header, Frame, Scan, Mixed, Content, Layer, Unsupported, Annotation, AmbiguousLink, Nested, Tiled, LayeredText, TaggedPath, CoveredUrl }
+	Header, Frame, Scan, Mixed, Content, Layer, Unsupported, Annotation, AmbiguousLink, Nested, Tiled, LayeredText, TaggedPath, CoveredUrl, MarginText, MarginLink, ReviewLink, RetainedLink, Limit }
 public enum MarkConfidence { Explicit, Possible, Keep }
 
 // Rules contain visual/content features only. Never transfer a PDF reference or a byte range.
 public sealed record MarkRule(MarkKind Kind, string Fingerprint, string Shape, MarkBox Bounds, double Aspect,
-	double Opacity, int Rotation, double Order, bool HasLink, ulong Visual, bool HasVisual);
+	double Opacity, int Rotation, double Order, bool HasLink, ulong Visual, bool HasVisual)
+{
+	internal string? TileKey {get;init;}
+	public bool IsTile => TileKey!=null;
+}
 public sealed record MarkItem(string Id, int Page, MarkBox Bounds, MarkKind Kind, MarkEvidence Reason,
 	MarkConfidence Confidence, bool CanRemove, MarkRule? Rule, string? Parent = null, string? Detail = null)
 {
-	public bool DefaultSelected => CanRemove && Confidence == MarkConfidence.Explicit;
-	public string Group => $"{Kind}/{Reason}/{Confidence}/{(Kind == MarkKind.Link || Reason == MarkEvidence.TaggedPath ? Detail : Rule?.Fingerprint)}";
+	public MarkDisposition Disposition {get;internal init;}
+	public bool DefaultSelected => Rule?.IsTile!=true && Kind is not (MarkKind.MarginText or MarkKind.Link) && CanRemove && Confidence == MarkConfidence.Explicit;
+	internal string? TextGroup {get;init;}
+	public string Group => Disposition+"/"+(Rule?.TileKey ?? TextGroup ?? $"{Kind}/{Reason}/{Confidence}/{(Kind == MarkKind.Link || Reason == MarkEvidence.TaggedPath ? Detail : Rule?.Fingerprint)}");
 }
 
 public sealed class MarkPlan
 {
-	internal sealed record Entry(MarkItem Item, int Start, int End, int Annot, string[] Names, bool Transparency, bool CloseState=false);
+	internal sealed record Entry(MarkItem Item, int Start, int End, int Annot, string[] Names, bool Transparency, bool CloseState=false)
+	{
+		internal string? Hotspot {get;init;}
+	}
 	internal readonly IReadOnlyDictionary<string, Entry> Index;
 	internal readonly WatermarkReview Owner;
+	internal MarkBox? SelectionBox {get;init;}
+	internal bool SampleOnly {get;init;}
+	internal IReadOnlyList<Entry> SampleLinks {get;init;}=[];
+	internal (string Hash,string[] Ids)? VerifiedOutput;
+	internal MarkPlan? Fresh {get;init;}
+	public (WatermarkReview Review,MarkPlan Plan) ContinueReview() =>
+		ReadOnlyResult && Fresh!=null ? (Owner,Fresh) : throw new InvalidOperationException();
+	public bool ReadOnlyResult {get;internal init;}
+	public RenderedBitmap ResultPage(int page,int size,CancellationToken token=default) =>
+		ReadOnlyResult ? Owner.Preview(page,size,token:token) : throw new InvalidOperationException();
 	public IReadOnlyList<MarkItem> Items { get; }
 	public int PageCount => Owner.PageCount;
 	internal MarkPlan(WatermarkReview owner, List<Entry> entries)
@@ -57,6 +77,18 @@ public sealed class MarkPlan
 		Index = new ReadOnlyDictionary<string, Entry>(entries.ToDictionary(e => e.Item.Id));
 		Items = Array.AsReadOnly(entries.Select(e => e.Item).ToArray());
 	}
+	public static void SyncLinks(IEnumerable<MarkItem> items,HashSet<string> selected,bool enabled,ISet<string>? changedParents=null)
+	{
+		foreach(var item in items)
+		{
+			if(item.Kind!=MarkKind.Link)continue;
+			if(!enabled || !item.CanRemove || item.Parent==null || !selected.Contains(item.Parent))
+				selected.Remove(item.Id);
+			else if(item.Reason!=MarkEvidence.ReviewLink && (changedParents==null || changedParents.Contains(item.Parent)))
+				selected.Add(item.Id);
+		}
+	}
+
 	public string[] Select(IEnumerable<string> selected, IEnumerable<int>? pages = null)
 	{
 		var filter = pages?.ToHashSet();

@@ -66,7 +66,8 @@ public sealed partial class MainWindow
 		{
 			await WaitMark(()=>!Busy && Dialog.IsPrimaryButtonEnabled && view.HasAfter,()=>Status.Text+" "+Summary.Text);
 			var initial=plan!.Items.Where(x=>x.DefaultSelected).ToArray();
-			int links=initial.Count(x=>x.Kind==MarkKind.Link);
+			var parents=initial.Select(i=>i.Id).ToHashSet();
+			int linkCount=plan.Items.Count(x=>x.Kind==MarkKind.Link && x.CanRemove && parents.Contains(x.Parent!));
 			var first=initial.First(x=>x.Kind!=MarkKind.Link);
 			RegionCheck(selected.Length==initial.Length,"automatic selection");
 			record("preview");
@@ -112,18 +113,22 @@ public sealed partial class MainWindow
 				record("retain hidden URLs "+hidden.Length);
 				Use(automatic!,null,false);
 			}
-			if(links>0)
+			if(linkCount>0)
 			{
-				picked.ExceptWith(initial.Where(x=>x.Kind==MarkKind.Link).Select(x=>x.Id));choices.Sync();
-				await WaitMark(()=>showingPreview && selected.Length==initial.Length-links,()=>Status.Text);
-				record("retain links");
-				Use(automatic!,null,false);
+				RegionCheck(links.IsChecked==false && selected.Length==initial.Length,"retain links by default");
+				links.IsChecked=true;
+				MarkPlan.SyncLinks(plan.Items,picked,true);
+				choices.Sync();
+				record("include matching links");
 			}
-			await WaitMark(()=>!Busy && Dialog.IsPrimaryButtonEnabled && selected.Length==initial.Length,()=>Status.Text);
+			await WaitMark(()=>!Busy && Dialog.IsPrimaryButtonEnabled && selected.Length==initial.Length+linkCount,()=>Status.Text);
 			InvokeRegionButton(FindLinkControl<Button>(Dialog,"PrimaryButton"));
-			await WaitMark(()=>Closed || (!Busy && !shown()),()=>Status.Text);
+			await WaitMark(()=>!Busy && (resultMode || !shown()),()=>Status.Text);
+			RegionCheck(resultMode && plan?.ReadOnlyResult==true,"output rechecked");
+			InvokeRegionButton(FindLinkControl<Button>(Dialog,"CloseButton"));
+			await WaitMark(()=>Closed,()=>Status.Text);
 			RegionCheck(Closed,"commit "+Status.Text);
-			return (initial.Length-links,links);
+			return (initial.Length,linkCount);
 			bool shown()=>Dialog.IsLoaded && Owner._watermarkTestPanel==this;
 		}
 	}
@@ -191,7 +196,7 @@ public sealed partial class MainWindow
 			}
 			RegionCheck(await Count()==0,"clean session");
 			await _s.Undo.UndoAsync();
-			RegionCheck(await Count()==counts.Marks+counts.Links,"one undo restores the original");
+			RegionCheck(await Count()==counts.Marks,"one undo restores the original");
 			Record("undo");
 			await _s.Undo.RedoAsync();
 			RegionCheck(await Count()==0,"one redo");

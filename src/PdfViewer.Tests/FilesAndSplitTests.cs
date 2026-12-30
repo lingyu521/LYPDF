@@ -27,6 +27,30 @@ public sealed class FilesAndSplitTests : IDisposable
     }
 
     [Fact]
+    public void ClearHistoryCommitsOnlyUnderLockAndStaleWindowCannotResurrectEntries()
+    {
+        string file = Path.Combine(_dir.FullName, "recent.json");
+        var first = RecentFilesStore.Load(file);
+        Assert.True(first.Remember("A.pdf"));
+        var second = RecentFilesStore.Load(file);
+        var stale = RecentFilesStore.Load(file);
+        Assert.True(second.Remember("B.pdf"));
+        using (File.Open(file + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.False(first.TryClearHistory());
+            Assert.Single(first.Items);
+            Assert.Equal(2, RecentFilesStore.Load(file).Count);
+        }
+        Assert.True(first.TryClearHistory());
+        Assert.Empty(first.Items);
+        Assert.Empty(RecentFilesStore.Load(file).Items);
+        second.Refresh();
+        Assert.Empty(second.Items);
+        Assert.True(stale.Remember("C.pdf"));
+        Assert.Equal(Path.GetFullPath("C.pdf"), Assert.Single(RecentFilesStore.Load(file).Items).Path);
+    }
+
+    [Fact]
     public void DamagedHistoryIsNotReplacedByOneItem()
     {
         string file = Path.Combine(_dir.FullName, "recent.json");

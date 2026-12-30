@@ -20,7 +20,7 @@ public sealed partial class MainWindow
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 1,
 			MenuItem(UiText.L("保存全部 PDF"), () => _ = ObserveReaderWorkAsync(SaveAllDocumentsAsync(), "TAB-SAVE-ALL")));
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 2,
-			MenuItem(UiText.L("历史版本…"), () => _ = ObserveReaderWorkAsync(ShowHistoryAsync(), "DOCUMENT-HISTORY")));
+			MenuItem(UiText.L("历史版本…"), () => _ = ObserveReaderWorkAsync(ShowRecoveryCenterAsync(RecoveryPage.History), "DOCUMENT-HISTORY")));
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuSaveAsPdf) + 3,
 			MenuItem(UiText.L("恢复与备份设置…"), () => _ = ObserveReaderWorkAsync(ShowProtectionSettingsAsync(), "DOCUMENT-PROTECTION")));
 		fileMenu.Items.Insert(fileMenu.Items.IndexOf(MenuCloseFile) + 1,
@@ -29,7 +29,7 @@ public sealed partial class MainWindow
 
 	private async Task<bool> PrepareDocumentBatchAsync()
 	{
-		if (!CommitBookmarkRename())
+		if (!await CanLeaveIssueSessionAsync() || !CommitBookmarkRename())
 		{
 			return false;
 		}

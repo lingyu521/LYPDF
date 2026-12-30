@@ -151,11 +151,7 @@ public sealed partial class MainWindow
 				{
 					using var gate = PdfiumGate.Enter();
 					using var pdf = new PdfDocument(bytes);
-					if (!pdf.AllowsEditRecovery || index < 0 || index >= pdf.PageCount) throw new InvalidDataException();
-					var (width, height) = pdf.GetPageSize(index);
-					double pixels = 880 * width / Math.Max(width, height);
-					if (!double.IsFinite(pixels) || pixels < 1 || pixels > 880) throw new InvalidDataException();
-					return (pdf.RenderThumbnail(index, (int)pixels), pdf.PageCount);
+					return RenderRecoveryPage(pdf, index);
 				});
 				if (generation != request) return;
 				var preview = new WriteableBitmap(bitmap.Width, bitmap.Height);
@@ -199,7 +195,15 @@ public sealed partial class MainWindow
 		try { result = await DialogHost.ShowAsync(dialog, RootGrid); }
 		finally { _localPdfDialog = null; generation++; cached = null; }
 		if (selected == null || _shutdownRequested) return false;
-		var entry = selected;
+		return await ApplyLocalVersionAsync(selected, shown, result, command);
+	}
+
+	private async Task<bool> ApplyLocalVersionAsync(LocalPdf entry, LocalPdf[] shown, ContentDialogResult result, string command)
+	{
+		var vault = _recoveryStore.Protected;
+		bool history = entry.Kind == LocalPdfKind.History;
+		string title = history ? UiText.L("历史版本") : UiText.L("恢复完整文档");
+		if (!history && command is "trim" or "clear") return false;
 		try
 		{
 			if (command == "trim")
@@ -212,7 +216,7 @@ public sealed partial class MainWindow
 			{
 				var victims = command == "clear" ? shown : [entry];
 				if (!await ConfirmLocalAsync(title, (command == "clear" ? UiText.L("删除此文档列出的全部历史版本？")
-					: UiText.L("删除选中的本机记录？此操作无法撤销。")) + Environment.NewLine + path.Text +
+					: UiText.L("删除选中的本机记录？此操作无法撤销。")) + Environment.NewLine + (entry.Source.Length == 0 ? UiText.L("未命名") : entry.Source) +
 					Environment.NewLine + entry.Written.LocalDateTime.ToString("g"), UiText.L("删除"))) return history;
 				await Task.Run(() => { foreach (var victim in victims) vault.Delete(victim); });
 				return history;

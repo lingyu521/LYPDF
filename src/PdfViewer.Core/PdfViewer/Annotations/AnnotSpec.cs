@@ -12,6 +12,18 @@ public sealed class AnnotSpec
 	// Read-only provenance for interleaving original appearances on a private flatten snapshot.
 	internal int SourceSlot { get; set; } = -1;
 
+	// Only top-level identity fields are normalized. The shared geometry and
+	// assets are read exclusively by the existing save-state fingerprint.
+	internal AnnotSpec ForBatchComparison(string id, string? parent, string? group, bool resetDate, AnnotSpec media)
+	{
+		var copy = (AnnotSpec)MemberwiseClone();
+		(copy.Id, copy.ParentId, copy.GroupId) = (id, parent, group);
+		if (resetDate && Type != "reply") copy.Created = default;
+		if (resetDate) copy.TrackingIssue = TrackingIssue?.ForApplyComparison();
+		(copy.RasterBgra, copy.VectorPdf) = (media.RasterBgra, media.VectorPdf);
+		return copy;
+	}
+
 	public bool IsImageAnnotation { get; set; }
 
 	public string Id { get; set; } = Guid.NewGuid().ToString();
@@ -182,7 +194,23 @@ public sealed class AnnotSpec
 	[JsonIgnore]
 	public uint EffectiveTextFrameColor => TextFrameColor ?? Color;
 
-	public int TextAlignment { get; set; }
+	// Keep the original field readable by consumers that accept only the three PDF /Q values.
+	[JsonInclude, JsonPropertyName("TextAlignment")]
+	public int PdfTextAlignment { get; private set; }
+
+	[JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+	public bool TextJustified { get; private set; }
+
+	[JsonIgnore]
+	public int TextAlignment
+	{
+		get => TextJustified ? 3 : PdfTextAlignment;
+		set
+		{
+			TextJustified = value == 3;
+			PdfTextAlignment = TextJustified ? 0 : value;
+		}
+	}
 
 	public int TextVerticalAlignment { get; set; }
 
@@ -215,7 +243,23 @@ public sealed class AnnotSpec
 	public RevuCalloutLayout? ImportedCallout { get; set; }
 
 	[JsonIgnore]
-	public bool WrapText => TextWrapLineScale is >= 0.5 and <= 4 && TextBoxMinWidth is > 4 and <= 100000;
+	public bool WrapText => WrapLineScale is >= 0.5 and <= 4 && WrapWidth is > 4 and <= 100000;
+
+	// A minimum need not be the displayed width. Justify against the frame the
+	// user sees without changing the authored minimum or the other alignments.
+	[JsonIgnore]
+	public double WrapWidth
+	{
+		get
+		{
+			if (!TextJustified) return TextBoxMinWidth;
+			double width = TextAnnotationGeometry.FrameWidth(this);
+			return width > 0 ? width : 180;
+		}
+	}
+
+	[JsonIgnore]
+	public double WrapLineScale => TextJustified && TextWrapLineScale == 0 ? 1.4 : TextWrapLineScale;
 
 	public double VectorRotation { get; set; }
 
@@ -232,6 +276,10 @@ public sealed class AnnotSpec
 	// null reads legacy contents. An explicit empty string means the user cleared the issue.
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string? IssueDescription { get; set; }
+
+	// A description or a comment alone does not enroll a markup in the register.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public AnnotationIssue? TrackingIssue { get; set; }
 
 	[JsonIgnore]
 	public bool IssueUsesText => Type == "text" && Draft == null;

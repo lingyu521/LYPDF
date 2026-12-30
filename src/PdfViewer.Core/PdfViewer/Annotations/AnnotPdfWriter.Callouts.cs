@@ -91,7 +91,7 @@ public static partial class AnnotPdfWriter
 			}).ToArray();
 		string ending = leader.Length == 0 ? "None" : spec.Arrow == ArrowStyles.Hollow ? "OpenArrow" : LineEndingName(spec.Arrow, IsFilledEnding(spec.Arrow));
 		var insets = layout.Insets;
-		if (PdfiumNative.FPDFAnnot_SetLypdfFreeTextLayout(annotation, in insets, Math.Clamp(spec.TextAlignment, 0, 2),
+		if (PdfiumNative.FPDFAnnot_SetLypdfFreeTextLayout(annotation, in insets, Math.Clamp(spec.PdfTextAlignment, 0, 2),
 			standardLeader, (nuint)standardLeader.Length, ending,
 			leader.Length == 0 || spec.Arrow == ArrowStyles.None ? 0 : (float?)spec.CalloutArrowScale ?? RevuArrowScale(spec.Arrow, strokeWidth),
 			layout.Rotation, layout.FormBox, layout.FormMatrix) == 0)
@@ -165,11 +165,11 @@ public static partial class AnnotPdfWriter
 		float[] dashes = spec.HasCallout ? PdfContentOps.DashLengths(spec.LineStyle).ToArray() : [];
 		var size = spec.Draft != null && double.IsFinite(spec.FontSize) && spec.FontSize is >= .01 and <= 28800
 			? spec.FontSize : FontSize(spec.FontSize);
-		string horizontal = Math.Clamp(spec.TextAlignment, 0, 2) switch { 1 => "center", 2 => "right", _ => "left" };
+		string horizontal = spec.TextAlignment switch { 1 => "center", 2 => "right", 3 => "justify", _ => "left" };
 		string vertical = Math.Clamp(spec.TextVerticalAlignment, 0, 2) switch { 1 => "middle", 2 => "bottom", _ => "top" };
 		// Draft labels already fit their measured frame. Revu reflows /RC on a group move.
 		int margin = spec.Draft != null && !string.IsNullOrWhiteSpace(spec.GroupId) ? 0 : 2;
-		double lineScale = spec.WrapText || (spec.Draft != null && spec.TextWrapLineScale == 1) ? spec.TextWrapLineScale : 1.4;
+		double lineScale = spec.WrapText || (spec.Draft != null && spec.TextWrapLineScale == 1) ? spec.WrapLineScale : 1.4;
 		string css = FormattableString.Invariant($"font: {FontFamily(spec.FontFamily)} {size:0.###}pt; text-align:{horizontal}; text-valign:{vertical}; margin:{margin}pt; line-height:{size * lineScale:0.###}pt; color:#{spec.Color & 0xffffff:X6}");
 		string defaultAppearance = FormattableString.Invariant($"{PdfContentOps.Rgb(outline)} rg /Helv {size:0.###} Tf");
 		if (PdfiumNative.FPDFAnnot_SetLypdfMarkupBorder(annotation, spec.TextFrame ? (float)strokeWidth : 0,

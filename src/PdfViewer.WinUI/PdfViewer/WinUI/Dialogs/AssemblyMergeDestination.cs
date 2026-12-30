@@ -220,6 +220,11 @@ internal static partial class AssemblyMergeDestination
 				throw new IOException("无法核验输出文件身份。", new Win32Exception(code));
 			return null;
 		}
+		return HandleIdentity(safeFileHandle, expectedLength);
+	}
+
+	internal static string? HandleIdentity(SafeFileHandle safeFileHandle, long? expectedLength = null)
+	{
 		if (!GetFileInformationByHandle(safeFileHandle, out var information))
 		{
 			throw new IOException("无法核验输出文件身份。", new Win32Exception(Marshal.GetLastWin32Error()));
@@ -245,7 +250,13 @@ internal static partial class AssemblyMergeDestination
 			report.Append(FormattableString.Invariant($"{name}Ms={now - last:F1} "));
 			last = now;
 		}
-		public override string ToString() => report.ToString();
+		internal double RecoveryWaitMs { get; set; }
+		internal double RecoveryBuildMs { get; set; }
+		internal double RecoveryStoreMs { get; set; }
+		internal bool RecoveryReused { get; set; }
+		internal ProtectedPdfStore.HistoryTiming History { get; } = new();
+		public override string ToString() => report.ToString() + FormattableString.Invariant(
+			$"recoveryWaitMs={RecoveryWaitMs:F1} recoveryBuildMs={RecoveryBuildMs:F1} recoveryStoreMs={RecoveryStoreMs:F1} recoveryReuse={RecoveryReused} historyReadMs={History.ReadMs:F1} historyEncryptMs={History.EncryptMs:F1} historyWriteMs={History.WriteMs:F1} historyEncodeMs={History.EncodeMs:F1} historyFlushMs={History.FlushMs:F1} historyReadbackMs={History.ReadbackMs:F1}");
 	}
 
 	internal static Approval SaveDocument(Approval? opened, string target, bool createNew,
@@ -338,7 +349,7 @@ internal static partial class AssemblyMergeDestination
 							new(fileLease2.Identity, approval.Sha256!, fileLease2.Stream.Length),
 							new(fileLease.Identity, verifiedHash?.Invoke() ?? fileLease.Hash(), fileLease.Stream.Length));
 						phases?.Mark("journal");
-						intent.Backup(fileLease2.Stream);
+						intent.Backup(fileLease2.Stream, phases?.History);
 						phases?.Mark("backup");
 					}
 					Rename(fileLease2, text, RenameStep.Backup);

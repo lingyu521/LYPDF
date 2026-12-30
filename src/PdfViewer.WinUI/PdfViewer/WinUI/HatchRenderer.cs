@@ -40,7 +40,7 @@ internal static class HatchRenderer
 			return null;
 		}
 		bool clipPath = s.Type is "polygon" or "arc";
-		if (!clipPath && HatchVector.EstimateGeomCount(hatchPattern, w, h, num) <= 6000)
+		if (!ellipseClip && !clipPath && HatchVector.EstimateGeomCount(hatchPattern, w, h, num) <= 6000)
 		{
 			try
 			{
@@ -60,6 +60,9 @@ internal static class HatchRenderer
 		{
 			dpiScale = 1.0;
 		}
+		// The rasterizer needs a full pixel per tile on both axes, even at fit zoom.
+		if (ellipseClip)
+			dpiScale = Math.Max(dpiScale, 1.001 / (num * Math.Min(hatchPattern.TileW, hatchPattern.TileH)));
 		double num3 = Math.Min(dpiScale, Math.Min(4096.0 / Math.Max(w, h), Math.Sqrt(4194304.0 / (w * h))));
 		int num4 = (int)Math.Floor(w * num3);
 		int num5 = (int)Math.Floor(h * num3);
@@ -79,10 +82,9 @@ internal static class HatchRenderer
 		double lwPx = HatchPatternOps.StrokeWidth(s.FillLineWidth, s.EffectiveFillScale) * 1.3333333333333333 * num3;
 		double dot = ((s.FillDotSize <= 0.0) ? 1.0 : s.FillDotSize) * 1.3333333333333333 * num3;
 		byte[] array = new byte[num4 * num5 * 4];
-		if (HatchRaster.DrawPattern(array, num4, num5, hatchPattern, k, lwPx, dot, ToColor(s.HatchColor), byte.MaxValue, ellipseClip) == 0 && !HatchRaster.HasUnsupportedElement(hatchPattern) && ellipseClip)
-		{
-			return null;
-		}
+		// A primitive count cannot tell whether a line-only tile painted pixels.
+		HatchRaster.DrawPattern(array, num4, num5, hatchPattern, k, lwPx, dot, ToColor(s.HatchColor), byte.MaxValue, false);
+		if (ellipseClip) MainWindow.MaskOutsideEllipse(array, num4, num5);
 		if (HatchRaster.HasUnsupportedElement(hatchPattern) && !unsupportedWarned)
 		{
 			unsupportedWarned = true;
@@ -100,6 +102,13 @@ internal static class HatchRenderer
 		}
 		WriteableBitmap writeableBitmap = new WriteableBitmap(num4, num5);
 		PixelWriter.Copy(writeableBitmap, array);
+		// Clip again at display resolution so interpolation cannot bleed past a magnified edge.
+		if (ellipseClip)
+			return new Microsoft.UI.Xaml.Shapes.Ellipse
+			{
+				Width = w, Height = h, UseLayoutRounding = false, Opacity = opacity,
+				Fill = new ImageBrush { ImageSource = writeableBitmap, Stretch = Stretch.Fill }
+			};
 		return new Image
 		{
 			Source = writeableBitmap,

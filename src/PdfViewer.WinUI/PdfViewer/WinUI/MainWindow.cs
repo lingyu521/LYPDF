@@ -1091,7 +1091,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private sealed record ContentTextDraftKey(TextBox Editor, int Generation, string Text, string? Font, double PointSize, double BlockWidth, double Zoom, int Rotation, double Scale, int RasterGeneration, Rect Viewport);
+	private sealed record ContentTextDraftKey(TextBox Editor, int Generation, string Text, string? Font, double PointSize, double BlockWidth, double Zoom, int Rotation, double Scale, int RasterGeneration, Rect Viewport, double DisplayScale, PdfTextWidthMode WidthMode, string? Missing);
 
 	internal enum CursorMode
 	{
@@ -2077,7 +2077,6 @@ public sealed partial class MainWindow : Window
 		public WeakReference<PdfDocument> Document { get; } = new WeakReference<PdfDocument>(document);
 	}
 
-	private readonly record struct SharpCell(int X, int Y, int Width, int Height);
 
 	private sealed record SharpCellKey(SharpDocumentIdentity Document, int Page, int Version, int Rotation, double Zoom, double Scale, int RasterGeneration, bool DisableLineWeights, SharpCell Cell);
 
@@ -2475,6 +2474,8 @@ public sealed partial class MainWindow : Window
 
 	private (TabSession Session, PdfDocument Document, int Page, int Version)? _contentEditTarget;
 
+	private ContentPageIndex? _contentIndex;
+
 	private IReadOnlyList<PdfContentObject> _contentEditObjects = Array.Empty<PdfContentObject>();
 
 	private PdfContentObject? _contentEditSelected;
@@ -2499,7 +2500,7 @@ public sealed partial class MainWindow : Window
 
 	private ComboBox? _contentEditTextScope;
 
-	private (PdfContentObject Object, PdfPoint Start, bool Resize)? _contentEditDrag;
+	private ContentPress? _contentEditDrag;
 
 	private PdfPoint _contentEditDelta;
 
@@ -2565,7 +2566,7 @@ public sealed partial class MainWindow : Window
 
 	private PdfTextEditGeometry? _contentTextOriginalGeometry;
 
-	private byte[]? _contentTextBaselineBytes;
+	private PdfEditSnapshot? _contentDraftSnapshot;
 
 	private ContentTextDraftKey? _contentTextPreviewKey;
 
@@ -4059,7 +4060,7 @@ public sealed partial class MainWindow : Window
 	{
 		get
 		{
-			if (!_annotDragging && _geomDrag == GeomDrag.None && _polyPts.Count <= 0 && !_textSelecting && !_ocrTextDragging)
+			if (_contentTextEditor == null && !_contentTextLoading && !_annotDragging && _geomDrag == GeomDrag.None && _polyPts.Count <= 0 && !_textSelecting && !_ocrTextDragging)
 			{
 				return _markupPicking;
 			}
@@ -4469,6 +4470,7 @@ public sealed partial class MainWindow : Window
 				CancelPendingEmbeddedGesture();
 				CancelPointerMarquee();
 			}
+			if (changed) RecordQuickFindJump(_s.CurrentPage, value);
 			_s.CurrentPage = value;
 			if (changed && PickingLayers) BindLayerPickSource();
 			if (changed && _layerPanelDoc != null) QueueLayerPageLabels();
@@ -4529,7 +4531,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	// Native page loading cannot be interrupted. Give the next wheel notch a
+	// Some page loads cannot be interrupted. Give the next wheel notch a
 	// chance to arrive before letting a background task enter the PDFium gate.
 	private long _backgroundRasterAfter;
 	private bool BackgroundRasterDeferred =>
@@ -5114,14 +5116,15 @@ public sealed partial class MainWindow : Window
 	{
 		BottomAnnotationResizeHost.SetCursor(InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth));
 		_annotationDockBottom = _viewerPreferences.AnnotationListDockBottom;
+		InitializeAnnotationWorkspace();
 		BottomAnnotationPanel.Height = ClampAnnotationHeight(_viewerPreferences.AnnotationListBottomHeight);
 		MoveAnnotationPanel(_annotationDockBottom);
 		UpdateAnnotationDockControls();
 		DocumentWorkspace.SizeChanged += (object _, SizeChangedEventArgs _) =>
 		{
-			if (_annotationBottomOpen && !_annotationPaneCollapsed)
+			if (_annotationBottomOpen && !_annotationPaneCollapsed && _annotationWindow == null)
 			{
-				BottomAnnotationPanel.Height = ClampAnnotationHeight(BottomAnnotationPanel.Height);
+				BottomAnnotationPanel.Height = ClampAnnotationHeight(_viewerPreferences.AnnotationListBottomHeight);
 			}
 		};
 	}
@@ -5130,7 +5133,9 @@ public sealed partial class MainWindow : Window
 	{
 		double actualHeight = DocumentWorkspace.ActualHeight;
 		double max = ((actualHeight > 0.0) ? Math.Max(120.0, actualHeight - 180.0) : 800.0);
-		return Math.Clamp(double.IsFinite(requested) ? requested : 310.0, 120.0, max);
+		if (!double.IsFinite(requested) || requested <= 0)
+			requested = actualHeight > 0 ? Math.Max(200, actualHeight / 3) : 310;
+		return Math.Clamp(requested, 120.0, max);
 	}
 
 	private void MoveAnnotationPanel(bool toBottom)
@@ -5176,6 +5181,7 @@ public sealed partial class MainWindow : Window
 		BottomAnnotationPanel.Visibility = ((!open) ? Visibility.Collapsed : Visibility.Visible);
 		PanelAnnotHost.Visibility = ((!open) ? Visibility.Collapsed : Visibility.Visible);
 		BtnPanelAnnot.IsChecked = open;
+		if (open) RefreshAnnotationWorkspace();
 	}
 
 	private void AnnotationDock_Click(object sender, RoutedEventArgs e)
@@ -5185,6 +5191,7 @@ public sealed partial class MainWindow : Window
 
 	private void SetAnnotationDock(bool bottom, bool persist)
 	{
+		if (_annotationWindow != null) ReturnAnnotationPanel();
 		if (_annotationDockBottom == bottom)
 		{
 			return;
@@ -5193,6 +5200,7 @@ public sealed partial class MainWindow : Window
 		{
 			SetAnnotationPaneCollapsed(collapsed: false);
 		}
+		var resume = CaptureAnnotationControls();
 		_annotationDockBottom = bottom;
 		if (!_annotationDockBottom)
 		{
@@ -5208,6 +5216,7 @@ public sealed partial class MainWindow : Window
 			SetBottomAnnotationOpen(open: true);
 		}
 		UpdateAnnotationDockControls();
+		resume();
 		_viewerPreferences.AnnotationListDockBottom = _annotationDockBottom;
 		if (!persist)
 		{
@@ -5428,6 +5437,7 @@ public sealed partial class MainWindow : Window
 		else
 			SyncAnnotationListSelection();
 		RefreshPropPanel();
+		FollowAnnotationSelection();
 	}
 
 	private void SyncAnnotationListSelection()
@@ -5646,6 +5656,16 @@ public sealed partial class MainWindow : Window
 				double num4 = list.Min(((double X0, double Y0, double X1, double Y1) b) => b.Y0);
 				double x = list.Max(((double X0, double Y0, double X1, double Y1) b) => b.X1);
 				double y = list.Max(((double X0, double Y0, double X1, double Y1) b) => b.Y1);
+				// Offset just the multi-selection outline so a solid edge cannot fill its gaps.
+				if (!editing && item.Key.StartsWith("a:", StringComparison.Ordinal) &&
+					item.First() is { Type: "rect" } rect && !RevisionCloudGeometry.IsCloud(rect))
+				{
+					double gap = 3 * num2 / num;
+					num3 -= gap;
+					num4 -= gap;
+					x += gap;
+					y += gap;
+				}
 				Microsoft.UI.Xaml.Shapes.Rectangle rectangle = CreateAnnotationSelectionFrame(num3, num4, x, y, editing);
 				Canvas.SetLeft(rectangle, num3 * num);
 				Canvas.SetTop(rectangle, num4 * num);
@@ -5804,6 +5824,7 @@ public sealed partial class MainWindow : Window
 
 	private void RefreshAnnotationRows()
 	{
+		RefreshAnnotationWorkspace();
 		// Defer an empty list until the page presents. Existing rows must
 		// still be replaced immediately when switching to another document.
 		if (!_panelsInited || AnnoListPanel == null || (_s.WaitingForFirstPage && _allAnnotationRows.Count == 0))
@@ -5932,7 +5953,9 @@ public sealed partial class MainWindow : Window
 		_allAnnotationRows.Clear();
 		_allAnnotationRows.AddRange(desired);
 		RefreshAnnotationFilterChoices();
+		RestoreAnnotationFilters();
 		ApplyAnnotationTableFilter();
+		RestoreAnnotationSelection();
 	}
 
 	private static List<AnnotSpec> DiscussionReplies(IEnumerable<AnnotSpec> source, HashSet<string> roots)
@@ -6140,6 +6163,12 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
+	private void BtnAnnoIssues_Click(object sender, RoutedEventArgs e)
+	{
+		AnnoHeaderOverflowFlyout.Hide();
+		RunWindowCommand(ShowIssueTrackerAsync);
+	}
+
 	private void InitializeAnnotationHeaderLayout()
 	{
 		AnnoFilterHeader.SizeChanged += (object _, SizeChangedEventArgs _) =>
@@ -6186,14 +6215,14 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		int num = ((actualWidth >= 840.0) ? 2 : ((actualWidth >= 620.0) ? 1 : 0));
+		int num = ((actualWidth >= 936.0) ? 2 : ((actualWidth >= 620.0) ? 1 : 0));
 		_annotationHeaderAdjusting = true;
 		try
 		{
 			if (num != _annotationHeaderMode)
 			{
 				AnnoHeaderOverflowFlyout.Hide();
-				FrameworkElement[] array = new FrameworkElement[5] { AnnoFilterKind, AnnoFilterCategory, AnnoFilterUnit, BtnAnnoGroup, BtnAnnoReply };
+				FrameworkElement[] array = new FrameworkElement[] { AnnoFilterKind, AnnoFilterCategory, AnnoFilterUnit, BtnAnnoGroup, BtnAnnoReply, BtnAnnoIssues };
 				int num2 = 0;
 				int num3 = 0;
 				for (int i = 0; i < array.Length; i++)
@@ -6217,9 +6246,10 @@ public sealed partial class MainWindow : Window
 				}
 				_annotationHeaderMode = num;
 			}
-			AnnoFilterSearch.Width = ((num == 0) ? Math.Clamp(actualWidth - 156.0, 96.0, 144.0) : 144.0);
+			AnnoFilterSearch.Width = ((num == 0) ? Math.Clamp(actualWidth - 180.0, 96.0, 144.0) : 144.0);
+			BtnAnnoChooseColumns.Visibility = actualWidth >= 410 ? Visibility.Visible : Visibility.Collapsed;
 			BtnAnnoMore.Visibility = ((num == 2) ? Visibility.Collapsed : Visibility.Visible);
-			AnnoFilterCount.Visibility = ((!(actualWidth >= 1000.0)) ? Visibility.Collapsed : Visibility.Visible);
+			AnnoFilterCount.Visibility = ((!(actualWidth >= 1096.0)) ? Visibility.Collapsed : Visibility.Visible);
 			Button btnAnnoMore = BtnAnnoMore;
 			ToolTipService.SetToolTip(btnAnnoMore, string.Join("\n", (ReadOnlySpan<string?>)[
 				UiText.L("更多清单操作"), AnnoFilterCount.Text, UiText.L("类型") + ": " + (AnnoFilterKind.SelectedItem as AnnotationFilterChoice)?.Label, UiText.L("分类") + ": " + (AnnoFilterCategory.SelectedItem as AnnotationFilterChoice)?.Label,
@@ -6255,7 +6285,7 @@ public sealed partial class MainWindow : Window
 
 	private void SetAnnotationPaneCollapsed(bool collapsed)
 	{
-		if (_annotationPaneCollapsed != collapsed)
+		if (_annotationWindow == null && _annotationPaneCollapsed != collapsed)
 		{
 			AnnoHeaderOverflowFlyout.Hide();
 			if (collapsed)
@@ -6269,7 +6299,7 @@ public sealed partial class MainWindow : Window
 				_annotationExpandedBottomHeight = BottomAnnotationPanel.Height;
 			}
 			_annotationPaneCollapsed = collapsed;
-			AnnoListPanel.Visibility = (collapsed ? Visibility.Collapsed : Visibility.Visible);
+			ApplyAnnotationView();
 			if (_annotationDockBottom)
 			{
 				AnnoBottomResizeRow.Height = new GridLength((!collapsed) ? 8 : 0);
@@ -6449,6 +6479,7 @@ public sealed partial class MainWindow : Window
 			column2.SortDirection = (((object)column2 == column) ? _annotationSortDirection : ((SortDirection?)null));
 		}
 		ApplyAnnotationTableFilter();
+		SaveAnnotationPreferences();
 	}
 
 	private void ClearAnnotationTableSorting()
@@ -6460,6 +6491,7 @@ public sealed partial class MainWindow : Window
 			column.SortDirection = null;
 		}
 		ApplyAnnotationTableFilter();
+		SaveAnnotationPreferences();
 	}
 
 	private IEnumerable<AnnoRow> SortAnnotationTableRows(IEnumerable<AnnoRow> rows)
@@ -6722,7 +6754,7 @@ public sealed partial class MainWindow : Window
 					{
 						DataContext = item,
 						Tag = item,
-						IsEnabled = !delete || ((AnnoRow)item).External == null,
+						IsEnabled = !delete || ((AnnoRow)item).External is not { } external || _doc?.CanDeleteExternalAnnotations([external]) == true,
 						Content = (delete ? UiText.L("删除") : UiText.L("定位")),
 						MinWidth = 0.0,
 						MinHeight = 22.0,
@@ -6875,6 +6907,7 @@ public sealed partial class MainWindow : Window
 
 	private void ResizeAnnotationIdentityColumns()
 	{
+		if (_manualAnnotationWidths) return;
 		if (AnnoListPanel.Columns.Count >= 3 && !(AnnoListPanel.ActualWidth <= 0.0))
 		{
 			double actualWidth = AnnoListPanel.ActualWidth;
@@ -6882,11 +6915,16 @@ public sealed partial class MainWindow : Window
 			var category = AnnoListPanel.Columns[1];
 			var unit = AnnoListPanel.Columns[2];
 			double reserved = _annotationDockBottom
-				? AnnoListPanel.Columns.Skip(3).Sum(c => c.Width.Value) : 0;
+				? AnnoListPanel.Columns.Skip(3).Where(c => c.Visibility == Visibility.Visible).Sum(c => c.Width.Value) : 0;
 			double available = actualWidth - reserved - Math.Max(unit.MinWidth ?? 48, unit.Width.Value) - 18;
 			double categoryWidth = Math.Clamp(available * .33, category.MinWidth ?? 64, category.MaxWidth ?? 150);
-			name.Width = new GridLength(Math.Clamp(available - categoryWidth, name.MinWidth ?? 110, name.MaxWidth ?? 280));
-			category.Width = new GridLength(categoryWidth);
+			_layoutAnnotationColumns = true;
+			try
+			{
+				name.Width = new GridLength(Math.Clamp(available - categoryWidth, name.MinWidth ?? 110, name.MaxWidth ?? 280));
+				category.Width = new GridLength(categoryWidth);
+			}
+			finally { _layoutAnnotationColumns = false; }
 		}
 	}
 
@@ -7189,6 +7227,7 @@ public sealed partial class MainWindow : Window
 		}
 		AnnoFilterCount.Text = UiText.LF($"显示 {desired.Length} / {_allAnnotationRows.Count} 项");
 		ToolTipService.SetToolTip(AnnoFilterSearch, AnnoFilterCount.Text);
+		UpdateAnnotationFilterNotice();
 		UpdateAnnotationHeaderLayout();
 	}
 
@@ -7797,6 +7836,7 @@ public sealed partial class MainWindow : Window
 			ApplyStartPageIcons(scheme);
 			_drawingRenameWindow?.SetProductIcon(scheme);
 			_cadExportWindow?.SetProductIcon(scheme);
+			_annotationWindow?.AppWindow.SetIcon(icon);
 		}
 		catch (Exception ex)
 		{
@@ -7819,256 +7859,41 @@ public sealed partial class MainWindow : Window
 
 	internal string ProductIconScheme => _viewerPreferences.ProductIconScheme;
 
-	private async Task ShowApplyAnnotationsAsync(bool allPages, bool fromList = false)
+	private void QuickFindOpen_Click(object sender, RoutedEventArgs e) => RunWindowCommand(ShowQuickFindAsync);
+
+	private Task ShowApplyAnnotationsAsync(bool allPages, bool fromList = false) =>
+		ShowAnnotationPageBatchAsync(allPages, fromList);
+
+	private static string ApplyLimitMessage(AnnotationPageApplyLimitException limit)
 	{
-		if (_annotationApplyDialog != null || _annotationApplyBusy || _doc == null || _saveRunning || _pageEditInFlight || _historyRunning || _shutdownRequested || SignedDocumentEditingBlocked())
-		{
-			return;
-		}
-		FinishInlineText();
-		bool flag = _contentTextEditor != null;
-		if (flag)
-		{
-			flag = !(await CompleteContentTextAsync());
-		}
-		if (flag)
-		{
-			return;
-		}
-		PdfDocument doc = _doc;
-		if (doc == null || doc.IsDisposed || _shutdownRequested)
-		{
-			return;
-		}
-		TabSession session = _s;
-		PdfDocument document = _doc;
-		int sourcePage = _page;
-		int version = document.ContentVersion;
-		string payload;
-		try
-		{
-			List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet(fromList);
-			if (selectedAnnotationSet.Count == 0)
-			{
-				TxtStatus.Text = UiText.L("请先选中要应用的批注或批注组。");
-				return;
-			}
-			payload = AnnotationClipboard.Encode(selectedAnnotationSet);
-		}
-		catch (Exception ex)
-		{
-			TxtStatus.Text = UiText.L("应用批注失败：") + ex.Message;
-			return;
-		}
-		ComboBox scope = new ComboBox
-		{
-			Header = UiText.L("应用页面"),
-			ItemsSource = new string[2]
-			{
-				UiText.L("全部页面"),
-				UiText.L("指定页面")
-			},
-			SelectedIndex = ((!allPages) ? 1 : 0),
-			HorizontalAlignment = HorizontalAlignment.Stretch,
-			Tag = "annotationApplyScope"
-		};
-		TextBox range = new TextBox
-		{
-			Header = UiText.L("页范围（实际页序号）"),
-			Text = $"1-{document.PageCount}",
-			PlaceholderText = "1-5,8",
-			IsEnabled = !allPages,
-			Tag = "annotationApplyRange"
-		};
-		TextBlock item = new TextBlock
-		{
-			Text = UiText.L("按页面显示方向自动校正旋转，以可见页面右下角对齐，保持实际尺寸；原页面不重复添加。"),
-			TextWrapping = TextWrapping.Wrap,
-			FontSize = UiTypography.Caption
-		};
-		string selectionHint = UiText.LF($"已选择 {AnnotationClipboard.Decode(payload).Items.Count} 个批注。可整批撤销；保存后写入 PDF。");
-		TextBlock status = new TextBlock
-		{
-			Text = selectionHint,
-			TextWrapping = TextWrapping.Wrap,
-			IsTextSelectionEnabled = true,
-			Tag = "annotationApplyStatus"
-		};
-		StackPanel stackPanel = new StackPanel
-		{
-			Spacing = 10.0,
-			MinWidth = 390.0
-		};
-		stackPanel.Children.Add(scope);
-		stackPanel.Children.Add(range);
-		stackPanel.Children.Add(item);
-		stackPanel.Children.Add(status);
-		ContentDialog dialog = new ContentDialog
-		{
-			Content = stackPanel,
-			PrimaryButtonText = UiText.L("应用"),
-			CloseButtonText = UiText.L("取消"),
-			DefaultButton = ContentDialogButton.Close
-		};
-		MovableDialog.Enable(dialog, UiText.L("应用批注到页面"));
-		_annotationApplyDialog = dialog;
-		scope.SelectionChanged += (object _, SelectionChangedEventArgs _) =>
-		{
-			range.IsEnabled = scope.SelectedIndex == 1;
-		};
-		range.TextChanged += (object _, TextChangedEventArgs _) =>
-		{
-			if (!_annotationApplyBusy)
-			{
-				status.Text = selectionHint;
-			}
-		};
-		dialog.PrimaryButtonClick += async (ContentDialog _, ContentDialogButtonClickEventArgs args) =>
-		{
-			args.Cancel = true;
-			ContentDialogButtonClickDeferral deferral = args.GetDeferral();
-			try
-			{
-				if (!Current())
-				{
-					throw new InvalidOperationException(UiText.L("文档已改变，请重新选择批注后应用。"));
-				}
-				int[] pages = ((scope.SelectedIndex == 0) ? Enumerable.Range(0, document.PageCount).ToArray() : RegionBookmarkText.ParsePages(range.Text, document.PageCount));
-				_annotationApplyBusy = true;
-				dialog.IsPrimaryButtonEnabled = false;
-				ComboBox comboBox = scope;
-				bool isEnabled = (range.IsEnabled = false);
-				comboBox.IsEnabled = isEnabled;
-				Dictionary<int, AnnotationPageFrame> frames;
-				using (await PdfiumGate.EnterAsync())
-				{
-					if (!Current())
-					{
-						throw new InvalidOperationException(UiText.L("文档已改变，请重新选择批注后应用。"));
-					}
-					frames = await Task.Run(() => pages.Append(sourcePage).Distinct().ToDictionary((int p) => p, (int p) => AnnotationPageFrame.Read(document, p)));
-				}
-				IReadOnlyList<AnnotationPageCopy> readOnlyList = await Task.Run(() => AnnotationPageApplyPlan.Create(payload, sourcePage, document.PageCount, pages, DateTime.Now, frames));
-				if (!Current())
-				{
-					throw new InvalidOperationException(UiText.L("文档已改变，请重新选择批注后应用。"));
-				}
-				if (readOnlyList.Count == 0)
-				{
-					status.Text = UiText.L("所选范围只有原页面，没有需要添加批注的目标页。");
-				}
-				else
-				{
-					CommitAnnotationsToPages(session, readOnlyList);
-					TxtStatus.Text = UiText.LF($"已应用到 {readOnlyList.Count} 页，可整批撤销；Ctrl+S 保存。");
-					args.Cancel = false;
-				}
-			}
-			catch (AnnotationPageApplyLimitException)
-			{
-				status.Text = UiText.L("跨页批注资源过大，请减少页数后分批应用。");
-			}
-			catch (FormatException)
-			{
-				status.Text = UiText.LF($"请输入 1–{document.PageCount} 内的页码或范围，例如 1-5,8。");
-			}
-			catch (Exception ex4)
-			{
-				status.Text = UiText.L("应用批注失败：") + ex4.Message;
-			}
-			finally
-			{
-				_annotationApplyBusy = false;
-				dialog.IsPrimaryButtonEnabled = true;
-				scope.IsEnabled = true;
-				range.IsEnabled = scope.SelectedIndex == 1;
-				deferral.Complete();
-			}
-		};
-		dialog.Closing += (ContentDialog _, ContentDialogClosingEventArgs args) =>
-		{
-			if (_annotationApplyBusy)
-			{
-				args.Cancel = true;
-			}
-		};
-		try
-		{
-			await DialogHost.ShowAsync(dialog, RootGrid);
-		}
-		finally
-		{
-			if ((object)_annotationApplyDialog == dialog)
-			{
-				_annotationApplyDialog = null;
-			}
-		}
-		bool Current()
-		{
-			if (!_shutdownRequested && session == _book.Active && document == session.Doc && !document.IsDisposed && document.ContentVersion == version)
-			{
-				return _page == sourcePage;
-			}
-			return false;
-		}
+		string reason = limit.Reason == "Copies"
+			? ExtractText("批注成员与回复总数超限。", "Too many annotation members and replies. ")
+			: ExtractText("素材与逐页数据超出内存预算。", "Assets and page data exceed the memory budget. ");
+		return reason + (limit.MaxTargetPages > 0
+			? ExtractText($"建议每批最多 {limit.MaxTargetPages} 个目标页，不计原页。", $"Try up to {limit.MaxTargetPages} target pages per batch, excluding the source.")
+			: ExtractText("请减少成员或缩小素材后再试。", "Reduce the number of members or the asset size."));
 	}
 
 	private void CommitAnnotationsToPages(TabSession session, IReadOnlyList<AnnotationPageCopy> plan)
 	{
-		var insertion = plan.Select((AnnotationPageCopy page) => new
+		var insertion = new AnnotationPageInsertion(session.AnnotsByPage, plan);
+		var command = new LambdaCommand(UiText.LF($"应用批注到 {plan.Count} 页"), _ =>
 		{
-			Copy = page,
-			Index = (session.AnnotsByPage.TryGetValue(page.Page, out List<AnnotSpec> value) ? value.Count : 0),
-			HadPage = session.AnnotsByPage.ContainsKey(page.Page)
-		}).ToArray();
-		Insert();
-		session.Undo.Push(new LambdaCommand(UiText.LF($"应用批注到 {plan.Count} 页"), (IEntityResolver _) =>
-		{
-			Insert();
-		}, (IEntityResolver _) =>
-		{
-			Remove();
-		}));
-		SyncTabs();
-		void Insert()
-		{
-			var array = insertion.Select(row => (row: row, Items: AnnotationClipboard.Decode(row.Copy.Payload).Items)).ToArray();
-			for (int num = 0; num < array.Length; num++)
-			{
-				var tuple = array[num];
-				var item = tuple.Item1;
-				List<AnnotSpec> item2 = tuple.Item2;
-				if (!session.AnnotsByPage.TryGetValue(item.Copy.Page, out List<AnnotSpec> target))
-				{
-					session.AnnotsByPage[item.Copy.Page] = (target = new List<AnnotSpec>());
-				}
-				target.InsertRange(Math.Min(item.Index, target.Count), item2.Where((AnnotSpec annotSpec) => target.All((AnnotSpec old) => old.Id != annotSpec.Id)));
-			}
+			insertion.Insert(session.AnnotsByPage, session.PageCount);
 			Refresh();
-		}
+		}, _ =>
+		{
+			insertion.Remove(session.AnnotsByPage);
+			Refresh();
+		});
+		insertion.Insert(session.AnnotsByPage, session.PageCount);
+		session.Undo.Push(command);
+		Refresh();
+
 		void Refresh()
 		{
-			if (session == _book.Active)
-			{
-				AfterAnnotChange();
-				SyncTabs();
-			}
-		}
-		void Remove()
-		{
-			var array = insertion;
-			foreach (var row in array)
-			{
-				if (session.AnnotsByPage.TryGetValue(row.Copy.Page, out List<AnnotSpec> value))
-				{
-					value.RemoveAll((AnnotSpec item) => row.Copy.Ids.Contains(item.Id));
-					if (value.Count == 0 && !row.HadPage)
-					{
-						session.AnnotsByPage.Remove(row.Copy.Page);
-					}
-				}
-			}
-			Refresh();
+			if (session == _book.Active) AfterAnnotChange();
+			SyncTabs();
 		}
 	}
 
@@ -8264,6 +8089,9 @@ public sealed partial class MainWindow : Window
 		{
 			BtnBmAdd_Click(null, null);
 		}, flag3);
+		Add(ExtractText("按所选书签提取…", "Extract by selected bookmarks…"),
+			() => RunWindowCommand(() => ExtractAsync(null, true)), flag2);
+		AutomationProperties.SetAutomationId(menu.Items.Last(), "BookmarkExtract");
 		Add(UiText.L("跳转到书签"), () =>
 		{
 			BtnBmJump_Click(null, null);
@@ -9068,7 +8896,8 @@ public sealed partial class MainWindow : Window
 				MinWidth = 360.0,
 				MaxHeight = 360.0
 			};
-			foreach (TabSession session in _book.Sessions)
+			var sessions = _book.Sessions.ToArray();
+			foreach (TabSession session in sessions)
 			{
 				list.Items.Add(((session == _book.Active) ? "✔ " : "   ") + session.DisplayName);
 			}
@@ -9085,14 +8914,8 @@ public sealed partial class MainWindow : Window
 				return;
 			}
 			int selectedIndex = list.SelectedIndex;
-			if (selectedIndex >= 0)
-			{
-				TabSession tabSession = _book.ByIndex(selectedIndex);
-				if (tabSession != null)
-				{
-					await ActivateSessionAsync(tabSession);
-				}
-			}
+			if ((uint)selectedIndex < sessions.Length)
+				await ActivateSessionAsync(sessions[selectedIndex]);
 		}
 		catch (Exception ex)
 		{
@@ -10092,6 +9915,8 @@ public sealed partial class MainWindow : Window
 
 	private void InitContentEditing()
 	{
+		ContentHost.PointerCaptureLost += ContentObjectCaptureLost;
+		ContentHost.PointerCanceled += ContentObjectCaptureLost;
 		InitEmbeddedImages();
 		_contentEditToggle = new ToggleButton
 		{
@@ -10161,10 +9986,8 @@ public sealed partial class MainWindow : Window
 		}
 		_contentEditFilter.SelectionChanged += (object _, SelectionChangedEventArgs _) =>
 		{
-			if (_contentTextEditor != null)
-			{
-				CancelContentText();
-			}
+			if (_contentTextEditor != null) return;
+			_previousContentClick = null;
 			_contentEditSelected = null;
 			RefreshContentEditGeometry();
 			UpdateContentEditButtons();
@@ -10172,17 +9995,19 @@ public sealed partial class MainWindow : Window
 		row.Children.Add(_contentEditFilter);
 		_contentEditTextScope = new ComboBox
 		{
-			Width = 92.0,
+			Width = 112.0,
 			Height = 32.0,
 			MinHeight = 32.0,
-			ItemsSource = new string[2]
+			ItemsSource = new[]
 			{
 				UiText.L("段落"),
-				UiText.L("单行")
+				UiText.L("单行"),
+				UiText.L("单个对象")
 			},
 			SelectedIndex = 0
 		};
-		ToolTipService.SetToolTip(_contentEditTextScope, UiText.L("按段落重组文字；工程短标注保持独立，也可切换单行编辑。"));
+		AutomationProperties.SetAutomationId(_contentEditTextScope, "ContentTextScope");
+		ToolTipService.SetToolTip(_contentEditTextScope, UiText.L("选择段落、单行或单个文字对象。"));
 		_contentEditTextScope.SelectionChanged += async (object _, SelectionChangedEventArgs _) =>
 		{
 			if (_contentEditOn && _contentTextEditor == null && !_contentEditBusy)
@@ -10200,11 +10025,20 @@ public sealed partial class MainWindow : Window
 			TextTrimming = TextTrimming.CharacterEllipsis,
 			VerticalAlignment = VerticalAlignment.Center
 		};
+		AutomationProperties.SetAutomationId(_contentEditSelectionText, "ContentCapability");
 		row.Children.Add(_contentEditSelectionText);
+		_nextContentText = Action(FlatText("下一处文字", "Next text"), SelectNextVisibleText);
+		AutomationProperties.SetAutomationId(_nextContentText, "ContentNextText");
+		AutomationProperties.SetName(_nextContentText, FlatText("选择下一处文字", "Select next text"));
+		ToolTipService.SetToolTip(_nextContentText, FlatText("选择视口内下一处文字，不更改原文", "Select the next visible text without editing it"));
 		_contentEditTextButton = Action(UiText.L("修改文字"), () =>
 		{
 			RunWindowCommand(() => EditContentTextAsync());
 		});
+		AutomationProperties.SetAutomationId(_contentEditTextButton, "ContentEditText");
+		_asTextAnnotation = Action(UiText.L("改用文字批注"), BeginAlternativeAnnotation);
+		AutomationProperties.SetAutomationId(_asTextAnnotation, "ContentAsAnnotation");
+		_asTextAnnotation.Visibility = Visibility.Collapsed;
 		_contentEditImageButton = Action(UiText.L("替换图片"), () =>
 		{
 			RunWindowCommand(() => ReplaceContentImageAsync());
@@ -10242,7 +10076,7 @@ public sealed partial class MainWindow : Window
 			HorizontalAlignment = HorizontalAlignment.Right,
 			VerticalAlignment = VerticalAlignment.Top,
 			Visibility = Visibility.Collapsed,
-			MaxWidth = 780.0
+			MaxWidth = 940.0
 		};
 		Grid.SetRow(_contentEditBar, 4);
 		Canvas.SetZIndex(_contentEditBar, 40);
@@ -10251,7 +10085,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (_contentEditBar != null)
 			{
-				_contentEditBar.MaxWidth = Math.Max(250.0, Math.Min(780.0, RootGrid.ActualWidth - 120.0));
+				_contentEditBar.MaxWidth = Math.Max(250.0, Math.Min(940.0, RootGrid.ActualWidth - 120.0));
 			}
 		};
 		Scroller.ViewChanged += (object? _, ScrollViewerViewChangedEventArgs _) =>
@@ -10295,6 +10129,7 @@ public sealed partial class MainWindow : Window
 
 	private async Task EnterContentEditingAsync()
 	{
+		if (BlockDraftNavigation()) return;
 		CancelFormatPainter();
 		if (SignedDocumentEditingBlocked())
 		{
@@ -10349,9 +10184,14 @@ public sealed partial class MainWindow : Window
 				{
 					return;
 				}
-				ComboBox? contentEditTextScope = _contentEditTextScope;
-				bool paragraphs = (object)contentEditTextScope == null || contentEditTextScope.SelectedIndex != 1;
-				readOnlyList = await Task.Run(() => PdfContentEditing.ReadEditableObjects(document, page, paragraphs));
+				var scope = _contentEditTextScope?.SelectedIndex switch
+				{
+					1 => PdfContentTextScope.Line,
+					2 => PdfContentTextScope.Object,
+					_ => PdfContentTextScope.Paragraph
+				};
+				PdfContentEditing.RequireEditable(document);
+				readOnlyList = await Task.Run(() => PdfContentEditing.ReadEditableObjects(document, page, scope));
 				if (!ContentEditTargetCurrent(generation))
 				{
 					return;
@@ -10361,8 +10201,18 @@ public sealed partial class MainWindow : Window
 			{
 				_gate.Release();
 			}
+			var size = document.GetPageSize(page);
+			var index = await Task.Run(() => new ContentPageIndex(readOnlyList, size.Width, size.Height));
+			if (!ContentEditTargetCurrent(generation)) return;
+			_contentIndex = index;
+			_contentEditHintKey = null;
 			_contentEditObjects = readOnlyList;
+			UpdateContentEditButtons();
 			TxtStatus.Text = UiText.LF($"编辑模式：{readOnlyList.Count} 个对象。虚线框提示可编辑范围；拖动移动，角点缩放，双击文字原位编辑，Esc 取消。");
+			if (readOnlyList.Count > 16384)
+				TxtStatus.Text = UiText.L("密集页按单个对象处理，仅提示部分可见范围。可筛选文字后放大选取。");
+			if (!readOnlyList.Any(o => o.Kind == PdfContentKind.Text))
+				TxtStatus.Text = UiText.L("本页未找到独立原文。扫描图与转曲图形不能直接改字。");
 			RefreshContentEditGeometry();
 		}
 		catch (Exception error)
@@ -10402,14 +10252,18 @@ public sealed partial class MainWindow : Window
 
 	private void ExitContentEditing()
 	{
+		bool wasEditing = _contentEditOn;
+		_previousContentClick = null;
 		CancelContentText();
 		if (_contentEditDrag.HasValue)
 		{
+			_contentEditDrag = null;
 			ContentHost.ReleasePointerCaptures();
 		}
 		_contentEditGeneration++;
 		_contentEditOn = false;
 		_contentEditTarget = null;
+		_contentIndex = null;
 		_contentEditObjects = Array.Empty<PdfContentObject>();
 		_contentEditSelected = null;
 		_contentEditDrag = null;
@@ -10427,26 +10281,24 @@ public sealed partial class MainWindow : Window
 			_contentEditToggle.IsChecked = false;
 		}
 		UpdateContentEditButtons();
+		if (wasEditing && !_shutdownRequested) UpdatePageCursor();
 	}
 
 	private bool HandleContentEditEscape()
 	{
+		_previousContentClick = null;
+		if (_contentEditBusy) return true;
 		if (!_contentEditOn)
 		{
 			return false;
 		}
-		if (_contentTextEditor != null)
-		{
-			CancelContentText();
-			return true;
-		}
 		if (_contentEditDrag.HasValue)
 		{
-			_contentEditDrag = null;
-			_contentEditDelta = new PdfPoint(0.0, 0.0);
-			_contentEditScale = (_contentEditScaleX = (_contentEditScaleY = 1.0));
-			ContentHost.ReleasePointerCaptures();
-			RefreshContentEditGeometry();
+			CancelContentEditDragForPan();
+		}
+		else if (_contentTextEditor != null)
+		{
+			RunWindowCommand(CancelOriginalDraftAsync);
 		}
 		else
 		{
@@ -10458,6 +10310,7 @@ public sealed partial class MainWindow : Window
 
 	private void CancelContentEditDragForPan()
 	{
+		_previousContentClick = null;
 		if (_contentEditDrag.HasValue)
 		{
 			_contentEditDrag = null;
@@ -10470,6 +10323,7 @@ public sealed partial class MainWindow : Window
 
 	private bool ContentEditFilterMatches(PdfContentObject obj)
 	{
+		if (obj.Kind == PdfContentKind.Text && (obj.TextRestriction == PdfTextEditRestriction.Empty || obj.Bounds.Width <= 0 || obj.Bounds.Height <= 0)) return false;
 		switch (_contentEditFilter?.SelectedIndex ?? 0)
 		{
 		case 1:
@@ -10488,146 +10342,6 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private bool TryContentEditPointerPressed(Windows.Foundation.Point contentPoint, PointerRoutedEventArgs e)
-	{
-		if (!_contentEditOn)
-		{
-			return false;
-		}
-		if (!ContentEditTargetCurrent() || _contentEditBusy)
-		{
-			ValidateContentEditContext();
-			return true;
-		}
-		if (_contentTextLoading)
-		{
-			return true;
-		}
-		if (_contentTextEditor != null)
-		{
-			RunWindowCommand(() => CompleteContentTextAsync());
-			return true;
-		}
-		(double, double) tuple = ToPagePt(contentPoint);
-		PdfPoint point = new PdfPoint(tuple.Item1, tuple.Item2);
-		PdfContentObject contentEditSelected = _contentEditSelected;
-		bool flag = (object)contentEditSelected != null && Dist(ToDip(new PdfPoint(contentEditSelected.Bounds.X + contentEditSelected.Bounds.Width, contentEditSelected.Bounds.Y + contentEditSelected.Bounds.Height)), contentPoint) <= 9.0;
-		double tolerance = 2.0 / Math.Max(0.01, _zoom * 1.3333333333333333);
-		PdfContentObject pdfContentObject = (_contentEditSelected = ((_clickCount >= 2) ? _contentEditObjects.LastOrDefault((PdfContentObject obj) => obj.Kind == PdfContentKind.Text && ContentEditFilterMatches(obj) && obj.Contains(point, tolerance)) : null) ?? (flag ? _contentEditSelected : _contentEditObjects.LastOrDefault((PdfContentObject obj) => ContentEditFilterMatches(obj) && obj.Contains(point, tolerance))));
-		_contentEditDelta = new PdfPoint(0.0, 0.0);
-		_contentEditScale = (_contentEditScaleX = (_contentEditScaleY = 1.0));
-		_contentEditDrag = null;
-		if (pdfContentObject != null)
-		{
-			if (_clickCount >= 2 && pdfContentObject.Kind == PdfContentKind.Text)
-			{
-				RunWindowCommand(() => EditContentTextAsync(contentPoint));
-			}
-			else
-			{
-				_contentEditDrag = (pdfContentObject, point, flag);
-				ContentHost.CapturePointer(e.Pointer);
-			}
-		}
-		UpdateContentEditButtons();
-		RefreshContentEditProperties();
-		RefreshContentEditGeometry();
-		return true;
-	}
-
-	private bool TryContentEditPointerMoved(Windows.Foundation.Point contentPoint)
-	{
-		if (!_contentEditOn)
-		{
-			return false;
-		}
-		(PdfContentObject, PdfPoint, bool)? contentEditDrag = _contentEditDrag;
-		if (contentEditDrag.HasValue)
-		{
-			(PdfContentObject, PdfPoint, bool) valueOrDefault = contentEditDrag.GetValueOrDefault();
-			if (ContentEditTargetCurrent())
-			{
-				(double, double) tuple = ToPagePt(contentPoint);
-				if (valueOrDefault.Item3)
-				{
-					double width = valueOrDefault.Item1.Bounds.Width;
-					double height = valueOrDefault.Item1.Bounds.Height;
-					double num = ((width > 0.01) ? Math.Clamp((tuple.Item1 - valueOrDefault.Item1.Bounds.X) / width, 0.05, 20.0) : 1.0);
-					double num2 = ((height > 0.01) ? Math.Clamp((tuple.Item2 - valueOrDefault.Item1.Bounds.Y) / height, 0.05, 20.0) : 1.0);
-					if (width <= 0.01)
-					{
-						num = num2;
-					}
-					if (height <= 0.01)
-					{
-						num2 = num;
-					}
-					CheckBox? contentEditKeepAspect = _contentEditKeepAspect;
-					if ((object)contentEditKeepAspect == null || contentEditKeepAspect.IsChecked != false || DrawingShiftDown)
-					{
-						num = (num2 = Math.Max(num, num2));
-					}
-					_contentEditScaleX = num;
-					_contentEditScaleY = num2;
-					_contentEditScale = num;
-				}
-				else
-				{
-					_contentEditDelta = new PdfPoint(tuple.Item1 - valueOrDefault.Item2.X, tuple.Item2 - valueOrDefault.Item2.Y);
-				}
-				RefreshContentEditGeometry();
-				return true;
-			}
-		}
-		return true;
-	}
-
-	private bool TryContentEditPointerReleased(PointerRoutedEventArgs e)
-	{
-		if (!_contentEditOn)
-		{
-			return false;
-		}
-		(PdfContentObject, PdfPoint, bool)? contentEditDrag = _contentEditDrag;
-		if (contentEditDrag.HasValue)
-		{
-			(PdfContentObject, PdfPoint, bool) valueOrDefault = contentEditDrag.GetValueOrDefault();
-			TryContentEditPointerMoved(e.GetCurrentPoint(ContentHost).Position);
-			_contentEditDrag = null;
-			ContentHost.ReleasePointerCapture(e.Pointer);
-			PdfPoint delta = _contentEditDelta;
-			double sx = _contentEditScaleX;
-			double sy = _contentEditScaleY;
-			if (valueOrDefault.Item3 && (Math.Abs(sx - 1.0) > 0.003 || Math.Abs(sy - 1.0) > 0.003))
-			{
-				RunWindowCommand(() => MutateContentObjectAsync(UiText.L("缩放页面对象"), (PdfDocument doc, int page, PdfContentObject obj) =>
-				{
-					PdfContentEditing.Resize(doc, page, obj, sx, sy);
-				}));
-			}
-			else if (!valueOrDefault.Item3 && Math.Sqrt(delta.X * delta.X + delta.Y * delta.Y) * _zoom * 1.3333333333333333 >= 2.0)
-			{
-				RunWindowCommand(() => MutateContentObjectAsync(UiText.L("移动页面对象"), (PdfDocument doc, int page, PdfContentObject obj) =>
-				{
-					PdfContentEditing.Move(doc, page, obj, delta.X, delta.Y);
-				}));
-			}
-			else
-			{
-				_contentEditDelta = new PdfPoint(0.0, 0.0);
-				_contentEditScale = (_contentEditScaleX = (_contentEditScaleY = 1.0));
-				RefreshContentEditGeometry();
-			}
-			return true;
-		}
-		TextBox contentTextEditor = _contentTextEditor;
-		if ((object)contentTextEditor != null)
-		{
-			QueueContentTextFocus(contentTextEditor);
-		}
-		return true;
-	}
-
 	private void RefreshContentEditGeometry()
 	{
 		if (_contentEditLayer == null)
@@ -10642,7 +10356,10 @@ public sealed partial class MainWindow : Window
 			return;
 		}
 		DrawContentEditHints();
-		PdfContentObject contentEditSelected = _contentEditSelected;
+		if (!_contentEditDrag.HasValue) UpdatePageCursor();
+		_contentEditLayer.Visibility = _contentTextEditor == null || _contentEditDrag.HasValue
+			? Visibility.Visible : Visibility.Collapsed;
+		PdfContentObject contentEditSelected = _contentEditDrag?.Object ?? _contentEditSelected;
 		if ((object)contentEditSelected != null)
 		{
 			PdfRect bounds = contentEditSelected.Bounds;
@@ -10670,7 +10387,8 @@ public sealed partial class MainWindow : Window
 				polygon.Points.Add(item);
 			}
 			_contentEditLayer.Children.Add(polygon);
-			Windows.Foundation.Point point = array[2];
+			if (_contentEditDrag?.Draft != null || ProtectedShape(contentEditSelected)) return;
+			Windows.Foundation.Point point = ContentResizeHandle(array[0], array[2]);
 			Microsoft.UI.Xaml.Shapes.Rectangle rectangle = new Microsoft.UI.Xaml.Shapes.Rectangle
 			{
 				Width = 7.0,
@@ -10699,13 +10417,41 @@ public sealed partial class MainWindow : Window
 		};
 	}
 
+	private static bool FixedOriginal(PdfContentObject? item) =>
+		item is { PreserveStream: true } or { TextRestriction: PdfTextEditRestriction.UnsafeRewrite };
+
+	private static bool ProtectedShape(PdfContentObject? item) => FixedOriginal(item) || MoveOnly(item) || item?.InPlaceOnly == true;
+
+	private static bool MoveOnly(PdfContentObject? item) => item is { Kind: PdfContentKind.Text, CanEditText: false };
+
 	private void UpdateContentEditButtons()
 	{
 		if (_contentEditSelectionText != null)
 		{
 			TextBlock? contentEditSelectionText = _contentEditSelectionText;
-			PdfContentObject contentEditSelected = _contentEditSelected;
-			contentEditSelectionText.Text = (((object)contentEditSelected != null) ? UiText.LF($"{ContentEditKindName(contentEditSelected.Kind)} · 对象 {contentEditSelected.Index + 1}") : UiText.L("单击对象以编辑"));
+			PdfContentObject contentEditSelected = _contentTextDetail ?? _contentEditSelected;
+			if (_nextContentText != null)
+				_nextContentText.IsEnabled = _contentTextEditor == null && !_contentEditBusy && !_contentTextLoading &&
+					_contentIndex != null && _contentEditFilter?.SelectedIndex <= 1 && _contentEditDrag == null;
+			if (_asTextAnnotation != null)
+			{
+				_asTextAnnotation.Visibility = contentEditSelected?.Kind == PdfContentKind.Text ? Visibility.Visible : Visibility.Collapsed;
+				_asTextAnnotation.IsEnabled = !_contentEditBusy && !_contentTextLoading && _doc?.HasSignatures == false;
+			}
+			if (contentEditSelected is { Kind: PdfContentKind.Text })
+			{
+				contentEditSelectionText.Text = contentEditSelected.TextRestriction switch
+				{
+					_ when FixedOriginal(contentEditSelected) && !contentEditSelected.CanEditText => UiText.L("原文受保护 · 可加批注"),
+					_ when contentEditSelected.PreserveStream => UiText.L("保真改字 · 原字体单行"),
+					_ when contentEditSelected.InPlaceOnly => UiText.L("图层文字 · 原字体单行"),
+					PdfTextEditRestriction.UnicodeMapping => UiText.L("仅移动 · 映射不可靠"),
+					PdfTextEditRestriction.ResourceLimit => UiText.L("仅移动 · 超出处理上限"),
+					PdfTextEditRestriction.UnsupportedLayout => UiText.L("仅移动 · 绘制受限"),
+					_ => UiText.L("可改字 · 原文可识别")
+				};
+			}
+			else contentEditSelectionText.Text = (((object)contentEditSelected != null) ? UiText.LF($"{ContentEditKindName(contentEditSelected.Kind)} · 对象 {contentEditSelected.Index + 1}") : UiText.L("单击对象以编辑"));
 		}
 		if (_contentEditTextButton != null)
 		{
@@ -10714,13 +10460,13 @@ public sealed partial class MainWindow : Window
 			if (!_contentEditBusy)
 			{
 				PdfContentObject? contentEditSelected2 = _contentEditSelected;
-				isEnabled = (((object)contentEditSelected2 != null && contentEditSelected2.Kind == PdfContentKind.Text) ? 1 : 0);
+				isEnabled = (((object)contentEditSelected2 != null && contentEditSelected2.Kind == PdfContentKind.Text && contentEditSelected2.CanEditText) ? 1 : 0);
 			}
 			else
 			{
 				isEnabled = 0;
 			}
-			contentEditTextButton.IsEnabled = (byte)isEnabled != 0;
+			contentEditTextButton.IsEnabled = isEnabled != 0 && !_contentTextLoading && _contentTextEditor == null;
 		}
 		if (_contentEditImageButton != null)
 		{
@@ -10739,7 +10485,8 @@ public sealed partial class MainWindow : Window
 		}
 		if (_contentEditDeleteButton != null)
 		{
-			_contentEditDeleteButton.IsEnabled = !_contentEditBusy && _contentEditSelected != null;
+			_contentEditDeleteButton.IsEnabled = !_contentEditBusy && !_contentTextLoading &&
+				_contentTextEditor == null && _contentEditSelected != null && !ProtectedShape(_contentEditSelected);
 		}
 		RefreshContentEditProperties();
 	}
@@ -10750,7 +10497,8 @@ public sealed partial class MainWindow : Window
 		{
 			return false;
 		}
-		if (_contentEditSelected != null)
+		if (_contentEditSelected != null && !ProtectedShape(_contentEditSelected) && _contentTextEditor == null && !_contentTextLoading &&
+			!_contentEditDrag.HasValue && !_contentEditBusy)
 		{
 			RunWindowCommand(() => MutateContentObjectAsync(UiText.L("删除页面对象"), PdfContentEditing.Delete));
 		}
@@ -10791,7 +10539,8 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private async Task<bool> MutateContentObjectAsync(string description, Action<PdfDocument, int, PdfContentObject> mutate)
+	private async Task<bool> MutateContentObjectAsync(string description, Action<PdfDocument, int, PdfContentObject> mutate,
+		PdfPoint? movedBy = null, Action<PdfDocument>? onCommitted = null)
 	{
 		if (SignedDocumentEditingBlocked())
 		{
@@ -10799,12 +10548,15 @@ public sealed partial class MainWindow : Window
 		}
 		if (!_contentEditBusy && ContentEditTargetCurrent())
 		{
+			if (FixedOriginal(_contentEditSelected) && (movedBy.HasValue || _contentTextEditor == null)) return false;
+			if (!movedBy.HasValue && (MoveOnly(_contentEditSelected) || (_contentEditSelected?.InPlaceOnly == true && _contentTextEditor == null))) return false;
 			PdfContentObject selected = _contentEditSelected;
 			if ((object)selected != null && !_historyRunning && !_eraseInFlight && !_saveRunning && !_flattenInFlight && !_colorWorkflowRunning && !_documentOutputBusy)
 			{
 				(TabSession Session, PdfDocument Document, int Page, int Version) target = _contentEditTarget.Value;
 				int generation = _contentEditGeneration;
-				PdfDocument working = null;
+				using var history = new PageHistoryScope();
+				PdfDocument? committed = null;
 				_contentEditBusy = true;
 				RootGrid.IsHitTestVisible = false;
 				UpdateContentEditButtons();
@@ -10817,31 +10569,35 @@ public sealed partial class MainWindow : Window
 						{
 							return false;
 						}
-						byte[] bytes = SnapshotBytes(target.Document) ?? throw new IOException(UiText.L("页面编辑前快照失败。"));
-						DocumentHistoryFrame beforeFrame = CaptureDocumentHistoryFrame(target.Session, bytes);
-						PdfDocument editable;
-						working = (editable = new PdfDocument(bytes, target.Document.FilePath));
-						await Task.Run(() =>
+						PdfContentEditing.RequireEditable(target.Document);
+						history.Before = _contentDraftSnapshot;
+						_contentDraftSnapshot = null;
+						history.Before ??= await Task.Run(() => PageEditBaseline(target.Document));
+						if (!ContentEditTargetCurrent(generation)) return false;
+						var beforeFrame = CaptureDocumentHistoryFrame(target.Session, []) with { Snapshot = history.Before };
+						history.After = await Task.Run(() =>
 						{
+							using var editable = history.Before.Open(target.Document.FilePath);
 							mutate(editable, target.Page, selected);
+							return editable.SavePageSnapshot(UiText.L("页面编辑后快照失败。"));
 						});
-						if (!ContentEditTargetCurrent(generation))
+						if (!ContentEditTargetCurrent(generation)) return false;
+						var afterFrame = beforeFrame with { Snapshot = history.After };
+						var doc = await Task.Run(() => history.After.Open(target.Document.FilePath));
+						if (!ContentEditTargetCurrent(generation) || doc.PageCount != target.Document.PageCount)
 						{
+							doc.Dispose();
 							return false;
 						}
-						byte[] bytes2 = SnapshotBytes(working) ?? throw new IOException(UiText.L("页面编辑后快照失败。"));
-						PdfDocument doc = new PdfDocument(bytes2, target.Document.FilePath)
-						{
-							DisableLineWeights = target.Document.DisableLineWeights
-						};
-						DocumentHistoryFrame afterFrame = CaptureDocumentHistoryFrame(target.Session, bytes2);
+						doc.DisableLineWeights = target.Document.DisableLineWeights;
 						if (_stagedEdits.Remove(target.Document, out StagedEdit value))
 						{
 							value.Document.Dispose();
 						}
-						target.Session.Doc = doc;
-						target.Session.Undo.RegisterHeavyType(typeof(ContentEditSnapshotCommand));
-						target.Session.Undo.Push(new ContentEditSnapshotCommand(description, () => RestoreDocumentHistoryFrameAsync(target.Session, afterFrame), () => RestoreDocumentHistoryFrameAsync(target.Session, beforeFrame)));
+						target.Session.Doc = committed = doc;
+						PublishContentHistory(target.Session, description, history, beforeFrame, afterFrame);
+						if (_contentTextEditor != null) CommitTextDraftProtection(target.Session);
+						onCommitted?.Invoke(doc);
 						target.Document.Dispose();
 						_thumbGen++;
 						_warmGen++;
@@ -10849,7 +10605,6 @@ public sealed partial class MainWindow : Window
 					}
 					finally
 					{
-						working?.Dispose();
 						_gate.Release();
 					}
 					ExitContentEditing();
@@ -10861,8 +10616,31 @@ public sealed partial class MainWindow : Window
 					UpdateStatus();
 					_contentEditBusy = false;
 					await EnterContentEditingAsync();
+					if (movedBy is { } delta && selected.Kind == PdfContentKind.Text &&
+						ReferenceEquals(_doc, committed) && target.Page == _page && ContentEditTargetCurrent())
+					{
+						_contentEditSelected = PdfContentInteraction.FindMovedText(_contentEditObjects, selected, delta);
+						RefreshContentEditGeometry();
+					}
 					TxtStatus.Text = UiText.LF($"已{description}；可撤销，保存后写入 PDF。");
 					return true;
+				}
+				catch (Exception ex) when (ImageIntegrityFailure(ex))
+				{
+					// The failed working document has already been disposed. Do not
+					// request another preview or allow a pending save to proceed.
+					ResetContentTransform();
+					if (ContentEditTargetCurrent(generation))
+					{
+						if (_contentTextEditor != null) throw;
+						RefreshContentEditGeometry();
+						TxtStatus.Text = ContentEditingError(ex);
+					}
+					return false;
+				}
+				catch (Exception ex) when (_contentTextEditor != null && ex is LayoutReview or PdfTextFontException)
+				{
+					throw;
 				}
 				catch (Exception ex)
 				{
@@ -10884,14 +10662,37 @@ public sealed partial class MainWindow : Window
 		return false;
 	}
 
+	private void PublishContentHistory(TabSession session, string description, PageHistoryScope history,
+		DocumentHistoryFrame before, DocumentHistoryFrame after)
+	{
+		session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
+		session.Undo.Push(new PageMutationCommand(history, description,
+			() => RestoreDocumentHistoryFrameAsync(session, after),
+			() => RestoreDocumentHistoryFrameAsync(session, before)));
+		history.Published = true;
+	}
+
+	private static bool ImageIntegrityFailure(Exception error) =>
+		error is IOException { Message: "LYPDF_EDIT_IMAGE_INTEGRITY" or "LYPDF_EDIT_UNSAFE_REWRITE" };
+
+	private static string ImageIntegrityNotice() =>
+		UiText.L("此操作可能丢失页面中的内嵌图片，已取消修改，原页未变。可改用批注。");
+
 	private static string ContentEditingError(Exception error)
 	{
+		if (error is IOException { Message: "LYPDF_EDIT_UNSAFE_REWRITE" })
+			return UiText.L("无法保留原图形或原字形，已取消本次编辑。可改用文字批注。");
+		if (ImageIntegrityFailure(error)) return ImageIntegrityNotice();
 		if (error is PdfTextFontException ex)
 		{
 			return UiText.LF($"原字体无法可靠写入字符“{ex.Characters}”；请选择可用系统字体，或使用推荐字体。");
 		}
 		return error.Message switch
 		{
+			"Layer text requires the original font and size and a single line." => UiText.L("仅支持原字体、原字号单行改字，不能清空。"),
+			"This text object can only be moved." => UiText.L("此文字对象仅可移动。"),
+			"This PDF does not allow content editing." => UiText.CurrentLanguage == "en-US"
+				? error.Message : "文档权限不允许修改 PDF 页面内容。",
 			"Unable to load the content-editing page." => UiText.L("无法载入内容编辑页面。"), 
 			"Unable to read the selected text object." => UiText.L("无法读取选中的文字对象。"), 
 			"The page object could not be removed." => UiText.L("无法删除页面对象。"), 
@@ -10937,7 +10738,7 @@ public sealed partial class MainWindow : Window
 		};
 		_contentEditFont = new ComboBox
 		{
-			Width = 220.0,
+			Width = 148.0,
 			IsEditable = false,
 			PlaceholderText = UiText.L("保留原字体"),
 			Height = 32.0,
@@ -10968,7 +10769,7 @@ public sealed partial class MainWindow : Window
 		_contentEditTextProperties.Children.Add(_contentEditFontSize);
 		_contentParagraphWidthLabel = new TextBlock
 		{
-			Text = UiText.L("段落宽（pt）"),
+			Text = UiText.L("宽（pt）"),
 			VerticalAlignment = VerticalAlignment.Center,
 			Visibility = Visibility.Collapsed
 		};
@@ -10981,63 +10782,38 @@ public sealed partial class MainWindow : Window
 			MinHeight = 32.0,
 			Visibility = Visibility.Collapsed
 		};
+		InitWidthChoice();
 		_contentEditTextProperties.Children.Add(_contentParagraphWidthLabel);
 		_contentEditTextProperties.Children.Add(_contentParagraphWidth);
-		_contentParagraphWidth.ValueChanged += (NumberBox _, NumberBoxValueChangedEventArgs _) =>
-		{
-			if (!_contentPropertyUpdating)
-			{
-				PdfContentObject contentTextDetail = _contentTextDetail;
-				if ((object)contentTextDetail != null)
-				{
-					IReadOnlyList<PdfContentObject> textLines = contentTextDetail.TextLines;
-					if (textLines != null && textLines.Count > 0 && double.IsFinite(_contentParagraphWidth.Value) && !(_contentParagraphWidth.Value <= 0.0))
-					{
-						_contentParagraphWidthOverride = ((Math.Abs(_contentParagraphWidth.Value - contentTextDetail.TextBlockWidth) < 0.001) ? ((double?)null) : new double?(_contentParagraphWidth.Value));
-						PositionContentTextEditor();
-						ScheduleContentTextPreview();
-					}
-				}
-			}
-		};
 		_contentFontSuggestion = new Button
 		{
 			Visibility = Visibility.Collapsed,
 			Height = 32.0,
 			MinHeight = 32.0
 		};
-		_contentFontSuggestion.Click += (object _, RoutedEventArgs _) =>
+		AutomationProperties.SetAutomationId(_contentFontSuggestion, "ContentFallback");
+		_contentFontSuggestion.Click += (_, _) =>
 		{
-			string contentSuggestedFamily = _contentSuggestedFamily;
-			if (contentSuggestedFamily != null && !(_contentTextEditor == null))
-			{
-				string[] array2 = ((IEnumerable<string>)_contentEditFont.ItemsSource).ToArray();
-				if (!array2.Contains(contentSuggestedFamily))
-				{
-					_contentPropertyUpdating = true;
-					try
-					{
-						_contentEditFont.ItemsSource = array2.Append(contentSuggestedFamily).ToArray();
-					}
-					finally
-					{
-						_contentPropertyUpdating = false;
-					}
-				}
-				_contentEditFont.SelectedItem = contentSuggestedFamily;
-				_contentFontSuggestion.Visibility = Visibility.Collapsed;
-			}
+			if (_contentTextEditor == null || _contentSuggestedFamily == null || _missingGlyphs == null) return;
+			_fallbackFamily = _contentSuggestedFamily;
+			RecordDraft();
+			ShowLayoutWarning(0);
+			_contentFontSuggestion.Visibility = Visibility.Collapsed;
+			ScheduleContentTextPreview();
+			_contentTextEditor.Focus(FocusState.Programmatic);
 		};
-		_contentEditTextProperties.Children.Add(_contentFontSuggestion);
+		_contentEditTextProperties.Children.Insert(2, _contentFontSuggestion);
 		Button button = new Button
 		{
 			Content = UiText.L("完成文字编辑"),
 			Height = 32.0,
 			MinHeight = 32.0
 		};
+		_finishText = button;
+		AutomationProperties.SetAutomationId(button, "ContentFinish");
 		button.Click += async (object _, RoutedEventArgs _) =>
 		{
-			await CompleteContentTextAsync();
+			await FinishReviewedTextAsync(_layoutWarning, explicitFinish: true);
 		};
 		_contentEditTextProperties.Children.Add(button);
 		Button button2 = new Button
@@ -11046,15 +10822,15 @@ public sealed partial class MainWindow : Window
 			Height = 32.0,
 			MinHeight = 32.0
 		};
-		button2.Click += (object _, RoutedEventArgs _) =>
-		{
-			CancelContentText();
-		};
+		AutomationProperties.SetAutomationId(button2, "ContentCancel");
+		button2.Click += (_, _) => RunWindowCommand(CancelOriginalDraftAsync);
 		_contentEditTextProperties.Children.Add(button2);
 		_contentEditFont.SelectionChanged += (object _, SelectionChangedEventArgs _) =>
 		{
 			if (!_contentPropertyUpdating && !(_contentTextEditor == null))
 			{
+				ShowLayoutWarning(0);
+				_fallbackFamily = null;
 				_contentFontChanged = _contentEditFont.SelectedIndex > 0;
 				if (_contentFontChanged && _contentEditFont.SelectedItem is string familyName)
 				{
@@ -11068,6 +10844,7 @@ public sealed partial class MainWindow : Window
 						_contentTextEditor.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(string.IsNullOrWhiteSpace(contentTextDetail.FontFamily) ? "Segoe UI" : contentTextDetail.FontFamily);
 					}
 				}
+				RecordDraft();
 				PositionContentTextEditor();
 				ScheduleContentTextPreview();
 				ShowContentTextInstruction();
@@ -11077,11 +10854,20 @@ public sealed partial class MainWindow : Window
 		{
 			if (!_contentPropertyUpdating && _contentTextEditor != null)
 			{
+				RecordDraft();
+				ShowLayoutWarning(0);
 				PositionContentTextEditor();
 				ScheduleContentTextPreview();
 			}
 		};
 		host.Children.Add(_contentEditTextProperties);
+		_draftReadout = new TextBlock { Visibility = Visibility.Collapsed, TextTrimming = TextTrimming.CharacterEllipsis };
+		AutomationProperties.SetAutomationId(_draftReadout, "ContentDraftReadout");
+		host.Children.Add(_draftReadout);
+		var protection = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, MaxWidth = 660 };
+		AutomationProperties.SetAutomationId(protection, "ContentDraftProtection");
+		host.Children.Add(protection);
+		AttachTextDraftProtection(protection);
 		_contentEditSizeProperties = new StackPanel
 		{
 			Orientation = Orientation.Horizontal,
@@ -11296,9 +11082,19 @@ public sealed partial class MainWindow : Window
 		Rect rect = Scroller.TransformToVisual(ContentHost).TransformBounds(new Rect(0.0, 0.0, Scroller.ViewportWidth, Scroller.ViewportHeight));
 		PathGeometry pathGeometry = new PathGeometry();
 		double num = 1.3333333333333333;
-		foreach (PdfContentObject item in _contentEditObjects.Where((PdfContentObject o) => o.Kind != PdfContentKind.Other && ContentEditFilterMatches(o)))
+		if (_contentIndex == null) return;
+		var pageRect = ContentHost.TransformToVisual(SelectionLayer).TransformBounds(
+			new Rect(rect.X - 12, rect.Y - 12, rect.Width + 24, rect.Height + 24));
+		var area = new PdfRect(pageRect.X / num, pageRect.Y / num, pageRect.Width / num, pageRect.Height / num);
+		int visited = 0;
+		foreach (int i in _contentIndex.Query(area, _contentEditFilter?.SelectedIndex == 1))
 		{
+			if (++visited > 8192 || pathGeometry.Figures.Count >= 384) break;
+			var item = _contentEditObjects[i];
+			if (item.Kind == PdfContentKind.Other || !ContentEditFilterMatches(item)) continue;
 			PdfRect bounds = item.Bounds;
+			if (_contentEditObjects.Count > 2048 && item.Kind != PdfContentKind.Text &&
+				Math.Min(bounds.Width, bounds.Height) * num * _zoom < 4) continue;
 			Windows.Foundation.Point[] array = new Windows.Foundation.Point[4]
 			{
 				new Windows.Foundation.Point(bounds.X * num, bounds.Y * num),
@@ -11360,39 +11156,51 @@ public sealed partial class MainWindow : Window
 				return;
 			}
 			PdfContentObject obj = _contentEditSelected;
-			if ((object)obj == null || obj.Kind != PdfContentKind.Text || _contentEditBusy || _contentTextLoading || DialogHost.IsOpen)
+			if ((object)obj == null || obj.Kind != PdfContentKind.Text || !obj.CanEditText || _contentEditBusy || _contentTextLoading || _pendingOpenRequests > 0 || _saveRunning || _historyRunning || _pageEditInFlight || _documentOutputBusy || DialogHost.IsOpen)
 			{
 				return;
 			}
 			int generation = _contentEditGeneration;
 			(TabSession Session, PdfDocument Document, int Page, int Version) target = _contentEditTarget.Value;
 			_contentTextLoading = true;
+			UpdateContentEditButtons();
 			try
 			{
 				PdfContentObject pdfContentObject;
-				PdfTextEditGeometry geometry;
+				PdfTextEditGeometry? geometry;
 				using (await PdfiumGate.EnterAsync())
 				{
 					if (!ContentEditTargetCurrent(generation))
 					{
 						return;
 					}
-					(pdfContentObject, geometry) = await Task.Run(() => (PdfContentEditing.ReadDetails(target.Document, target.Page, obj), PdfContentEditing.ReadTextGeometry(target.Document, target.Page, obj)));
+					(pdfContentObject, geometry) = await Task.Run(() =>
+					{
+						var inspected = PdfContentEditing.InspectTextEdit(target.Document, target.Page, obj);
+						return (inspected, inspected.CanEditText ? PdfContentEditing.ReadTextGeometry(target.Document, target.Page, inspected) : null);
+					});
 				}
-				if (!ContentEditTargetCurrent(generation) || _contentEditSelected?.Index != obj.Index)
+				if (!ContentEditTargetCurrent(generation) || !ReferenceEquals(_contentEditSelected, obj))
 				{
+					return;
+				}
+				if (FixedOriginal(pdfContentObject) || geometry == null) _contentEditSelected = pdfContentObject;
+				if (geometry == null)
+				{
+					RefreshContentEditGeometry();
+					TxtStatus.Text = UiText.L("无法安全修改原文，可添加文字批注。");
 					return;
 				}
 				_contentTextDetail = pdfContentObject;
 				_contentFontChanged = false;
 				_contentParagraphWidthOverride = null;
 				SolidColorBrush solidColorBrush = new SolidColorBrush(Colors.Transparent);
-				bool paragraph = pdfContentObject.TextLines.Count > 0;
+				bool paragraph = !pdfContentObject.InPlaceOnly && pdfContentObject.TextLines.Count > 0;
 				TextBox editor = new TextBox
 				{
-					Text = pdfContentObject.Text,
-					MaxLength = 5000,
 					AcceptsReturn = paragraph,
+					Text = pdfContentObject.Text,
+					MaxLength = Math.Max(5000, pdfContentObject.Text.Length),
 					TextWrapping = ((!paragraph) ? TextWrapping.NoWrap : TextWrapping.Wrap),
 					Template = ContentTextTemplate,
 					MinWidth = 0.0,
@@ -11436,7 +11244,6 @@ public sealed partial class MainWindow : Window
 					editor.Resources[key] = solidColorBrush;
 				}
 				_contentTextEditor = editor;
-				_contentTextCanvas.Children.Add(editor);
 				editor.BringIntoViewRequested += (UIElement _, BringIntoViewRequestedEventArgs e) =>
 				{
 					e.Handled = true;
@@ -11445,6 +11252,7 @@ public sealed partial class MainWindow : Window
 				{
 					_contentEditLayer.Visibility = Visibility.Collapsed;
 				}
+				AutomationProperties.SetAutomationId(editor, "ContentTextDraft");
 				AutomationProperties.SetName(editor, UiText.L("原位编辑页面文字"));
 				_contentPropertyUpdating = true;
 				try
@@ -11453,16 +11261,18 @@ public sealed partial class MainWindow : Window
 					_contentEditFont.ItemsSource ??= new[] { UiText.L("保留原字体") }
 						.Concat(FormattedTextOutlineProvider.InstalledFonts()).ToArray();
 					_contentEditFont.SelectedIndex = 0;
-					ToolTipService.SetToolTip(_contentEditFont, UiText.LF($"原字体：{pdfContentObject.FontFamily}；选择系统字体后会嵌入 PDF。"));
+					ToolTipService.SetToolTip(_contentEditFont, pdfContentObject.InPlaceOnly ? UiText.L("仅支持原字体、原字号单行改字，不能清空。") : UiText.LF($"原字体：{pdfContentObject.FontFamily}；选择系统字体后会嵌入 PDF。"));
 					_contentEditFontSize.Minimum = Math.Min(1.0, pdfContentObject.EffectiveFontSize);
 					_contentEditFontSize.Maximum = Math.Max(1000.0, pdfContentObject.EffectiveFontSize);
 					_contentEditFontSize.Value = pdfContentObject.EffectiveFontSize;
-					NumberBox? contentParagraphWidth = _contentParagraphWidth;
-					Visibility visibility = (_contentParagraphWidthLabel.Visibility = ((!paragraph) ? Visibility.Collapsed : Visibility.Visible));
-					contentParagraphWidth.Visibility = visibility;
-					_contentParagraphWidth.Minimum = Math.Min(1.0, pdfContentObject.TextBlockWidth);
-					_contentParagraphWidth.Maximum = Math.Max(10000.0, pdfContentObject.TextBlockWidth);
-					_contentParagraphWidth.Value = Math.Round(pdfContentObject.TextBlockWidth, 2);
+					_widthMode.SelectedIndex = 0;
+					_contentEditFont.IsEnabled = _contentEditFontSize.IsEnabled =
+						_widthMode.IsEnabled = _contentParagraphWidth.IsEnabled = !pdfContentObject.InPlaceOnly;
+					_contentParagraphWidth.Visibility = _contentParagraphWidthLabel.Visibility = Visibility.Visible;
+					double width = InitialTextWidth(pdfContentObject);
+					_contentParagraphWidth.Minimum = Math.Min(1, width);
+					_contentParagraphWidth.Maximum = Math.Max(10000, width);
+					_contentParagraphWidth.Value = Math.Round(width, 2);
 				}
 				finally
 				{
@@ -11470,20 +11280,81 @@ public sealed partial class MainWindow : Window
 				}
 				editor.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(string.IsNullOrWhiteSpace(pdfContentObject.FontFamily) ? "Segoe UI" : pdfContentObject.FontFamily);
 				var composition = _contentTextIme = new TextInputComposition(editor);
+				editor.TextCompositionStarted += (_, _) =>
+				{
+					if (editor != _contentTextEditor) return;
+					CancelObsoleteContentPreview();
+					UpdateTextDraftProtection(editor);
+					_contentTextSelectionAnchor = null;
+					_contentTextAdorner?.Children.Clear();
+					ShowDraftReadout(true);
+				};
+				void SyncStableInput()
+				{
+					if (editor != _contentTextEditor || composition.IsActive || _replayingDraft) return;
+					RecordDraft();
+					ShowDraftReadout(false);
+					ContentTextSelectionChanged();
+					ScheduleContentTextPreview();
+				}
+				editor.LostFocus += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+				{
+					if (editor == _contentTextEditor && !_imageIntegrityBlocked && _contentTextPreviewError == null) SyncStableInput();
+				});
+				editor.TextCompositionEnded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+				{
+					if (editor != _contentTextEditor || composition.IsActive) return;
+					SyncStableInput();
+					ShowContentTextInstruction();
+				});
 				editor.PreviewKeyDown += async (object _, KeyRoutedEventArgs e) =>
 				{
 					if (ReferenceEquals(_contentTextEditor, editor) && !composition.OwnsKey(e))
 					{
 						bool flag = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & CoreVirtualKeyStates.Down) != 0;
-						if (e.Key == VirtualKey.Enter && (!paragraph | flag))
+						if (_widthDrag != null || _draftPrompt) { e.Handled = true; return; }
+						if (_contentEditDrag.HasValue)
+						{
+							if (e.Key == VirtualKey.Escape) HandleContentEditEscape();
+							e.Handled = true;
+						}
+						else if (_contentEditBusy)
 						{
 							e.Handled = true;
-							await CompleteContentTextAsync();
+						}
+						else if (flag && e.Key is VirtualKey.Z or VirtualKey.Y && !BookmarkModifier(VirtualKey.Menu))
+						{
+							e.Handled = true;
+							ChangeDraftHistory(editor, e.Key == VirtualKey.Y || DrawingShiftDown);
+						}
+						else if (e.Key == VirtualKey.A && flag && !DrawingShiftDown && !BookmarkModifier(VirtualKey.Menu))
+						{
+							e.Handled = true;
+							_contentTextFixedAnchor = 0;
+							_contentTextActiveCaret = editor.Text.Length;
+							_contentTextPreferredLine = -1;
+							editor.SelectAll();
+							DrawContentTextSelection();
+						}
+						else if (e.Key is VirtualKey.Delete or VirtualKey.Back && !flag && !DrawingShiftDown &&
+							!BookmarkModifier(VirtualKey.Menu))
+						{
+							// Let TextBox perform the actual edit so that IME and local undo
+							// keep working. Expand a partial grapheme or CRLF selection first.
+							var range = PdfContentInteraction.EraseRange(editor.Text, editor.SelectionStart,
+								editor.SelectionLength, e.Key == VirtualKey.Back);
+							if (range.Length > 1 && (editor.SelectionStart != range.Start || editor.SelectionLength != range.Length))
+								editor.Select(range.Start, range.Length);
+						}
+						else if (e.Key == VirtualKey.Enter && (!paragraph | flag))
+						{
+							e.Handled = true;
+							await FinishReviewedTextAsync(0, explicitFinish: true);
 						}
 						else if (e.Key == VirtualKey.Escape)
 						{
 							e.Handled = true;
-							CancelContentText();
+							await CancelOriginalDraftAsync();
 						}
 						else if (HandleContentTextNavigationKey(e.Key, DrawingShiftDown, flag))
 						{
@@ -11491,20 +11362,41 @@ public sealed partial class MainWindow : Window
 						}
 					}
 				};
-				StartContentTextPresentation(geometry);
+				StartContentTextPresentation(AlignContentTextGeometry(geometry, editor.Text));
 				int initialCaret = (insertionPoint.HasValue ? ContentTextCaretAt(insertionPoint.Value) : 0);
 				_contentTextFixedAnchor = (_contentTextActiveCaret = initialCaret);
 				editor.Select(initialCaret, 0);
+				_draftHistory = new ContentDraftHistory();
+				RecordDraft();
+				editor.TextChanging += (_, _) =>
+				{
+					if (editor == _contentTextEditor && !composition.IsActive && !_replayingDraft)
+					{
+						// Do not apply a warning acknowledgement from the preceding keystroke.
+						ShowLayoutWarning(0);
+						_fallbackFamily = null;
+						RecordDraft();
+					}
+				};
 				DrawContentTextSelection();
 				editor.TextChanged += (object _, TextChangedEventArgs _) =>
 				{
+					if (!ReferenceEquals(editor, _contentTextEditor)) return;
+					_contentTextPreferredLine = -1;
+					ShowLayoutWarning(0);
+					_fallbackFamily = null;
+					ContentTextSelectionChanged();
+					ShowDraftReadout(composition.IsActive);
+					if (composition.IsActive || _replayingDraft) return;
+					RecordDraft();
 					ScheduleContentTextPreview();
-					DrawContentTextSelection();
 					ShowContentTextInstruction();
 				};
 				editor.SelectionChanged += (object _, RoutedEventArgs _) =>
 				{
+					if (!ReferenceEquals(editor, _contentTextEditor) || _replayingDraft) return;
 					ContentTextSelectionChanged();
+					RecordDraft();
 				};
 				_contentTextFocusPending = true;
 				editor.Loaded += (object _, RoutedEventArgs _) =>
@@ -11516,20 +11408,25 @@ public sealed partial class MainWindow : Window
 						_contentTextFixedAnchor = (_contentTextActiveCaret = initialCaret);
 						editor.Select(initialCaret, 0);
 						DrawContentTextSelection();
-						QueueContentTextFocus(editor);
+						if (!_contentTextFocusAccepted) QueueContentTextFocus(editor);
 					}
 				};
-				RefreshContentEditProperties();
+				_contentTextCanvas.Children.Add(editor);
+				BeginTextDraftProtection(editor);
+				UpdateContentEditButtons();
 				PositionContentTextEditor();
 				ShowContentTextInstruction();
+				UpdatePageCursor();
 			}
 			catch (Exception error)
 			{
+				if (ContentEditTargetCurrent(generation)) CancelContentText();
 				TxtStatus.Text = UiText.L("页面文字修改失败：") + ContentEditingError(error);
 			}
 			finally
 			{
 				_contentTextLoading = false;
+				UpdateContentEditButtons();
 			}
 		}
 	}
@@ -11538,17 +11435,24 @@ public sealed partial class MainWindow : Window
 	{
 		TextBlock txtStatus = TxtStatus;
 		PdfContentObject? contentTextDetail = _contentTextDetail;
+		if (contentTextDetail?.InPlaceOnly == true)
+		{
+			txtStatus.Text = UiText.L("仅支持原字体、原字号单行改字，不能清空。");
+			return;
+		}
 		txtStatus.Text = (((object)contentTextDetail != null && contentTextDetail.TextLines.Count > 0) ? UiText.L("原位编辑段落；Enter 换行，Ctrl+Enter 完成，Esc 取消。字体和字号实时预览。") : UiText.L("直接编辑原文字；字体和字号实时预览。Enter 完成，Esc 取消；缺字时请选择系统字体。"));
 	}
 
-	private async Task OfferContentFontAsync(TextBox editor, string text, string originalFamily)
+	private async Task OfferContentFontAsync(TextBox editor, string text, string originalFamily, string missing)
 	{
 		int generation = ++_contentFontRecommendationGeneration;
-		string text2 = await Task.Run(() => EditableFontProvider.Recommend(originalFamily, text));
-		if (generation == _contentFontRecommendationGeneration && (object)editor == _contentTextEditor && !(editor.Text != text) && !_contentFontChanged && text2 != null)
+		string text2 = await Task.Run(() => EditableFontProvider.Recommend(originalFamily, missing));
+		if (generation == _contentFontRecommendationGeneration && _contentTextDetail?.InPlaceOnly != true && (object)editor == _contentTextEditor && !(editor.Text != text) && !_contentFontChanged && text2 != null)
 		{
 			_contentSuggestedFamily = text2;
-			_contentFontSuggestion.Content = UiText.LF($"使用推荐字体：{text2}");
+			_missingGlyphs = missing;
+			_contentFontSuggestion.Content = UiText.L("仅补缺字");
+			ToolTipService.SetToolTip(_contentFontSuggestion, text2 + " · " + missing);
 			_contentFontSuggestion.Visibility = Visibility.Visible;
 		}
 	}
@@ -11597,10 +11501,10 @@ public sealed partial class MainWindow : Window
 			_contentTextBaseline = textBlock.BaselineOffset;
 			contentTextEditor.Width = Math.Max(2.0, textPlacement.InkWidth * num * num3) + 0.0;
 			contentTextEditor.Height = Math.Max(0.01, Math.Max(textPlacement.InkHeight * num * num3, textBlock.DesiredSize.Height)) + 0.0;
-			if (contentTextDetail.TextLines.Count > 0)
+			if (_contentParagraphWidthOverride is > 0 || contentTextDetail.TextLines.Count > 0)
 			{
 				double num5 = Math.Sqrt(textPlacement.DownAxis.X * textPlacement.DownAxis.X + textPlacement.DownAxis.Y * textPlacement.DownAxis.Y);
-				contentTextEditor.Width = Math.Max(2.0, (_contentParagraphWidthOverride ?? contentTextDetail.TextBlockWidth) * num / num5);
+				contentTextEditor.Width = Math.Max(2.0, (_contentParagraphWidthOverride ?? InitialTextWidth(contentTextDetail)) * num / Math.Max(.00001, double.Hypot(textPlacement.XAxis.X, textPlacement.XAxis.Y)));
 				contentTextEditor.Height = Math.Max(contentTextEditor.Height, contentTextDetail.TextLineHeight * (double)Math.Max(contentTextDetail.TextLines.Count, _contentTextGeometry?.Lines.Count ?? 0) * num / num5 * num3);
 			}
 			double num6 = (point2.X - point.X) / (num * 1024.0);
@@ -11622,6 +11526,7 @@ public sealed partial class MainWindow : Window
 				contentEditBar.VerticalAlignment = (flag ? VerticalAlignment.Bottom : VerticalAlignment.Top);
 				contentEditBar.Margin = new Thickness(12.0, 8.0, 76.0, flag ? 44 : 0);
 			}
+			if (!contentTextDetail.InPlaceOnly) PositionWidthGrip(contentTextDetail);
 			UpdateContentTextPresentationGeometry();
 		}
 	}
@@ -11642,12 +11547,24 @@ public sealed partial class MainWindow : Window
 
 	private void CancelContentText()
 	{
+		DetachTextDraftProtection();
 		StopContentTextPresentation();
 		TextBox contentTextEditor = _contentTextEditor;
 		if ((object)contentTextEditor != null)
 		{
 			_contentTextCanvas?.Children.Remove(contentTextEditor);
 		}
+		_widthDrag = null;
+		if (_widthGrip != null)
+		{
+			_widthGrip.ReleasePointerCaptures();
+			_contentTextCanvas?.Children.Remove(_widthGrip);
+			_widthGrip = null;
+		}
+		_fallbackFamily = _missingGlyphs = _contentSuggestedFamily = null;
+		ShowLayoutWarning(0);
+		ShowDraftReadout(false);
+		_draftHistory = null;
 		_contentTextIme?.Dispose();
 		_contentTextIme = null;
 		_contentTextEditor = null;
@@ -11681,10 +11598,18 @@ public sealed partial class MainWindow : Window
 		{
 			_contentEditTextProperties.Visibility = Visibility.Collapsed;
 		}
+		if (contentTextEditor != null)
+		{
+			UpdateContentEditButtons();
+			UpdatePageCursor();
+		}
 	}
 
-	private async Task<bool> CompleteContentTextAsync()
+	private Task<bool> CompleteContentTextAsync() => LeaveOriginalDraftAsync(saving: false);
+
+	private async Task<bool> FinishReviewedTextAsync(PdfTextLayoutWarning accepted, bool explicitFinish = false, Action<PdfDocument>? committed = null)
 	{
+		if (_contentTextIme?.IsActive == true || _draftPrompt || _widthDrag != null) return false;
 		TextBox editor = _contentTextEditor;
 		if ((object)editor != null)
 		{
@@ -11693,13 +11618,25 @@ public sealed partial class MainWindow : Window
 			{
 				string text = editor.Text;
 				double size = _contentEditFontSize.Value;
-				if (detail.TextLines.Count > 0 && (!double.IsFinite(_contentParagraphWidth.Value) || _contentParagraphWidth.Value <= 0.0))
+				if (_imageIntegrityBlocked)
+				{
+					TxtStatus.Text = _contentTextPreviewError ?? ImageIntegrityNotice();
+					return false;
+				}
+				if ((detail.InPlaceOnly || FixedOriginal(detail)) && string.IsNullOrWhiteSpace(text))
+				{
+					TxtStatus.Text = UiText.L("仅支持原字体、原字号单行改字，不能清空。");
+					return false;
+				}
+				if (WidthChoice == PdfTextWidthMode.Fixed && (!double.IsFinite(_contentParagraphWidth.Value) || _contentParagraphWidth.Value <= 0.0))
 				{
 					TxtStatus.Text = UiText.L("请输入有效段落宽度。");
 					return false;
 				}
-				if (!_contentFontChanged && !_contentParagraphWidthOverride.HasValue && text == detail.Text && Math.Abs(size - detail.EffectiveFontSize) < 0.001)
+				if (DraftFont == null && WidthChoice == PdfTextWidthMode.Auto &&
+					PdfContentInteraction.SameText(text, detail.Text) && Math.Abs(size - detail.EffectiveFontSize) < 0.0001)
 				{
+					DiscardTextDraftProtection();
 					CancelContentText();
 					return true;
 				}
@@ -11710,25 +11647,37 @@ public sealed partial class MainWindow : Window
 				}
 				try
 				{
-					byte[] font = null;
-					if (_contentFontChanged && _contentEditFont.SelectedItem is string family)
-					{
-						font = EditableFontProvider.Read(family, text);
-					}
-					_contentTextKeepCommitPreview = true;
+					if (string.IsNullOrWhiteSpace(text) && (!explicitFinish || !await ConfirmDraftAsync(DraftChoice.Delete))) return false;
+					var scope = _s;
+					int originalPage = _page;
+					var mode = WidthChoice;
+					var family = DraftFont;
+					var missing = _fallbackFamily == null ? null : _missingGlyphs;
+					var index = _contentIndex;
+					editor.IsReadOnly = true;
+					_contentTextKeepCommitPreview = _contentTextPresentedKey is { } presented && MatchesContentDraft(presented);
+					CancelObsoleteContentPreview();
+					if (!_contentTextKeepCommitPreview) ClearContentPreview();
 					double? width = _contentParagraphWidthOverride;
 					bool flag = ((!string.IsNullOrWhiteSpace(text)) ? (await MutateContentObjectAsync(UiText.L("修改页面文字"), (PdfDocument doc, int page, PdfContentObject obj) =>
 					{
-						PdfContentEditing.EditTextAtPointSize(doc, page, width.HasValue ? obj with
-						{
-							TextBlockWidth = width.Value,
-							ReflowText = true
-						} : obj, text, size, font);
-					})) : (await MutateContentObjectAsync(UiText.L("删除页面对象"), PdfContentEditing.Delete)));
+						var source = DraftSource(detail, mode, width.GetValueOrDefault(), missing != null);
+						var font = family == null ? null : EditableFontProvider.Read(family, missing ?? text);
+						var geometry = PdfContentEditing.EditTextAtPointSizeWithGeometry(doc, page, source, text, size, font);
+						var warning = CheckDraftLayout(index, source, geometry, size, doc.GetVisibleBox(page));
+						if ((warning & ~accepted) != 0) throw new LayoutReview(warning);
+					}, onCommitted: committed)) : (await MutateContentObjectAsync(UiText.L("删除页面对象"), PdfContentEditing.Delete, onCommitted: committed)));
 					bool flag2 = flag;
-					_contentTextKeepCommitPreview = false;
-					if (!flag2 && _contentTextEditor != null)
+					if (flag && scope == _s && originalPage == _page && ContentEditTargetCurrent() && _contentTextEditor == null &&
+						!string.IsNullOrWhiteSpace(text) && _contentEditSelected == null)
 					{
+						_contentEditSelected = PdfContentInteraction.FindEditedText(_contentEditObjects, detail, text);
+						UpdateContentEditButtons();
+						RefreshContentEditGeometry();
+					}
+					if (!flag2 && ReferenceEquals(editor, _contentTextEditor))
+					{
+						editor.IsReadOnly = false;
 						editor.Focus(FocusState.Programmatic);
 						_contentTextPreviewKey = null;
 						ScheduleContentTextPreview();
@@ -11737,13 +11686,30 @@ public sealed partial class MainWindow : Window
 				}
 				catch (Exception ex)
 				{
-					_contentTextKeepCommitPreview = false;
-					TxtStatus.Text = UiText.L("页面文字修改失败：") + ContentEditingError(ex);
-					if (ex is PdfTextFontException && !_contentFontChanged)
+					if (!ReferenceEquals(editor, _contentTextEditor)) return false;
+					if (ImageIntegrityFailure(ex))
 					{
-						await OfferContentFontAsync(editor, text, detail.FontFamily);
+						BlockUnsafeDraft(ex);
+						editor.Focus(FocusState.Programmatic);
+						return false;
+					}
+					TxtStatus.Text = UiText.L("页面文字修改失败：") + ContentEditingError(ex);
+					if (ex is PdfTextFontException && detail.InPlaceOnly) TxtStatus.Text = UiText.L("原字体无法写入这些字符，请调整输入或改用文字批注。");
+					if (ex is LayoutReview review)
+					{
+						ShowLayoutWarning(review.Flags);
+						editor.Focus(FocusState.Programmatic);
+					}
+					else if (ex is PdfTextFontException missing && !_contentFontChanged && !detail.InPlaceOnly)
+					{
+						await OfferContentFontAsync(editor, text, detail.FontFamily, missing.Characters);
 					}
 					return false;
+				}
+				finally
+				{
+					_contentTextKeepCommitPreview = false;
+					if (ReferenceEquals(editor, _contentTextEditor)) editor.IsReadOnly = false;
 				}
 			}
 		}
@@ -11781,64 +11747,13 @@ public sealed partial class MainWindow : Window
 
 	private int ContentTextCaretAt(Windows.Foundation.Point contentPoint)
 	{
-		PdfTextEditGeometry? contentTextGeometry = _contentTextGeometry;
-		if ((object)contentTextGeometry != null && contentTextGeometry.Lines.Count > 0)
-		{
-			return ParagraphCaretAt(contentPoint);
-		}
-		PdfTextEditGeometry contentTextGeometry2 = _contentTextGeometry;
-		Windows.Foundation.Point origin;
-		double ux;
-		double uy;
-		double det;
-		if ((object)contentTextGeometry2 != null && contentTextGeometry2.Carets.Count != 0)
-		{
-			PdfTextPlacement pdfTextPlacement = _contentTextDetail?.TextPlacement;
-			if ((object)pdfTextPlacement != null)
-			{
-				origin = ToDip(pdfTextPlacement.Baseline);
-				Windows.Foundation.Point point = ToDip(new PdfPoint(pdfTextPlacement.Baseline.X + pdfTextPlacement.XAxis.X * 1024.0, pdfTextPlacement.Baseline.Y + pdfTextPlacement.XAxis.Y * 1024.0));
-				Windows.Foundation.Point point2 = ToDip(new PdfPoint(pdfTextPlacement.Baseline.X + pdfTextPlacement.DownAxis.X * 1024.0, pdfTextPlacement.Baseline.Y + pdfTextPlacement.DownAxis.Y * 1024.0));
-				double num = point.X - origin.X;
-				double num2 = point.Y - origin.Y;
-				double num3 = Math.Sqrt(num * num + num2 * num2);
-				if (num3 < 1E-09)
-				{
-					return 0;
-				}
-				num /= num3;
-				num2 /= num3;
-				ux = point2.X - origin.X;
-				uy = point2.Y - origin.Y;
-				det = num * uy - num2 * ux;
-				if (!double.IsFinite(det) || Math.Abs(det) < 1E-09)
-				{
-					return 0;
-				}
-				double num4 = BaselinePosition(contentPoint);
-				double num5 = double.PositiveInfinity;
-				int index = 0;
-				foreach (int item in StringInfo.ParseCombiningCharacters(contentTextGeometry2.Text).Append(contentTextGeometry2.Text.Length))
-				{
-					if (item < contentTextGeometry2.Carets.Count)
-					{
-						double num6 = Math.Abs(BaselinePosition(ToDip(contentTextGeometry2.Carets[item])) - num4);
-						bool flag = item < contentTextGeometry2.Text.Length && !char.IsWhiteSpace(contentTextGeometry2.Text[item]);
-						if (num6 < num5 - 1E-05 || ((Math.Abs(num6 - num5) < 1E-05) & flag))
-						{
-							num5 = num6;
-							index = item;
-						}
-					}
-				}
-				return PdfTextSelectionMap.MapIndex(contentTextGeometry2.Text, _contentTextEditor?.Text ?? "", index, trailingBias: true);
-			}
-		}
-		return 0;
-		double BaselinePosition(Windows.Foundation.Point p)
-		{
-			return ((p.X - origin.X) * uy - (p.Y - origin.Y) * ux) / det;
-		}
+		if (_contentTextGeometry is not { } geometry || _contentTextDetail?.TextPlacement is not { } placement ||
+			_contentTextEditor is not { } editor) return 0;
+		var (x, y) = ToPagePt(contentPoint);
+		var (index, line) = PdfContentInteraction.CaretAt(geometry, placement, new PdfPoint(x, y),
+			_contentTextPresentedKey?.PointSize ?? _contentTextDetail.EffectiveFontSize);
+		_contentTextPreferredLine = line;
+		return PdfTextSelectionMap.MapIndex(geometry.Text, editor.Text, index, trailingBias: true);
 	}
 
 	private void SelectContentTextTo(int caret)
@@ -11866,6 +11781,8 @@ public sealed partial class MainWindow : Window
 		{
 			if ((object)editor == _contentTextEditor && editor.IsLoaded && ContentEditTargetCurrent() && !_contentEditBusy)
 			{
+				if (_contentTextIme?.IsActive == true ||
+					FocusManager.GetFocusedElement(RootGrid.XamlRoot) is TextBox focused && focused != editor) return;
 				_contentTextFocusAccepted = editor.Focus(FocusState.Programmatic);
 			}
 		});
@@ -11952,6 +11869,7 @@ public sealed partial class MainWindow : Window
 
 	private void ContentTextSelectionPressed(object sender, PointerRoutedEventArgs e)
 	{
+		if (ReferenceEquals(e.OriginalSource, _widthGrip) || _widthDrag != null || _contentTextIme?.IsActive == true) return;
 		TextBox contentTextEditor = _contentTextEditor;
 		if ((object)contentTextEditor != null)
 		{
@@ -11962,6 +11880,11 @@ public sealed partial class MainWindow : Window
 			}
 			else if (e.GetCurrentPoint(ContentHost).Properties.IsLeftButtonPressed)
 			{
+				if (!_spacePan && TryContentEditPointerPressed(e.GetCurrentPoint(ContentHost).Position, e, fromEditor: true))
+				{
+					e.Handled = true;
+					return;
+				}
 				_contentTextFocusPending = false;
 				int num = ContentTextCaretAt(e.GetCurrentPoint(ContentHost).Position);
 				int num2 = (DrawingShiftDown ? _contentTextFixedAnchor : num);
@@ -11982,7 +11905,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (!_dragging && _contentTextEditor != null)
 			{
-				SetHostCursor(CurIBeam);
+				UpdatePageCursor(e.GetCurrentPoint(ContentHost).Position);
 				e.Handled = true;
 			}
 		}
@@ -12004,6 +11927,7 @@ public sealed partial class MainWindow : Window
 			SelectContentTextTo(ContentTextCaretAt(e.GetCurrentPoint(ContentHost).Position));
 			_contentTextSelectionAnchor = null;
 			_contentTextCanvas?.ReleasePointerCapture(e.Pointer);
+			UpdatePageCursor(e.GetCurrentPoint(ContentHost).Position);
 			TextBox contentTextEditor = _contentTextEditor;
 			if ((object)contentTextEditor != null)
 			{
@@ -12017,7 +11941,8 @@ public sealed partial class MainWindow : Window
 	{
 		_contentTextPreferredLine = -1;
 		_contentTextDraftGeneration++;
-		_contentTextBaselineBytes = null;
+		_contentDraftSnapshot?.Dispose();
+		_contentDraftSnapshot = null;
 		_contentTextOriginalGeometry = (_contentTextGeometry = geometry);
 		_contentTextPreviewKey = (_contentTextPresentedKey = (_contentTextRequestedKey = null));
 		_contentTextPreviewError = null;
@@ -12053,6 +11978,7 @@ public sealed partial class MainWindow : Window
 
 	private void ContentCaretTick(object? sender, object e)
 	{
+		if (_contentTextEditor == null || _contentTextEditor.SelectionLength != 0 || _contentTextIme?.IsActive == true) return;
 		_contentCaretVisible = !_contentCaretVisible;
 		DrawContentTextSelection(resetBlink: false);
 	}
@@ -12065,7 +11991,8 @@ public sealed partial class MainWindow : Window
 			PdfContentObject contentTextDetail = _contentTextDetail;
 			if ((object)contentTextDetail != null)
 			{
-				if (!_contentFontChanged && !_contentParagraphWidthOverride.HasValue && !(contentTextEditor.Text != contentTextDetail.Text))
+				if (DraftFont == null && WidthChoice == PdfTextWidthMode.Auto &&
+					PdfContentInteraction.SameText(contentTextEditor.Text, contentTextDetail.Text))
 				{
 					return Math.Abs(_contentEditFontSize.Value - contentTextDetail.EffectiveFontSize) > 0.0001;
 				}
@@ -12098,7 +12025,7 @@ public sealed partial class MainWindow : Window
 		ContentTextPreviewLayer.Width = ContentHost.Width;
 		ContentTextPreviewLayer.Height = ContentHost.Height;
 		ContentTextDraftKey contentTextPresentedKey = _contentTextPresentedKey;
-		if ((object)contentTextPresentedKey != null && (contentTextPresentedKey.Zoom != _zoom || contentTextPresentedKey.Rotation != _rotation || contentTextPresentedKey.Scale != _pageRasterScale))
+		if ((object)contentTextPresentedKey != null && (contentTextPresentedKey.Zoom != _zoom || contentTextPresentedKey.Rotation != _rotation || contentTextPresentedKey.DisplayScale != _pageRasterScale))
 		{
 			ContentTextPreviewLayer.Children.Clear();
 			_contentTextPresentedKey = null;
@@ -12108,8 +12035,52 @@ public sealed partial class MainWindow : Window
 		ScheduleContentTextPreview();
 	}
 
+	private void CancelObsoleteContentPreview()
+	{
+		_contentTextDraftGeneration++;
+		_contentTextPreviewCancel?.Cancel();
+		_contentTextRequestedKey = _contentTextPreviewKey = null;
+		_contentFontRecommendationGeneration++;
+		if (_contentFontSuggestion != null) _contentFontSuggestion.Visibility = Visibility.Collapsed;
+	}
+
+	private void ClearContentPreview()
+	{
+		ContentTextPreviewLayer.Children.Clear();
+		_contentTextPresentedKey = null;
+		_contentTextGeometry = _contentTextOriginalGeometry;
+		_contentTextPreviewError = null;
+		DrawContentTextSelection();
+	}
+
+	// Runs on the UI thread only. The renderer uses only the cancellation token
+	// and captured values until it returns to the dispatcher.
+	private bool MatchesContentDraft(ContentTextDraftKey key) =>
+		ReferenceEquals(key.Editor, _contentTextEditor) && ContentEditTargetCurrent(key.Generation) &&
+		key.Editor.Text == key.Text && key.PointSize == _contentEditFontSize.Value &&
+		key.Font == DraftFont && key.WidthMode == WidthChoice && key.Missing == (_fallbackFamily == null ? null : _missingGlyphs) &&
+		key.BlockWidth == _contentParagraphWidthOverride.GetValueOrDefault() &&
+		key.Zoom == _zoom && key.Rotation == _rotation && IsPageRasterBatchCurrent(key.RasterGeneration, key.DisplayScale);
+
+	private bool _imageIntegrityBlocked;
+
+	private void BlockUnsafeDraft(Exception error)
+	{
+		CancelObsoleteContentPreview();
+		_contentTextKeepCommitPreview = false;
+		ClearContentPreview();
+		ShowLayoutWarning(0);
+		_imageIntegrityBlocked = true;
+		_contentDraftSnapshot?.Dispose();
+		_contentDraftSnapshot = null;
+		_contentTextPreviewError = ContentEditingError(error);
+		ShowDraftReadout(true);
+		TxtStatus.Text = _contentTextPreviewError;
+	}
+
 	private void ScheduleContentTextPreview()
 	{
+		if (_imageIntegrityBlocked || _contentTextIme?.IsActive == true || _widthDrag != null) return;
 		TextBox contentTextEditor = _contentTextEditor;
 		if ((object)contentTextEditor == null)
 		{
@@ -12122,24 +12093,23 @@ public sealed partial class MainWindow : Window
 		}
 		if (!ContentTextHasChanges())
 		{
-			_contentTextDraftGeneration++;
-			_contentTextPreviewCancel?.Cancel();
-			_contentTextPreviewKey = (_contentTextPresentedKey = (_contentTextRequestedKey = null));
-			ContentTextPreviewLayer.Children.Clear();
-			_contentTextGeometry = _contentTextOriginalGeometry;
-			_contentTextPreviewError = null;
-			DrawContentTextSelection();
+			ShowDraftReadout(false);
+			CancelObsoleteContentPreview();
+			ClearContentPreview();
 			return;
 		}
 		double value = _contentEditFontSize.Value;
 		if (!ContentTextSizeAllowed(value, contentTextDetail))
 		{
+			CancelObsoleteContentPreview();
+			ClearContentPreview();
 			return;
 		}
 		Rect rect = VisiblePageRectangle();
 		double pageRasterScale = _pageRasterScale;
 		if (rect.Width <= 0.0 || rect.Height <= 0.0 || !double.IsFinite(pageRasterScale) || pageRasterScale <= 0.0)
 		{
+			CancelObsoleteContentPreview();
 			return;
 		}
 		double num = Math.Floor(Math.Max(0.0, rect.Left * pageRasterScale));
@@ -12147,26 +12117,25 @@ public sealed partial class MainWindow : Window
 		double num3 = Math.Ceiling(Math.Min(ContentHost.Width * pageRasterScale, rect.Right * pageRasterScale));
 		double num4 = Math.Ceiling(Math.Min(ContentHost.Height * pageRasterScale, rect.Bottom * pageRasterScale));
 		Rect viewport = new Rect(num / pageRasterScale, num2 / pageRasterScale, Math.Max(0.0, num3 - num) / pageRasterScale, Math.Max(0.0, num4 - num2) / pageRasterScale);
-		if (viewport.Width <= 0.0 || viewport.Height <= 0.0 || viewport.Width * viewport.Height * pageRasterScale * pageRasterScale > 32000000.0)
+		if (viewport.Width <= 0.0 || viewport.Height <= 0.0 || !double.IsFinite(viewport.Width * viewport.Height))
 		{
+			CancelObsoleteContentPreview();
 			return;
 		}
-		ContentTextDraftKey contentTextDraftKey = new ContentTextDraftKey(contentTextEditor, _contentEditGeneration, contentTextEditor.Text, _contentFontChanged ? (_contentEditFont.SelectedItem as string) : null, value, _contentParagraphWidthOverride.GetValueOrDefault(), _zoom, _rotation, pageRasterScale, _pageRasterGeneration, viewport);
-		if (contentTextDraftKey == _contentTextRequestedKey)
+		// Cap the entire draft (including ultra-wide displays), not just individual tiles.
+		pageRasterScale = Math.Min(pageRasterScale, Math.Sqrt(8_000_000 / (viewport.Width * viewport.Height)));
+		ContentTextDraftKey contentTextDraftKey = new ContentTextDraftKey(contentTextEditor, _contentEditGeneration, contentTextEditor.Text, DraftFont, value, _contentParagraphWidthOverride.GetValueOrDefault(), _zoom, _rotation, pageRasterScale, _pageRasterGeneration, viewport, _pageRasterScale, WidthChoice, _fallbackFamily == null ? null : _missingGlyphs);
+		if (contentTextDraftKey == _contentTextRequestedKey || contentTextDraftKey == _contentTextPreviewKey) return;
+		// A -> B -> A can happen while B is rendering. Revoke B immediately,
+		// even when the latest A is already visible and needs no new render.
+		CancelObsoleteContentPreview();
+		if (contentTextDraftKey == _contentTextPresentedKey)
 		{
-			return;
-		}
-		if (contentTextDraftKey == _contentTextPreviewKey)
-		{
-			_contentTextRequestedKey = null;
+			_contentTextPreviewError = null;
+			DrawContentTextSelection();
 			return;
 		}
 		_contentTextRequestedKey = contentTextDraftKey;
-		_contentFontRecommendationGeneration++;
-		if (_contentFontSuggestion != null)
-		{
-			_contentFontSuggestion.Visibility = Visibility.Collapsed;
-		}
 		if (!_contentTextPreviewWorking)
 		{
 			_contentTextPreviewTask = ProcessContentTextDraftsAsync();
@@ -12206,21 +12175,14 @@ public sealed partial class MainWindow : Window
 		(TabSession Session, PdfDocument Document, int Page, int Version) target = _contentEditTarget.Value;
 		PdfContentObject selected = _contentEditSelected;
 		PdfContentObject detail = _contentTextDetail;
-		if (selected != null && key.BlockWidth > 0.0)
-		{
-			selected = selected with
-			{
-				TextBlockWidth = key.BlockWidth,
-				ReflowText = true
-			};
-		}
+		if (selected != null) selected = DraftSource(detail, key.WidthMode, key.BlockWidth, key.Missing != null);
 		try
 		{
 			if (selected == null)
 			{
 				return;
 			}
-			await Task.Delay(16, cancel.Token);
+			await Task.Delay(target.Document.UsesMappedInput || _contentEditObjects.Count > 50000 ? 120 : 35, cancel.Token);
 			if (!Current())
 			{
 				return;
@@ -12235,7 +12197,7 @@ public sealed partial class MainWindow : Window
 			}
 			List<RenderedBitmap> frames = new List<RenderedBitmap>();
 			await _gate.WaitAsync(cancel.Token);
-			byte[] contentTextBaselineBytes;
+			PdfTextLayoutWarning warning = PdfTextLayoutWarning.None;
 			PdfTextEditGeometry geometry;
 			try
 			{
@@ -12243,24 +12205,34 @@ public sealed partial class MainWindow : Window
 				{
 					return;
 				}
-				(contentTextBaselineBytes, geometry) = await Task.Run(() =>
+				if (_contentDraftSnapshot == null)
 				{
-					byte[] array = _contentTextBaselineBytes ?? SnapshotBytes(target.Document) ?? throw new IOException(UiText.L("页面编辑前快照失败。"));
-					using PdfDocument pdfDocument = new PdfDocument(array, target.Document.FilePath)
-					{
-						DisableLineWeights = target.Document.DisableLineWeights
-					};
-					byte[] replacementFont = ((key.Font == null) ? null : EditableFontProvider.Read(key.Font, key.Text));
+					var created = await Task.Run(() => PageEditBaseline(target.Document), cancel.Token);
+					if (!Current()) { created.Dispose(); return; }
+					_contentDraftSnapshot = created;
+				}
+				var baseline = _contentDraftSnapshot;
+				var index = _contentIndex;
+				geometry = await Task.Run(() =>
+				{
+					using var pdfDocument = baseline.Open(target.Document.FilePath);
+					pdfDocument.DisableLineWeights = target.Document.DisableLineWeights;
+					cancel.Token.ThrowIfCancellationRequested();
+					byte[] replacementFont = key.Font == null || string.IsNullOrWhiteSpace(key.Text)
+						? null : EditableFontProvider.Read(key.Font, key.Missing ?? key.Text);
 					PdfTextEditGeometry item;
 					if (string.IsNullOrWhiteSpace(key.Text))
 					{
+						if (selected.InPlaceOnly) throw new InvalidOperationException("Layer text requires the original font and size and a single line.");
 						PdfContentEditing.Delete(pdfDocument, target.Page, selected);
 						item = new PdfTextEditGeometry("", new PdfPoint[1] { detail.TextPlacement.Baseline }, Array.Empty<PdfRect>(), ExactMapping: true);
 					}
 					else
 					{
-						item = PdfContentEditing.EditTextAtPointSizeWithGeometry(pdfDocument, target.Page, selected, key.Text, key.PointSize, replacementFont);
+						item = PdfContentEditing.PreviewTextAtPointSizeWithGeometry(pdfDocument, target.Page, selected, key.Text, key.PointSize, replacementFont);
+						warning = CheckDraftLayout(index, selected, item, key.PointSize, target.Document.GetVisibleBox(target.Page));
 					}
+					cancel.Token.ThrowIfCancellationRequested();
 					pdfDocument.RenderRegionsWithMatrix(target.Page, 96.0 * key.Zoom * key.Scale, key.Rotation, key.Scale, regions, (int _, RenderedBitmap bitmap) =>
 					{
 						if (!Current())
@@ -12270,22 +12242,23 @@ public sealed partial class MainWindow : Window
 						frames.Add(bitmap);
 						return true;
 					}, showExternalAnnotations: _annotationsVisible);
-					return (baseline: array, currentGeometry: item);
+					return item;
 				}, cancel.Token);
 			}
 			finally
 			{
 				_gate.Release();
 			}
-			if (!Current() || frames.Count != regions.Count)
+			if (!Current() || !MatchesContentDraft(key) || frames.Count != regions.Count)
 			{
 				return;
 			}
-			_contentTextBaselineBytes = contentTextBaselineBytes;
+			ShowLayoutWarning(warning);
 			ContentTextPreviewLayer.Children.Clear();
 			for (int num3 = 0; num3 < frames.Count; num3++)
 			{
 				RenderedBitmap renderedBitmap = frames[num3];
+				frames[num3] = default!;
 				if (renderedBitmap.Pixels == null)
 				{
 					throw new IOException(UiText.L("页面预览渲染失败。"));
@@ -12309,6 +12282,7 @@ public sealed partial class MainWindow : Window
 			_contentTextPresentedKey = key;
 			_contentTextPreviewError = null;
 			_contentTextPreviewCount++;
+			ShowDraftReadout(false);
 			DrawContentTextSelection();
 		}
 		catch (OperationCanceledException)
@@ -12316,13 +12290,21 @@ public sealed partial class MainWindow : Window
 		}
 		catch (Exception ex2)
 		{
-			if (Current())
+			if (Current() && MatchesContentDraft(key))
 			{
-				_contentTextPreviewError = ContentEditingError(ex2);
-				TxtStatus.Text = UiText.L("文字预览未应用，原内容已保留：") + _contentTextPreviewError;
-				if (ex2 is PdfTextFontException && key.Font == null)
+				if (ImageIntegrityFailure(ex2))
 				{
-					await OfferContentFontAsync(key.Editor, key.Text, detail.FontFamily);
+					BlockUnsafeDraft(ex2);
+					return;
+				}
+				ClearContentPreview();
+				ShowDraftReadout(true);
+				_contentTextPreviewError = ex2 is PdfTextFontException && detail.InPlaceOnly
+					? UiText.L("原字体无法写入这些字符，请调整输入或改用文字批注。") : ContentEditingError(ex2);
+				TxtStatus.Text = UiText.L("文字预览未应用，原内容已保留：") + _contentTextPreviewError;
+				if (ex2 is PdfTextFontException missing && key.Font == null && !detail.InPlaceOnly)
+				{
+					await OfferContentFontAsync(key.Editor, key.Text, detail.FontFamily, missing.Characters);
 				}
 				Logger.Warn("Native text preview failed: " + ex2);
 			}
@@ -12332,12 +12314,13 @@ public sealed partial class MainWindow : Window
 			if (_contentTextPreviewCancel == cancel)
 			{
 				_contentTextPreviewCancel = null;
+				_contentTextPreviewKey = null;
 			}
 			cancel.Dispose();
 		}
 		bool Current()
 		{
-			if (!cancel.IsCancellationRequested && generation == _contentTextDraftGeneration && (object)key.Editor == _contentTextEditor && ContentEditTargetCurrent(key.Generation) && key.Zoom == _zoom && key.Rotation == _rotation && IsPageRasterBatchCurrent(key.RasterGeneration, key.Scale))
+			if (!cancel.IsCancellationRequested && generation == _contentTextDraftGeneration && (object)key.Editor == _contentTextEditor && ContentEditTargetCurrent(key.Generation) && key.Zoom == _zoom && key.Rotation == _rotation && IsPageRasterBatchCurrent(key.RasterGeneration, key.DisplayScale))
 			{
 				return !_contentEditBusy;
 			}
@@ -12347,7 +12330,7 @@ public sealed partial class MainWindow : Window
 
 	private static PdfTextEditGeometry AlignContentTextGeometry(PdfTextEditGeometry geometry, string input)
 	{
-		if (geometry.Text == input)
+		if (geometry.Text == input || geometry.Carets.Count == 0)
 		{
 			return geometry;
 		}
@@ -12444,6 +12427,7 @@ public sealed partial class MainWindow : Window
 		}
 		_contentTextAdorner.Children.Clear();
 		_contentTextDrawnText = null;
+		if (_contentTextIme?.IsActive == true) return;
 		PdfTextEditGeometry? contentTextGeometry = _contentTextGeometry;
 		if ((object)contentTextGeometry != null && contentTextGeometry.Lines.Count > 0)
 		{
@@ -12503,28 +12487,26 @@ public sealed partial class MainWindow : Window
 		}
 		if (num2 > num)
 		{
-			for (int j = num; j < num2; j++)
+			// A single baseline only needs one selection polygon, even for Select All.
+			PdfPoint pdfPoint3 = contentTextGeometry2.Carets[num];
+			PdfPoint pdfPoint4 = contentTextGeometry2.Carets[num2];
+			Polygon polygon = new Polygon
 			{
-				PdfPoint pdfPoint3 = contentTextGeometry2.Carets[j];
-				PdfPoint pdfPoint4 = contentTextGeometry2.Carets[j + 1];
-				Polygon polygon = new Polygon
-				{
-					Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(65, 70, 140, byte.MaxValue)),
-					IsHitTestVisible = false
-				};
-				PdfPoint[] array = new PdfPoint[4]
-				{
-					new PdfPoint(pdfPoint3.X - num5 * num4 * 0.85, pdfPoint3.Y - num6 * num4 * 0.85),
-					new PdfPoint(pdfPoint4.X - num5 * num4 * 0.85, pdfPoint4.Y - num6 * num4 * 0.85),
-					new PdfPoint(pdfPoint4.X + num5 * num4 * 0.2, pdfPoint4.Y + num6 * num4 * 0.2),
-					new PdfPoint(pdfPoint3.X + num5 * num4 * 0.2, pdfPoint3.Y + num6 * num4 * 0.2)
-				};
-				foreach (PdfPoint p2 in array)
-				{
-					polygon.Points.Add(ToDip(p2));
-				}
-				_contentTextAdorner.Children.Add(polygon);
+				Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(65, 70, 140, byte.MaxValue)),
+				IsHitTestVisible = false
+			};
+			PdfPoint[] array = new PdfPoint[4]
+			{
+				new PdfPoint(pdfPoint3.X - num5 * num4 * 0.85, pdfPoint3.Y - num6 * num4 * 0.85),
+				new PdfPoint(pdfPoint4.X - num5 * num4 * 0.85, pdfPoint4.Y - num6 * num4 * 0.85),
+				new PdfPoint(pdfPoint4.X + num5 * num4 * 0.2, pdfPoint4.Y + num6 * num4 * 0.2),
+				new PdfPoint(pdfPoint3.X + num5 * num4 * 0.2, pdfPoint3.Y + num6 * num4 * 0.2)
+			};
+			foreach (PdfPoint p2 in array)
+			{
+				polygon.Points.Add(ToDip(p2));
 			}
+			_contentTextAdorner.Children.Add(polygon);
 		}
 		else if (_contentCaretVisible)
 		{
@@ -12566,7 +12548,8 @@ public sealed partial class MainWindow : Window
 		}
 		_contentTextPreviewKey = (_contentTextPresentedKey = (_contentTextRequestedKey = null));
 		_contentTextOriginalGeometry = (_contentTextGeometry = null);
-		_contentTextBaselineBytes = null;
+		_contentDraftSnapshot?.Dispose();
+		_contentDraftSnapshot = null;
 	}
 
 	private void CompleteContentTextCommitPresentation(PdfDocument rendered)
@@ -12587,41 +12570,6 @@ public sealed partial class MainWindow : Window
 		double num = Math.Sqrt(Math.Pow(point.X - item.X, 2.0) + Math.Pow(point.Y - item.Y, 2.0));
 		double num2 = Math.Sqrt(Math.Pow(point2.X - item.X, 2.0) + Math.Pow(point2.Y - item.Y, 2.0));
 		return (Origin: item, X: new Windows.Foundation.Point((point.X - item.X) / num, (point.Y - item.Y) / num), Down: new Windows.Foundation.Point((point2.X - item.X) / num2, (point2.Y - item.Y) / num2));
-	}
-
-	private int ParagraphCaretAt(Windows.Foundation.Point point)
-	{
-		PdfTextEditGeometry contentTextGeometry = _contentTextGeometry;
-		(Windows.Foundation.Point Origin, Windows.Foundation.Point X, Windows.Foundation.Point Down) basis = ParagraphScreenBasis();
-		double determinant = basis.X.X * basis.Down.Y - basis.X.Y * basis.Down.X;
-		IReadOnlyList<PdfTextVisualLine> rows = contentTextGeometry.Lines;
-		double y = V(point);
-		int index = (_contentTextPreferredLine = Enumerable.Range(0, rows.Count).MinBy((int i) => Math.Abs(y - V(ToDip(rows[i].Baseline)))));
-		PdfTextVisualLine line = rows[index];
-		double num = U(point);
-		int index2 = line.Start;
-		double num2 = double.PositiveInfinity;
-		foreach (int item in from i in StringInfo.ParseCombiningCharacters(contentTextGeometry.Text).Append(contentTextGeometry.Text.Length)
-			where i >= line.Start && i <= line.Start + line.Length
-			select i)
-		{
-			PdfPoint p = ((item == line.Start + line.Length) ? line.End : contentTextGeometry.Carets[item]);
-			double num3 = Math.Abs(U(ToDip(p)) - num);
-			if (num3 < num2)
-			{
-				num2 = num3;
-				index2 = item;
-			}
-		}
-		return PdfTextSelectionMap.MapIndex(contentTextGeometry.Text, _contentTextEditor.Text, index2, trailingBias: true);
-		double U(Windows.Foundation.Point point2)
-		{
-			return ((point2.X - basis.Origin.X) * basis.Down.Y - (point2.Y - basis.Origin.Y) * basis.Down.X) / determinant;
-		}
-		double V(Windows.Foundation.Point point2)
-		{
-			return (basis.X.X * (point2.Y - basis.Origin.Y) - basis.X.Y * (point2.X - basis.Origin.X)) / determinant;
-		}
 	}
 
 	private bool HandleParagraphNavigation(VirtualKey key, bool shift, bool control)
@@ -12822,6 +12770,7 @@ public sealed partial class MainWindow : Window
 
 	internal void SetCursorMode(CursorMode mode)
 	{
+		if (BlockDraftNavigation()) return;
 		if (EditingReview is { Aligning:true } review) review.CancelAlignment();
 		ClearCopiedSnapshotOutline();
 		CancelFormatPainter();
@@ -12944,7 +12893,12 @@ public sealed partial class MainWindow : Window
 			if (!RegionCommandCursorActive && !_formatPainterActive && _imageLeaderSource == null && _bookmarkPick == null && !_dragging && !_spacePan && _geomDrag != GeomDrag.ExternalLine && _annotTool == null && !_annotDragging && !_textSelecting && lastContentPt.HasValue)
 			{
 				Windows.Foundation.Point valueOrDefault = lastContentPt.GetValueOrDefault();
-				if (InContentBox(valueOrDefault))
+				if (_contentEditOn && ContentEditTargetCurrent() && (_contentEditDrag.HasValue || InContentBox(valueOrDefault)))
+				{
+					inputCursor2 = ContentObjectCursor(valueOrDefault);
+					if (_contentEditDrag.HasValue) inputCursor = inputCursor2;
+				}
+				else if (InContentBox(valueOrDefault))
 				{
 					if (AnnotationEditControlAt(valueOrDefault) ||
 						ExternalLineEndpointAt(ExternalPointerMarkup, valueOrDefault).HasValue)
@@ -12965,32 +12919,6 @@ public sealed partial class MainWindow : Window
 					else
 					{
 						inputCursor2 = ((HitTestAnnot(valueOrDefault) != null) ? CurArrow : CurHand);
-					}
-					if (_contentEditOn && ContentEditTargetCurrent())
-					{
-						(double X, double Y) pagePoint = ToPagePt(valueOrDefault);
-						PdfContentObject pdfContentObject = _contentEditObjects.LastOrDefault((PdfContentObject o) => ContentEditFilterMatches(o) && o.Contains(new PdfPoint(pagePoint.X, pagePoint.Y), 2.0 / Math.Max(0.01, _zoom * 1.3333333333333333)));
-						if (_contentTextEditor != null || ((object)pdfContentObject != null && pdfContentObject.Kind == PdfContentKind.Text))
-						{
-							inputCursor2 = CurIBeam;
-						}
-						else
-						{
-							inputCursor2 = ((pdfContentObject != null) ? CurSizeAll : CurArrow);
-						}
-						if (_contentTextEditor == null)
-						{
-							PdfContentObject contentEditSelected = _contentEditSelected;
-							if ((object)contentEditSelected != null)
-							{
-								Windows.Foundation.Point a = ToDip(new PdfPoint(contentEditSelected.Bounds.X + contentEditSelected.Bounds.Width, contentEditSelected.Bounds.Y + contentEditSelected.Bounds.Height));
-								Windows.Foundation.Point point = ToDip(new PdfPoint(contentEditSelected.Bounds.X, contentEditSelected.Bounds.Y));
-								if (Dist(a, valueOrDefault) <= 9.0)
-								{
-									inputCursor2 = (((a.X - point.X) * (a.Y - point.Y) >= 0.0) ? ContentResizeDown : ContentResizeUp);
-								}
-							}
-						}
 					}
 				}
 			}
@@ -13212,8 +13140,17 @@ public sealed partial class MainWindow : Window
 		RootGrid.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler(RootGrid_KeyUp), handledEventsToo: true);
 	}
 
+	private void RefreshRectangleModifier(VirtualKey key)
+	{
+		if (key is not (VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift) ||
+			_annotTool != "rect" || _polyPts.Count != 1 || !_polyHasHover) return;
+		_multiPointRawHover ??= _cadRawDrawingPoint;
+		if (_multiPointRawHover.HasValue) QueueMultiPointPreview();
+	}
+
 	private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
 	{
+		if (!e.KeyStatus.WasKeyDown) RefreshRectangleModifier(e.Key);
 		if (e.Key == VirtualKey.Space && !_spacePan && !TextInputComposition.IsCompositionKey(e) && !DocumentKeyboardEditingFocus())
 		{
 			_spacePan = true;
@@ -13224,6 +13161,7 @@ public sealed partial class MainWindow : Window
 
 	private void RootGrid_KeyUp(object sender, KeyRoutedEventArgs e)
 	{
+		RefreshRectangleModifier(e.Key);
 		if (e.Key == VirtualKey.Space && _spacePan)
 		{
 			_spacePan = false;
@@ -14082,6 +14020,17 @@ public sealed partial class MainWindow : Window
 			e.Handled = true;
 			return;
 		}
+		if (e.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down or VirtualKey.F2 or VirtualKey.Enter)
+		{
+			// Keep navigation and activation with focused properties and list controls.
+			if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is DependencyObject focus &&
+				(IsDescendantOf(focus, PropPanelHost) || IsDescendantOf(focus, AnnoListPanel) ||
+				 IsDescendantOf(focus, ThumbList) || IsDescendantOf(focus, BookmarksList) ||
+				 IsDescendantOf(focus, PageNavigationBar)))
+				return;
+			e.Handled = TryHandleContentObjectKey(e.Key) || TryHandleAnnotationNudge(e.Key);
+			return;
+		}
 		if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Home or VirtualKey.End or VirtualKey.Insert)
 			|| BookmarkModifier(VirtualKey.Shift) || BookmarkModifier(VirtualKey.Menu)
 			|| BookmarkModifier(VirtualKey.LeftWindows) || BookmarkModifier(VirtualKey.RightWindows))
@@ -14764,7 +14713,7 @@ public sealed partial class MainWindow : Window
 
 	private void ResolveDrawingDrag(PdfPoint rawTo, PdfPoint snappedTo, bool? shiftOverride = null)
 	{
-		bool square = _annotTool == "ellipse" && (shiftOverride ?? DrawingShiftDown);
+		bool square = (_annotTool is "ellipse" or "rect") && (shiftOverride ?? DrawingShiftDown);
 		if (square)
 		{
 			rawTo = DrawingConstraints.Square(_annotRawFrom, rawTo);
@@ -15337,6 +15286,7 @@ public sealed partial class MainWindow : Window
 			{
 				ToggleAnnotationSelection(annotSpec);
 				ShowPointerAnnotationProperties();
+				FocusSelectedTextOnCanvas();
 				return true;
 			}
 		}
@@ -15705,6 +15655,7 @@ public sealed partial class MainWindow : Window
 			FinishAnnotationMove(commit: true);
 			if (clicked)
 				ShowPointerAnnotationProperties();
+			FocusSelectedTextOnCanvas();
 			return;
 		}
 		if (releasePoint is { } finalPoint)
@@ -15740,6 +15691,8 @@ public sealed partial class MainWindow : Window
 			}
 			if (movingCalloutText && !geomMoved)
 				ShowPointerAnnotationProperties();
+			if (movingCalloutText)
+				FocusSelectedTextOnCanvas();
 			_geomHandle = -1;
 			_geomVertex = -1;
 			return;
@@ -18476,7 +18429,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private static void MaskOutsideEllipse(byte[] layer, int Wb, int Hb)
+	internal static void MaskOutsideEllipse(byte[] layer, int Wb, int Hb)
 	{
 		double num = (double)Wb * 0.5;
 		double num2 = (double)Hb * 0.5;
@@ -18490,7 +18443,7 @@ public sealed partial class MainWindow : Window
 				double num6 = ((double)i + 0.5 - num2) / num4;
 				if (num5 * num5 + num6 * num6 > 1.0)
 				{
-					layer[(i * Wb + j) * 4 + 3] = 0;
+					Array.Clear(layer, (i * Wb + j) * 4, 4);
 				}
 			}
 		}
@@ -20346,6 +20299,7 @@ public sealed partial class MainWindow : Window
 	{
 		return value switch
 		{
+			3 => Microsoft.UI.Text.ParagraphAlignment.Justify,
 			2 => Microsoft.UI.Text.ParagraphAlignment.Right, 
 			1 => Microsoft.UI.Text.ParagraphAlignment.Center, 
 			_ => Microsoft.UI.Text.ParagraphAlignment.Left, 
@@ -20463,6 +20417,7 @@ public sealed partial class MainWindow : Window
 				TextVerticalAlignment = _inlineVerticalAlignment,
 				TextBoxMinHeight = _inlineMinHeight,
 				TextBoxMinWidth = inlineTextSpec.TextBoxMinWidth,
+				TextBoxWidth = _inlineAlignment == 3 ? TextAnnotationGeometry.FrameWidth(inlineTextSpec) : inlineTextSpec.TextBoxWidth,
 				TextWrapLineScale = inlineTextSpec.TextWrapLineScale,
 				ImportedLayout = inlineTextSpec.ImportedLayout,
 				Rotation = inlineTextSpec.Rotation,
@@ -20495,7 +20450,8 @@ public sealed partial class MainWindow : Window
 			_inlineFirstBaselineDip = lines.Count > 0 ? lines[0].Baseline * dipPerPoint : null;
 			Canvas.SetLeft(inlineTextEditor, glyphOrigin.X * dipPerPoint);
 			Canvas.SetTop(inlineTextEditor, glyphOrigin.Y * dipPerPoint);
-			inlineTextEditor.Width = Math.Max(1.0, (annotSpec.WrapText ? annotSpec.TextBoxMinWidth : naturalWidth) * dipPerPoint);
+			inlineTextEditor.TextWrapping = annotSpec.WrapText ? TextWrapping.Wrap : TextWrapping.NoWrap;
+			inlineTextEditor.Width = Math.Max(1.0, (annotSpec.WrapText ? annotSpec.WrapWidth : naturalWidth) * dipPerPoint);
 			inlineTextEditor.Height = Math.Max(naturalHeight, editorLineHeight) * dipPerPoint;
 			RefreshInlineTextSurface(inlineTextSpec, keepOrigin && _inlineHasLegacyLayout ? inlineTextSpec : annotSpec);
 			PropTextFrameColor.IsEnabled = !inlineTextSpec.Locked && _inlineFrame;
@@ -20533,6 +20489,7 @@ public sealed partial class MainWindow : Window
 		_inlineTextExisting = AnnotsHere.Contains(spec);
 		_inlineMinHeightFollowsFont = spec.TextBoxMinHeightFollowsFont;
 		_inlineAlignment = spec.TextAlignment;
+		_inlineJustifyRequested = false;
 		_inlineFrame = spec.TextFrame;
 		_inlineVerticalAlignment = spec.TextVerticalAlignment;
 		_inlineMinHeight = spec.TextBoxMinHeight;
@@ -20673,13 +20630,23 @@ public sealed partial class MainWindow : Window
 			if (e.Key == VirtualKey.Escape && ReferenceEquals(_inlineTextEditor, editor) && !composition.OwnsKey(e))
 			{
 				e.Handled = true;
-				FinishDrawingAndSelect();
+				if (!CancelAlternativeDraft()) FinishDrawingAndSelect();
 			}
 		};
 		TxtStatus.Text = UiText.L("输入或选中文字后直接改字体/字号；Ctrl+Enter、点击页面其他位置完成");
 	}
 
-	private void FinishInlineText(bool returnToPointer = true)
+	private AnnotSpec? _alternativeDraft;
+
+	private bool CancelAlternativeDraft()
+	{
+		if (_alternativeDraft == null || _alternativeDraft != _inlineTextSpec || _inlineTextIme?.IsActive == true) return false;
+		FinishInlineText(discardAlternative: true);
+		Scroller.Focus(FocusState.Programmatic);
+		return true;
+	}
+
+	private void FinishInlineText(bool returnToPointer = true, bool discardAlternative = false)
 	{
 		RichEditBox inlineTextEditor = _inlineTextEditor;
 		AnnotSpec inlineTextSpec = _inlineTextSpec;
@@ -20698,8 +20665,9 @@ public sealed partial class MainWindow : Window
 		// Compare with the editor's initial runs: RichEdit may resolve a fallback typeface
 		// or an implicit default run even when the user only moved the caret.
 		bool originalRunsUnchanged = _inlineOpenedRuns != null && list.SequenceEqual(_inlineOpenedRuns);
-		bool unchanged = _inlineTextExisting && originalRunsUnchanged &&
-			inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n') &&
+		bool originalText = originalRunsUnchanged &&
+			inlineText == (inlineTextSpec.Text ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
+		bool unchanged = _inlineTextExisting && originalText && !_inlineJustifyRequested &&
 			_inlineAlignment == inlineTextSpec.TextAlignment && _inlineFrame == inlineTextSpec.TextFrame &&
 			_inlineVerticalAlignment == inlineTextSpec.TextVerticalAlignment && _inlineMinHeight == inlineTextSpec.TextBoxMinHeight &&
 			_inlineMinHeightFollowsFont == inlineTextSpec.TextBoxMinHeightFollowsFont;
@@ -20722,9 +20690,12 @@ public sealed partial class MainWindow : Window
 		_inlineTextSession = null;
 		InlineTextLayer.Children.Remove(inlineTextEditor);
 		ClearInlineTextSurface();
-		if (string.IsNullOrWhiteSpace(inlineText) && !AllowsEmptyCloud(inlineTextSpec) ||
+		bool discard = discardAlternative && inlineTextSpec == _alternativeDraft && !_inlineTextExisting;
+		_alternativeDraft = null;
+		if (discard || string.IsNullOrWhiteSpace(inlineText) && !AllowsEmptyCloud(inlineTextSpec) ||
 			inlineTextSession.Doc == null || inlineTextSession != _book.Active || _page != _inlineTextPage)
 		{
+			EndTextDraftAnnotation(inlineTextSession, inlineTextSpec, committed: false, discarded: discard);
 			if (!_inlineTextExisting && _selSpec == inlineTextSpec)
 				_selSpec = null;
 			if (returnToPointer && !_inlineTextExisting && inlineTextSession == _book.Active && _page == _inlineTextPage &&
@@ -20744,7 +20715,8 @@ public sealed partial class MainWindow : Window
 			bool? frame = _inlineFrame;
 			int? verticalAlignment = _inlineVerticalAlignment;
 			double? minHeight = _inlineMinHeight;
-			ApplyTextEdit(inlineTextSpec, inlineText, fontFamily, fontSize, runs, alignment, frame, verticalAlignment, minHeight, _inlineMinHeightFollowsFont);
+			ApplyTextEdit(inlineTextSpec, originalText ? inlineTextSpec.Text ?? "" : inlineText,
+				fontFamily, fontSize, runs, alignment, frame, verticalAlignment, minHeight, _inlineMinHeightFollowsFont);
 		}
 		else if (!_inlineTextExisting)
 		{
@@ -20764,7 +20736,9 @@ public sealed partial class MainWindow : Window
 			inlineTextSpec.TextBoxMinHeightFollowsFont = _inlineMinHeightFollowsFont;
 			RegenerateText(inlineTextSpec);
 			bool callout = inlineTextSpec.HasCallout && IsCalloutTool(_annotTool);
-			if (CommitSpec(inlineTextSpec) && returnToPointer && (_annotTool == "text" || callout))
+			bool applied = CommitSpec(inlineTextSpec);
+			EndTextDraftAnnotation(inlineTextSession, inlineTextSpec, committed: applied);
+			if (applied && returnToPointer && (_annotTool == "text" || callout))
 			{
 				ReturnToAnnotationPointer();
 				if (callout)
@@ -23166,6 +23140,9 @@ public sealed partial class MainWindow : Window
 		{
 			RunWindowCommand(() => ShowAnnotationDiscussionAsync(selected[0].Spec, selected[0].Page));
 		}, enabled);
+		Add(FlatText("标为问题或复审…", "Track or review issue…"),
+			() => RunWindowCommand(() => ShowIssueReviewAsync(selected[0].Spec, selected[0].Page)),
+			enabled, automationId: "AnnotationTrackIssue");
 		(int Page, AnnotSpec Spec)[] images = selected.Where(((int Page, AnnotSpec Spec) a) => a.Spec.IsImageAnnotation && a.Spec.Type == "stamp").ToArray();
 		if (images.Length != 0)
 		{
@@ -23177,7 +23154,7 @@ public sealed partial class MainWindow : Window
 		Add(UiText.L("删除所选批注"), () =>
 		{
 			DeleteAnnotationContext(fromList);
-		}, flag & flag2 & flag3);
+		}, flag & flag2 & flag3 && (!fromList || !AnnoListPanel.SelectedItems.OfType<AnnoRow>().Any(row => row.External != null)));
 		Add(UiText.L("锁定批注"), () =>
 		{
 			foreach (IGrouping<int, (int, AnnotSpec)> item in from a in selected
@@ -23221,7 +23198,7 @@ public sealed partial class MainWindow : Window
 			}
 		}, flag2 && flag4);
 		return menu;
-		void Add(string text, Action action, bool enabled2, string? shortcut = null)
+		void Add(string text, Action action, bool enabled2, string? shortcut = null, string? automationId = null)
 		{
 			var item = Item(text, "", () =>
 			{
@@ -23230,6 +23207,7 @@ public sealed partial class MainWindow : Window
 					action();
 				}
 			}, enabled2);
+			if (automationId != null) AutomationProperties.SetAutomationId(item, automationId);
 			if (shortcut != null)
 				item.KeyboardAcceleratorTextOverride = shortcut;
 			menu.Items.Add(item);
@@ -23721,11 +23699,15 @@ public sealed partial class MainWindow : Window
 		return new MultiplyPatternPixels(array, width, height, pageLeft, pageTop, pixelsPerPoint);
 	}
 
-	private bool NearPolygonStart(PdfPoint p)
+	private bool ClosingOrdinaryPolyline => _annotTool == "polyline" && !_measurementDrawing.HasValue &&
+		!_calibratingMeasurement && _drawingLineStyle != LineStyles.TextLine;
+
+	private bool NearPolygonStart(PdfPoint p, PdfPoint? raw = null)
 	{
-		if (ClosedAnnotationDraft && _annotTool != "erasepolygon" && _polyPts.Count >= 3)
+		if ((ClosedAnnotationDraft || ClosingOrdinaryPolyline) && _annotTool != "erasepolygon" && _polyPts.Count >= 3)
 		{
-			return Distance(p, _polyPts[0]) * DrawingPixelsPerPoint <= 8.0;
+			return Distance(p, _polyPts[0]) * DrawingPixelsPerPoint <= 8.0 ||
+				(ClosingOrdinaryPolyline && raw is { } point && Distance(point, _polyPts[0]) * DrawingPixelsPerPoint <= 8.0);
 		}
 		return false;
 	}
@@ -23740,7 +23722,7 @@ public sealed partial class MainWindow : Window
 		if (_annotTool == "rect")
 			return _polyPts.Count == 0
 				? UiText.L("矩形 · 单击第一个角，再单击对角 · Esc 取消")
-				: UiText.L("矩形 · 单击对角完成 · Backspace 撤回 · Esc 取消");
+				: UiText.L("矩形 · 单击对角完成 · Backspace 撤回 · Esc 取消") + DraftText(" · 按住 Shift 画正方形", " · Hold Shift for a square");
 		return ToolName(_annotTool!) + " · " + (_polyPts.Count == 0
 			? DraftText("单击第一个角，再单击对角 · Esc 取消", "Click two opposite corners · Esc to cancel")
 			: DraftText("单击对角确定范围 · Backspace 撤回 · Esc 取消", "Click the opposite corner · Backspace to undo · Esc to cancel"));
@@ -23913,7 +23895,7 @@ public sealed partial class MainWindow : Window
 		double unit = DraftScreenUnit;
 		SolidColorBrush stroke = new SolidColorBrush(ToColor((_annotTool == "erasepolygon") ? 4294901760u : _annotStroke));
 		bool flag2 = ClosedAnnotationDraft;
-		bool flag3 = NearPolygonStart(_polyHover);
+		bool flag3 = NearPolygonStart(_polyHover, _cadRawDrawingPoint);
 		PdfPoint pdfPoint = (flag3 ? _polyPts[0] : _polyHover);
 		if (flag2 && _annotTool is not ("cloud" or CloudCalloutTool) && _polyPts.Count >= 2)
 		{
@@ -25979,7 +25961,12 @@ public sealed partial class MainWindow : Window
 		{
 			return;
 		}
-		if (result == 2 && _annotationDockBottom && _annotationBottomOpen)
+		if (result == 2 && _annotationWindow != null)
+		{
+			BtnPanelAnnot.IsChecked = true;
+			ActivateAnnotationWindow();
+		}
+		else if (result == 2 && _annotationDockBottom && _annotationBottomOpen)
 		{
 			if (_annotationPaneCollapsed)
 			{
@@ -26006,6 +25993,11 @@ public sealed partial class MainWindow : Window
 		{
 			SetAnnotationPaneCollapsed(collapsed: false);
 		}
+		if (idx == 2 && _annotationWindow != null)
+		{
+			ActivateAnnotationWindow();
+			return;
+		}
 		SetSidePanelCollapsed(collapsed: false);
 		if (idx == 2 && _annotationDockBottom)
 		{
@@ -26018,11 +26010,13 @@ public sealed partial class MainWindow : Window
 		{
 			for (int i = 0; i < array.Length; i++)
 			{
-				array[i].IsChecked = i == idx || (i == 2 && _annotationDockBottom && _annotationBottomOpen);
+				array[i].IsChecked = i == idx || (i == 2 && (_annotationWindow != null || (_annotationDockBottom && _annotationBottomOpen)));
 			}
 			PanelPageHost.Visibility = ((idx != 0) ? Visibility.Collapsed : Visibility.Visible);
 			PanelBookmarkHost.Visibility = ((idx != 1) ? Visibility.Collapsed : Visibility.Visible);
-			PanelAnnotHost.Visibility = ((!(_annotationDockBottom ? _annotationBottomOpen : (idx == 2))) ? Visibility.Collapsed : Visibility.Visible);
+			PanelAnnotHost.Visibility = _annotationWindow != null || (_annotationDockBottom ? _annotationBottomOpen : idx == 2)
+				? Visibility.Visible : Visibility.Collapsed;
+			if (idx == 2) RefreshAnnotationWorkspace();
 			PanelPropHost.Visibility = ((idx != 3) ? Visibility.Collapsed : Visibility.Visible);
 			PanelLayersHost.Visibility = ((idx != 4) ? Visibility.Collapsed : Visibility.Visible);
 			PanelSignaturesHost.Visibility = ((idx != 5) ? Visibility.Collapsed : Visibility.Visible);
@@ -26125,11 +26119,12 @@ public sealed partial class MainWindow : Window
 	private void ThumbList_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
 	{
 		GridViewItem gridViewItem = FindAncestor<GridViewItem>(e.OriginalSource as DependencyObject);
-		if (gridViewItem == null && FocusManager.GetFocusedElement(RootGrid.XamlRoot) is DependencyObject cur)
+		if (!e.TryGetPosition(ThumbList, out _) && FocusManager.GetFocusedElement(RootGrid.XamlRoot) is DependencyObject cur)
 		{
 			gridViewItem = FindAncestor<GridViewItem>(cur);
 		}
-		_thumbCtxPage = (gridViewItem?.Content as ThumbItem)?.Page ?? ThumbList.SelectedIndex;
+		if (gridViewItem?.Content is not ThumbItem target) return;
+		_thumbCtxPage = target.Page;
 		FrameworkElement frameworkElement = gridViewItem;
 		FrameworkElement frameworkElement2 = (((object)frameworkElement != null) ? frameworkElement : ThumbList);
 		_thumbContextMenu?.Hide();
@@ -26749,6 +26744,7 @@ public sealed partial class MainWindow : Window
 		if (annoRow.Page == _page)
 		{
 			SelectAnnotationSet(list.Select((AnnoRow r) => r.Spec), annoRow.Spec);
+			if (list.Count == 1) QueueAnnotationCenter(annoRow);
 		}
 	}
 
@@ -26788,6 +26784,13 @@ public sealed partial class MainWindow : Window
 
 	private void AnnoDelete_Click(object sender, RoutedEventArgs e)
 	{
+		if ((sender as FrameworkElement)?.Tag is AnnoRow { External: { } external } row)
+		{
+			if (_annotationRowSession == _s && _annotationRows.Contains(row) &&
+				ReferenceEquals(_annotationRowExternalItems, _doc?.LoadedExternalAnnotations))
+				RunWindowCommand(() => DeleteExternalSelectionAsync([external]));
+			return;
+		}
 		if ((sender as FrameworkElement)?.Tag is AnnoRow { External: null } annoRow)
 		{
 			if (annoRow.Page != _page)
@@ -26976,6 +26979,7 @@ public sealed partial class MainWindow : Window
 
 	private void SyncPanelsToPage()
 	{
+		RefreshIssuePanel();
 		SyncThumbSelection();
 		RefreshPropPanel();
 	}
@@ -27068,7 +27072,8 @@ public sealed partial class MainWindow : Window
 
 	private async Task<(DocumentHistoryFrame Before, DocumentHistoryFrame After)> ApplyPageEditAsync(
 		TabSession session, PdfDocument source, int version,
-		PageHistoryScope history, Func<DocumentHistoryFrame, Func<PdfEditSnapshot, PdfDocument>, DocumentHistoryFrame> edit)
+		PageHistoryScope history, Func<DocumentHistoryFrame, Func<PdfEditSnapshot, PdfDocument>, DocumentHistoryFrame> edit, Action? beforeSwap = null,
+		Action<DocumentHistoryFrame, DocumentHistoryFrame>? committed = null)
 	{
 		DocumentHistoryFrame before = null!, after = null!;
 		await RestoreHistoryCoreAsync(session, async document =>
@@ -27084,6 +27089,7 @@ public sealed partial class MainWindow : Window
 			{
 				after = (await Task.Run(() => edit(before, OpenResult))) with { Snapshot = history.After };
 				_pageCommandProgressProbe?.Invoke("validated");
+				beforeSwap?.Invoke();
 				return (after, result ?? throw new IOException(UiText.L("原文档已改变。")));
 			}
 			catch
@@ -27098,7 +27104,7 @@ public sealed partial class MainWindow : Window
 				history.After = output;
 				return result = output.Open(document.FilePath);
 			}
-		}, source, version);
+		}, source, version, committed == null ? null : () => committed(before, after));
 		return (before, after);
 	}
 
@@ -27817,6 +27823,7 @@ public sealed partial class MainWindow : Window
 		}
 		SelectAnnotationAtPointer(annotSpec);
 		ShowPointerAnnotationProperties();
+		FocusSelectedTextOnCanvas();
 		if (_selSpec != null)
 			TxtStatus.Text = UiText.LF($"已选中批注：{AnnotationName(_selSpec)}");
 		var (value, value2) = ToPagePt(contentPt);
@@ -27839,6 +27846,7 @@ public sealed partial class MainWindow : Window
 				RebuildAnnotLayer();
 			RefreshPropPanel();
 		}
+		FollowAnnotationSelection();
 	}
 
 	internal void RefreshPropPanel()
@@ -27892,7 +27900,7 @@ public sealed partial class MainWindow : Window
 			RefreshMeasurementPropertyGroup(HasMultipleAnnotationSelection ? null : selSpec);
 			if (RefreshGroupProperties(selectedAnnotationSet)) return;
 			EnsureAnnotationPalettes();
-			PropTextGroup.Visibility = ((!(selSpec.Type == "text")) ? Visibility.Collapsed : Visibility.Visible);
+			SetTextPropertyLayout(selSpec.Type == "text");
 			if (selSpec.Type == "text")
 			{
 				PropTextFont.ItemsSource ??= FormattedTextOutlineProvider.InstalledFonts();
@@ -27904,7 +27912,6 @@ public sealed partial class MainWindow : Window
 			PropTextRotation.Visibility = simpleText ? Visibility.Visible : Visibility.Collapsed;
 			PropTextRotation.IsEnabled = simpleText && CanRotateTextFrame(selSpec);
 			PropTextRotation.Value = simpleText ? Math.Round(TextFrameRotation.Normalize(selSpec.Rotation), 4) : 0;
-			Grid.SetColumnSpan(PropTextSize, simpleText ? 1 : 2);
 			bool flag = ((selSpec == _inlineTextSpec) ? _inlineFrame : selSpec.TextFrame);
 			PropTextAlignment.SelectedIndex = selSpec == _inlineTextSpec ? _inlineAlignment : selSpec.TextAlignment;
 			PropTextFrame.IsChecked = flag;
@@ -27960,8 +27967,15 @@ public sealed partial class MainWindow : Window
 			PropImageOutline.IsChecked = selSpec.ImageOutline;
 			PropImageOutline.IsEnabled = !selSpec.Locked;
 			TextBox propGeoW = PropGeoW;
-			isEnabled = (PropGeoH.IsReadOnly = !flag9 || selSpec.Locked || HasMultipleAnnotationSelection);
+			isEnabled = (PropGeoH.IsReadOnly = (!flag9 && !CanSizeBasicShape(selSpec)) || selSpec.Locked || HasMultipleAnnotationSelection);
 			propGeoW.IsReadOnly = isEnabled;
+			if (!isEnabled)
+			{
+				AutomationProperties.SetName(PropGeoW, UiText.L("宽度（mm）"));
+				AutomationProperties.SetName(PropGeoH, UiText.L("高度（mm）"));
+				ToolTipService.SetToolTip(PropGeoW, UiText.L("宽度（mm）"));
+				ToolTipService.SetToolTip(PropGeoH, UiText.L("高度（mm）"));
+			}
 			PropImageSizeGroup.Visibility = ((!flag9) ? Visibility.Collapsed : Visibility.Visible);
 			CheckBox propImageKeepAspect = PropImageKeepAspect;
 			isEnabled = (PropImageScale.IsEnabled = !selSpec.Locked && !HasMultipleAnnotationSelection);
@@ -27977,8 +27991,6 @@ public sealed partial class MainWindow : Window
 				PropImageScale.PlaceholderText = (flag12 ? UiText.L("非等比尺寸") : UiText.L("原尺寸未知"));
 				PropImageScale.Value = ((flag12 && Math.Abs(num - num2) < 0.0001) ? (num * 100.0) : double.NaN);
 				ToolTipService.SetToolTip(PropImageScale, flag12 ? null : UiText.L("旧图章未记录原尺寸；首次比例调整以当前尺寸为基准。重新导入可建立 1:1 基准。"));
-				ToolTipService.SetToolTip(PropGeoW, UiText.L("宽度（mm）"));
-				ToolTipService.SetToolTip(PropGeoH, UiText.L("高度（mm）"));
 			}
 			switch (selSpec.Type)
 			{
@@ -28027,6 +28039,7 @@ public sealed partial class MainWindow : Window
 			PropArrowTail.Visibility = PropArrowTailLabel.Visibility = calloutArrow ? Visibility.Collapsed : Visibility.Visible;
 			SelectArrowItem(PropArrow, selSpec.Arrow);
 			SelectArrowItem(PropArrowTail, selSpec.ArrowTail);
+			RefreshMixedTextProperties(selSpec, selectedAnnotationSet, locked);
 		}
 		finally
 		{
@@ -28361,12 +28374,9 @@ public sealed partial class MainWindow : Window
 		void Apply(uint color)
 		{
 			AnnotSpec selSpec = _selSpec;
-			if (selSpec != null && selSpec.Type == "text" && selSpec == _inlineTextSpec && !_inlineTextExisting)
+			if (selSpec?.Type == "text")
 			{
-				ApplyTextBoxColorEdit((StyleSnapshot style) => style with
-				{
-					Color = color
-				}, UiText.L("颜色"));
+				ApplyTextSelectionEdit(new(Color: color), UiText.L("文字颜色"));
 			}
 			else
 			{
@@ -28494,6 +28504,11 @@ public sealed partial class MainWindow : Window
 
 	private void ApplyThicknessMm(AnnotSpec selection, double mm)
 	{
+		if (selection.Type == "text")
+		{
+			ApplyTextSelectionEdit(new(Thickness: mm / 25.4 * 72.0), UiText.L("线宽"));
+			return;
+		}
 		bool showImageOutline = IsImageAnnotation(selection);
 		ApplyStyleEdit(style => style with
 		{
@@ -28532,9 +28547,13 @@ public sealed partial class MainWindow : Window
 			return;
 
 		string actualText = FormatMm(LineWidthPt(selection) / 72.0 * 25.4);
-		if (!rollback && PropThicknessBox.Text.Trim() != actualText &&
+		bool mixed = selection.Type == "text" && HasMultipleAnnotationSelection &&
+			AnnotationTextSelection.Mixed(selection, GetSelectedAnnotationSet()).HasFlag(MixedTextProperties.Thickness);
+		if (!rollback && (mixed || PropThicknessBox.Text.Trim() != actualText) &&
 			TryParseThicknessMm(PropThicknessBox.Text, exact: selection.LineStyle == LineStyles.TextLine) is { } mm)
 			ApplyThicknessMm(selection, mm);
+		else if (mixed)
+			PropThicknessBox.Text = "";
 		else
 			RefreshThicknessControls(selection);
 	}
@@ -29158,6 +29177,8 @@ public sealed partial class MainWindow : Window
 
 	private void RecentFileMenu_Loaded(object sender, RoutedEventArgs e)
 	{
+		if (_recentStore != null && StartPage.Visibility != Visibility.Visible)
+			_recentStore.Refresh();
 		RefreshRecentFileMenu();
 	}
 
@@ -32192,7 +32213,7 @@ public sealed partial class MainWindow : Window
 		UpdatePdfLoadingNotice();
 		CancelPageRenderWork();
 		_wheelSharpRequest = null;
-		_lastSharpWheelTime = 0;
+		_wheelCadence = default;
 		_zoomDebounce?.Stop();
 		_zoomDebounceFirstMs = 0L;
 		_tileScrollTimer?.Stop();
@@ -32525,40 +32546,6 @@ public sealed partial class MainWindow : Window
 		combo.SelectedItem = comboBoxItem2;
 	}
 
-	private void ApplyTextBoxColorEdit(Func<StyleSnapshot, StyleSnapshot> mutate, string name)
-	{
-		AnnotSpec selSpec = _selSpec;
-		if (selSpec == null || !(selSpec.Type == "text"))
-		{
-			return;
-		}
-		if (SignedDocumentEditingBlocked() || selSpec.Locked)
-		{
-			RefreshPropPanel();
-			return;
-		}
-		if (selSpec == _inlineTextSpec && !_inlineTextExisting)
-		{
-			StyleSnapshot arg = CaptureStyle(selSpec);
-			ApplyStyle(selSpec, mutate(arg));
-			ResizeInlineText();
-			RefreshPropPanel();
-			return;
-		}
-		foreach (AnnotSpec item in from member in GetSelectedAnnotationSet()
-			where member.Type == "text" && !member.Locked
-			select member)
-		{
-			if (!EnsureTextBoxColorOutline(item))
-			{
-				TxtStatus.Text = UiText.L("字体无法生成文字外观。");
-				RefreshPropPanel();
-				return;
-			}
-		}
-		ApplyStyleEdit(mutate, name, (AnnotSpec member) => member.Type == "text");
-	}
-
 	private void PropTextBackgroundColor_SelectionChanged(object sender, SelectionChangedEventArgs e)
 	{
 		if (_propUpdating)
@@ -32583,7 +32570,7 @@ public sealed partial class MainWindow : Window
 		}
 		void Apply(uint value)
 		{
-			ApplyTextBoxColorEdit(style => style with { FillColor = value }, UiText.L("文本背景色"));
+			ApplyTextSelectionEdit(new(Background: value), UiText.L("文本背景色"));
 		}
 	}
 
@@ -32607,10 +32594,7 @@ public sealed partial class MainWindow : Window
 		}
 		void Apply(uint value)
 		{
-			ApplyTextBoxColorEdit((StyleSnapshot style) => style with
-			{
-				TextFrameColor = value
-			}, UiText.L("文本外框颜色"));
+			ApplyTextSelectionEdit(new(FrameColor: value), UiText.L("文本外框颜色"));
 		}
 	}
 
@@ -32649,6 +32633,7 @@ public sealed partial class MainWindow : Window
 		spec.TextContentHeight = naturalHeight;
 		spec.TextBoxWidth = frameSize?.Width ?? Math.Max(naturalWidth, spec.TextBoxMinWidth);
 		spec.TextBoxHeight = frameSize?.Height ?? Math.Max(naturalHeight, spec.TextBoxMinHeight);
+		if (spec.TextJustified) spec.TextBoxHeight = Math.Max(spec.TextBoxHeight, naturalHeight);
 		TextAnnotationGeometry.PlaceFrameAtOrigin(spec, spec.Pts[0]);
 	}
 
@@ -32731,11 +32716,11 @@ public sealed partial class MainWindow : Window
 
 	private void ChangeTextFormat(string? font = null, double? size = null, bool? frame = null)
 	{
-		if (_propUpdating)
+		if (_propUpdating || (font == null && !size.HasValue && !frame.HasValue))
 		{
 			return;
 		}
-		if (SignedDocumentEditingBlocked())
+		if (SignedDocumentEditingBlocked() || _selSpec?.Locked == true)
 		{
 			RefreshPropPanel();
 		}
@@ -32776,19 +32761,8 @@ public sealed partial class MainWindow : Window
 				inlineTextEditor.Focus(FocusState.Programmatic);
 				return;
 			}
-			AnnotSpec selSpec = _selSpec;
-			if (selSpec != null && selSpec.Type == "text")
-			{
-				string? text = selSpec.Text ?? "";
-				string? font2 = font ?? selSpec.FontFamily;
-				double size2 = size ?? selSpec.FontSize;
-				List<TextFormatRun> runs = selSpec.TextRuns?.Select((TextFormatRun r) => r with
-				{
-					FontFamily = (font ?? r.FontFamily),
-					FontSize = (size ?? r.FontSize)
-				}).ToList();
-				ApplyTextEdit(selSpec, text, font2, size2, runs, frame: frame);
-			}
+			ApplyTextSelectionEdit(new(Font: font, Size: size.HasValue ? Math.Clamp(size.Value, 4, 288) : null,
+				Frame: frame), UiText.L("修改文本"));
 		}
 	}
 
@@ -32809,14 +32783,14 @@ public sealed partial class MainWindow : Window
 
 	private void PropTextFrame_Changed(object sender, RoutedEventArgs e)
 	{
-		bool? frame = PropTextFrame.IsChecked == true;
-		ChangeTextFormat(frame: frame);
+		if (PropTextFrame.IsChecked is bool frame) ChangeTextFormat(frame: frame);
 	}
 
 	private void InitTextVerticalProperties()
 	{
 		if (!(_propTextVerticalAlignment != null))
 		{
+			AllowJustificationReapply();
 			Grid grid = new Grid
 			{
 				ColumnSpacing = 6.0,
@@ -32877,6 +32851,8 @@ public sealed partial class MainWindow : Window
 				double? minHeight = eventArgs.NewValue;
 				mainWindow.ChangeTextLayout(minHeight: minHeight);
 			};
+			AutomationProperties.SetAutomationId(_propTextVerticalAlignment, "PropTextVerticalAlignment");
+			AutomationProperties.SetAutomationId(_propTextMinHeight, "PropTextMinHeight");
 			grid.Children.Add(_propTextVerticalAlignment);
 			grid.Children.Add(_propTextMinHeight);
 			Grid.SetColumn(_propTextMinHeight, 1);
@@ -32917,7 +32893,7 @@ public sealed partial class MainWindow : Window
 
 	private void ChangeTextLayout(int? horizontal = null, int? vertical = null, double? minHeight = null)
 	{
-		if (_propUpdating || horizontal is < 0 or > 2 || vertical is < 0 or > 2)
+		if (_propUpdating || horizontal is < 0 or > 3 || vertical is < 0 or > 2)
 		{
 			return;
 		}
@@ -32945,6 +32921,7 @@ public sealed partial class MainWindow : Window
 			if (horizontal.HasValue)
 			{
 				_inlineAlignment = horizontal.Value;
+				_inlineJustifyRequested = horizontal.Value == 3;
 				inlineTextEditor.Document.GetRange(0, GetInlineText().Length).ParagraphFormat.Alignment = RichAlignment(horizontal.Value);
 			}
 			_inlineVerticalAlignment = vertical ?? _inlineVerticalAlignment;
@@ -32958,66 +32935,7 @@ public sealed partial class MainWindow : Window
 			QueueInlineTextFocus(inlineTextEditor, FocusState.Programmatic);
 			return;
 		}
-		List<AnnotSpec> selectedAnnotationSet = GetSelectedAnnotationSet();
-		if (!AnnotationSetCanEdit(selectedAnnotationSet))
-		{
-			return;
-		}
-		List<(AnnotSpec Spec, TextEditState Before, TextEditState After)> edits = new List<(AnnotSpec, TextEditState, TextEditState)>();
-		try
-		{
-			foreach (AnnotSpec text in selectedAnnotationSet.Where(member => member.Type == "text"))
-			{
-				TextEditState before = CaptureText(text);
-				text.TextAlignment = horizontal ?? before.Alignment;
-				text.TextVerticalAlignment = vertical ?? before.VerticalAlignment;
-				text.TextBoxMinHeight = minHeight ?? before.MinHeight;
-				if (minHeight.HasValue) text.TextBoxMinHeightFollowsFont = false;
-				try
-				{
-					if (!RegenerateText(text, keepFrameSize: text.TextBoxMinHeight == before.MinHeight))
-						throw new InvalidOperationException(UiText.L("字体无法生成文字外观。"));
-				}
-				catch
-				{
-					RestoreText(text, before);
-					throw;
-				}
-				edits.Add((text, before, CaptureText(text)));
-			}
-		}
-		catch (Exception ex)
-		{
-			foreach (var item3 in edits)
-			{
-				RestoreText(item3.Spec, item3.Before);
-			}
-			TxtStatus.Text = ex.Message;
-			RebuildAnnotLayer();
-			RefreshPropPanel();
-			return;
-		}
-		if (edits.Count != 0 && edits.Any(((AnnotSpec Spec, TextEditState Before, TextEditState After) edit) => JsonSerializer.Serialize(edit.Before) != JsonSerializer.Serialize(edit.After)))
-		{
-			_undo.Push(new LambdaCommand(UiText.L("修改文本布局"), (IEntityResolver _) =>
-			{
-				Apply(after: true);
-			}, (IEntityResolver _) =>
-			{
-				Apply(after: false);
-			}));
-			RebuildAnnotLayer();
-			RefreshPropPanel();
-		}
-		void Apply(bool after)
-		{
-			foreach (var item4 in edits)
-			{
-				RestoreText(item4.Spec, after ? item4.After : item4.Before);
-			}
-			RebuildAnnotLayer();
-			RefreshPropPanel();
-		}
+		ApplyTextSelectionEdit(new(Horizontal: horizontal, Vertical: vertical, MinHeight: minHeight), UiText.L("修改文本布局"));
 	}
 
 	private void SetupAccessibility()
@@ -33466,7 +33384,7 @@ public sealed partial class MainWindow : Window
 		}
 	}
 
-	private async Task<bool> DeleteThumbnailPagesAsync(PdfDocument document, int[] pages)
+	private async Task<bool> DeleteThumbnailPagesAsync(PdfDocument document, int[] pages, Action? beforeSwap = null)
 	{
 		if (EditingReview is { } review)
 		{
@@ -33520,6 +33438,7 @@ public sealed partial class MainWindow : Window
 		TxtStatus.Text = UiText.L("正在处理…");
 		_pageEditInFlight = true;
 		nint window = WindowNative.GetWindowHandle(this);
+		bool removed = false;
 		bool enabled = SaveWindowIsEnabled(window);
 		SaveEnableWindow(window, enabled: false);
 		try
@@ -33529,7 +33448,7 @@ public sealed partial class MainWindow : Window
 				await ExitOverlayAsync();
 			}
 			using var history = new PageHistoryScope();
-			var (before, after) = await ApplyPageEditAsync(session, document, version, history, (previous, openResult) =>
+			await ApplyPageEditAsync(session, document, version, history, (previous, openResult) =>
 			{
 				bool removedBookmark;
 				bool hasLabels;
@@ -33623,13 +33542,17 @@ public sealed partial class MainWindow : Window
 					}
 					return list3;
 				}
+			}, beforeSwap, (before, after) =>
+			{
+				// Publish history at the swap, before any asynchronous UI refresh.
+				session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
+				session.Undo.Push(new PageMutationCommand(history, UiText.L("删除页"), () => RestoreAsync(after, new int[1] { current }, afterView, afterTextSelections), () => RestoreAsync(before, previousSelection, beforeView, beforeTextSelections)));
+				history.Published = true;
+				removed = true;
 			});
 			RestoreSelection([current], afterView, afterTextSelections);
 			RestoreThumbnailImageCache(session, images.Where(p => oldToNew.ContainsKey(p.Key))
 				.ToDictionary(p => oldToNew[p.Key], p => p.Value));
-			session.Undo.RegisterHeavyType(typeof(PageMutationCommand));
-			session.Undo.Push(new PageMutationCommand(history, UiText.L("删除页"), () => RestoreAsync(after, new int[1] { current }, afterView, afterTextSelections), () => RestoreAsync(before, previousSelection, beforeView, beforeTextSelections)));
-			history.Published = true;
 			TxtStatus.Text = UiText.LF($"已删除 {targets.Length} 页，可撤销；Ctrl+S 保存。");
 			SyncTabs();
 			return true;
@@ -33638,7 +33561,8 @@ public sealed partial class MainWindow : Window
 		{
 			TxtStatus.Text = UiText.L("删除失败：") + ex.Message;
 			Logger.Warn("[PAGE-DELETE] " + ex);
-			return false;
+			if (removed) TxtStatus.Text = ExtractText("原页已删除，可撤销。界面刷新失败。", "Pages removed. You can undo. Refresh failed.");
+			return removed;
 		}
 		finally
 		{
@@ -33776,6 +33700,13 @@ public sealed partial class MainWindow : Window
 		{
 			RunWindowCommand(() => CopyThumbnailPagesAsync(session, rotationTargets));
 		});
+		if (rotationTargets.Length > 0)
+		{
+			Add(rotationTargets.Length == 1 ? ExtractText("提取此页…", "Extract this page…")
+				: ExtractText($"提取所选 {rotationTargets.Length} 页…", $"Extract {rotationTargets.Length} selected pages…"),
+				() => RunWindowCommand(() => ExtractAsync(rotationTargets)));
+			AutomationProperties.SetAutomationId(menu.Items.Last(), "ThumbExtract");
+		}
 		if (_copiedThumbnailPages != null)
 		{
 			Add(UiText.L("在此页之前粘贴页面"), () =>
@@ -35071,7 +35002,8 @@ public sealed partial class MainWindow : Window
 			if (!annotations.TryGetValue(index, out List<AnnotSpec>? pageAnnotations))
 				return Read(doc);
 
-			using PdfDocument snapshot = doc.CanReuseOriginalForReading ? doc.CreateOriginalSnapshot(doc.FilePath) : SnapshotDocument(doc);
+			using PdfDocument snapshot = doc.CanReuseOriginalForReading || (doc.UsesMappedInput && doc.CanShareHistoryInput)
+				? doc.CreateOriginalSnapshot(doc.FilePath) : SnapshotDocument(doc);
 			if (shouldYield())
 				return default;
 			nint page = PdfiumNative.FPDF_LoadPage(snapshot.DocPtr, index);
@@ -36535,8 +36467,11 @@ public sealed partial class MainWindow : Window
 		QueueCadGridRefresh();
 		_drawingRenameWindow?.RefreshTheme(RootGrid.ActualTheme);
 		_cadExportWindow?.RefreshTheme(RootGrid.ActualTheme);
+		_pdfSearch?.RefreshTheme();
+		PaintSearchCaption();
+		RefreshAnnotationWindowTheme();
 		RefreshCaptionTheme();
-		TitleBarArea.Background = (IsCoolGrayTheme ? ContractBrush("HeaderBg") : new SolidColorBrush(Colors.Transparent));
+		CaptionStrip.Background = (IsCoolGrayTheme ? ContractBrush("HeaderBg") : new SolidColorBrush(Colors.Transparent));
 		if (EditingReview == null) RefreshReaderBackground();
 		if (IsCoolGrayTheme) MainMenu.Background = ContractBrush("HeaderBg");
 		else MainMenu.ClearValue(Control.BackgroundProperty);
@@ -38105,10 +38040,15 @@ public sealed partial class MainWindow : Window
 	{
 		ReadingSpeedProbe.Mark("constructor");
 		InitializeComponent();
+		MenuExtract.Text = ExtractText("提取页面…", "Extract pages…");
 		ReadingSpeedProbe.Mark("xaml");
 		_book.ReportHistoryFailure = ReportHistoryNotificationFailure;
 		InitializeFindIme();
 		_homeSearchComposition = new TextInputComposition(HomeSearch);
+		HomeClearRecent.Content = FlatText("清空记录", "Clear history");
+		string clearHistory = FlatText("清空最近打开记录", "Clear recent file history");
+		Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HomeClearRecent, clearHistory);
+		ToolTipService.SetToolTip(HomeClearRecent, clearHistory);
 		Closed += (_, _) => _homeSearchComposition.Dispose();
 		ApplyProductIconScheme(updateAssociation: true);
 		ReadingSpeedProbe.Mark("icon");
@@ -38117,6 +38057,7 @@ public sealed partial class MainWindow : Window
 		AppWindow.Closing += OnWindowClosing;
 		ExtendsContentIntoTitleBar = true;
 		SetTitleBar(TitleBarArea);
+		InitializeSearchCaption();
 		Title = UiProductCaption;
 		RootGrid.Loaded += (object _, RoutedEventArgs __) =>
 		{
@@ -38348,6 +38289,7 @@ public sealed partial class MainWindow : Window
 		{
 			if (_contentTextIme?.IsActive == true || _inlineTextIme?.IsActive == true || _findComposing || _findCompositionJustEnded)
 				return;
+			if (CancelAlternativeDraft()) { e.Handled = true; return; }
 			if (EditingReview is { Aligning:true } alignment && !DialogHost.IsOpen)
 			{
 				alignment.CancelAlignment();
@@ -38455,7 +38397,7 @@ public sealed partial class MainWindow : Window
 						if (vk == VirtualKey.Back) alignment.UndoAlignmentPoint();
 						return;
 					}
-					if (!HandleBookmarkDeleteKey(vk) && !HandleThumbnailDeleteKey(vk) && !TryDeleteContentEditSelection() && !TryDeleteEmbeddedImageSelection())
+					if (!HandleBookmarkDeleteKey(vk) && !HandleThumbnailDeleteKey(vk) && !HandleExternalDeleteKey(vk) && !TryDeleteContentEditSelection() && !TryDeleteEmbeddedImageSelection())
 					{
 						if (MultiPointAnnotationActive || _calloutCloudReady)
 						{
@@ -38504,7 +38446,8 @@ public sealed partial class MainWindow : Window
 			if (_continuousReading)
 				_tileScrollTimer?.Stop();
 			DeferBackgroundRaster();
-			long wheelTime = fromWheel ? Environment.TickCount64 : 0;
+			long wheelTime = fromWheel ? WheelClockMs : 0;
+			if (!fromWheel) _wheelCadence = default;
 			_wheelSharpRequest = null;
 			Windows.Foundation.Point point = anchorViewport ?? new Windows.Foundation.Point(Scroller.ViewportWidth / 2.0, Scroller.ViewportHeight / 2.0);
 			var restoring = PendingContinuousZoomPoint(point);
@@ -38522,6 +38465,10 @@ public sealed partial class MainWindow : Window
 			_anchorRatio = num2;
 			_anchorPending = true;
 			_lastZoomDir = ((num2 >= 1.0) ? 1 : (-1));
+			// Retire the old native request before the new layout and debounce.
+			// Keep presented pixels until geometry reconciliation.
+			_sharpRenderCancel?.Cancel();
+			_fittedWarmCancel?.Cancel();
 			_zoom = num;
 			ApplyGeometry(rebuildAnnotations: false);
 			ScheduleRender(120);
@@ -39610,7 +39557,7 @@ public sealed partial class MainWindow : Window
 		{
 			UpdateImageLeaderPreview(position);
 		}
-		else if (TryContentEditPointerMoved(position))
+		else if (TryContentEditPointerMoved(position, e))
 		{
 			e.Handled = true;
 		}
@@ -40336,7 +40283,10 @@ public sealed partial class MainWindow : Window
 			{
 				num2 = 138.0;
 			}
-			TitleBarRight.Margin = new Thickness(0.0, 0.0, num2 + 8.0, 0.0);
+			double reserved = Math.Ceiling(Math.Max(138.0, num2)) + 8.0;
+			if (TitleBarRight.Margin.Right != reserved)
+				TitleBarRight.Margin = new Thickness(0.0, 0.0, reserved, 0.0);
+			FitSearchCaption();
 		}
 		catch
 		{
@@ -42602,7 +42552,7 @@ public sealed partial class MainWindow : Window
 			}
 			bool OnTile(int i, RenderedBitmap rb)
 			{
-				if (gen != _warmGen)
+				if (gen != _warmGen || BackgroundRasterDeferred)
 				{
 					return false;
 				}
@@ -42623,7 +42573,7 @@ public sealed partial class MainWindow : Window
 						TrimCache();
 					}
 				});
-				return !ForegroundRasterWorkPending;
+				return !BackgroundRasterDeferred;
 			}
 		}
 		catch
@@ -43160,14 +43110,22 @@ public sealed partial class MainWindow : Window
 
 	private async Task<bool> WaitForBackgroundRasterGateAsync(Func<bool> current)
 	{
+		int delay = 8;
 		while (current())
 		{
 			if (BackgroundRasterDeferred)
 			{
-				await Task.Delay(20);
+				await Task.Delay(60);
 				continue;
 			}
-			await _gate.WaitAsync();
+			// Background work must never own a FIFO slot ahead of a new viewport.
+			// Keep the current request alive and retry after the foreground drains.
+			if (!_gate.Wait(0))
+			{
+				await Task.Delay(delay);
+				delay = Math.Min(delay * 2, 80);
+				continue;
+			}
 			if (!current())
 			{
 				_gate.Release();
@@ -43258,7 +43216,9 @@ public sealed partial class MainWindow : Window
 
 	private void PageRasterRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
 	{
-		if (!_shutdownRequested && (object)sender == _pageRasterRoot && InvalidatePageRasterScale(sender.RasterizationScale) && _doc != null)
+		if (_shutdownRequested || (object)sender != _pageRasterRoot) return;
+		TryReserveTitleBarRightInset();
+		if (InvalidatePageRasterScale(sender.RasterizationScale) && _doc != null)
 		{
 			RequestRender("PageRasterRootChanged");
 		}

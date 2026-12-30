@@ -19,6 +19,33 @@ $candidate = (Resolve-Path -LiteralPath $CandidateDirectory).Path
 $manifestPath = Join-Path $candidate 'artifact.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
 & (Join-Path $PSScriptRoot 'verify-native-hashes.ps1') -NativeHashes $manifest.desktopNativeSha256 -LockSha256 $manifest.buildInputLockSha256
+# The desktop search library belongs only to the reader. Keep the three-host
+# native inventory separate and verify the two locked payloads and managed DLL.
+$searchFiles = @()
+$searchLicense = 'licenses/Unicode-LICENSE.txt'
+if ($manifest.version -ceq '1.0.0-beta.12') {
+    $searchLock = (Get-Content -LiteralPath (Join-Path $root 'build-inputs.lock.json') -Raw |
+        ConvertFrom-Json -AsHashtable).search
+    $searchFiles = @('LYPDF.Search.Native.dll', $searchLicense)
+    if ($searchLock.abi -ne 7 -or $searchLock.payload -isnot [System.Collections.IDictionary] -or
+        $manifest.searchSha256 -isnot [System.Collections.IDictionary] -or
+        $searchLock.payload.Count -ne 2 -or $manifest.searchSha256.Count -ne 2 -or
+        $searchLock.inputs['data/Unicode-LICENSE.txt'] -cne $searchLock.payload[$searchLicense]) {
+        throw 'Missing or inconsistent desktop search inventory.'
+    }
+    foreach ($key in $searchFiles) {
+        $expected = $searchLock.payload[$key]
+        if ($expected -isnot [string] -or $expected -notmatch '\A[0-9A-F]{64}\z' -or
+            $manifest.searchSha256[$key] -isnot [string] -or $manifest.searchSha256[$key] -cne $expected) {
+            throw "Desktop search lock mismatch: $key"
+        }
+    }
+    $managedSearch = $manifest.managedSha256['PdfViewer.Search.dll']
+    if ($managedSearch -isnot [string] -or $managedSearch -notmatch '\A[0-9A-F]{64}\z') {
+        throw 'Missing or invalid managed search identity.'
+    }
+    $searchFiles += 'PdfViewer.Search.dll'
+}
 $sharedOcrPack = 'OcrPacks/ppocrv6-shx-small.lyocr'
 $expectedAssets = @(
     'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico', 'Resources/StartPage/Pavilion.svg'
@@ -110,7 +137,8 @@ foreach ($item in Get-ChildItem -LiteralPath $candidate -File -Recurse -Force | 
         ($item.Extension -eq '' -and $rel -notin @('LICENSE','COPYRIGHT','NOTICE')) -or
         $item.Extension -notin @('', '.dll','.svg','.txt','.json','.md','.xbf','.ico','.exe','.png','.ps1','.pri','.lyocr','.ttc','.xml') -or
         ($item.Extension -in '.png','.ico','.ttc' -and $rel -notin $expectedAssets -and $rel -ne 'app.ico') -or
-        ($item.Extension -eq '.txt' -and $rel -notlike 'licenses/texts/*' -and $rel -ne 'licenses/NOTICE.txt')) {
+        ($item.Extension -eq '.txt' -and $rel -notlike 'licenses/texts/*' -and $rel -ne 'licenses/NOTICE.txt' -and
+            !($rel -ceq $searchLicense -and $rel -cin $searchFiles))) {
         throw 'Unreviewed distribution file. Keep OCR training data and test inputs outside the payload.'
     }
     if ($item.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
@@ -120,6 +148,8 @@ foreach ($item in Get-ChildItem -LiteralPath $candidate -File -Recurse -Force | 
         throw "Unexpected distribution file: $rel"
     }
     $hash = (Get-FileHash -LiteralPath $item.FullName).Hash
+    if ($searchFiles.Count -and $item.Name -in 'PdfViewer.Search.dll','LYPDF.Search.Native.dll','Unicode-LICENSE.txt' -and
+        $rel -cnotin $searchFiles) { throw "Unexpected search component path: $rel" }
     if ($manifest.managedSha256.Contains($item.Name)) {
         if ($hash -ne $manifest.managedSha256[$item.Name]) { throw "Managed identity mismatch: $rel" }
         $checkedBinaries[$item.Name] = 1
@@ -133,6 +163,12 @@ foreach ($item in Get-ChildItem -LiteralPath $candidate -File -Recurse -Force | 
     [IO.File]::Copy($item.FullName, $destination)
     if ((Get-FileHash -LiteralPath $destination).Hash -ne $hash) { throw "Copy identity mismatch: $rel" }
     $catalog[$rel] = $hash
+}
+foreach ($key in $searchFiles) {
+    $expected = if ($key -ceq 'PdfViewer.Search.dll') { $managedSearch } else { $manifest.searchSha256[$key] }
+    if ($key -cnotin $catalog.Keys -or $catalog[$key] -ne $expected) {
+        throw "Missing or changed search component: $key"
+    }
 }
 foreach ($library in $manifest.managedSha256.Keys) {
     if (!$checkedBinaries.ContainsKey($library)) { throw "Missing managed program component: $library" }

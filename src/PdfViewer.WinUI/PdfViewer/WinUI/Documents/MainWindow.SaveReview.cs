@@ -110,6 +110,12 @@ public sealed partial class MainWindow
 		try { action = await DialogHost.ShowAsync(dialog, RootGrid); }
 		finally { generation++; _activeRecoveryDialog = null; }
 		if (current is not { } selected || _shutdownRequested) return null;
+		return await ApplyReviewedSaveAsync(selected, action, versions.SelectedIndex);
+	}
+
+	private async Task<Guid?> ApplyReviewedSaveAsync(Destination.SaveReview selected, ContentDialogResult action, int versionIndex, bool copyPending = false)
+	{
+		var journal = _recoveryStore.Saves;
 		var receipt = selected.Entry;
 		// If the new file disappeared and the original is still present, offer
 		// the independent annotation/bookmark checkpoint after this dialog.
@@ -178,12 +184,12 @@ public sealed partial class MainWindow
 			TxtStatus.Text = done ? UiText.L("已结束核对，磁盘文件未改动。") : UiText.L("记录已变化或正在使用，请重新查看。");
 			return fallback;
 		}
-		if (versions.SelectedIndex >= 0) await CopyReviewVersionAsync(false);
+		if (copyPending || versionIndex >= 0) await CopyReviewVersionAsync(copyPending);
 		return fallback;
 
 		async Task CopyReviewVersionAsync(bool pending)
 		{
-			var version = pending ? default : selected.Versions().ElementAt(versions.SelectedIndex);
+			var version = pending ? default : selected.Versions().ElementAt(versionIndex);
 			string? directory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 			string? path = _reviewCopyPicker != null ? _reviewCopyPicker() :
 				Win32FileDialog.SelectNewPdfPath(WinRT.Interop.WindowNative.GetWindowHandle(this), directory,

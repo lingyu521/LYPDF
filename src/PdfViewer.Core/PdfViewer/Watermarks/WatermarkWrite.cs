@@ -31,7 +31,7 @@ public sealed partial class WatermarkReview
 	}
 	public byte[] Apply(MarkPlan plan, IEnumerable<string> ids, CancellationToken token=default, IProgress<int>? progress=null)
 	{
-		if(plan.Owner!=this)throw Invalid();
+		if(plan.Owner!=this || plan.SampleOnly || plan.ReadOnlyResult)throw Invalid();
 		var selected=plan.Select(ids);
 		var trial=BuildTrial(plan,selected,token,out var proof);
 		var hidden=selected.Where(id=>plan.Index[id].Item.Kind==MarkKind.HiddenUrl).ToArray();
@@ -53,6 +53,7 @@ public sealed partial class WatermarkReview
 		using var candidate=new PdfDocument(trial);
 		final=Save(candidate);
 		Verify(candidate,final,proof,token,progress);
+		plan.VerifiedOutput=(HashBytes(final),selected);
 		return final;
 	}
 
@@ -126,7 +127,7 @@ public sealed partial class WatermarkReview
 			if(removed.Count!=0)
 				page["Annots"]="["+string.Join(" ",annotations.Where((_,i)=>!removed.Contains(i)))+"]";
 			proof[index]=new(content.Count==0?"":Digest(body),annotations.Where((_,i)=>!removed.Contains(i)).Select(AnnotationKey).ToArray(),
-				group.Where(x=>x.Item.Kind!=MarkKind.HiddenUrl).Select(x=>x.Item.Bounds).ToArray(),dropped.ToArray());
+				group.Where(x=>x.Item.Kind is not (MarkKind.HiddenUrl or MarkKind.Link)).Select(x=>x.Item.Bounds).ToArray(),dropped.ToArray());
 			changes.Add(pages[index].Number,page);
 		}
 		token.ThrowIfCancellationRequested();

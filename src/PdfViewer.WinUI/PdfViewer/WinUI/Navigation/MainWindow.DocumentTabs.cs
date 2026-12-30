@@ -266,6 +266,7 @@ public sealed partial class MainWindow
 
 	internal void SyncTabs()
 	{
+		RefreshAnnotationWorkspace();
 		RefreshProtection();
 		SyncDocumentFindSession();
 		CancelTabDrag();
@@ -469,6 +470,8 @@ public sealed partial class MainWindow
 	internal async Task ActivateSessionAsync(TabSession? s)
 	{
 		await WaitForColorApplyAsync();
+		if (_shutdownRequested || (s != null && !_book.Sessions.Contains(s))) return;
+		if (_book.Active != s && !await CanLeaveIssueSessionAsync()) { SyncTabs(); return; }
 		if (EditingReview is { Opening:false } review)
 		{
 			if (review.SelectTab(s)) return;
@@ -477,6 +480,11 @@ public sealed partial class MainWindow
 		}
 		if (_shutdownRequested || (s != null && !_book.Sessions.Contains(s)))
 			return;
+		if (_viewSession != s && _viewSession == _book.Active && BlockDraftNavigation())
+		{
+			SyncTabs();
+			return;
+		}
 		if (_viewSession != s)
 		{
 			ClearCopiedSnapshotOutline();
@@ -490,7 +498,7 @@ public sealed partial class MainWindow
 		{
 			await ExitOverlayAsync();
 		}
-		if (activation != _tabActivationGeneration || _shutdownRequested)
+		if (activation != _tabActivationGeneration || _shutdownRequested || (_book.Active != s && HasIssueDraft))
 		{
 			return;
 		}
@@ -545,14 +553,15 @@ public sealed partial class MainWindow
 
 	private async Task CloseOthersAsync(TabSession keep)
 	{
+		if (_book.Active != keep && !await CanLeaveIssueSessionAsync()) return;
 		foreach (TabSession item in _book.Sessions.ToList())
 		{
 			if (item != keep)
 			{
 				await CloseSessionAsync(item, activateAfter: false);
+				if (_book.Sessions.Contains(item)) return;
 			}
 		}
-		_book.Active = keep;
 		await ActivateSessionAsync(keep);
 	}
 
@@ -564,9 +573,11 @@ public sealed partial class MainWindow
 			return;
 		}
 		List<TabSession> list = _book.Sessions.Skip(num + 1).ToList();
+		if (list.Contains(_book.Active) && !await CanLeaveIssueSessionAsync()) return;
 		foreach (TabSession item in list)
 		{
 			await CloseSessionAsync(item, activateAfter: false);
+			if (_book.Sessions.Contains(item)) return;
 		}
 		if (_book.Active == null && _book.Count > 0)
 		{
@@ -610,30 +621,24 @@ public sealed partial class MainWindow
 		}
 	}
 
+	// Resolve commands without changing Active. The current editor and any
+	// pending review must still belong to the visible tab during confirmation.
 	internal void ActivateNextTab()
 	{
-		TabSession tabSession = _book.Next();
-		if (tabSession != null)
-		{
-			_ = ObserveReaderWorkAsync(ActivateSessionAsync(tabSession), "TAB-ACTIVATE");
-		}
+		int count = _book.Count;
+		if (count > 0) ActivateTabByIndex((_book.IndexOf(_book.Active) + 1) % count);
 	}
 
 	internal void ActivatePrevTab()
 	{
-		TabSession tabSession = _book.Prev();
-		if (tabSession != null)
-		{
-			_ = ObserveReaderWorkAsync(ActivateSessionAsync(tabSession), "TAB-ACTIVATE");
-		}
+		int count = _book.Count;
+		int current = Math.Max(0, _book.IndexOf(_book.Active));
+		if (count > 0) ActivateTabByIndex((current + count - 1) % count);
 	}
 
 	internal void ActivateTabByIndex(int i)
 	{
-		TabSession tabSession = _book.ByIndex(i);
-		if (tabSession != null)
-		{
-			_ = ObserveReaderWorkAsync(ActivateSessionAsync(tabSession), "TAB-ACTIVATE");
-		}
+		if ((uint)i < _book.Count)
+			_ = ObserveReaderWorkAsync(ActivateSessionAsync(_book.Sessions[i]), "TAB-ACTIVATE");
 	}
 }

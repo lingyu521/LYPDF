@@ -61,12 +61,15 @@ public sealed partial class MainWindow
 			Dialog.Resources["ContentDialogMinWidth"]=Width;
 			Status.Name="RemoveWatermarkStatus";Status.Foreground=Owner.ContractBrush("MutedFg");
 			Status.MaxLines=2;Status.TextTrimming=TextTrimming.CharacterEllipsis;
-			Dialog.PrimaryButtonClick+=(_,e)=>{e.Cancel=true;if(!Busy && Dialog.IsPrimaryButtonEnabled)Submit();};
-			Dialog.Closing+=(_,e)=>
+			void Primary(ContentDialog sender,ContentDialogButtonClickEventArgs e){e.Cancel=true;if(!Busy && Dialog.IsPrimaryButtonEnabled)Submit();}
+			void Closing(ContentDialog sender,ContentDialogClosingEventArgs e)
 			{
 				if(!Busy){Closed=true;StopPreview();return;}
 				e.Cancel=true;stop?.Cancel();Status.Text=FlatText("正在取消…","Canceling…");
-			};
+			}
+			Dialog.PrimaryButtonClick+=Primary;
+			Dialog.Closing+=Closing;
+			detach+=()=>{Dialog.PrimaryButtonClick-=Primary;Dialog.Closing-=Closing;};
 		}
 		protected void Build(Grid body)
 		{
@@ -89,8 +92,13 @@ public sealed partial class MainWindow
 			finally
 			{
 				Closed=true;StopPreview();Owner._documentOutputDialog=null;Owner._watermarkTestPanel=null;
+				detach?.Invoke();detach=null;
+				Release();
+				host.Content=null;Dialog.Content=null;
 			}
 		}
+		protected Action? detach;
+		protected virtual void Release(){}
 		protected virtual void Start(){}
 		protected virtual void StopPreview(){}
 		protected abstract void Submit();
@@ -113,7 +121,9 @@ public sealed partial class MainWindow
 				catch(OperationCanceledException){Status.Text=FlatText("已取消，已完成的副本保留。","Canceled. Completed copies are kept.");}
 				catch(Exception e)
 				{
-					Status.Text=e is UnauthorizedAccessException?FlatText("文档已签名或受限，请先检查编辑权限。","Signed or restricted. Check edit permissions."):e.Message;
+					Status.Text=e.Message=="Too many candidates for a safe preview."?
+						FlatText("候选总数超限，请缩小文档范围后重试。","Too many candidates. Try a smaller document."):
+						e is UnauthorizedAccessException?FlatText("文档已签名或受限，请先检查编辑权限。","Signed or restricted. Check edit permissions."):e.Message;
 					Logger.Warn("[Watermark] "+e);
 				}
 				finally
@@ -132,20 +142,29 @@ public sealed partial class MainWindow
 
 	private sealed partial class MarkReviewPanel : MarkPanel
 	{
-		private readonly TabSession session;
-		private readonly PdfDocument doc;
-		private readonly int version,current;
-		private readonly AnnotationSaveState annots;
-		private readonly string bookmarks;
+		private TabSession session;
+		private PdfDocument doc;
+		private int version,current;
+		private readonly int pageCount;
+		private string? copySource,copyIdentity;
+		private readonly TextBlock targetName;
+		private AnnotationSaveState annots;
+		private string bookmarks;
 		private readonly string? identity;
 		private string? diskHash;
 		private readonly ComboBox scope=OutputChoice("",FlatText("所有页","All pages"),FlatText("当前页","Current page"),
 			FlatText("指定页","Page range"),FlatText("缩略图选中页","Selected thumbnails"));
 		private readonly TextBox range=new(){Name="RemoveWatermarkRange",PlaceholderText="1, 3-5",Width=110,Visibility=Visibility.Collapsed};
 		private readonly TextBox exclude=new(){Name="WatermarkExclude",Width=110,PlaceholderText=FlatText("排除页码","Exclude")};
+		private readonly CheckBox links=FlatCheck(FlatText("同时删除对应超链接","Also remove matching hyperlinks"),false);
 		private readonly CheckBox copy=FlatCheck(FlatText("另存副本","Save a copy"),false);
 		private readonly TextBox pageNumber=new(){Width=58,Name="WatermarkPage"};
-		private readonly Button match;
+		private readonly Button match,only,matchPage,resume;
+		private readonly FrameworkElement header;
+		private bool resultMode,single;
+		private string report="";
+		private MarkPlan? samplePlan;
+		private string? sampleId;
 		private readonly MarkChoices choices;
 		private readonly MarkViewport view;
 		private readonly HashSet<string> picked=[];
@@ -164,35 +183,80 @@ public sealed partial class MainWindow
 		internal bool Batch;
 		internal MarkRule? Rule;
 
+		protected override void Release()
+		{
+			view.Pick=null;view.Clear(true);choices.Clear();
+			cached=null;lastFocus=null;plan=automatic=samplePlan=null;review=null;before=null;
+			doc=null!;session=null!;bookmarks="";annots=default!;
+			picked.Clear();allowed=[];selected=[];
+			if(!Batch)Rule=null;
+		}
+
+		private void Wire(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase control,Action action)
+		{
+			void Click(object sender,RoutedEventArgs e)=>action();
+			control.Click+=Click;
+			detach+=()=>control.Click-=Click;
+		}
+
+		private Button Command(string label,Action action)
+		{
+			var button=FlatAction(label,static()=>{});
+			Wire(button,action);
+			return button;
+		}
+
 		internal MarkReviewPanel(MainWindow owner,TabSession tab,PdfDocument source) :
 			base(owner,FlatText("识别与删除水印","Find and remove watermarks"),"watermarkReview")
 		{
-			session=tab;doc=source;version=source.ContentVersion;current=page=owner._page;
+			session=tab;doc=source;pageCount=source.PageCount;version=source.ContentVersion;current=page=owner._page;
 			annots=AnnotationSaveState.Capture(tab.AnnotsByPage);
 			bookmarks=System.Text.Json.JsonSerializer.Serialize(tab.PendingBookmarks);
 			identity=Identity(tab.FilePath);
-			choices=new(owner,()=>{pageOnly=false;Update();});
+			choices=new(owner,()=>{pageOnly=false;Update();},links);
+			links.Name="WatermarkRemoveLinks";
+			AutomationProperties.SetAutomationId(links,links.Name);
+			Wire(links,()=>
+			{
+				if(plan==null)return;
+				MarkPlan.SyncLinks(plan.Items,picked,links.IsChecked==true);
+				choices.Sync();
+			});
 			view=new(owner){Pick=Pick};
 			copy.IsChecked=tab.RequiresSaveAs;copy.IsEnabled=!tab.RequiresSaveAs;
-			copy.Click+=(_,_)=>Update();
+			Wire(copy,Update);
 			scope.Name="RemoveWatermarkScope";scope.Header=null;scope.MinWidth=0;
 			AutomationProperties.SetName(scope,FlatText("应用页面","Pages"));
-			scope.SelectionChanged+=(_,_)=>{range.Visibility=scope.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;Filter();};
-			range.TextChanged+=(_,_)=>Filter();exclude.TextChanged+=(_,_)=>Filter();
-			match=FlatAction(FlatText("全文匹配","Find matches"),Match);match.Name="WatermarkFind";
-			var sampleButton=FlatAction(FlatText("框选样本","Select sample"),StartPick);sampleButton.Name="WatermarkSample";
-			var reset=FlatAction(FlatText("自动识别","Auto detect"),()=>{if(automatic!=null)Use(automatic,null,false);else Start();});
+			void ScopeChanged(object sender,SelectionChangedEventArgs e){range.Visibility=scope.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;Filter();}
+			void FilterChanged(object sender,TextChangedEventArgs e)=>Filter();
+			scope.SelectionChanged+=ScopeChanged;
+			range.TextChanged+=FilterChanged;exclude.TextChanged+=FilterChanged;
+			detach+=()=>{scope.SelectionChanged-=ScopeChanged;range.TextChanged-=FilterChanged;exclude.TextChanged-=FilterChanged;};
+			only=Command(FlatText("仅删除此处","This occurrence only"),OnlyHere);
+			only.Name="WatermarkOnlyHere";AutomationProperties.SetAutomationId(only,only.Name);
+			only.IsEnabled=false;
+			match=Command(FlatText("全文匹配","Find matches"),Match);match.Name="WatermarkFind";
+			matchPage=Command(FlatText("本页匹配","Match on page"),MatchPage);
+			matchPage.Name="WatermarkFindPage";AutomationProperties.SetAutomationId(matchPage,matchPage.Name);
+			resume=Command(FlatText("从此处继续处理","Continue here"),ContinueReview);
+			resume.Name="WatermarkContinue";AutomationProperties.SetAutomationId(resume,resume.Name);
+			resume.Visibility=Visibility.Collapsed;
+			targetName=MarkText(session.DisplayName);
+			var sampleButton=Command(FlatText("框选样本","Select sample"),StartPick);sampleButton.Name="WatermarkSample";
+			var reset=Command(FlatText("自动识别","Auto detect"),()=>{if(automatic!=null)Use(automatic,null,false);else Start();});
 			pageNumber.Text=(page+1).ToString();
-			pageNumber.KeyDown+=(_,e)=>{if(e.Key==Windows.System.VirtualKey.Enter){e.Handled=true;Go();}};
-			var header=MarkBar(scope,range,exclude,reset,sampleButton,match,copy);
-			var navigation=MarkBar(FlatAction("‹",()=>Page(page-1)),pageNumber,MarkText("/ "+doc.PageCount),
-				FlatAction("›",()=>Page(page+1)),FlatAction(FlatText("跳转","Go"),Go),MarkText(session.DisplayName));
+			void PageKey(object sender,Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e){if(e.Key==Windows.System.VirtualKey.Enter){e.Handled=true;Go();}}
+			pageNumber.KeyDown+=PageKey;detach+=()=>pageNumber.KeyDown-=PageKey;
+			header=MarkGrid("aa",MarkBar(scope,range,exclude,links,copy),MarkBar(reset,sampleButton,only,matchPage,match));
+			var navigation=MarkBar(Command("‹",()=>Page(page-1)),pageNumber,MarkText("/ "+doc.PageCount),
+				Command("›",()=>Page(page+1)),Command(FlatText("跳转","Go"),Go),resume,targetName);
 			var right=MarkGrid("1a",view.View,navigation);
 			var content=MarkGrid(Width<690?"45":">37",choices.View,right);
 			Build(MarkGrid("a1",header,content));
 			Dialog.SecondaryButtonText=FlatText("批量处理…","Batch…");
-			Dialog.SecondaryButtonClick+=(_,e)=>{if(Busy){e.Cancel=true;return;}Batch=true;};
-			Dialog.PrimaryButtonText=FlatText("确认删除","Remove selected");
+			void BatchClick(ContentDialog sender,ContentDialogButtonClickEventArgs e){if(Busy || resultMode){e.Cancel=true;return;}Batch=true;}
+			Dialog.SecondaryButtonClick+=BatchClick;detach+=()=>Dialog.SecondaryButtonClick-=BatchClick;
+			Dialog.PrimaryButtonText=FlatText("删除所选","Remove selected");
 		}
 
 		private static string? Identity(string? path)=>string.IsNullOrEmpty(path)?null:AssemblyMergeDestination.ExistingIdentity(path);
@@ -236,21 +300,23 @@ public sealed partial class MainWindow
 
 		private IProgress<int> Report(CancellationToken token)=>new Progress<int>(n=>
 		{
-			if(Busy && !token.IsCancellationRequested)Status.Text=FlatText($"正在检查第 {n} / {doc.PageCount} 页",$"Checking page {n} / {doc.PageCount}");
+			if(Busy && !resultMode && !token.IsCancellationRequested)Status.Text=FlatText($"正在检查第 {n} / {doc.PageCount} 页",$"Checking page {n} / {doc.PageCount}");
 		});
-		private void Use(MarkPlan result,MarkRule? rule,bool sampling)
+		private void Use(MarkPlan result,MarkRule? rule,bool sampling,bool empty=false)
 		{
+			choices.Excluded.Clear();single=false;samplePlan=sampling?result:null;sampleId=null;
 			plan=result;Rule=rule;sample=sampling;view.Select(false);pageOnly=false;
 			picked.Clear();
-			foreach(var item in plan.Items.Where(i=>!sample && rule==null && i.DefaultSelected))picked.Add(item.Id);
-			Status.Text=sampling?FlatText("从左侧选择实际对象，再点“全文匹配”。框选范围不会被擦除。","Pick an object, then find matches. The rectangle is only a filter."):
+			links.IsChecked=false;
+			foreach(var item in plan.Items.Where(i=>!empty && !sample && rule==null && i.DefaultSelected))picked.Add(item.Id);
+			Status.Text=sampling?FlatText("选中独立对象后，可仅删除此处、匹配本页或全文。框选范围不会被擦除。","Pick an isolated object for a single preview or find matches. The rectangle is only a filter."):
 				rule!=null?FlatText("请勾选要删除的匹配项，未勾选的对象会保留。","Check the matches to remove. All others are kept."):
-				FlatText("外链可单独保留。无标记内容请框选。透明网址可右击原链接单独检查。","Links are optional. Select a sample for untagged artwork. Right-click a transparent URL to inspect it separately.");
+				FlatText("超链接默认保留，勾选后仅删除对应项。无标记内容请框选。透明网址可右击原链接单独检查。","Links are kept by default. Opt in to remove matching links only. Select a sample for untagged artwork. Right-click a transparent URL to inspect it separately.");
 			Filter();
 		}
 		private void Filter()
 		{
-			if(plan==null)return;
+			if(plan==null || resultMode)return;
 			try
 			{
 				if(scope.SelectedIndex==2 && string.IsNullOrWhiteSpace(range.Text))throw new ArgumentException(FlatText("请输入页码范围","Enter a page range"));
@@ -264,13 +330,13 @@ public sealed partial class MainWindow
 		}
 		private void Go()
 		{
-			if(int.TryParse(pageNumber.Text,out int n) && n>=1 && n<=doc.PageCount)Page(n-1);
+			if(int.TryParse(pageNumber.Text,out int n) && n>=1 && n<=pageCount)Page(n-1);
 			else pageNumber.Text=(page+1).ToString();
 		}
 		private void Page(int value)
 		{
 			if(Busy)return;
-			page=Math.Clamp(value,0,doc.PageCount-1);pageOnly=true;lastFocus=null;Update();
+			page=Math.Clamp(value,0,pageCount-1);pageOnly=true;lastFocus=null;Update();
 		}
 		private void StartPick()
 		{
@@ -287,17 +353,30 @@ public sealed partial class MainWindow
 				using var gate=await PdfiumGate.EnterAsync(token);
 				var result=await Task.Run(()=>review.Scan(token,samplePage:number,sample:box),token);
 				Use(result,null,true);
-				if(result.Items.Count==0)Status.Text=FlatText("没有独立图形。复杂文字、平铺或扫描像素不支持拆除。","No isolated artwork. Complex text, tiles and scanned pixels are unsupported.");
+				if(result.Items.Count==0)Status.Text=FlatText("没有独立图形。混绘、未核实图案和扫描像素受保护。","No isolated artwork. Mixed art, unknown patterns and scan pixels are protected.");
 			});
 		}
-		private void Match()
+		private void OnlyHere()
 		{
-			if(choices.Target is not { CanRemove:true,Rule:{} rule } || review==null)return;
-			Run(FlatText("全文匹配…","Matching across pages…"),async token=>
+			if(Busy || resultMode || view.Selecting || !sample || plan==null || review==null ||
+				choices.Target is not {} target || !allowed.Contains(target.Page) || !review.CanOnlyHere(plan,target.Id))return;
+			var one=review.OnlyHere(plan,target.Id);
+			StopPreview();sampleId=target.Id;sample=false;single=true;pageOnly=false;page=target.Page;
+			plan=one;picked.Clear();picked.Add(target.Id);links.IsChecked=false;
+			Status.Text=FlatText("只处理所选对象。确认删除预览后再提交。","Only the selected object. Check the preview before confirming.");
+			Filter();
+		}
+		private void Match()=>Find(false);
+		private void MatchPage()=>Find(true);
+		private void Find(bool local)
+		{
+			var target=single?samplePlan?.Items.FirstOrDefault(i=>i.Id==sampleId):choices.Target;
+			if(view.Selecting || !(single || sample) || target is not { CanRemove:true,Rule:{} rule } || review==null)return;
+			Run(local?FlatText("本页匹配…","Matching page…"):FlatText("全文匹配…","Matching across pages…"),async token=>
 			{
 				using var gate=await PdfiumGate.EnterAsync(token);
 				var progress=Report(token);
-				var result=await Task.Run(()=>review.Scan(token,progress,rule:rule),token);
+				var result=await Task.Run(()=>review.Scan(token,progress,rule:rule,matchPage:local?target.Page:null),token);
 				Use(result,rule,false);
 			});
 		}
@@ -308,34 +387,67 @@ public sealed partial class MainWindow
 		}
 		protected override void Update()
 		{
-			if(Busy || Closed || plan==null || review==null)return;
+			if(Busy || Closed || plan==null || review==null && !resultMode)return;
 			StopPreview();
 			var target=pageOnly?null:choices.Target;
 			if(target!=null)page=target.Page;
-			pageNumber.Text=(page+1).ToString();
-			match.IsEnabled=sample && target is { CanRemove:true,Rule:not null };
+			if(resultMode)
+			{
+				pageNumber.Text=(page+1).ToString();
+				Dialog.IsPrimaryButtonEnabled=false;
+				Summary.Text=report;
+				var source=preview=new CancellationTokenSource();
+				_ = ShowResultPage(source,plan,page,target);
+				return;
+			}
+			only.IsEnabled=!view.Selecting && sample && target!=null && allowed.Contains(target.Page) && review!.CanOnlyHere(plan,target.Id);
+			matchPage.IsEnabled=match.IsEnabled=!view.Selecting && (single || sample && target is { CanRemove:true,Rule:not null });
+			if(links.IsChecked!=true)MarkPlan.SyncLinks(plan.Items,picked,false);
 			selected=sample || view.Selecting?[]:plan.Select(picked,allowed);
 			var taken=selected.ToHashSet();
-			int links=plan.Items.Count(i=>i.Kind==MarkKind.Link && taken.Contains(i.Id));
-			int hidden=plan.Items.Count(i=>i.Kind==MarkKind.HiddenUrl && taken.Contains(i.Id));
-			string totals=hidden>0
-				?FlatText($"范围 {allowed.Length} 页　删除 {selected.Length-links-hidden} 处水印、{hidden} 条隐藏网址、{links} 条外链　",
-					$"{allowed.Length} pages · {selected.Length-links-hidden} marks, {hidden} hidden URLs and {links} links · ")
-				:FlatText($"范围 {allowed.Length} 页　删除 {selected.Length-links} 处水印、{links} 条外链　", $"{allowed.Length} pages · {selected.Length-links} marks and {links} links · ");
+			var chosen=plan.Items.Where(i=>taken.Contains(i.Id)).ToArray();
+			int linkCount=chosen.Count(i=>i.Kind==MarkKind.Link);
+			bool margin=chosen.Any(i=>i.Kind==MarkKind.MarginText || i.Rule?.IsTile==true);
+			int hidden=chosen.Count(i=>i.Kind==MarkKind.HiddenUrl);
+			int marks=chosen.Length-linkCount-hidden;
+			// Follow the remaining selection without changing the row the user can recheck.
+			if(margin && !pageOnly && !chosen.Any(i=>i.Page==page))
+			{
+				target=chosen.First(i=>i.Kind==MarkKind.MarginText || i.Rule?.IsTile==true);
+				page=target.Page;
+			}
+			pageNumber.Text=(page+1).ToString();
+			int here=chosen.Count(i=>i.Page==page);
+			string totals=single?FlatText($"第 {chosen.FirstOrDefault()?.Page+1} 页 · 1 处水印",$"Page {chosen.FirstOrDefault()?.Page+1} · 1 mark"):FlatText($"范围 {allowed.Length} 页 · 拟删除 {marks} 处水印", $"{allowed.Length} pages · {marks} marks");
+			if(hidden>0)totals+=FlatText($"、{hidden} 条隐藏网址",$", {hidden} hidden URLs");
+			totals+=FlatText($"、{linkCount} 条超链接 · 本页 {here} 项。",$", {linkCount} hyperlinks · {here} items here. ");
+			if(links.IsChecked==true && plan.Items.Any(i=>i.Reason==MarkEvidence.ReviewLink && i.Parent!=null && taken.Contains(i.Parent) && !taken.Contains(i.Id)))
+				totals+=FlatText("疑似链接须逐条确认。","Confirm possible links individually. ");
+			else if(links.IsChecked!=true)totals+=FlatText("保留超链接。","Hyperlinks retained. ");
+			else if(linkCount==0)totals+=plan.Items.Any(i=>i.Kind==MarkKind.Link && i.CanRemove && i.Parent!=null && taken.Contains(i.Parent))
+				?FlatText("已排除对应超链接。","Matching links excluded. ")
+				:FlatText("未找到可安全删除的对应超链接。","No safe matching links. ");
 			Summary.Text=sample?FlatText($"框内候选 {plan.Items.Count} 项，选择一个样本",$"{plan.Items.Count} candidates. Choose a sample."):
-				totals+
-				(copy.IsChecked==true?FlatText("写入新副本，保留原件","New copy, original kept"):FlatText("当前文档可撤销，保存后写入","Undoable until closed. Save to persist."));
-			Dialog.PrimaryButtonText=copy.IsChecked==true?FlatText("另存副本…","Save a copy…"):FlatText("确认删除","Remove selected");
+				selected.Length==0?FlatText("未选择水印","No marks selected"):totals+
+				(copy.IsChecked==true?FlatText("写入新副本，保留原件","New copy, original kept"):FlatText("可一次撤销或重做，保存后写入。","Undo or redo in one step. Save to persist."));
+			if(plan.Items.Any(i=>i.Reason==MarkEvidence.Limit && (sample || allowed.Contains(i.Page))))
+				Summary.Text+=FlatText(" · 部分页面超限，未核实的候选不加入删除。"," · Limit reached. Unverified candidates are excluded.");
+			Dialog.PrimaryButtonText=copy.IsChecked==true?FlatText("另存副本…","Save a copy…"):FlatText("删除所选","Remove selected");
 			Dialog.IsPrimaryButtonEnabled=false;
 			var tokenSource=preview=new CancellationTokenSource();
-			_ = PreviewAsync(tokenSource,review,plan,page,target,selected);
+			_ = PreviewAsync(tokenSource,review!,plan,page,target,selected,margin || single);
 		}
-		private async Task PreviewAsync(CancellationTokenSource source,WatermarkReview snapshot,MarkPlan list,int number,MarkItem? target,string[] ids)
+		private async Task PreviewAsync(CancellationTokenSource source,WatermarkReview snapshot,MarkPlan list,int number,MarkItem? target,string[] ids,bool margin)
 		{
 			var token=source.Token;
 			try
 			{
 				view.Clear(cached?.Page!=number);
+				var hotspot=target?.Kind==MarkKind.Link?target:list.Items.FirstOrDefault(i=>i.Kind==MarkKind.Link && i.Page==number &&
+					(target==null?i.Parent!=null && ids.Contains(i.Parent):i.Parent==target.Id));
+				var outline=target?.Kind==MarkKind.Link && target.Parent!=null
+					?list.Items.FirstOrDefault(i=>i.Id==target.Parent)?.Bounds:target?.Bounds;
+				view.Hotspot(hotspot?.Bounds,hotspot!=null && ids.Contains(hotspot.Id));
 				await Task.Delay(95,token);
 				using(await PdfiumGate.EnterAsync(token))
 				{
@@ -347,18 +459,20 @@ public sealed partial class MainWindow
 				}
 				var saved=cached.Value;
 				bool focus=lastFocus!=target?.Id;
-				view.Set(saved.Source,null,target?.Bounds,focus);
+				view.Set(saved.Source,null,outline,focus);
 				if(target!=null && target.Bounds.Area<.12)choices.Thumb(target,MarkBitmap(saved.Image,target.Bounds));
 				var edited=saved.Source;
-				if(list.Select(ids,[number]).Length>0)
+				bool changed=list.Select(ids,[number]).Length>0;
+				if(changed)
 				{
 					var result=await Task.Run(()=>snapshot.Preview(number,1800,list,ids,token),token);
 					token.ThrowIfCancellationRequested();edited=MarkBitmap(result);
 				}
 				token.ThrowIfCancellationRequested();
 				lastFocus=target?.Id;
-				view.Set(saved.Source,edited,target?.Bounds,false);
-				showingPreview=true;Dialog.IsPrimaryButtonEnabled=ids.Length!=0;
+				view.Set(saved.Source,edited,outline,false);
+				showingPreview=!margin || changed;
+				Dialog.IsPrimaryButtonEnabled=ids.Length!=0 && showingPreview;
 				}
 				await FillThumbnails(snapshot,token);
 			}
@@ -393,31 +507,41 @@ public sealed partial class MainWindow
 				string? output=null;
 				if(copy.IsChecked==true)
 				{
-					output=await FilePickers.PickSavePdfAsync(Owner,FilePickers.DirOf(session.FilePath),
-						IOPath.GetFileNameWithoutExtension(session.DisplayName)+"-clean");
+					output=await FilePickers.PickSavePdfAsync(Owner,FilePickers.DirOf(copySource??session.FilePath),
+						IOPath.GetFileNameWithoutExtension(copySource??session.DisplayName)+"-clean");
 					if(output==null)throw new OperationCanceledException();
 				}
 				await Commit(output,token);
-				Closed=true;
 			});
 		}
 
 		private async Task Commit(string? output,CancellationToken token)
 		{
-			if(plan==null || before==null || review==null || sample || selected.Length==0 || session.RequiresSaveAs && output==null)
+			if(plan==null || (before==null && copySource==null) || review==null || sample || resultMode || selected.Length==0 ||
+				output==null && (session.RequiresSaveAs || copySource!=null))
 				throw FlattenSourceChanged();
 			if(output!=null && File.Exists(output))throw new IOException(FlatText("文件已存在，请选择新文件名。","Choose a new file name."));
 			Check();
 			var ids=selected.ToArray();
+			var kept=choices.Excluded.ToHashSet();
+			var pages=allowed.ToHashSet();
+			var excluded=string.IsNullOrWhiteSpace(exclude.Text)?null:PdfAssembly.ParsePages(exclude.Text,pageCount).ToHashSet();
+			foreach(var i in plan.Items)
+				if(i.CanRemove && !pages.Contains(i.Page) && (picked.Contains(i.Id) || excluded?.Contains(i.Page)==true))kept.Add(i.Id);
 			var progress=Report(token);
+			MarkPlan result;
 			byte[] bytes;
 			using(await PdfiumGate.EnterAsync(token))
 			{
 				Check();
 				bytes=await Task.Run(()=>review.Apply(plan,ids,token,progress),token);
+				Status.Text=FlatText("正在复查处理后的内容…","Checking the resulting document…");
+				result=await Task.Run(()=>review.Recheck(bytes,plan,ids,token,kept),token);
 			}
 			token.ThrowIfCancellationRequested();
 			Check();
+			using var copyGuard=OpenCopy();
+			if(copyGuard!=null)await CheckDigest(copyGuard,review.Hash,token);
 			using var guard=identity!=null?File.OpenRead(session.FilePath!):null;
 			if(guard!=null)
 			{
@@ -431,22 +555,125 @@ public sealed partial class MainWindow
 				try
 				{
 					await Task.Run(()=>WatermarkBatch.VerifyOutput(output,bytes));
+					copyIdentity=Identity(output);
 					Owner.TxtStatus.Text=FlatText("已另存副本　","Copy saved  ")+output;
 				}
-				catch(Exception e){Owner.TxtStatus.Text=FlatText("副本已写入，请检查　","Written with a warning  ")+output+" · "+e.Message;}
+				catch(Exception e){copyIdentity=null;Owner.TxtStatus.Text=FlatText("副本已写入，请检查　","Written with a warning  ")+output+" · "+e.Message;}
+				copySource=output;
+				Results(result,ids,true);
 				return;
 			}
-			var original=before;
+			var original=before!;
 			var after=original with {Pdf=bytes};
-			var host=Owner;var tab=session;
-			await Owner.RestoreDocumentHistoryFrameAsync(tab,after,doc,version,()=>
-			{
-				tab.Undo.RegisterHeavyType(typeof(WatermarkHistoryCommand));
-				tab.Undo.Push(new WatermarkHistoryCommand(()=>host.RestoreDocumentHistoryFrameAsync(tab,after),
-					()=>host.RestoreDocumentHistoryFrameAsync(tab,original),removing:true));
-			},cancellation:token,preserveCurrentPage:true);
+			await Owner.RestoreDocumentHistoryFrameAsync(session,after,doc,version,
+				History(Owner,session,original,after),cancellation:token,preserveCurrentPage:true);
+			doc=session.Doc!;version=doc.ContentVersion;
+			annots=AnnotationSaveState.Capture(session.AnnotsByPage);
+			bookmarks=System.Text.Json.JsonSerializer.Serialize(session.PendingBookmarks);
+			before=after;
 			Owner.SyncTabs();
-			Owner.TxtStatus.Text=FlatText($"已移除 {ids.Length} 项，可撤销。按 Ctrl+S 保存。",$"Removed {ids.Length} items. Undo available. Ctrl+S to save.");
+			Owner.TxtStatus.Text=FlatText($"已移除 {ids.Length} 项，尚未保存。可撤销，按 Ctrl+S 保存。",$"Removed {ids.Length} items. Undo available. Ctrl+S to save.");
+			Results(result,ids,false);
+		}
+
+		private static Action History(MainWindow host,TabSession tab,DocumentHistoryFrame original,DocumentHistoryFrame after) => ()=>
+		{
+			tab.Undo.RegisterHeavyType(typeof(WatermarkHistoryCommand));
+			tab.Undo.Push(new WatermarkHistoryCommand(()=>host.RestoreDocumentHistoryFrameAsync(tab,after),
+				()=>host.RestoreDocumentHistoryFrameAsync(tab,original),removing:true));
+		};
+
+		private FileStream? OpenCopy()
+		{
+			if(copySource==null)return null;
+			if(copyIdentity==null || Identity(copySource)!=copyIdentity)throw FlattenSourceChanged();
+			return File.OpenRead(copySource);
+		}
+
+		private static async Task CheckDigest(Stream input,string? expected,CancellationToken token)
+		{
+			if(Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(input,token))!=expected)
+				throw FlattenSourceChanged();
+		}
+
+		private void ContinueReview()
+		{
+			if(!resultMode || Busy || plan is not {ReadOnlyResult:true} result)return;
+			int number=page;
+			var focus=choices.Target;
+			Run(FlatText("核对处理结果…","Checking result…"),async token=>
+			{
+				Check();
+				var next=result.ContinueReview();
+				using var source=identity!=null?File.OpenRead(session.FilePath!):null;
+				if(source!=null)await CheckDigest(source,diskHash,token);
+				using var saved=OpenCopy();
+				if(saved!=null)await CheckDigest(saved,next.Review.Hash,token);
+				token.ThrowIfCancellationRequested();
+				Check();
+				if(!ReferenceEquals(plan,result) || !resultMode || Closed)throw FlattenSourceChanged();
+				scope.SelectedIndex=2;range.Text=(number+1).ToString();exclude.Text="";
+				copy.IsChecked=session.RequiresSaveAs || saved!=null;copy.IsEnabled=copy.IsChecked!=true;
+				current=number;
+				Dialog.Title=FlatText("识别与删除水印","Find and remove watermarks");
+				Dialog.SecondaryButtonText=saved==null?FlatText("批量处理…","Batch…"):"";
+				header.Visibility=Visibility.Visible;resume.Visibility=Visibility.Collapsed;
+				view.ShowReview();cached=null;lastFocus=null;
+				review=next.Review;automatic=next.Plan;
+				resultMode=false;
+				Use(automatic,null,false,true);
+				page=number;
+				pageOnly=focus?.Page!=number || focus.Disposition==MarkDisposition.Removed;
+				Status.Text=saved==null?FlatText("已从处理后页面继续，请重新勾选。","Review the updated page and select again."):
+					FlatText("正在处理副本，只能另存为新文件。","Reviewing a copy. Save to a new file only.");
+			});
+		}
+
+		private void Results(MarkPlan result,string[] ids,bool savedCopy)
+		{
+			var taken=ids.ToHashSet();
+			int removedLinks=plan!.Items.Count(i=>taken.Contains(i.Id) && i.Kind==MarkKind.Link);
+			resultMode=true;StopPreview();
+			selected=[];picked.Clear();Rule=null;automatic=samplePlan=null;review=null;if(savedCopy)before=null;
+			plan=result;cached=null;lastFocus=null;pageOnly=false;
+			header.Visibility=Visibility.Collapsed;
+			Dialog.PrimaryButtonText=Dialog.SecondaryButtonText="";
+			Dialog.IsPrimaryButtonEnabled=false;
+			Dialog.Title=FlatText("处理后复核","Review results");
+			resume.Visibility=Visibility.Visible;resume.IsEnabled=!savedCopy || copyIdentity!=null;
+			targetName.Text=savedCopy?FlatText("副本 · ","Copy · ")+IOPath.GetFileName(copySource):session.DisplayName;
+			int Count(MarkDisposition d)=>result.Items.Count(i=>i.Disposition==d);
+			int retained=Count(MarkDisposition.RetainedLink),skipped=Count(MarkDisposition.Unverified);
+			int remaining=Count(MarkDisposition.Suspected),kept=Count(MarkDisposition.Kept),scan=Count(MarkDisposition.Scan);
+			report=(savedCopy?FlatText("新副本","New copy"):FlatText("当前文档 · 尚未保存","Current document · unsaved"))+
+				FlatText($" · 已删水印 {ids.Length-removedLinks}、链接 {removedLinks}。主动保留 {kept}、疑似残留 {remaining}、保留热点 {retained}、无法核实 {skipped}、扫描底图范围 {scan}。",
+					$" · Removed {ids.Length-removedLinks} marks and {removedLinks} links. Kept {kept}, possible {remaining}, hotspots {retained}, unchecked {skipped}, scans {scan}.");
+			Summary.Text=report;
+			Status.Text=savedCopy?Owner.TxtStatus.Text:FlatText("可选择条目定位。关闭后可撤销或按 Ctrl+S 保存。","Select an item to locate it. Close to undo or save with Ctrl+S.");
+			view.ShowOutput();
+			choices.Fill(result.Items,picked,null,true);
+		}
+
+		private async Task ShowResultPage(CancellationTokenSource source,MarkPlan result,int number,MarkItem? target)
+		{
+			var token=source.Token;
+			try
+			{
+				view.Clear(cached?.Page!=number);
+				view.Hotspot(target?.Kind==MarkKind.Link?target.Bounds:null,false);
+				if(cached?.Page!=number)
+				{
+					await Task.Delay(75,token);
+					using var gate=await PdfiumGate.EnterAsync(token);
+					var raw=await Task.Run(()=>result.ResultPage(number,1800,token),token);
+					token.ThrowIfCancellationRequested();
+					cached=(number,raw,MarkBitmap(raw));
+				}
+				view.Set(cached.Value.Source,null,target?.Bounds,true);
+			}
+			catch(OperationCanceledException){}
+			catch(Exception e){if(!token.IsCancellationRequested)Status.Text=FlatText("结果页显示失败。","Could not display result. ")+e.Message;}
+			finally{if(preview==source)preview=null;source.Dispose();}
 		}
 	}
 }

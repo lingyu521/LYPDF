@@ -1,0 +1,325 @@
+diff --git a/core/fpdfapi/page/cpdf_clippath.cpp b/core/fpdfapi/page/cpdf_clippath.cpp
+--- a/core/fpdfapi/page/cpdf_clippath.cpp
++++ b/core/fpdfapi/page/cpdf_clippath.cpp
+@@ -22,7 +22,7 @@
+   return ref_.GetObject()->path_and_type_list_.size();
+ }
+ 
+-CPDF_Path CPDF_ClipPath::GetPath(size_t i) const {
++const CPDF_Path& CPDF_ClipPath::GetPath(size_t i) const {
+   return ref_.GetObject()->path_and_type_list_[i].first;
+ }
+ 
+diff --git a/core/fpdfapi/page/cpdf_clippath.h b/core/fpdfapi/page/cpdf_clippath.h
+--- a/core/fpdfapi/page/cpdf_clippath.h
++++ b/core/fpdfapi/page/cpdf_clippath.h
+@@ -37,7 +37,8 @@
+   bool HasRef() const { return !!ref_; }
+ 
+   size_t GetPathCount() const;
+-  CPDF_Path GetPath(size_t i) const;
++  // Render and segment APIs borrow the owner's geometry across statements.
++  const CPDF_Path& GetPath(size_t i) const;
+   CFX_FillRenderOptions::FillType GetClipType(size_t i) const;
+   size_t GetTextCount() const;
+   CPDF_TextObject* GetText(size_t i) const;
+diff --git a/core/fpdfapi/page/cpdf_path.cpp b/core/fpdfapi/page/cpdf_path.cpp
+--- a/core/fpdfapi/page/cpdf_path.cpp
++++ b/core/fpdfapi/page/cpdf_path.cpp
+@@ -6,47 +6,86 @@
+ 
+ #include "core/fpdfapi/page/cpdf_path.h"
+ 
++#include <utility>
++
+ CPDF_Path::CPDF_Path() = default;
+ 
+ CPDF_Path::CPDF_Path(const CPDF_Path& that) = default;
+ 
++CPDF_Path& CPDF_Path::operator=(const CPDF_Path& that) {
++  if (this != &that) {
++    if (auto* small = std::get_if<CFX_Path>(&that.data_)) {
++      data_.emplace<CFX_Path>(*small);
++    } else {
++      data_.emplace<SharedPath>(std::get<SharedPath>(that.data_));
++    }
++  }
++  return *this;
++}
++
+ CPDF_Path::~CPDF_Path() = default;
+ 
++CFX_Path* CPDF_Path::MutablePath() {
++  if (auto* small = std::get_if<CFX_Path>(&data_)) {
++    return small;
++  }
++  return std::get<SharedPath>(data_).GetPrivateCopy();
++}
++
++CFX_Path* CPDF_Path::ExtendPath() {
++  if (auto* small = std::get_if<CFX_Path>(&data_)) {
++    SharedPath promoted;
++    promoted.Emplace()->GetPoints() = std::move(small->GetPoints());
++    data_.emplace<SharedPath>(promoted);
++  }
++  return std::get<SharedPath>(data_).GetPrivateCopy();
++}
++
+ const CFX_Path::Points& CPDF_Path::GetPoints() const {
+-  return ref_.GetObject()->GetPoints();
++  return GetObject()->GetPoints();
+ }
+ 
+ void CPDF_Path::ClosePath() {
+-  ref_.GetPrivateCopy()->ClosePath();
++  MutablePath()->ClosePath();
+ }
+ 
+ CFX_PointF CPDF_Path::GetPoint(int index) const {
+-  return ref_.GetObject()->GetPoint(index);
++  return GetObject()->GetPoint(index);
+ }
+ 
+ CFX_FloatRect CPDF_Path::GetBoundingBox() const {
+-  return ref_.GetObject()->GetBoundingBox();
++  return GetObject()->GetBoundingBox();
+ }
+ 
+ CFX_FloatRect CPDF_Path::GetBoundingBoxForStrokePath(float line_width,
+                                                      float miter_limit) const {
+-  return ref_.GetObject()->GetBoundingBoxForStrokePath(line_width, miter_limit);
++  return GetObject()->GetBoundingBoxForStrokePath(line_width, miter_limit);
+ }
+ 
+ bool CPDF_Path::IsRect() const {
+-  return ref_.GetObject()->IsRect();
++  return GetObject()->IsRect();
+ }
+ 
+ void CPDF_Path::Transform(const CFX_Matrix& matrix) {
+-  ref_.GetPrivateCopy()->Transform(matrix);
++  MutablePath()->Transform(matrix);
+ }
+ 
+ void CPDF_Path::Append(const CFX_Path& path, const CFX_Matrix* pMatrix) {
+-  ref_.GetPrivateCopy()->Append(path, pMatrix);
++  if (&path == GetObject()) {
++    CFX_Path copy(path);
++    ExtendPath()->Append(copy, pMatrix);
++    return;
++  }
++  ExtendPath()->Append(path, pMatrix);
+ }
+ 
+-void CPDF_Path::AssignParsedPoints(CFX_Path::Points& points) {
+-  auto& out = ref_.GetPrivateCopy()->GetPoints();
++void CPDF_Path::AssignParsedPoints(CFX_Path::Points& points, bool own_points) {
++  // Limit independent copies by payload, separately from the scratch limit.
++  // Never grow an edited path in this mode. ExtendPath promotes it first.
++  constexpr size_t kMaxOwnedPoints = 1024 / sizeof(CFX_Path::Point);
++  auto& out = own_points && points.size() <= kMaxOwnedPoints
++                  ? data_.emplace<CFX_Path>().GetPoints()
++                  : data_.emplace<SharedPath>().Emplace()->GetPoints();
+   // A long, tightly packed path already has the required backing store.
+   // Never retain spare capacity in page objects or unbounded parse scratch.
+   if (points.size() > 32 && points.capacity() == points.size()) {
+@@ -62,11 +101,11 @@
+ }
+ 
+ void CPDF_Path::AppendFloatRect(const CFX_FloatRect& rect) {
+-  ref_.GetPrivateCopy()->AppendFloatRect(rect);
++  ExtendPath()->AppendFloatRect(rect);
+ }
+ 
+ void CPDF_Path::AppendRect(float left, float bottom, float right, float top) {
+-  ref_.GetPrivateCopy()->AppendRect(left, bottom, right, top);
++  ExtendPath()->AppendRect(left, bottom, right, top);
+ }
+ 
+ void CPDF_Path::AppendPoint(const CFX_PointF& point,
+diff --git a/core/fpdfapi/page/cpdf_path.h b/core/fpdfapi/page/cpdf_path.h
+--- a/core/fpdfapi/page/cpdf_path.h
++++ b/core/fpdfapi/page/cpdf_path.h
+@@ -7,6 +7,7 @@
+ #ifndef CORE_FPDFAPI_PAGE_CPDF_PATH_H_
+ #define CORE_FPDFAPI_PAGE_CPDF_PATH_H_
+ 
++#include <variant>
+ #include <vector>
+ 
+ #include "core/fxcrt/shared_copy_on_write.h"
+@@ -16,10 +17,11 @@
+  public:
+   CPDF_Path();
+   CPDF_Path(const CPDF_Path& that);
++  CPDF_Path& operator=(const CPDF_Path& that);
+   ~CPDF_Path();
+ 
+-  void Emplace() { ref_.Emplace(); }
+-  bool HasRef() const { return !!ref_; }
++  void Emplace() { data_.emplace<SharedPath>().Emplace(); }
++  bool HasRef() const { return GetObject() != nullptr; }
+ 
+   const CFX_Path::Points& GetPoints() const;
+   void ClosePath();
+@@ -33,17 +35,28 @@
+   void Transform(const CFX_Matrix& matrix);
+ 
+   void Append(const CFX_Path& path, const CFX_Matrix* pMatrix);
+-  void AssignParsedPoints(CFX_Path::Points& points);
++  void AssignParsedPoints(CFX_Path::Points& points, bool own_points = false);
+   void AppendFloatRect(const CFX_FloatRect& rect);
+   void AppendRect(float left, float bottom, float right, float top);
+   void AppendPoint(const CFX_PointF& point, CFX_Path::Point::Type type);
+   void AppendPointAndClose(const CFX_PointF& point, CFX_Path::Point::Type type);
+ 
+   // TODO(tsepez): Remove when all access thru this class.
+-  const CFX_Path* GetObject() const { return ref_.GetObject(); }
++  const CFX_Path* GetObject() const {
++    if (auto* small = std::get_if<CFX_Path>(&data_)) {
++      return small;
++    }
++    return std::get<SharedPath>(data_).GetObject();
++  }
+ 
+  private:
+-  SharedCopyOnWrite<CFX_RetainablePath> ref_;
++  using SharedPath = SharedCopyOnWrite<CFX_RetainablePath>;
++  CFX_Path* MutablePath();
++  CFX_Path* ExtendPath();
++
++  // Most CAD strokes fit their two unmodified points directly. Clip paths,
++  // longer paths and extensions retain normal copy-on-write semantics.
++  std::variant<SharedPath, CFX_Path> data_;
+ };
+ 
+ #endif  // CORE_FPDFAPI_PAGE_CPDF_PATH_H_
+diff --git a/core/fpdfapi/page/cpdf_pathobject.cpp b/core/fpdfapi/page/cpdf_pathobject.cpp
+--- a/core/fpdfapi/page/cpdf_pathobject.cpp
++++ b/core/fpdfapi/page/cpdf_pathobject.cpp
+@@ -5,6 +5,20 @@
+ // Original code copyright 2014 Foxit Software Inc. http://www.foxitsoftware.com
+ 
+ #include "core/fpdfapi/page/cpdf_pathobject.h"
++
++#include <array>
++#include <bit>
++
++namespace {
++
++// Compare all six components, including the sign of zero. Do not reuse a
++// nearly equal transform or introduce any coordinate rounding.
++bool SameMatrix(const CFX_Matrix& a, const CFX_Matrix& b) {
++  using Bits = std::array<uint32_t, 6>;
++  return std::bit_cast<Bits>(a) == std::bit_cast<Bits>(b);
++}
++
++}  // namespace
+ 
+ CPDF_PathObject::CPDF_PathObject(int32_t content_stream)
+     : CPDF_PageObject(content_stream) {}
+@@ -18,8 +32,9 @@
+ }
+ 
+ void CPDF_PathObject::Transform(const CFX_Matrix& matrix) {
+-  matrix_.Concat(matrix);
+-  CalcBoundingBox();
++  CFX_Matrix result = this->matrix();
++  result.Concat(matrix);
++  SetPathMatrix(result);
+   SetDirty(true);
+ }
+ 
+@@ -49,7 +64,7 @@
+   } else {
+     rect = path_.GetBoundingBox();
+   }
+-  rect = matrix_.TransformRect(rect);
++  rect = matrix().TransformRect(rect);
+ 
+   if (width == 0 && stroke_) {
+     rect.Inflate(0.5f, 0.5f);
+@@ -57,7 +72,14 @@
+   SetRect(rect);
+ }
+ 
+-void CPDF_PathObject::SetPathMatrix(const CFX_Matrix& matrix) {
+-  matrix_ = matrix;
++void CPDF_PathObject::SetPathMatrix(const CFX_Matrix& matrix,
++                                    const CPDF_PathObject* previous) {
++  if (previous && SameMatrix(matrix, previous->matrix())) {
++    matrix_ = previous->matrix_;
++  } else if (SameMatrix(matrix, kIdentity)) {
++    matrix_.Reset();
++  } else {
++    matrix_ = pdfium::MakeRetain<TransformData>(matrix);
++  }
+   CalcBoundingBox();
+ }
+diff --git a/core/fpdfapi/page/cpdf_pathobject.h b/core/fpdfapi/page/cpdf_pathobject.h
+--- a/core/fpdfapi/page/cpdf_pathobject.h
++++ b/core/fpdfapi/page/cpdf_pathobject.h
+@@ -12,6 +12,7 @@
+ #include "core/fpdfapi/page/cpdf_pageobject.h"
+ #include "core/fpdfapi/page/cpdf_path.h"
+ #include "core/fxcrt/fx_coordinates.h"
++#include "core/fxcrt/retain_ptr.h"
+ #include "core/fxge/cfx_fillrenderoptions.h"
+ 
+ class CPDF_PathObject final : public CPDF_PageObject {
+@@ -60,15 +61,30 @@
+   CPDF_Path& path() { return path_; }
+   const CPDF_Path& path() const { return path_; }
+ 
+-  const CFX_Matrix& matrix() const { return matrix_; }
+-  void SetPathMatrix(const CFX_Matrix& matrix);
++  const CFX_Matrix& matrix() const {
++    return matrix_ ? matrix_->value : kIdentity;
++  }
++  void SetPathMatrix(const CFX_Matrix& matrix,
++                     const CPDF_PathObject* previous = nullptr);
+ 
+  private:
++  // A parser can share a transform with the preceding stroke. Edits
++  // replace this immutable value, never a neighbor's or a clone's state.
++  class TransformData final : public Retainable {
++   public:
++    CONSTRUCT_VIA_MAKE_RETAIN;
++    const CFX_Matrix value;
++
++   private:
++    explicit TransformData(const CFX_Matrix& m) : value(m) {}
++    ~TransformData() override = default;
++  };
++  static constexpr CFX_Matrix kIdentity{};
+   bool stroke_ = false;
+   CFX_FillRenderOptions::FillType fill_type_ =
+       CFX_FillRenderOptions::FillType::kNoFill;
+   CPDF_Path path_;
+-  CFX_Matrix matrix_;
++  RetainPtr<TransformData> matrix_;
+ };
+ 
+ #endif  // CORE_FPDFAPI_PAGE_CPDF_PATHOBJECT_H_
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -1726,12 +1726,16 @@
+     auto pPathObj = std::make_unique<CPDF_PathObject>(GetCurrentStreamIndex());
+     pPathObj->set_stroke(bStroke);
+     pPathObj->set_filltype(fill_type);
+-    pPathObj->path().AssignParsedPoints(path_points);
++    pPathObj->path().AssignParsedPoints(
++        path_points, path_clip_type == CFX_FillRenderOptions::FillType::kNoFill);
+     if (path_clip_type != CFX_FillRenderOptions::FillType::kNoFill) {
+       path = pPathObj->path();
+     }
+     SetGraphicStates(pPathObj.get(), true, false, true);
+-    pPathObj->SetPathMatrix(matrix);
++    const size_t count = object_holder_->GetPageObjectCount();
++    auto* previous =
++        count ? object_holder_->GetPageObjectByIndex(count - 1) : nullptr;
++    pPathObj->SetPathMatrix(matrix, previous ? previous->AsPath() : nullptr);
+     const uint32_t end = GetMergedPos();
+     pPathObj->SetStreamSpan(pending_object_start_, end);
+     pending_object_start_ = end;

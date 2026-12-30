@@ -12,6 +12,10 @@ internal static class DialogHost
 
 	internal static bool IsOpen => _openDialogs > 0;
 
+	// A ContentDialog blocks its own XamlRoot only. Disable the attached
+	// markup window too, without interrupting other reader windows.
+	internal static event Action<FrameworkElement, bool>? ModalChanged;
+
 	public static double ComputeMaxHeight(XamlRoot? root, double margin = 96.0)
 	{
 		double num = root?.Size.Height ?? 0.0;
@@ -123,6 +127,7 @@ internal static class DialogHost
 			}
 			try
 			{
+				if (modal) ModalChanged?.Invoke(owner, true);
 				return await dlg.ShowAsync();
 			}
 			finally
@@ -133,6 +138,7 @@ internal static class DialogHost
 				if (modal)
 				{
 					_openDialogs--;
+					ModalChanged?.Invoke(owner, false);
 				}
 			}
 		}

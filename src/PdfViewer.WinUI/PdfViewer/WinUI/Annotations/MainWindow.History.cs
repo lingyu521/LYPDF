@@ -15,6 +15,11 @@ public sealed partial class MainWindow
 		if (_colorApplyRunning || _historyRunning || _saveRunning || _saveRecoveryActive ||
 			_contentEditBusy || _documentOutputBusy || _flattenInFlight || _eraseInFlight)
 			return;
+		if (_contentTextEditor is { } editor)
+		{
+			ChangeDraftHistory(editor, redo);
+			return;
+		}
 		if (!redo && TryUndoAnnotationDraft())
 			return;
 		if (_geomDrag == GeomDrag.Move)

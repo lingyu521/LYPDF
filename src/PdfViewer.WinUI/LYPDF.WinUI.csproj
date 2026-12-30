@@ -34,6 +34,7 @@
     <EmbeddedResource Include="PdfViewer\WinUI\Views\*.xaml" LogicalName="PdfViewer.WinUI.Views.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\PdfViewer.Search\PdfViewer.Search.csproj" />
     <ProjectReference Include="..\PdfViewer.Localization\PdfViewer.Localization.csproj" />
     <ProjectReference Include="..\PdfViewer.Core\PdfViewer.Core.csproj" />
     <ProjectReference Include="..\PdfViewer.Automation\PdfViewer.Automation.csproj" />

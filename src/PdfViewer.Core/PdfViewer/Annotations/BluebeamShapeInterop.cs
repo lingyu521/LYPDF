@@ -134,6 +134,7 @@ internal static class BluebeamShapeInterop
 			FillOpacity = style.FillOpacity >= 0 ? Math.Clamp(style.FillOpacity, 0, 1) : 1,
 			IsFillHighlight = (curvedPolygon || basic) && !cloud && style.Fill != 0 &&
 				SharedMarkupFields.FillHighlight(AnnotPdfReader.StringValue(annotation, "BM", 64)),
+			TrackingIssue = previous?.TrackingIssue,
 			GroupId = previous?.GroupId
 		};
 		if (!BluebeamCurveInterop.Read(annotation, spec, pageHeight))

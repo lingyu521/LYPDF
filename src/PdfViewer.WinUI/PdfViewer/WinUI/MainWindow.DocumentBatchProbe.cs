@@ -550,6 +550,32 @@ public sealed partial class MainWindow
 			RegionCheck(AnnotPdfReader.Read(saved)[0].Count == 7, "save and close persists last edit");
 		}
 
+		RegionCheck(await OpenPdfAsync(target), "reopen for individual close");
+		var background = _s;
+		CommitSpec(new AnnotSpec { Type = "line", Pts = [new(200, 100), new(230, 125)] });
+		byte[] otherBefore = File.ReadAllBytes(source);
+		RegionCheck(await OpenPdfAsync(source), "activate a different document");
+		ContentDialog? NamedClose() => VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot)
+			.Select(popup => popup.Child).OfType<UIElement>().SelectMany(TypographyVisuals).OfType<ContentDialog>()
+			.FirstOrDefault(d => d.Content is string msg && msg.Contains(target, StringComparison.OrdinalIgnoreCase) &&
+				d.DefaultButton == ContentDialogButton.Close && d.PrimaryButtonText == UiText.L("保存并关闭") &&
+				d.SecondaryButtonText == UiText.L("放弃并关闭"));
+		close = CloseSessionAsync(background, activateAfter: true);
+		await ClickDocumentProbeDialogAsync(NamedClose, "CloseButton");
+		await close;
+		RegionCheck(_book.Count == 2 && background.HasUnsavedChanges && _s != background, "cancel keeps both tabs");
+		close = CloseSessionAsync(background, activateAfter: true);
+		await ClickDocumentProbeDialogAsync(NamedClose, "PrimaryButton");
+		await close;
+		RegionCheck(_book.Count == 1 && _s.FilePath == source && otherBefore.SequenceEqual(File.ReadAllBytes(source)),
+			"save only the requested background tab");
+		using (await PdfiumGate.EnterAsync())
+		{
+			using PdfDocument saved = new(target);
+			RegionCheck(AnnotPdfReader.Read(saved)[0].Count == 8, "individual close saved the requested tab");
+		}
+		await CloseCurrentFileAsync();
+
 		byte[] beforeDiscard = File.ReadAllBytes(target);
 		RegionCheck(await OpenPdfAsync(target), "open saved destination again");
 		CommitSpec(new AnnotSpec { Type = "line", Pts = [new(250, 150), new(270, 175)] });

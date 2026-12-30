@@ -17453,5 +17453,315 @@
     "key": "S_b3ed3edf14e7",
     "zhCN": "本机恢复保护已恢复。",
     "enUS": "Local recovery is working again."
+  },
+  {
+    "key": "S_e94cd3cf61e9",
+    "zhCN": "线条",
+    "enUS": "Line"
+  },
+  {
+    "key": "S_05fb7cba476b",
+    "zhCN": "填充",
+    "enUS": "Fill"
+  },
+  {
+    "key": "S_c5cd15befd20",
+    "zhCN": "两端对齐",
+    "enUS": "Justify"
+  },
+  {
+    "key": "S_2707cce9a775",
+    "zhCN": "多个值",
+    "enUS": "Multiple values"
+  },
+  {
+    "key": "S_ea66e2ca1206",
+    "zhCN": "两端对齐会撑满单行和手动换行的短文字。自动折行时，段落末行保留自然间距。",
+    "enUS": "Justify single lines and short lines separated by manual breaks. The last line of a wrapped paragraph keeps its natural spacing."
+  },
+  {
+    "key": "S_957c062aa164",
+    "zhCN": "单个对象",
+    "enUS": "Single object"
+  },
+  {
+    "key": "S_b627d0b86b0a",
+    "zhCN": "选择段落、单行或单个文字对象。",
+    "enUS": "Select a paragraph, line or individual text object."
+  },
+  {
+    "key": "S_7084d7b9b8c1",
+    "zhCN": "仅移动 · 映射不可靠",
+    "enUS": "Move only · Mapping"
+  },
+  {
+    "key": "S_2127e30bcba5",
+    "zhCN": "仅移动 · 超出处理上限",
+    "enUS": "Move only · Limit"
+  },
+  {
+    "key": "S_9b1c932dd85c",
+    "zhCN": "仅移动 · 绘制受限",
+    "enUS": "Move only · Painting"
+  },
+  {
+    "key": "S_9795462daf0d",
+    "zhCN": "可改字 · 原文可识别",
+    "enUS": "Editable text"
+  },
+  {
+    "key": "S_7eb336e42cb5",
+    "zhCN": "自动",
+    "enUS": "Auto"
+  },
+  {
+    "key": "S_d4b3f49cd2e4",
+    "zhCN": "固定",
+    "enUS": "Fixed"
+  },
+  {
+    "key": "S_949c392db6d0",
+    "zhCN": "延伸",
+    "enUS": "Extend"
+  },
+  {
+    "key": "S_e21de77a2b77",
+    "zhCN": "仅补缺字",
+    "enUS": "Fill missing glyphs"
+  },
+  {
+    "key": "S_703b11c6b320",
+    "zhCN": "自动按原段落排版。延伸仅手动换行，固定按给定宽度换行。",
+    "enUS": "Auto keeps the original paragraph layout. Extend uses manual breaks. Fixed wraps to the specified width."
+  },
+  {
+    "key": "S_94e14976b01a",
+    "zhCN": "拖动调整宽度并自动换行",
+    "enUS": "Drag to change width and reflow text"
+  },
+  {
+    "key": "S_d0f0c8a51374",
+    "zhCN": "确认应用",
+    "enUS": "Apply anyway"
+  },
+  {
+    "key": "S_da3da1b3e4f7",
+    "zhCN": "超出页面",
+    "enUS": "Outside the page"
+  },
+  {
+    "key": "S_e636b462eee3",
+    "zhCN": "超过设定宽度",
+    "enUS": "Exceeds width"
+  },
+  {
+    "key": "S_2858fe8186b8",
+    "zhCN": "可能遮挡附近图文",
+    "enUS": "May overlap nearby content"
+  },
+  {
+    "key": "S_e5b33d662c5f",
+    "zhCN": "。请调整或点击「确认应用」。",
+    "enUS": ". Adjust the text or click Apply anyway."
+  },
+  {
+    "key": "S_8ec2b019f578",
+    "zhCN": "密集页按单个对象处理，仅提示部分可见范围。可筛选文字后放大选取。",
+    "enUS": "Dense page. Editing individual objects with limited outlines. Filter by text and zoom in to select."
+  },
+  {
+    "key": "S_f15ad8fe4836",
+    "zhCN": "本页未找到独立原文。扫描图与转曲图形不能直接改字。",
+    "enUS": "No independent text found. Scans and outlined shapes cannot be edited as text."
+  },
+  {
+    "key": "S_73b4bfec761f",
+    "zhCN": "图层文字 · 原字体单行",
+    "enUS": "Layer · Original font"
+  },
+  {
+    "key": "S_0dbe4926ba72",
+    "zhCN": "图层文字仅支持原字体、原字号单行改字，不能清空。",
+    "enUS": "Keep layer text on one nonempty line with its original font and size."
+  },
+  {
+    "key": "S_7344620b5e86",
+    "zhCN": "此文字对象仅可移动。",
+    "enUS": "This text object can only be moved."
+  },
+  {
+    "key": "S_974ab323bd75",
+    "zhCN": "图层文字无法用原字体写入这些字符，请修改输入。",
+    "enUS": "The original layer font cannot encode this text. Revise your input."
+  },
+  {
+    "key": "S_ce2199eff058",
+    "zhCN": "此操作可能丢失页面中的内嵌图片，已取消修改，原页未变。可改用批注。",
+    "enUS": "This edit could remove inline images. The edit was canceled and the original page is unchanged. Try an annotation instead."
+  },
+  {
+    "key": "S_23d7573efd9b",
+    "zhCN": "快速找图…",
+    "enUS": "Quick find…"
+  },
+  {
+    "key": "S_c9717318fd82",
+    "zhCN": "快速找图",
+    "enUS": "Quick find"
+  },
+  {
+    "key": "S_2d1d8c1e3895",
+    "zhCN": "后退",
+    "enUS": "Back"
+  },
+  {
+    "key": "S_d681c6e2947a",
+    "zhCN": "前进",
+    "enUS": "Forward"
+  },
+  {
+    "key": "S_9dffebd886f1",
+    "zhCN": "改用文字批注",
+    "enUS": "Add text annotation"
+  },
+  {
+    "key": "S_121b8a45c4a9",
+    "zhCN": "原文受保护 · 可加批注",
+    "enUS": "Protected · Annotate"
+  },
+  {
+    "key": "S_7cb080f6cc8d",
+    "zhCN": "保真改字 · 原字体单行",
+    "enUS": "Preserve · Single line"
+  },
+  {
+    "key": "S_31fc1089eb05",
+    "zhCN": "原文未变。请编辑文字批注，Ctrl+Enter 完成，Esc 取消。",
+    "enUS": "Original unchanged. Edit the text annotation. Ctrl+Enter to finish, Esc to cancel."
+  },
+  {
+    "key": "S_73e0e8276e5f",
+    "zhCN": "无法安全修改原文，可添加文字批注。",
+    "enUS": "Cannot safely modify the original. You can add a text annotation."
+  },
+  {
+    "key": "S_c4c9256cb8b4",
+    "zhCN": "仅支持原字体、原字号单行改字，不能清空。",
+    "enUS": "Keep the original font and size. Enter a single non-empty line."
+  },
+  {
+    "key": "S_c3d19334651f",
+    "zhCN": "原字体无法写入这些字符，请调整输入或改用文字批注。",
+    "enUS": "The original font cannot write these characters. Change the text or add a text annotation."
+  },
+  {
+    "key": "S_3c5f0dd804cb",
+    "zhCN": "无法保留原图形或原字形，已取消本次编辑。可改用文字批注。",
+    "enUS": "Cannot preserve original graphics or glyphs. Edit canceled. You can add a text annotation."
+  },
+  {
+    "key": "S_949cd05f8097",
+    "zhCN": "页码、图号、页面标签、书签路径或图名",
+    "enUS": "Page number, drawing number, page label, bookmark path or title"
+  },
+  {
+    "key": "S_de314b445e07",
+    "zhCN": "最近访问",
+    "enUS": "Recently visited"
+  },
+  {
+    "key": "S_de2f7f78315c",
+    "zhCN": "找图结果",
+    "enUS": "Matching pages"
+  },
+  {
+    "key": "S_d5e85866b1be",
+    "zhCN": "第 {0} 页，共 {1} 页",
+    "enUS": "Page {0} of {1}"
+  },
+  {
+    "key": "S_53d431285054",
+    "zhCN": "找到 {0} 页",
+    "enUS": "Matching pages · {0}"
+  },
+  {
+    "key": "S_d2496608378d",
+    "zhCN": "没有匹配的图纸",
+    "enUS": "No matching pages"
+  },
+  {
+    "key": "S_b0c321c95e9e",
+    "zhCN": "正在读取图纸信息…",
+    "enUS": "Loading page information…"
+  },
+  {
+    "key": "S_84429ff87d17",
+    "zhCN": "正在筛选…",
+    "enUS": "Filtering…"
+  },
+  {
+    "key": "S_4c8fabbb26d5",
+    "zhCN": "部分信息未载入，仍可按页码查找。",
+    "enUS": "Some details are unavailable. You can still search by page number."
+  },
+  {
+    "key": "S_357cafb2959c",
+    "zhCN": "文档或页序已变化，请重新打开快速找图。",
+    "enUS": "The document or page order changed. Reopen Quick find."
+  },
+  {
+    "key": "S_5337420e3be0",
+    "zhCN": "请先完成或取消当前操作。",
+    "enUS": "Finish or cancel the current operation first."
+  },
+  {
+    "key": "S_a623478771b1",
+    "zhCN": "缩略图",
+    "enUS": "Thumbnail"
+  },
+  {
+    "key": "S_506483149397",
+    "zhCN": "底图预览",
+    "enUS": "Base page preview"
+  },
+  {
+    "key": "S_eb465abeb00e",
+    "zhCN": "预览加载失败",
+    "enUS": "Preview unavailable"
+  },
+  {
+    "key": "S_2a2fd29bd27a",
+    "zhCN": "草稿",
+    "enUS": "Draft"
+  },
+  {
+    "key": "S_bc6f49474f41",
+    "zhCN": "问题清单",
+    "enUS": "Issues"
+  },
+  {
+    "key": "S_ad88caf4d00a",
+    "zhCN": "整册换版核对…",
+    "enUS": "Review drawing revisions…"
+  },
+  {
+    "key": "S_9180cfd874e5",
+    "zhCN": "问题清单…",
+    "enUS": "Issue tracker…"
+  },
+  {
+    "key": "S_536106e62c36",
+    "zhCN": "找回原文草稿…",
+    "enUS": "Recover text drafts…"
+  },
+  {
+    "key": "S_559e307f01bc",
+    "zhCN": "秒搜",
+    "enUS": "Quick Search"
+  },
+  {
+    "key": "S_92e89a7e85ba",
+    "zhCN": "快速搜索 PDF…",
+    "enUS": "Quick PDF search…"
   }
 ]

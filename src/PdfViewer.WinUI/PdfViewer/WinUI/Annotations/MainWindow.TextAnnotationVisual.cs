@@ -183,7 +183,9 @@ public sealed partial class MainWindow
 			// Rebuild only the on-screen path when the installed font lacks glyphs.
 			// The cache key and the annotation's original PDF contours stay intact.
 			var visibleContours = contours;
-			if (ReferenceEquals(text.TextOutline, contours) &&
+			// Existing justified contours encode the original line distribution.
+			// Reflow them only on an explicit edit, never on viewing or zooming.
+			if (!text.TextJustified && ReferenceEquals(text.TextOutline, contours) &&
 				FormattedTextOutlineProvider.SubstitutedPreview(text) is { Polys.Count: > 0 } preview)
 				visibleContours = TextContours(text, preview);
 			var geometry = new PathGeometry { FillRule = FillRule.Nonzero };
@@ -225,13 +227,13 @@ public sealed partial class MainWindow
 	private FrameworkElement? WrappedTextPreview(AnnotSpec spec, double scale, ref PdfPoint origin)
 	{
 		if (!spec.WrapText || string.IsNullOrEmpty(spec.Text)) return null;
-		if (!_wrappedPreviews.TryGetValue(spec, out var preview) || preview.Width != spec.TextBoxMinWidth ||
+		if (!_wrappedPreviews.TryGetValue(spec, out var preview) || preview.Width != spec.WrapWidth ||
 			preview.Family != spec.FontFamily || preview.FontSize != spec.FontSize || preview.Text != spec.Text ||
-			preview.Alignment != spec.TextAlignment || preview.LineScale != spec.TextWrapLineScale || preview.Rotation != spec.Rotation)
+			preview.Alignment != spec.TextAlignment || preview.LineScale != spec.WrapLineScale || preview.Rotation != spec.Rotation)
 		{
 			var outline = FormattedTextOutlineProvider.Get(spec);
 			if (outline == null || outline.Polys.Count == 0) return null;
-			preview = new(spec.Text, spec.FontFamily, spec.FontSize, spec.TextBoxMinWidth, spec.TextWrapLineScale,
+			preview = new(spec.Text, spec.FontFamily, spec.FontSize, spec.WrapWidth, spec.WrapLineScale,
 				spec.TextAlignment, spec.Rotation, outline.MaxY, TextContours(spec, outline));
 			_wrappedPreviews.Remove(spec);
 			_wrappedPreviews.Add(spec, preview);
@@ -262,13 +264,14 @@ public sealed partial class MainWindow
 			{
 				1 => Microsoft.UI.Xaml.TextAlignment.Center,
 				2 => Microsoft.UI.Xaml.TextAlignment.Right,
+				3 => Microsoft.UI.Xaml.TextAlignment.Justify,
 				_ => Microsoft.UI.Xaml.TextAlignment.Left
 			},
 			Width = Math.Max(1.0, TextAnnotationGeometry.ContentWidth(spec) * dipPerPoint)
 		};
 		if (spec.WrapText)
 		{
-			label.LineHeight = label.FontSize * spec.TextWrapLineScale;
+			label.LineHeight = label.FontSize * spec.WrapLineScale;
 			label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
 		}
 		if (runs.Count > 1)

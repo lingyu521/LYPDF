@@ -23,10 +23,14 @@ public static class PdfEmbeddedImages
 		}
 	}
 
+	private const int ScanLimit = 100000;
+
 	public const long MaxDecodedBytes = 268435456L;
 
 	public static IReadOnlyList<PdfEmbeddedImage> Read(PdfDocument document, int pageIndex)
 	{
+		if (document.HeldOriginalExceedsObjectLimit(pageIndex, ScanLimit))
+			throw new IOException("Embedded image object scan limit exceeded.");
 		nint num = document.OpenPage(pageIndex);
 		if (num == IntPtr.Zero)
 		{
@@ -38,7 +42,7 @@ public static class PdfEmbeddedImages
 			List<PdfEmbeddedImage> result = new List<PdfEmbeddedImage>();
 			int visits = 0;
 			int num2 = PdfiumNative.FPDFPage_CountObjects(num);
-			if (num2 > 100000)
+			if (num2 > ScanLimit)
 			{
 				throw new IOException("Embedded image object scan limit exceeded.");
 			}
@@ -49,7 +53,7 @@ public static class PdfEmbeddedImages
 			return result;
 			void Visit(nint obj, Matrix parent, int[] path)
 			{
-				if (++visits > 100000 || path.Length > 32)
+				if (++visits > ScanLimit || path.Length > 32)
 				{
 					throw new IOException("Embedded image object scan limit exceeded.");
 				}
@@ -62,7 +66,7 @@ public static class PdfEmbeddedImages
 					case 5:
 					{
 						int num3 = PdfiumNative.FPDFFormObj_CountObjects(obj);
-						if (num3 < 0 || num3 > 100000 - visits)
+						if (num3 < 0 || num3 > ScanLimit - visits)
 						{
 							throw new IOException("Embedded image object scan limit exceeded.");
 						}

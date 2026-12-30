@@ -39,13 +39,63 @@ if ($RunTests) {
         }
     }
 }
+# The page optimization edits the body of the fixed hairline patch.
+# Only recognize the resulting tree after reconstructing and checking the
+# complete patches in a private copy. Never peel in the caller's checkout.
+function Test-HairlineUnderPagePatch([string]$Fixed) {
+    $verify = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source",
+                '-c', 'core.autocrlf=input', 'apply')
+    # The parser patches change context needed to reverse earlier patches.
+    # Identify the newest applied suffix, then peel in reverse dependency order.
+    $layers = @()
+    foreach ($name in 'lypdf-book-residency.patch', 'lypdf-inline-strokes.patch', 'lypdf-compact-paths.patch', 'lypdf-stream-window.patch', 'lypdf-page-inflate-draw.patch') {
+        $file = Join-Path $PSScriptRoot "patches/$name"
+        if ((Get-FileHash -LiteralPath $file).Hash -ne $lock.native.renderPatchSha256[$name]) {
+            throw "Unverified native patch: $name"
+        }
+        if (!$layers.Count) {
+            & git @verify --reverse --check $file 2>$null
+            if ($LASTEXITCODE) { continue }
+        }
+        $layers += $file
+    }
+    if (!$layers.Count) { return $false }
+    $scratch = [IO.Directory]::CreateTempSubdirectory('lypdf-hairline-')
+    try {
+        $copy = $scratch.FullName
+        foreach ($file in ($layers + @($Fixed))) {
+            foreach ($line in [IO.File]::ReadLines($file)) {
+                if (!$line.StartsWith('+++ b/')) { continue }
+                $member = $line.Substring(6)
+                if ($member -notmatch '^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$' -or $member.Contains('..')) {
+                    throw "Unexpected patch member: $member"
+                }
+                $target = Join-Path $copy $member
+                if ([IO.File]::Exists($target)) { continue }
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.File]::Copy((Join-Path $source $member), $target)
+            }
+        }
+        $reverse = @('-C', $copy, "--git-dir=$copy/.git", "--work-tree=$copy",
+                     '-c', 'core.autocrlf=input', 'apply', '--reverse')
+        foreach ($layer in $layers) {
+            & git @reverse $layer
+            if ($LASTEXITCODE) { throw 'Cannot reconstruct Skia hairline input.' }
+        }
+        & git @reverse --check $Fixed
+        if ($LASTEXITCODE) { throw 'Skia hairline under page patch does not match.' }
+        return $true
+    } finally {
+        $scratch.Delete($true)
+    }
+}
 $patch = [IO.Path]::GetTempFileName()
 try {
     [IO.File]::WriteAllBytes($patch, $skia)
     $options = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source",
                  '-c', 'core.autocrlf=false', 'apply')
     & git @options --reverse --check $patch 2>$null
-    if ($LASTEXITCODE -ne 0) {
+    if ($LASTEXITCODE -ne 0 -and !(Test-HairlineUnderPagePatch $patch)) {
         & git @options --check $patch
         if ($LASTEXITCODE) { throw 'Skia hairline patch does not match the dependency.' }
         & git @options $patch

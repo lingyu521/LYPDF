@@ -65,8 +65,12 @@ public sealed partial class MainWindow
 
 	private static string MarkLabel(MarkItem item) => item.Kind switch
 	{
+		MarkKind.Removed=>item.Detail==nameof(MarkKind.Link)?FlatText("超链接","Hyperlink"):FlatText("水印","Watermark"),
+		MarkKind.MarginText=>FlatText("疑似文字水印 · 待确认","Possible text watermark")+" · "+item.Detail,
 		MarkKind.HiddenUrl=>FlatText("隐藏网址","Hidden URL")+" · "+item.Detail,
 		MarkKind.Vector when item.Reason==MarkEvidence.TaggedPath=>FlatText("矢量水印","Vector watermark"),
+		MarkKind.Link when item.Reason==MarkEvidence.ReviewLink=>FlatText("疑似链接 · 逐条确认","Confirm link individually")+" · "+item.Detail,
+		MarkKind.Link when item.Reason==MarkEvidence.RetainedLink=>FlatText("保留热点","Retained hotspot")+" · "+item.Detail,
 		MarkKind.Link=>FlatText("关联外链","Web link")+" · "+item.Detail,
 		MarkKind.Form=>FlatText("矢量 / Form","Form"),
 		MarkKind.Annotation=>FlatText("水印批注","Watermark annotation"),
@@ -78,6 +82,14 @@ public sealed partial class MainWindow
 
 	private static string MarkWhy(MarkItem item) => item.Reason switch
 	{
+		_ when item.Disposition==MarkDisposition.Removed=>FlatText("已从输出中移除，定位显示原位置。","Removed. Shows the original location."),
+		_ when item.Disposition==MarkDisposition.Kept=>FlatText("已取消勾选或排除该页，复查仍在。","Deselected or excluded. Still present."),
+		_ when item.Disposition==MarkDisposition.RetainedLink=>FlatText("处理后热点仍有效，未选中或不能安全关联。","Hotspot remains. Not selected or not safely associated."),
+		MarkEvidence.Limit=>FlatText("对象过密或解析超限，未核实部分保留。","Density or scan limit reached. Unverified objects are kept."),
+		_ when item.Rule?.IsTile==true=>item.CanRemove?FlatText("独立水印证据和规则阵列均已核对。可取消单枚。","Watermark evidence and grid verified. Uncheck individual tiles."):
+			FlatText("框选一枚，再选本页或全文匹配。","Select one tile, then match on this page or across pages."),
+		_ when item.Reason==MarkEvidence.Tiled=>FlatText("排列或水印证据不足，保留。","Insufficient grid or watermark evidence. Kept."),
+		_ when item.Kind==MarkKind.MarginText=>FlatText("独立文字可能含正文、图签或工程标注，请核对位置和内容。","Check the text and location for body text, titles and notes."),
 		MarkEvidence.Own=>FlatText("LYPDF 水印标记","LYPDF watermark tag"),
 		MarkEvidence.Standard=>FlatText("标准水印批注","Standard Watermark annotation"),
 		MarkEvidence.Artifact=>FlatText("水印属性及独立绘制块","Watermark property and isolated drawing"),
@@ -85,6 +97,9 @@ public sealed partial class MainWindow
 		MarkEvidence.CoveredUrl=>FlatText("网址被扫描图覆盖。删除后画面应保持不变。","URL behind the scan. Removing it must leave the page unchanged."),
 		MarkEvidence.LayeredText=>FlatText("独立文字水印，仅移除本次绘制，保留图层","Independent text watermark. The layer is kept."),
 		MarkEvidence.Resource=>FlatText("独立资源标为水印","Watermark metadata on a separate resource"),
+		MarkEvidence.ReviewLink=>FlatText("同域名热点，证据有限。先选水印并开启链接选项，再逐条确认。","Same host. Select the mark, enable links and confirm this hotspot individually."),
+		MarkEvidence.RetainedLink=>FlatText("处理后仍有外链。仅定位，不打开。","External link still present. Locate only."),
+		MarkEvidence.MarginLink=>FlatText("同页唯一外链，域名、方向、覆盖和跨页位置均匹配。","Unique link on this page. Host, orientation, overlap and repeated position match."),
 		MarkEvidence.Associated=>FlatText("同页位置、来源标记及网址动作相符","Same page, matching area, source and URI action"),
 		MarkEvidence.Exact=>FlatText("内容指纹相同，请核对","Same content fingerprint. Review first"),
 		MarkEvidence.Similar=>FlatText("外观和布局相近，请逐项核对","Similar appearance and layout. Review each match"),
@@ -97,7 +112,6 @@ public sealed partial class MainWindow
 		MarkEvidence.AmbiguousLink=>FlatText("链接来源不明或存在多重关联","Link source or association is uncertain"),
 		MarkEvidence.Unsupported=>FlatText("本页结构无法安全分析，跳过","Cannot safely parse this page. Skipped"),
 		MarkEvidence.Nested=>FlatText("深层嵌套，不删除外层图形","Nested content. Container protected"),
-		MarkEvidence.Tiled=>FlatText("平铺内容待人工核对","Tiled artwork. Review manually"),
 		_=>FlatText("内容混合或受保护，无法独立分离","Mixed or protected content cannot be isolated")
 	};
 
@@ -106,7 +120,8 @@ public sealed partial class MainWindow
 	private sealed class MarkChoices
 	{
 		private readonly MainWindow owner;
-		private readonly Action changed;
+		private Action? changed;
+		private readonly CheckBox linkOption;
 		private readonly ListView groups=new(){Name="WatermarkGroups",SelectionMode=ListViewSelectionMode.Single};
 		private readonly ComboBox instances=new(){Name="WatermarkInstance",HorizontalAlignment=HorizontalAlignment.Stretch,MinWidth=0};
 		private readonly CheckBox instance=FlatCheck(FlatText("此项","This item"),false);
@@ -117,14 +132,17 @@ public sealed partial class MainWindow
 		private readonly TextBlock pageInfo=MarkText("");
 		private readonly StackPanel pager;
 		private MarkItem[][] partition=[];
-		private int slice;
+		public readonly HashSet<string> Excluded=[];
+		private int slice,offset;
+		private const int WindowSize=96;
 		private const int GroupLimit=60;
 		public readonly Grid View;
 		private MarkItem[] Current => groups.SelectedIndex>=0 && groups.SelectedIndex<rows.Count?rows[groups.SelectedIndex].Items:[];
-		public MarkItem? Target => Current.ElementAtOrDefault(instances.SelectedIndex);
-		public MarkChoices(MainWindow host,Action onChange)
+		public MarkItem? Target => instances.SelectedIndex<0?null:Current.ElementAtOrDefault(offset+instances.SelectedIndex);
+		public MarkChoices(MainWindow host,Action onChange,CheckBox removeLinks)
 		{
-			owner=host;changed=onChange;
+			owner=host;changed=onChange;linkOption=removeLinks;
+			AutomationProperties.SetAutomationId(instance,"WatermarkInstanceCheck");
 			groups.SelectionChanged+=(_,_)=>{if(!filling)SetRow();};
 			instances.SelectionChanged+=(_,_)=>{if(!filling)Sync();};
 			instance.Click+=(_,_)=>{if(Target is {} t)Toggle([t],instance.IsChecked==true);};
@@ -136,9 +154,18 @@ public sealed partial class MainWindow
 			pager.Visibility=Visibility.Collapsed;
 			View=MarkGrid("1aaa",groups,pager,nav,reason);
 		}
+		public void Clear()
+		{
+			changed=null;filling=true;
+			foreach(var row in rows)row.Thumb.Source=null;
+			rows.Clear();partition=[];picked=[];Excluded.Clear();instances.ItemsSource=null;groups.Items.Clear();
+		}
 		private void Move(int delta)
 		{
-			if(Current.Length!=0)instances.SelectedIndex=(instances.SelectedIndex+Current.Length+delta)%Current.Length;
+			if(Current.Length==0)return;
+			int index=(offset+instances.SelectedIndex+Current.Length+delta)%Current.Length;
+			if(index<offset || index>=offset+WindowSize)SetRow(Current[index].Id);
+			else instances.SelectedIndex=index-offset;
 		}
 		public void Fill(IEnumerable<MarkItem> items,HashSet<string> selection,string? focus=null,bool pickSample=false)
 		{
@@ -163,16 +190,28 @@ public sealed partial class MainWindow
 				var value=entries[0];
 				string rank=value.Confidence switch {MarkConfidence.Explicit=>FlatText("明确水印","Confirmed"),
 					MarkConfidence.Possible=>FlatText("疑似水印","Possible"),_=>FlatText("建议保留","Keep")};
+				rank=value.Disposition switch
+				{
+					MarkDisposition.Removed=>FlatText("已删","Removed"),
+					MarkDisposition.Kept=>FlatText("主动保留","Kept"),
+					MarkDisposition.Suspected=>FlatText("疑似残留","Possible remainder"),
+					MarkDisposition.Unverified=>FlatText("无法核实","Unverified"),
+					MarkDisposition.Scan=>FlatText("扫描底图范围","Scan area"),
+					MarkDisposition.RetainedLink=>FlatText("保留热点","Retained hotspot"),
+					_=>rank
+				};
+				if(value.Rule?.IsTile==true)rank+=FlatText(" · 平铺"," · Tiles");
 				string pages=MarkPages(entries);
 				var check=FlatCheck("",false);
-				if(pickOnly)check.Visibility=Visibility.Collapsed;
+				if(pickOnly || value.Reason==MarkEvidence.ReviewLink)check.Visibility=Visibility.Collapsed;
 				var thumb=new Image{Width=44,Height=34,Stretch=Stretch.Uniform,Visibility=Visibility.Collapsed};
 				var head=MarkText($"{rank} · {MarkLabel(value)} × {entries.Length}");
+				head.MaxLines=3;head.TextTrimming=TextTrimming.CharacterEllipsis;
 				var hint=MarkText(FlatText("页 ","p. ")+(pages.Length>32?pages[..30]+"…":pages));
 				hint.Foreground=owner.ContractBrush("MutedFg");
 				var detail=new StackPanel{Children={head,hint}};
 				var grid=MarkGrid(">aa1",check,thumb,detail);
-				ToolTipService.SetToolTip(grid,MarkWhy(value)+"\n"+pages);
+				ToolTipService.SetToolTip(grid,MarkLabel(value)+"\n"+MarkWhy(value)+"\n"+pages);
 				AutomationProperties.SetName(check,head.Text);
 				int rowIndex=rows.Count;
 				if(focus!=null && entries.Any(x=>x.Id==focus))target=rowIndex;
@@ -188,18 +227,24 @@ public sealed partial class MainWindow
 		{
 			filling=true;
 			var items=Current;
-			instances.ItemsSource=items.Select((x,i)=>FlatText($"第 {x.Page+1} 页 · {i+1}/{items.Length}",$"Page {x.Page+1} · {i+1}/{items.Length}")).ToList();
-			instances.SelectedIndex=items.Length==0?-1:Math.Max(0,Array.FindIndex(items,x=>x.Id==focus));
+			int index=focus==null?0:Math.Max(0,Array.FindIndex(items,x=>x.Id==focus));
+			offset=index/WindowSize*WindowSize;
+			instances.ItemsSource=items.Skip(offset).Take(WindowSize).Select((x,i)=>
+				FlatText($"第 {x.Page+1} 页 · {offset+i+1}/{items.Length}",$"Page {x.Page+1} · {offset+i+1}/{items.Length}")).ToList();
+			instances.SelectedIndex=items.Length==0?-1:index-offset;
 			filling=false;Sync();
 		}
-		private bool Enabled(MarkItem item)=>item.CanRemove && (item.Parent==null || picked.Contains(item.Parent));
+		private bool Enabled(MarkItem item)=>item.CanRemove && (item.Kind!=MarkKind.Link || linkOption.IsChecked==true) && (item.Parent==null || picked.Contains(item.Parent));
 		private void Toggle(MarkItem[] items,bool add)
 		{
 			foreach(var i in items)
-				if(add && Enabled(i))picked.Add(i.Id);else picked.Remove(i.Id);
-			foreach(var row in partition)
-				if(row[0].Kind==MarkKind.Link)
-					foreach(var link in row)if(!Enabled(link))picked.Remove(link.Id);
+				{
+				if(add && Enabled(i) && (i.Reason!=MarkEvidence.ReviewLink || items.Length==1))
+				{picked.Add(i.Id);Excluded.Remove(i.Id);}
+				else if(picked.Remove(i.Id))Excluded.Add(i.Id);
+			}
+			var parents=items.Where(i=>i.Kind!=MarkKind.Link).Select(i=>i.Id).ToHashSet();
+			MarkPlan.SyncLinks(partition.SelectMany(row=>row),picked,linkOption.IsChecked==true,parents);
 			Sync();
 		}
 		public MarkItem[] Thumbnails()=>rows.Where(r=>r.Thumb.Source==null && r.Items[0].Kind!=MarkKind.Protected)
@@ -214,13 +259,17 @@ public sealed partial class MainWindow
 			foreach(var row in rows)
 			{
 				int selected=row.Items.Count(i=>picked.Contains(i.Id));
-				row.Check.IsEnabled=row.Items.Any(Enabled);
+				row.Check.IsEnabled=!pickOnly && row.Items[0].Reason!=MarkEvidence.ReviewLink && row.Items.Any(Enabled);
 				row.Check.IsChecked=selected==0?false:selected==row.Items.Length?true:null;
 			}
-			instance.IsEnabled=Target is {} t && Enabled(t);
+			instance.Content=Target?.Reason==MarkEvidence.ReviewLink?FlatText("确认此链接","Confirm link"):FlatText("此项","This item");
+			instance.IsEnabled=!pickOnly && Target is {} t && Enabled(t);
 			instance.IsChecked=Target is {} i && picked.Contains(i.Id);
-			reason.Text=Target==null?FlatText("本范围内没有可列出的候选项","No candidates in this range"):MarkWhy(Target);
-			changed();
+			reason.Text=Target==null?FlatText("本范围内没有可列出的候选项","No candidates in this range"):
+				(Current.Length>WindowSize?FlatText($"已载入 {offset+1}–{Math.Min(Current.Length,offset+WindowSize)}，箭头可跨段。",$"Loaded {offset+1}–{Math.Min(Current.Length,offset+WindowSize)}. Use arrows for more. "):"")+
+				(Target.Kind==MarkKind.MarginText && Target.Rule?.IsTile!=true && Current.Length>1 && Current.Any(x=>x.Rule?.Fingerprint!=Target.Rule?.Fingerprint)
+					?FlatText("主体相似，请逐页核对位置、日期及编号。","Similar text. Check placement, dates and numbers. "):"")+MarkWhy(Target);
+			changed?.Invoke();
 		}
 	}
 }

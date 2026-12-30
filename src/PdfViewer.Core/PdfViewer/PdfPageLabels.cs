@@ -575,7 +575,7 @@ public static class PdfPageLabels
 		}
 	}
 
-	private static string BuildNumsContent(List<PageLabelRule> rules)
+	internal static string BuildNumsContent(List<PageLabelRule> rules)
 	{
 		StringBuilder stringBuilder = new StringBuilder("<< /Nums [");
 		foreach (PageLabelRule rule in rules)

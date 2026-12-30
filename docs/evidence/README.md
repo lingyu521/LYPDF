@@ -2,6 +2,23 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R041](R041.md) | 秒搜筛选、排序与开图、首页清空记录、批注与水印复核 | [水印审阅](../adr/0030-watermark-review.md) · [阅读](../specifications/reading.md) · [检索边界](../adr/0034-local-pdf-search.md) |
+| [R040](R040.md) | 搜索结果与开图核对 | [阅读](../specifications/reading.md) · [检索边界](../adr/0034-local-pdf-search.md) |
+| [R039](R039.md) | 本机 PDF 快速搜索 | [阅读](../specifications/reading.md) · [检索边界](../adr/0034-local-pdf-search.md) |
+| [R038](R038.md) | 双屏批注与文件恢复中心 | [批注](../specifications/annotations.md) · [恢复与保存](../specifications/persistence.md) · [工具窗](../adr/0001-winui-host-and-layering.md) |
+| [R037](R037.md) | 原文草稿、整册换版与问题跟踪 | [阅读](../specifications/reading.md) · [恢复](../specifications/persistence.md) · [核对](../specifications/comparison.md) · [批注](../specifications/annotations.md) |
+| [R036](R036.md) | 快速找图、原文保真、批量应用与迁移 | [阅读](../specifications/reading.md) · [批注](../specifications/annotations.md) · [迁移](../specifications/comparison.md) |
+| [R035](R035.md) | 原文能力、分组、重排与快照 | [阅读](../specifications/reading.md) · [历史](../adr/0025-save-outcomes-history-and-redraw.md) |
+| [R034](R034.md) | 短文字两端对齐与原文框边移动 | [批注](../adr/0012-annotation-preview-and-assets.md) · [宿主](../adr/0001-winui-host-and-layering.md) |
+| [R033](R033.md) | 阅读按钮、文本框属性与 PDF 原文编辑 | [批注](../specifications/annotations.md) · [阅读](../specifications/reading.md) |
+| [R032](R032.md) | 外部批注删除、跨页应用和提取后移除 | [批注](../adr/0024-page-annotation-identity-and-fill.md) · [事务](../adr/0004-document-transactions-and-recovery.md) |
+| [R031](R031.md) | 提取页面与来源保护 | [页面细则](../specifications/reading.md) · [文件事务](../adr/0004-document-transactions-and-recovery.md) |
+| [R030](R030.md) | 大图册打开与资源回收 | [引擎](../adr/0002-lypdfium-native-engine.md) · [宿主](../adr/0003-serial-rendering-and-tiles.md) |
+| [R029](R029.md) | 只读映射 JPEG 绘制 | [解码输入所有权](../adr/0002-lypdfium-native-engine.md) |
+| [R028](R028.md) | 特殊页面、矢量绘制与连续缩放 | [内核](../adr/0002-lypdfium-native-engine.md) · [调度](../adr/0003-serial-rendering-and-tiles.md) |
+| [R027](R027.md) | 自适应文档输入与后台绘制让行 | [串行调度](../adr/0003-serial-rendering-and-tiles.md) |
+| [R026](R026.md) | 连续编辑、恢复复核与中心优先绘制 | [保护范围](../adr/0033-local-document-versions.md) |
+| [R025](R025.md) | beta.11 保存、恢复与页面解压绘制 | [宿主保护](../adr/0033-local-document-versions.md) |
 | [R024](R024.md) | beta.10 公开发行与安装升级 | [双语说明](../releases/1.0.0-beta.10.md) |
 | [R023](R023.md) | 重复重排、保存与密集绘制 | [操作与边界](../development/beta10-save-stages.md) |
 | [R022](R022.md) | 重排内存与冷页取消 | [验收方法](../development/beta10-reorder.md) |

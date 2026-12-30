@@ -88,42 +88,120 @@ internal sealed class PdfInput : IDisposable
 	internal static PdfInput FromFile(string path)
 	{
 		using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+		return FromReaderStream(input);
+	}
+
+	// Borrowed for the duration of the copy only. Neither mapped nor small
+	// snapshots reference the caller's file after this method returns.
+	internal static PdfInput FromReaderStream(FileStream input)
+	{
+		if (!input.CanRead || input.CanWrite || !input.CanSeek || input.Position != 0)
+			throw new ArgumentException("Expected a read-only file at offset zero.", nameof(input));
 		long length = input.Length;
 		if (length > Array.MaxLength) throw new IOException("PDF exceeds the supported source size.");
-		if (length < MapThreshold)
+		if (length >= MapThreshold) return CopyMapped(input, length);
+		if (length >= 4L << 20 && OperatingSystem.IsWindows())
 		{
-			byte[] bytes = GC.AllocateUninitializedArray<byte>((int)length);
-			input.ReadExactly(bytes);
-			return new PdfInput(bytes);
+			var memory = GC.GetGCMemoryInfo();
+			bool pressure = memory.HighMemoryLoadThresholdBytes > 0 &&
+				memory.MemoryLoadBytes >= memory.HighMemoryLoadThresholdBytes * 0.85;
+			// Hints affect storage only. PDFium remains authoritative for page count,
+			// permissions and structure, including compressed page trees.
+			Span<byte> sample = stackalloc byte[16384];
+			input.ReadExactly(sample);
+			bool map = PreferMapping(length, sample, pressure);
+			if (!map && length >= 8L << 20)
+			{
+				input.Seek(-sample.Length, SeekOrigin.End);
+				input.ReadExactly(sample);
+				map = PreferMapping(length, sample, pressure);
+			}
+			input.Position = 0;
+			if (map)
+			{
+				try
+				{
+					CheckEditSpace(Path.GetTempPath(), (ulong)length);
+					return CopyMapped(input, length);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+				{
+					// Only the optional (<64 MiB) path can fall back to the old bounded read.
+					if (input.Length != length) throw;
+					input.Position = 0;
+				}
+			}
 		}
+		byte[] bytes = GC.AllocateUninitializedArray<byte>((int)length);
+		input.ReadExactly(bytes);
+		return new PdfInput(bytes);
+	}
 
-		var temp = Temporary();
+	internal static bool PreferMapping(long length, ReadOnlySpan<byte> sample, bool pressure)
+	{
+		if (length < 4L << 20) return false;
+		if (pressure || length >= MapThreshold) return true;
+		if (length < 8L << 20 || sample.IndexOf("/Pages"u8) < 0) return false;
+		int start;
+		while ((start = sample.IndexOf("/Count"u8)) >= 0)
+		{
+			sample = sample[(start + 6)..];
+			int i = 0;
+			while (i < sample.Length && sample[i] is 0 or 9 or 10 or 12 or 13 or 32) i++;
+			if (i != 0 && System.Buffers.Text.Utf8Parser.TryParse(sample[i..], out int count, out _) && count >= 48)
+				return true;
+		}
+		return false;
+	}
+
+	private static PdfInput CopyMapped(FileStream input, long length)
+	{
+		// Keep one outstanding write to the private file. The in-flight
+		// buffer stays immutable while the next block is read and hashed.
+		bool pipeline = length >= MapThreshold && OperatingSystem.IsWindows();
+		var temp = pipeline
+			? new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()),
+				FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1,
+				FileOptions.DeleteOnClose | FileOptions.Asynchronous)
+			: Temporary();
 		try
 		{
 			using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-			const int overlap = 8; // /UserUnit can straddle the block boundary.
-			byte[] buffer = new byte[256 * 1024 + overlap];
+			const int overlap = 8;
+			int blockSize = pipeline ? 1024 * 1024 : 256 * 1024;
+			byte[] buffer = new byte[blockSize + overlap];
+			byte[] next = pipeline ? new byte[buffer.Length] : buffer;
 			bool tree = false;
 			int carry = 0;
+			System.Threading.Tasks.Task? pending = null;
 			for (long remaining = length; remaining > 0;)
 			{
-				int count = (int)Math.Min(remaining, buffer.Length - overlap);
+				int count = (int)Math.Min(remaining, blockSize);
 				var part = buffer.AsSpan(carry, count);
-				input.ReadExactly(part);
-				hash.AppendData(part);
-				temp.Write(part);
-				if (!tree)
+				try
 				{
-					tree = HasMarker(buffer.AsSpan(0, carry + count));
-					if (remaining > count)
-					{
-						part[^overlap..].CopyTo(buffer);
-						carry = overlap;
-					}
+					input.ReadExactly(part);
+					hash.AppendData(part);
+					if (!tree) tree = HasMarker(buffer.AsSpan(0, carry + count));
 				}
+				finally
+				{
+					pending?.GetAwaiter().GetResult();
+				}
+				int start = carry;
+				if (!pipeline) temp.Write(part);
+				if (!tree && remaining > count)
+				{
+					part[^overlap..].CopyTo(next);
+					carry = overlap;
+				}
+				if (pipeline)
+					pending = temp.WriteAsync(buffer.AsMemory(start, count)).AsTask();
+				(buffer, next) = (next, buffer);
 				remaining -= count;
 			}
-			if (input.Length != length) throw new IOException("PDF changed during read.");
+			pending?.GetAwaiter().GetResult();
+			if (input.Length != length || temp.Length != length) throw new IOException("PDF changed during read.");
 			return new PdfInput(temp, tree, Convert.ToHexString(hash.GetHashAndReset()));
 		}
 		catch { temp.Dispose(); throw; }
@@ -157,6 +235,12 @@ internal sealed class PdfInput : IDisposable
 			throw new IOException("Cannot verify temporary storage.", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
 		if (!HasEditSpace(available, incoming))
 			throw new IOException("Insufficient temporary storage for the edit snapshot.", unchecked((int)0x80070070));
+	}
+
+	internal static bool CanSpillEdit(long bytes)
+	{
+		try { CheckEditSpace(Path.GetTempPath(), (ulong)bytes); return true; }
+		catch (IOException) { return false; }
 	}
 
 	internal static FileStream TemporaryEdit(ulong expected = 0)

@@ -224,7 +224,7 @@ public sealed partial class MainWindow
 		CancelFormatPainter();
 		CancelImageLeader();
 		ToggleButton[] annotToolButtons;
-		if (tool != null && tool != LassoTool && SignedDocumentEditingBlocked())
+		if (tool != null && (BlockDraftNavigation() || (tool != LassoTool && SignedDocumentEditingBlocked())))
 		{
 			foreach (var button in _draftButtons) button.IsChecked = (string)button.Tag == _annotTool;
 			annotToolButtons = AnnotToolButtons;
@@ -503,9 +503,9 @@ public sealed partial class MainWindow
 				return true;
 			}
 			Scroller.Focus(FocusState.Programmatic);
-			if (NearPolygonStart(pdfPoint))
+			if (NearPolygonStart(pdfPoint, rawPoint))
 			{
-				AnnotMultiPointFinish();
+				FinishPointDraft(ClosingOrdinaryPolyline);
 				return true;
 			}
 			if (CloudCalloutPickingVertices && _polyPts.Count >= AnnotationCalloutGeometry.MaximumCloudVertices)
@@ -805,7 +805,9 @@ public sealed partial class MainWindow
 		}
 	}
 
-	internal void AnnotMultiPointFinish()
+	internal void AnnotMultiPointFinish() => FinishPointDraft(false);
+
+	private void FinishPointDraft(bool closePolyline)
 	{
 		if (FinishMeasurementDraft() || !PointPickingAnnotationActive)
 		{
@@ -839,10 +841,11 @@ public sealed partial class MainWindow
 			CompleteEraseGesture(list);
 			return;
 		}
-		string command = _annotTool!;
-		if (!MultiPointGeometry.CanFinish(list, ClosedAnnotationDraft))
+		string command = closePolyline ? "polygon" : _annotTool!;
+		bool closed = closePolyline || ClosedAnnotationDraft;
+		if (!MultiPointGeometry.CanFinish(list, closed))
 		{
-			TxtStatus.Text = UiText.LF($"{ToolName(_annotTool)}：需要至少 {(ClosedAnnotationDraft ? 3 : 2)} 个有效节点，多边形不能退化为直线；草稿已保留。");
+			TxtStatus.Text = UiText.LF($"{ToolName(_annotTool)}：需要至少 {(closed ? 3 : 2)} 个有效节点，多边形不能退化为直线；草稿已保留。");
 			return;
 		}
 		var annotSpec = command == RectCloudTool ? BuildSpec("cloud", list[0], list[1])
@@ -1400,11 +1403,44 @@ public sealed partial class MainWindow
 			double num11 = Math.Abs(s.Pts[1].X - s.Pts[0].X) * num;
 			double num12 = Math.Abs(s.Pts[1].Y - s.Pts[0].Y) * num;
 			bool patternedPreview = IsPatternedGeometryPreview(s);
+			if (s.Type == "ellipse")
+			{
+				// Keep the PDF boundary on the stroke centreline. XAML Ellipse normally
+				// insets the entire stroke and would let a separate hatch cover it.
+				var fill = new Ellipse { Width = num11, Height = num12, Opacity = num2, UseLayoutRounding = false };
+				Canvas.SetLeft(fill, num9);
+				Canvas.SetTop(fill, num10);
+				if (s.IsFillHighlight && !patternedPreview)
+					TryDrawSharpMultiplyFill(s, num2);
+				else
+				{
+					double alpha = Math.Clamp(s.FillOpacity, 0, 1);
+					fill.Fill = patternedPreview ? PatternedGeometryPreviewBrush(s) :
+						new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(s.FillColor, alpha * PdfContentOps.A(s.FillColor) / 255.0)));
+					AppendAnnotationElement(fill);
+					if (!patternedPreview && !AddHatch(s, num9, num10, num11, num12, num2 * alpha, true)
+						&& s.FillStyle != FillStyles.None && PdfContentOps.A(s.FillColor) == 0)
+						fill.Fill = new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(s.HatchColor, alpha * PdfContentOps.A(s.HatchColor) / 255.0)));
+				}
+				if (UsesCustomClosedStroke(s))
+					DrawStroke(s, ShapeOutline(s), closed: true, num2);
+				else
+				{
+					double thickness = Math.Max(.5, s.Thickness * num);
+					var border = new Ellipse { Width = num11 + thickness, Height = num12 + thickness,
+						Opacity = num2, UseLayoutRounding = false, Stroke = new SolidColorBrush(ToColor(s.Color)), StrokeThickness = thickness };
+					ApplyDash(border, s.LineStyle);
+					Canvas.SetLeft(border, num9 - thickness / 2);
+					Canvas.SetTop(border, num10 - thickness / 2);
+					AppendAnnotationElement(border);
+				}
+				break;
+			}
 			if (s.IsFillHighlight || patternedPreview)
 			{
 				if (!patternedPreview)
 					TryDrawSharpMultiplyFill(s, num2);
-				Shape shape2 = ((s.Type == "ellipse") ? ((Shape)new Ellipse()) : ((Shape)new Microsoft.UI.Xaml.Shapes.Rectangle()));
+				Shape shape2 = new Microsoft.UI.Xaml.Shapes.Rectangle();
 				shape2.Width = num11;
 				shape2.Height = num12;
 				shape2.Opacity = num2;
@@ -1422,7 +1458,7 @@ public sealed partial class MainWindow
 				}
 				break;
 			}
-			Shape shape3 = ((s.Type == "ellipse") ? ((Shape)new Ellipse()) : ((Shape)new Microsoft.UI.Xaml.Shapes.Rectangle()));
+			Shape shape3 = new Microsoft.UI.Xaml.Shapes.Rectangle();
 			shape3.Width = num11;
 			shape3.Height = num12;
 			shape3.Opacity = num2;
@@ -1438,7 +1474,7 @@ public sealed partial class MainWindow
 				shape3.Stroke = null;
 				DrawStroke(s, ShapeOutline(s), closed: true, num2);
 			}
-			if (!AddHatch(s, num9, num10, num11, num12, num2 * Math.Clamp(s.FillOpacity, 0.0, 1.0), s.Type == "ellipse") && s.FillStyle != FillStyles.None && PdfContentOps.A(s.FillColor) == 0)
+			if (!AddHatch(s, num9, num10, num11, num12, num2 * Math.Clamp(s.FillOpacity, 0.0, 1.0), false) && s.FillStyle != FillStyles.None && PdfContentOps.A(s.FillColor) == 0)
 			{
 				shape3.Fill = new SolidColorBrush(ToColor(PdfContentOps.WithAlpha(s.HatchColor, Math.Clamp(s.FillOpacity, 0.0, 1.0) * (double)(int)PdfContentOps.A(s.HatchColor) / 255.0)));
 			}

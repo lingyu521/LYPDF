@@ -1,0 +1,769 @@
+diff --git a/core/fpdfapi/page/cpdf_contentparser.cpp b/core/fpdfapi/page/cpdf_contentparser.cpp
+--- a/core/fpdfapi/page/cpdf_contentparser.cpp
++++ b/core/fpdfapi/page/cpdf_contentparser.cpp
+@@ -17,6 +17,7 @@
+ #include "core/fpdfapi/page/cpdf_page.h"
+ #include "core/fpdfapi/page/cpdf_pageobject.h"
+ #include "core/fpdfapi/page/cpdf_path.h"
++#include "core/fpdfapi/page/cpdf_streamparser.h"
+ #include "core/fpdfapi/parser/cpdf_array.h"
+ #include "core/fpdfapi/parser/cpdf_dictionary.h"
+ #include "core/fpdfapi/parser/cpdf_stream.h"
+@@ -70,15 +71,11 @@
+       // An indivisible token or inline image may exceed the normal window.
+       // Under pressure abandon this unpublished page instead of retrying
+       // the allocation through another full-stream decoder.
+-      if (owner_->discard_on_pause_ && committed_ - released_ >= 8 * kWindow &&
+-          committed_ % kWindow == 0) {
+-        MEMORYSTATUSEX status = {};
+-        status.dwLength = sizeof(status);
+-        if (GlobalMemoryStatusEx(&status) &&
+-            (status.ullAvailPageFile < 64 * kWindow ||
+-             status.ullAvailPhys < 64 * kWindow)) {
+-          return {};
+-        }
++      const size_t retained = committed_ - released_;
++      if (owner_->discard_on_pause_ && retained >= 8 * kWindow &&
++          committed_ % kWindow == 0 &&
++          !CPDF_StreamParser::HasPageHeadroom(retained + kBlock)) {
++        return {};
+       }
+       // SAFETY: each aligned block is inside the reserved 32-bit range.
+       if (!VirtualAlloc(UNSAFE_BUFFERS(base_ + used_), kBlock, MEM_COMMIT,
+@@ -199,12 +196,8 @@
+       }
+       offset += count;
+       ReleasePrefix(offset);
+-      if (parser->NeedsInlineTail()) {
+-        next_attempt_ = kLimit;
+-        break;
+-      }
+-      if (!count) {
+-        // A single long token can straddle several windows. Bound rescans
++      if (!count || parser->NeedsInlineTail()) {
++        // A long token or embedded image may span windows. Bound rescans
+         // geometrically instead of retrying it after every output block.
+         next_attempt_ = std::max(kWindow, (used_ - offset) * 2);
+         break;
+@@ -478,6 +471,9 @@
+         page_object_holder_->GetMutablePageResources(), nullptr, nullptr,
+         page_object_holder_, page_object_holder_->GetMutableResources(),
+         page_object_holder_->GetBBox(), nullptr, &recursion_state_);
++    if (discard_on_pause_) {
++      parser_->AllowDiscard();
++    }
+     parser_->GetCurStates()->mutable_color_state().SetDefault();
+   }
+ }
+diff --git a/core/fpdfapi/page/cpdf_generalstate.h b/core/fpdfapi/page/cpdf_generalstate.h
+--- a/core/fpdfapi/page/cpdf_generalstate.h
++++ b/core/fpdfapi/page/cpdf_generalstate.h
+@@ -29,6 +29,9 @@
+ 
+   void Emplace() { ref_.Emplace(); }
+   bool HasRef() const { return !!ref_; }
++  bool SharesData(const CPDF_GeneralState& other) const {
++    return ref_ == other.ref_;
++  }
+ 
+   void SetRenderIntent(const ByteString& ri);
+ 
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -55,6 +55,7 @@
+ namespace {
+ 
+ constexpr int kMaxFormLevel = 40;
++constexpr size_t kPathChunk = 16384;
+ 
+ constexpr int kSingleCoordinatePair = 1;
+ constexpr int kTensorCoordinatePairs = 16;
+@@ -749,6 +750,12 @@
+   auto dict = document_->New<CPDF_Dictionary>();
+   while (true) {
+     CPDF_StreamParser::ElementType type = syntax_->ParseNextElement();
++    if (soft_end_ &&
++        (syntax_->GetPos() >= soft_end_ ||
++         (type != CPDF_StreamParser::ElementType::kKeyword &&
++          type != CPDF_StreamParser::ElementType::kName))) {
++      return;
++    }
+     if (type == CPDF_StreamParser::ElementType::kKeyword) {
+       if (syntax_->GetWord() != "ID") {
+         syntax_->SetPos(savePos);
+@@ -762,6 +769,9 @@
+     ByteStringView word = syntax_->GetWord();
+     ByteString key(word.Substr(1));
+     auto pObj = syntax_->ReadNextObject(false, false, 0);
++    if (soft_end_ && (!pObj || syntax_->GetPos() >= soft_end_)) {
++      return;
++    }
+     if (pObj && !pObj->IsInline()) {
+       dict->SetNewFor<CPDF_Reference>(key, document_, pObj->GetObjNum());
+     } else {
+@@ -783,8 +793,12 @@
+     }
+   }
+   dict->SetNewFor<CPDF_Name>("Subtype", "Image");
+-  RetainPtr<CPDF_Stream> pStream =
+-      syntax_->ReadInlineStream(document_, std::move(dict), pCSObj.Get());
++  RetainPtr<CPDF_Stream> pStream = syntax_->ReadInlineStream(
++      document_, std::move(dict), pCSObj.Get(), soft_end_ != 0,
++      abort_, discardable_ ? &aborted_ : nullptr);
++  if (aborted_ || (soft_end_ && !pStream)) {
++    return;
++  }
+   while (true) {
+     CPDF_StreamParser::ElementType type = syntax_->ParseNextElement();
+     if (type == CPDF_StreamParser::ElementType::kEndOfData) {
+@@ -796,6 +810,7 @@
+       break;
+     }
+   }
++  needs_inline_tail_ = false;
+   CPDF_ImageObject* pObj = AddImageFromStream(std::move(pStream), /*name=*/"");
+   // Record the bounding box of this image, so rendering code can draw it
+   // properly.
+@@ -1642,6 +1657,19 @@
+ 
+ void CPDF_StreamContentParser::Handle_Invalid() {}
+ 
++void CPDF_StreamContentParser::SavePathChunk() {
++  // No edits to prior points are possible after the next append. Keep the
++  // tail mutable for subpath replacement and close operations.
++  if (discardable_ && (path_chunks_.size() & 7) == 7 &&
++      !CPDF_StreamParser::HasPageHeadroom(
++          (path_chunks_.size() + 2) * kPathChunk * sizeof(CFX_Path::Point))) {
++    aborted_ = true;
++    return;
++  }
++  path_chunks_.emplace_back().swap(path_points_);
++  path_points_.reserve(kPathChunk);
++}
++
+ void CPDF_StreamContentParser::AddPathPoint(const CFX_PointF& point,
+                                             CFX_Path::Point::Type type) {
+   // If the path point is the same move as the previous one and neither of them
+@@ -1663,6 +1691,12 @@
+   } else if (path_points_.empty()) {
+     return;
+   }
++  if (path_points_.size() == kPathChunk) {
++    SavePathChunk();
++    if (aborted_) {
++      return;
++    }
++  }
+   path_points_.emplace_back(point, type, /*close=*/false);
+ }
+ 
+@@ -1674,6 +1708,12 @@
+     return;
+   }
+ 
++  if (path_points_.size() == kPathChunk) {
++    SavePathChunk();
++    if (aborted_) {
++      return;
++    }
++  }
+   path_points_.emplace_back(point, type, /*close=*/true);
+ }
+ 
+@@ -1681,7 +1721,34 @@
+     CFX_FillRenderOptions::FillType fill_type,
+     RenderType render_type) {
+   CFX_Path::Points path_points;
+-  path_points.swap(path_points_);
++  if (path_chunks_.empty()) {
++    path_points.swap(path_points_);
++  } else {
++    // Allocate exactly once for a large polyline. No power-of-two growing
++    // copies and no second compaction when assigning the completed path.
++    if (path_points_.back().IsTypeAndOpen(CFX_Path::Point::Type::kMove)) {
++      path_points_.pop_back();
++    }
++    const size_t count = path_chunks_.size() * kPathChunk + path_points_.size();
++    if (discardable_ && count >= 8 * kPathChunk &&
++        !CPDF_StreamParser::HasPageHeadroom(count * sizeof(CFX_Path::Point))) {
++      aborted_ = true;
++      return;
++    }
++    path_points.reserve(count);
++    for (auto& chunk : path_chunks_) {
++      if (abort_ && abort_->NeedToPauseNow()) {
++        aborted_ = true;
++        return;
++      }
++      path_points.insert(path_points.end(), chunk.begin(), chunk.end());
++      CFX_Path::Points().swap(chunk);
++    }
++    path_points.insert(path_points.end(), path_points_.begin(),
++                       path_points_.end());
++    CFX_Path::Points().swap(path_points_);
++    path_chunks_.clear();
++  }
+   CFX_FillRenderOptions::FillType path_clip_type = path_clip_type_;
+   path_clip_type_ = CFX_FillRenderOptions::FillType::kNoFill;
+ 
+@@ -1776,6 +1843,7 @@
+     PauseIndicatorIface* abort,
+     bool more_input) {
+   soft_end_ = more_input ? fxcrt::CollectionSize<uint32_t>(pDataStart) : 0;
++  needs_inline_tail_ = false;
+   start_parse_offset_ = start_offset;
+   if (recursion_state_->parsed_set.size() > kMaxFormLevel ||
+       pdfium::Contains(recursion_state_->parsed_set, pDataStart.data())) {
+@@ -1818,7 +1886,7 @@
+       aborted_ = true;
+       break;
+     }
+-    if (max_cost && cost >= max_cost) {
++    if (aborted_ || (max_cost && cost >= max_cost)) {
+       break;
+     }
+     if (!param_count_ && path_points_.empty() &&
+@@ -1842,11 +1910,18 @@
+       if (syntax_->GetPos() >= soft_end_ || token == Element::kEndOfData) {
+         return syntax_->GetTokenStart();
+       }
+-      // The inline-image decoder needs a contiguous encoded tail. Leave
+-      // BI untouched for the real end, never search binary pixels for EI.
++      // An incomplete image has no effects on page objects or graphics
++      // state. Retry from BI, retaining only its unconsumed suffix.
+       if (token == Element::kKeyword && syntax_->GetWord() == "BI") {
++        const uint32_t start = syntax_->GetTokenStart();
+         needs_inline_tail_ = true;
+-        return syntax_->GetTokenStart();
++        Handle_BeginImage();
++        if (needs_inline_tail_ || aborted_) {
++          return start;
++        }
++        ClearAllParams();
++        phase = Prefix::kOff;
++        continue;
+       }
+     }
+     if (token != Element::kKeyword &&
+@@ -1986,7 +2061,8 @@
+   while (true) {
+     // A single polyline can span millions of tokens without producing
+     // one page object. Only an unpublished, discardable page can abort.
+-    if (abort_ && (++path_tokens & 4095) == 0 && abort_->NeedToPauseNow()) {
++    if (aborted_ ||
++        (abort_ && (++path_tokens & 4095) == 0 && abort_->NeedToPauseNow())) {
+       aborted_ = true;
+       return;
+     }
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.h b/core/fpdfapi/page/cpdf_streamcontentparser.h
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.h
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.h
+@@ -70,6 +70,7 @@
+                           PauseIndicatorIface* abort,
+                           bool more_input = false);
+   bool NeedsInlineTail() const { return needs_inline_tail_; }
++  void AllowDiscard() { discardable_ = true; }
+   bool WasAborted() const { return aborted_; }
+   CPDF_PageObjectHolder* GetPageObjectHolder() const { return object_holder_; }
+   CPDF_AllStates* GetCurStates() const { return cur_states_.get(); }
+@@ -114,6 +115,7 @@
+ 
+   void OnChangeTextMatrix();
+   void ParsePathObject();
++  void SavePathChunk();
+   void AddPathPoint(const CFX_PointF& point, CFX_Path::Point::Type type);
+   void AddPathPointAndClose(const CFX_PointF& point,
+                             CFX_Path::Point::Type type);
+@@ -232,6 +234,7 @@
+   std::unique_ptr<CPDF_StreamParser> syntax_;
+   UnownedPtr<PauseIndicatorIface> abort_;
+   bool aborted_ = false;
++  bool discardable_ = false;
+   // Incomplete input is only used for unpublished top-level pages.
+   uint32_t soft_end_ = 0;
+   bool resume_path_ = false;
+@@ -240,6 +243,7 @@
+   std::stack<std::unique_ptr<CPDF_ContentMarks>> content_marks_stack_;
+   std::vector<std::unique_ptr<CPDF_TextObject>> clip_text_list_;
+   CFX_Path::Points path_points_;
++  std::vector<CFX_Path::Points> path_chunks_;
+   CFX_PointF path_start_;
+   CFX_PointF path_current_;
+   CFX_FillRenderOptions::FillType path_clip_type_ =
+diff --git a/core/fpdfapi/page/cpdf_streamparser.cpp b/core/fpdfapi/page/cpdf_streamparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamparser.cpp
+@@ -23,6 +23,7 @@
+ #include "core/fpdfapi/parser/fpdf_parser_decode.h"
+ #include "core/fpdfapi/parser/fpdf_parser_utility.h"
+ #include "core/fxcodec/data_and_bytes_consumed.h"
++#include "core/fxcodec/flate/flatemodule.h"
+ #include "core/fxcodec/jpeg/jpegmodule.h"
+ #include "core/fxcodec/scanlinedecoder.h"
+ #include "core/fxcrt/autorestorer.h"
+@@ -30,8 +31,13 @@
+ #include "core/fxcrt/data_vector.h"
+ #include "core/fxcrt/fx_extension.h"
+ #include "core/fxcrt/fx_safe_types.h"
++#include "core/fxcrt/fx_system.h"
+ #include "core/fxcrt/span_util.h"
+ #include "core/fxge/calculate_pitch.h"
++
++#if defined(_WIN64)
++#include <psapi.h>
++#endif
+ 
+ #if defined(PDF_ENABLE_BROTLI)
+ #include "core/fxcodec/brotli/brotli_decoder.h"
+@@ -45,6 +51,17 @@
+ const char kTrue[] = "true";
+ const char kFalse[] = "false";
+ const char kNull[] = "null";
++
++// Locating the end of an inline image does not require storing its pixels.
++// Keep the encoded bytes for the ordinary image decoder as before.
++class InlineScan final : public FlateModule::PageOutput {
++ public:
++  pdfium::span<uint8_t> NextBlock() override { return scratch_; }
++  void Advance(size_t) override {}
++
++ private:
++  DataVector<uint8_t> scratch_ = DataVector<uint8_t>(32768);
++};
+ 
+ uint32_t DecodeAllScanlines(std::unique_ptr<ScanlineDecoder> pDecoder) {
+   if (!pDecoder) {
+@@ -153,10 +170,45 @@
+ 
+ CPDF_StreamParser::~CPDF_StreamParser() = default;
+ 
++// Large, indivisible input may also need a final contiguous allocation.
++// Check both system pressure and a separately imposed process commit cap.
++bool CPDF_StreamParser::HasPageHeadroom(size_t bytes) {
++#if defined(_WIN64)
++  constexpr uint64_t kMiB = 1024 * 1024;
++  MEMORYSTATUSEX status = {};
++  status.dwLength = sizeof(status);
++  if (GlobalMemoryStatusEx(&status)) {
++    const uint64_t spare = std::clamp<uint64_t>(
++        status.ullTotalPhys / 32, 64 * kMiB, 256 * kMiB);
++    const uint64_t available =
++        std::min(status.ullAvailPhys, status.ullAvailPageFile);
++    if (available <= spare || bytes > available - spare) {
++      return false;
++    }
++  }
++  JOBOBJECT_EXTENDED_LIMIT_INFORMATION job = {};
++  if (QueryInformationJobObject(nullptr, JobObjectExtendedLimitInformation,
++                                &job, sizeof(job), nullptr) &&
++      (job.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_PROCESS_MEMORY)) {
++    PROCESS_MEMORY_COUNTERS usage = {};
++    if (GetProcessMemoryInfo(GetCurrentProcess(), &usage, sizeof(usage))) {
++      const size_t limit = job.ProcessMemoryLimit;
++      const size_t spare = std::clamp<size_t>(limit / 8, 8 * kMiB, 64 * kMiB);
++      return limit > spare && usage.PagefileUsage < limit - spare &&
++             bytes <= limit - spare - usage.PagefileUsage;
++    }
++  }
++#endif
++  return true;
++}
++
+ RetainPtr<CPDF_Stream> CPDF_StreamParser::ReadInlineStream(
+     CPDF_Document* doc,
+     RetainPtr<CPDF_Dictionary> dict,
+-    const CPDF_Object* pCSObj) {
++    const CPDF_Object* pCSObj,
++    bool more_input,
++    PauseIndicatorIface* abort,
++    bool* aborted) {
+   auto stream_span = buf_.subspan(pos_);
+   if (stream_span.empty()) {
+     return nullptr;
+@@ -210,23 +262,52 @@
+   }
+ 
+   uint32_t original_size = size.ValueOrDie();
+-  DataVector<uint8_t> data;
+-  uint32_t actual_stream_size;
++  uint32_t actual_stream_size = 0;
+   if (decoder.IsEmpty()) {
+-    original_size = std::min<uint32_t>(original_size, stream_span.size());
+-    auto src_span = stream_span.first(original_size);
+-    data = DataVector<uint8_t>(src_span.begin(), src_span.end());
+-    actual_stream_size = original_size;
+-    pos_ += original_size;
++    if (more_input && original_size >= stream_span.size()) {
++      return nullptr;
++    }
++    actual_stream_size = std::min<uint32_t>(original_size, stream_span.size());
+   } else {
+-    actual_stream_size =
+-        DecodeInlineStream(stream_span, width, height, decoder,
+-                           std::move(param_dict), original_size);
++    if (aborted && decoder == "FlateDecode" &&
++        (!param_dict || param_dict->size() == 0 ||
++         (param_dict->size() == 1 &&
++          param_dict->GetIntegerFor("Predictor") == 1))) {
++      InlineScan scan;
++      FlateModule::InlineBoundary boundary;
++      if (FlateModule::InflatePage(stream_span, scan, abort, &boundary) ==
++          FlateModule::PageResult::kStop) {
++        *aborted = true;
++        return nullptr;
++      }
++      if (!boundary.complete && more_input) {
++        return nullptr;
++      }
++      actual_stream_size = boundary.consumed;
++    } else if (decoder == "ASCIIHexDecode") {
++      // HexDecode consumes up to and including the first '>'. There is no
++      // need to allocate or decode pixel data just to count encoded bytes.
++      const auto end = std::ranges::find(stream_span, '>');
++      if (end != stream_span.end()) {
++        actual_stream_size = pdfium::checked_cast<uint32_t>(
++            end - stream_span.begin() + 1);
++      }
++    }
++    if (actual_stream_size == 0) {
++      // Other filters, incomplete input or ambiguous termination need
++      // more data. Only the actual last span may use recovery semantics.
++      if (more_input) {
++        return nullptr;
++      }
++      actual_stream_size =
++          DecodeInlineStream(stream_span, width, height, decoder,
++                             std::move(param_dict), original_size);
++    }
+     if (!pdfium::IsValueInRangeForNumericType<int>(actual_stream_size)) {
+       return nullptr;
+     }
+ 
+-    {
++    if (!more_input) {
+       AutoRestorer<uint32_t> saved_position(&pos_);
+       pos_ += actual_stream_size;
+       while (true) {
+@@ -243,10 +324,25 @@
+         actual_stream_size += pos_ - saved_iteration_position;
+       }
+     }
+-    auto src_span = stream_span.first(actual_stream_size);
+-    data = DataVector<uint8_t>(src_span.begin(), src_span.end());
++  }
++  if (more_input) {
++    // Confirm the complete next token at the exact decoder boundary, with
++    // room for its delimiter. Never scan for an EI inside binary data.
++    AutoRestorer<uint32_t> saved_position(&pos_);
+     pos_ += actual_stream_size;
+-  }
++    if (ParseNextElement() != ElementType::kKeyword || GetWord() != "EI" ||
++        !PositionIsInBounds()) {
++      return nullptr;
++    }
++  }
++  if (aborted && actual_stream_size >= 1024 * 1024 &&
++      !HasPageHeadroom(actual_stream_size)) {
++    *aborted = true;
++    return nullptr;
++  }
++  auto src_span = stream_span.first(actual_stream_size);
++  DataVector<uint8_t> data(src_span.begin(), src_span.end());
++  pos_ += actual_stream_size;
+   dict->SetNewFor<CPDF_Number>("Length", static_cast<int>(actual_stream_size));
+   return pdfium::MakeRetain<CPDF_Stream>(std::move(data), std::move(dict));
+ }
+diff --git a/core/fpdfapi/page/cpdf_streamparser.h b/core/fpdfapi/page/cpdf_streamparser.h
+--- a/core/fpdfapi/page/cpdf_streamparser.h
++++ b/core/fpdfapi/page/cpdf_streamparser.h
+@@ -22,6 +22,7 @@
+ class CPDF_Document;
+ class CPDF_Object;
+ class CPDF_Stream;
++class PauseIndicatorIface;
+ 
+ class CPDF_StreamParser {
+  public:
+@@ -33,6 +34,7 @@
+   ~CPDF_StreamParser();
+ 
+   ElementType ParseNextElement();
++  static bool HasPageHeadroom(size_t bytes);
+   ByteStringView GetWord() const {
+     return ByteStringView(word_buffer_).First(word_size_);
+   }
+@@ -47,7 +49,10 @@
+                                         uint32_t dwRecursionLevel);
+   RetainPtr<CPDF_Stream> ReadInlineStream(CPDF_Document* doc,
+                                           RetainPtr<CPDF_Dictionary> dict,
+-                                          const CPDF_Object* pCSObj);
++                                          const CPDF_Object* pCSObj,
++                                          bool more_input,
++                                          PauseIndicatorIface* abort,
++                                          bool* aborted);
+ 
+  private:
+   friend class CPDFStreamParserTest_ReadHexString_Test;
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.cpp b/core/fpdfapi/render/cpdf_renderstatus.cpp
+--- a/core/fpdfapi/render/cpdf_renderstatus.cpp
++++ b/core/fpdfapi/render/cpdf_renderstatus.cpp
+@@ -311,6 +311,15 @@
+     const auto& color = line->color_state();
+     const auto* stroke = color.GetStrokeColor();
+     const auto* graph = line->graph_state().GetObject();
++    // The identities below are stable only within the current render
++    // slice. No queued stroke survives a pause or a general draw.
++    if (run && run->graph && run->graph == graph &&
++        &line->matrix() == &run->stroke_path->matrix() &&
++        stroke == run->stroke_path->color_state().GetStrokeColor() &&
++        general.SharesData(run->stroke_path->general_state()) &&
++        CFX_ScopedCadCommands::AppendMatchingSegment(*line->path().GetObject())) {
++      return false;
++    }
+     if (graph && graph->line_width() > 0 && graph->dash_array().empty() &&
+         general.IsSimpleOpaqueStroke() && stroke && !stroke->IsNull() &&
+         !stroke->IsPattern()) {
+@@ -341,6 +350,7 @@
+           DrawObjWithBackground(line, mtObj2Device);
+         } else if (run) {
+           run->graph = graph;
++          run->stroke_path = line;
+           run->color = ref;
+           run->ctm = line->matrix();
+           run->adjust = general.GetStrokeAdjust();
+diff --git a/core/fpdfapi/render/cpdf_renderstatus.h b/core/fpdfapi/render/cpdf_renderstatus.h
+--- a/core/fpdfapi/render/cpdf_renderstatus.h
++++ b/core/fpdfapi/render/cpdf_renderstatus.h
+@@ -83,6 +83,7 @@
+     bool visible = false;
+ #if defined(PDF_USE_SKIA)
+     const CFX_GraphStateData* graph = nullptr;
++    const CPDF_PathObject* stroke_path = nullptr;
+     FX_COLORREF color = 0;
+     CFX_Matrix ctm;
+     bool adjust = false;
+diff --git a/core/fxcodec/flate/flatemodule.cpp b/core/fxcodec/flate/flatemodule.cpp
+--- a/core/fxcodec/flate/flatemodule.cpp
++++ b/core/fxcodec/flate/flatemodule.cpp
+@@ -780,7 +780,11 @@
+ FlateModule::PageResult FlateModule::InflatePage(
+     pdfium::span<const uint8_t> source,
+     PageOutput& sink,
+-    PauseIndicatorIface* abort) {
++    PauseIndicatorIface* abort,
++    InlineBoundary* boundary) {
++  if (boundary) {
++    *boundary = {};
++  }
+   std::unique_ptr<z_stream, FlateDeleter> context(FlateInit());
+   if (!context) {
+     return PageResult::kStop;
+@@ -811,6 +815,15 @@
+     int status = inflate(context.get(), Z_SYNC_FLUSH);
+     size_t written = block.size() - context->avail_out;
+     sink.Advance(written);
++    // A temporary end is not an inline image boundary. At the real end,
++    // keep the decoder's consumed count even for a damaged prefix.
++    if (boundary) {
++      boundary->consumed = FlateGetPossiblyTruncatedTotalIn(context.get());
++      boundary->complete = status == Z_STREAM_END;
++      if (!boundary->complete && context->total_out >= kMaxTotalOutSize) {
++        return PageResult::kStop;
++      }
++    }
+     if (status == Z_STREAM_END || context->total_out >= kMaxTotalOutSize) {
+       return PageResult::kComplete;
+     }
+diff --git a/core/fxcodec/flate/flatemodule.h b/core/fxcodec/flate/flatemodule.h
+--- a/core/fxcodec/flate/flatemodule.h
++++ b/core/fxcodec/flate/flatemodule.h
+@@ -33,9 +33,14 @@
+   // Only plain, predictor-free page contents use this path. A stop (including
+   // storage exhaustion) must never be interpreted as a partial decode.
+   enum class PageResult { kComplete, kFallback, kStop };
++  struct InlineBoundary {
++    uint32_t consumed = 0;
++    bool complete = false;
++  };
+   static PageResult InflatePage(pdfium::span<const uint8_t> source,
+                                 PageOutput& sink,
+-                                PauseIndicatorIface* abort);
++                                PauseIndicatorIface* abort,
++                                InlineBoundary* boundary = nullptr);
+ 
+   static std::unique_ptr<ScanlineDecoder> CreateDecoder(
+       pdfium::span<const uint8_t> src_span,
+diff --git a/third_party/skia/src/core/SkDraw.cpp b/third_party/skia/src/core/SkDraw.cpp
+--- a/third_party/skia/src/core/SkDraw.cpp
++++ b/third_party/skia/src/core/SkDraw.cpp
+@@ -53,6 +53,7 @@
+ #include "src/core/SkPathEffectBase.h"
+ #include "src/core/SkPathPriv.h"
+ #include "src/core/SkPathRaw.h"
++#include "src/core/SkPointPriv.h"
+ #include "src/core/SkRasterClip.h"
+ #include "src/core/SkRectPriv.h"
+ #include "src/core/SkScan.h"
+@@ -1234,6 +1235,37 @@
+         draw_into_mask(*dst, devRaw, style);
+     }
+     return true;
++}
++
++// Single open line, round caps, no fill or effects. Emit the same outer
++// edge, end cap, reversed inner edge and start cap as SkPathStroker.
++// The caller consumes these eleven local points before advancing the pair.
++static bool round_line_outline(SkPoint a, SkPoint b, float scale, float radius,
++                               SkPoint (&p)[11]) {
++    SkVector dir, n;
++    if (a == b || !(radius > 0) ||
++        !dir.setNormalize((b.fX - a.fX) * scale, (b.fY - a.fY) * scale)) {
++        return false;
++    }
++    SkPointPriv::RotateCCW(&dir);
++    dir.scale(radius, &n);
++    SkVector tangent;
++    SkPointPriv::RotateCW(n, &tangent);
++    const SkPoint end = b + tangent;
++    SkPointPriv::RotateCW(-n, &tangent);
++    const SkPoint start = a + tangent;
++    p[0] = a + n;
++    p[1] = b + n;
++    p[2] = end + n;
++    p[3] = end;
++    p[4] = end - n;
++    p[5] = b - n;
++    p[6] = a - n;
++    p[7] = start + (-n);
++    p[8] = start;
++    p[9] = start - (-n);
++    p[10] = p[0];
++    return SkIsFinite(&p[0].fX, 22);
+ }
+ 
+ void Draw::drawDevicePoints(SkCanvas::PointMode mode,
+@@ -1315,8 +1347,9 @@
+                             raw.fBounds = SkRect::MakeLTRB(local[1].fX, local[1].fY,
+                                                            local[5].fX, local[5].fY).makeSorted();
+                             if (raw.fBounds.isFinite()) {
+-                                this->drawDevPath(raw, newPaint, SkDrawCoverage::kNo,
+-                                                  blit.get(), true);
++                                if (!SkPathPriv::TooBigForMath(raw.bounds())) {
++                                    SkScan::AntiFillPath(raw, *fRC, blit.get());
++                                }
+                             }
+                         }
+                         break;
+@@ -1390,7 +1423,14 @@
+                                 SkPathConvexity::kConvex_Degenerate,
+                                 SkPath::kLine_SegmentMask,
+                             };
+-                            this->drawDevPath(raw, *thin, SkDrawCoverage::kNo, blit.get(), false);
++                            if (thin->getStrokeCap() == SkPaint::kRound_Cap) {
++                                if (!SkPathPriv::TooBigForMath(raw.bounds())) {
++                                    SkScan::AntiHairRoundPath(raw, *fRC, blit.get());
++                                }
++                            } else {
++                                this->drawDevPath(raw, *thin, SkDrawCoverage::kNo,
++                                                  blit.get(), false);
++                            }
+                         }
+                     }
+                     break;
+@@ -1400,9 +1440,34 @@
+                     // Expand each pair independently without allocating a
+                     // source path. Never reuse geometry across draw calls.
+                     SkStroke stroke(paint);
+-                    stroke.setResScale(SkMatrixPriv::ComputeResScaleForStroking(*fCTM));
++                    const float scale = SkMatrixPriv::ComputeResScaleForStroking(*fCTM);
++                    const bool round = paint.getStrokeCap() == SkPaint::kRound_Cap &&
++                                       fCTM->isScaleTranslate() && SkIsFinite(scale);
++                    stroke.setResScale(scale);
+                     SkAutoBlitterChoose blit(*this, nullptr, paint, SkRect::MakeEmpty());
+                     for (size_t i = 0; i < points.size(); i += 2) {
++                        SkPoint outline[11];
++                        if (round && round_line_outline(points[i], points[i + 1], scale,
++                                                        paint.getStrokeWidth() / 2.f, outline)) {
++                            using V = SkPathVerb;
++                            static constexpr V verbs[] = {
++                                V::kMove, V::kLine, V::kConic, V::kConic,
++                                V::kLine, V::kConic, V::kConic, V::kClose,
++                            };
++                            static constexpr float w = SK_ScalarRoot2Over2;
++                            static constexpr float weights[] = {w, w, w, w};
++                            fCTM->mapPoints(outline);
++                            if (auto bounds = SkRect::Bounds(outline)) {
++                                const SkPathRaw raw = {
++                                    outline, verbs, weights, *bounds, SkPathFillType::kWinding,
++                                    SkPathPriv::ComputeConvexity(outline, verbs, weights),
++                                    SkPath::kLine_SegmentMask | SkPath::kConic_SegmentMask,
++                                };
++                                this->drawDevPath(raw, paint, SkDrawCoverage::kNo,
++                                                  blit.get(), true);
++                            }
++                            continue;
++                        }
+                         SkPathBuilder builder;
+                         stroke.strokeLine(points[i], points[i + 1], &builder);
+                         if (!builder.isFinite()) {
+diff --git a/third_party/skia/src/core/SkEdgeBuilder.cpp b/third_party/skia/src/core/SkEdgeBuilder.cpp
+--- a/third_party/skia/src/core/SkEdgeBuilder.cpp
++++ b/third_party/skia/src/core/SkEdgeBuilder.cpp
+@@ -320,6 +320,14 @@
+                 break;
+             }
+             case SkPathEdgeIter::Edge::kConic: {
++                // Small round dots and stroke caps commonly need exactly
++                // one quadratic. Same tolerance as computeQuadPOW2, whose
++                // zero-chop output is the input triple, without a copy.
++                if (iter.conicWeight() == SK_ScalarRoot2Over2 &&
++                    SkConic(e.fPts, iter.conicWeight()).asQuadTol(kConicTol)) {
++                    handle_quad(e.fPts);
++                    break;
++                }
+                 const SkPoint* quadPts =
+                         quadder.computeQuads(e.fPts, iter.conicWeight(), kConicTol);
+                 for (int i = 0; i < quadder.countQuads(); ++i) {
+diff --git a/third_party/skia/src/core/SkScan_AntiPath.cpp b/third_party/skia/src/core/SkScan_AntiPath.cpp
+--- a/third_party/skia/src/core/SkScan_AntiPath.cpp
++++ b/third_party/skia/src/core/SkScan_AntiPath.cpp
+@@ -143,6 +143,17 @@
+     }
+ 
+     if (clip.isBW()) {
++        // A fully contained, ordinary fill needs no wrapper blitter. Keep
++        // the same integer bounds and analytic rasterizer as AntiFillPath.
++        const SkIRect& r = clip.getBounds();
++        if (!raw.isInverseFillType() && clip.bwRgn().isRect() &&
++            r.left() >= 0 && r.top() >= 0 && r.right() <= 8191 && r.bottom() <= 8191) {
++            const SkIRect ir = raw.bounds().roundOut();
++            if (r.contains(ir)) {
++                AAAFillPath(raw, blitter, ir, r, false);
++                return;
++            }
++        }
+         AntiFillPath(raw, clip.bwRgn(), blitter, false);
+     } else {
+         SkRegion        tmp;
+diff --git a/third_party/skia/src/core/SkScan_Hairline.cpp b/third_party/skia/src/core/SkScan_Hairline.cpp
+--- a/third_party/skia/src/core/SkScan_Hairline.cpp
++++ b/third_party/skia/src/core/SkScan_Hairline.cpp
+@@ -793,6 +793,17 @@
+ }
+ 
+ void SkScan::AntiHairRoundPath(const SkPathRaw& raw, const SkRasterClip& clip, SkBlitter* blitter) {
++    // A single interior segment uses precisely hair_path's cap extension,
++    // without constructing per-edge clip and curve conversion state.
++    const auto verbs = raw.verbs();
++    if (verbs.size() == 2 && verbs[0] == SkPathVerb::kMove &&
++        verbs[1] == SkPathVerb::kLine &&
++        clip.quickContains(raw.bounds().roundOut().makeOutset(2, 2))) {
++        SkPoint p[] = {raw.points()[0], raw.points()[1]};
++        extend_pts<SkPaint::kRound_Cap>(SkPathVerb::kMove, std::nullopt, p);
++        AntiHairLineRgn(p, nullptr, blitter);
++        return;
++    }
+     hair_path<SkPaint::kRound_Cap>(raw, clip, blitter, SkScan::AntiHairLineRgn);
+ }
+ 

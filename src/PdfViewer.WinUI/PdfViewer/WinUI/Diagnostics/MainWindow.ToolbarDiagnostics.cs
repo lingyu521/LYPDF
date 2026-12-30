@@ -640,6 +640,12 @@ public sealed partial class MainWindow
 				}
 				RegionCheck(IsDescendantOf(TxtSnapHint, StatusBarArea) && IsDescendantOf(TxtMeasurementScale, StatusBarArea), "snap and scale status moved to footer");
 				RegionCheck(!IsDescendantOf(TxtSnapHint, ViewToolbar) && !IsDescendantOf(TxtMeasurementScale, MeasurementToolbar), "status removed from toolbars");
+				RegionCheck(PageNavigationButtons.Children[0] == BtnContinuousReading &&
+					PageNavigationButtons.Children[1] == BtnFacingPages && PageNavigationButtons.Children[2] == BtnPrev &&
+					IsDescendantOf(BtnSinglePage, ViewToolbar), "reading modes before previous, single page stays on toolbar");
+				RegionCheck(PropTextAlignment.Items.Count == 4 && Grid.GetColumn(PropLineColor) <= 1 &&
+					TextInkRow.Children[0] == PropTextSize && TextInkRow.Children[1] == PropLineColor,
+					"justify and adjacent size / ink controls");
 				foreach (var (button, key) in ToolbarCommandIconTargets().Concat(new (ButtonBase, string)[2]
 				{
 					(TglThinView, "ViewLineWeights"),

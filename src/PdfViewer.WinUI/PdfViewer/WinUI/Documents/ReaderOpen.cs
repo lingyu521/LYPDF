@@ -17,18 +17,19 @@ internal sealed record ReaderOpen(PdfDocument Document, bool UseHandCursor,
 {
 	// Caller owns the PDFium gate. Keep the identity, digest and save baseline
 	// tied to the same input even when preparation starts before the shell.
-	internal static ReaderOpen Read(string? path, Func<PdfDocument> load, SafeFileHandle? held = null)
+	internal static ReaderOpen Read(string? path, Func<PdfDocument> load, SafeFileHandle? held = null, FileStream? verified = null)
 	{
-		using var lease = path == null || held != null ? null :
+		using var lease = path == null || held != null || verified != null ? null :
 			File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 		ReadingSpeedProbe.Mark("open");
-		var document = load();
+		var document = verified == null ? load() : PdfDocument.OpenReaderFile(path!, verified);
 		ReadingSpeedProbe.Mark("document");
 		try
 		{
 			AssemblyMergeDestination.Approval? diskVersion = path == null ? null :
-				new(path, AssemblyMergeDestination.ExistingIdentity(path), document.GetOriginalSha256(),
-					RandomAccess.GetLength(held ?? lease!));
+				new(path, verified == null ? AssemblyMergeDestination.ExistingIdentity(path) :
+						AssemblyMergeDestination.HandleIdentity(verified.SafeFileHandle), document.GetOriginalSha256(),
+					RandomAccess.GetLength(verified?.SafeFileHandle ?? held ?? lease!));
 			try { document.PreparePhysicalGeometry(); }
 			catch (Exception error) when (error is IOException or NotSupportedException or OverflowException or ArgumentException)
 			{

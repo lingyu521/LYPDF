@@ -733,34 +733,35 @@ public sealed partial class MainWindow
 	// A complete hit needs no native work. During a burst, postpone misses until
 	// the last notch, keeping the regular render as the fallback.
 	private (SharpPageKey Key, long InputTime, long QuietMs)? _wheelSharpRequest;
-	private long _lastSharpWheelTime;
+	private WheelCadence _wheelCadence;
+	private int _lastWheelQuietMs;
+	private static long WheelClockMs => (long)Stopwatch.GetElapsedTime(0).TotalMilliseconds;
 
 	private void ScheduleWheelSharpPreview(long inputTime)
 	{
 		if (!DenseRasterP2Enabled || CurrentSharpPageKey() is not { } key)
 			return;
-		bool burst = _lastSharpWheelTime != 0 && inputTime - _lastSharpWheelTime <= 110;
-		_lastSharpWheelTime = inputTime;
-		_wheelSharpRequest = (key, inputTime, burst ? 44 : 24);
+		_lastWheelQuietMs = _wheelCadence.Next(inputTime, _lastZoomDir, key.Page, key.Version, key.Rotation, _lastSharpBatchMs);
+		_wheelSharpRequest = (key, inputTime, _lastWheelQuietMs);
 		ScheduleTileFill();
 		// A dispatcher tick can cost an extra display frame on a cache hit.
 		// Check after layout, never from inside a ScrollViewer change callback.
 		DispatcherQueue.TryEnqueue(() =>
 		{
-			if (_wheelSharpRequest?.InputTime != inputTime || !TryGetWheelSharpRequest(out _) ||
-				_anchorPending || ReadingViewportResizePending || !WheelViewportCached())
+			if (_wheelSharpRequest?.InputTime != inputTime || _wheelSharpRequest?.Key != key || !TryGetWheelSharpRequest(out long wait) ||
+				_anchorPending || ReadingViewportResizePending || (wait > 0 && !WheelViewportCached()))
 				return;
 			_wheelSharpRequest = null;
-			TrackPageRender(ObserveReaderWorkAsync(EnsureSharpPageAsync(), "SHARP-CACHE"));
+			TrackPageRender(ObserveReaderWorkAsync(EnsureSharpPageAsync(), "SHARP-WHEEL"));
 		});
 	}
 
 	private bool TryGetWheelSharpRequest(out long wait)
 	{
 		if (_wheelSharpRequest is { } request && CurrentSharpPageKey() == request.Key
-			&& !_facingPages && Environment.TickCount64 - request.InputTime <= 120)
+			&& !_facingPages && WheelClockMs - request.InputTime <= 120)
 		{
-			wait = request.QuietMs - (Environment.TickCount64 - request.InputTime);
+			wait = request.QuietMs - (WheelClockMs - request.InputTime);
 			return true;
 		}
 		_wheelSharpRequest = null;

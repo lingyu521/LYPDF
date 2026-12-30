@@ -529,6 +529,12 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		finally { PdfiumNative.FPDF_ClosePage(page); }
 	}
 
+	// Under PdfiumGate only. Never lend the page handle to the caller.
+	// CanKeepRecentPage excludes modified sources, forms and display copies.
+	internal bool HeldOriginalExceedsObjectLimit(int index, int limit) =>
+		CanKeepRecentPage && _doc != 0 && _heldPage != 0 && _heldIndex == index &&
+		(uint)index < (uint)PageCount && PdfiumNative.FPDFPage_CountObjects(_heldPage) > limit;
+
 	public nint OpenPage(int index)
 	{
 		return PdfiumNative.FPDF_LoadPage(_doc, index);
@@ -549,19 +555,19 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 
 	private static bool _missingPageCancellation;
 
-	private nint LoadRenderPage(nint doc, int index, CancellationToken token)
+	private nint LoadRenderPage(nint doc, int index, CancellationToken token, Func<bool>? yield = null)
 	{
 		if (token.IsCancellationRequested) return 0;
-		if (token.CanBeCanceled && !_missingPageCancellation && !_disableLineWeights &&
+		if ((token.CanBeCanceled || yield != null) && !_missingPageCancellation && !_disableLineWeights &&
 			_formEnvironment == 0 && !HasSignatures && PdfiumNative.FPDF_GetFormType(doc) == 0)
 		{
-			var handle = GCHandle.Alloc(token);
+			var handle = GCHandle.Alloc(yield == null ? (object)token : yield);
 			try
 			{
 				var pause = new NativeRenderPause
 				{
 					Version = 1,
-					Callback = Marshal.GetFunctionPointerForDelegate(RenderPauseCallback),
+					Callback = Marshal.GetFunctionPointerForDelegate(yield == null ? RenderPauseCallback : PreviewPauseCallback),
 					User = GCHandle.ToIntPtr(handle)
 				};
 				return LoadCancelablePage(doc, index, ref pause);
@@ -572,7 +578,18 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		return token.IsCancellationRequested ? 0 : PdfiumNative.FPDF_LoadPage(doc, index);
 	}
 
-	private nint AcquirePage(int index, CancellationToken cancellation)
+	// The pause callback runs synchronously inside PDFium. Only inspect
+	// scheduling state here, never re-enter the engine or propagate exceptions.
+	private static readonly CheckRenderPause PreviewPauseCallback = static (ref NativeRenderPause pause) =>
+	{
+		try { return ((Func<bool>)GCHandle.FromIntPtr(pause.User).Target!)() ? 1 : 0; }
+		catch { return 1; }
+	};
+
+	public nint AcquirePreviewPage(int index, Func<bool> shouldYield) =>
+		shouldYield() ? 0 : AcquirePage(index, default, shouldYield);
+
+	private nint AcquirePage(int index, CancellationToken cancellation, Func<bool>? yield = null)
 	{
 		if (_doc == IntPtr.Zero)
 		{
@@ -604,7 +621,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 			}
 			doc = _thinDisplayDocument.DocPtr;
 		}
-		nint num = LoadRenderPage(doc, index, cancellation);
+		nint num = LoadRenderPage(doc, index, cancellation, yield);
 		if (num != 0 && cancellation.IsCancellationRequested)
 		{
 			PdfiumNative.FPDF_ClosePage(num);
@@ -1148,7 +1165,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 		double pixelsPerPoint = maxWidth / (pageWidth / 72.0);
 		if (showAnnotations && shouldYield != null && TryRenderDenseThumbnail(index, maxWidth, height, shouldYield, out var thumbnail))
 			return thumbnail == null ? default : new RenderedBitmap(maxWidth, height, pixelsPerPoint, pixelsPerPoint, thumbnail);
-		nint page = PdfiumNative.FPDF_LoadPage(_doc, index);
+		nint page = LoadRenderPage(_doc, index, default, shouldYield);
 		if (page == IntPtr.Zero)
 		{
 			return default;
@@ -1427,6 +1444,7 @@ public sealed partial class PdfDocument : IPdfRenderer, IDisposable
 				DisposeFormRendering();
 				PdfSignatureProtection.Unregister(_doc);
 				PdfiumNative.FPDF_CloseDocument(_doc);
+				GC.KeepAlive(Interlocked.Exchange(ref _textStreamRead, null));
 				_doc = IntPtr.Zero;
 			}
 			UsesNativeMappedStreams = false;

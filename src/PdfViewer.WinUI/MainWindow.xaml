@@ -125,34 +125,56 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid Grid.Row="0">
+        <Grid Grid.Row="0" x:Name="CaptionStrip">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <Grid
                 x:Name="TitleBarArea"
                 Background="#00FFFFFF">
                 <TextBlock
-                    x:Name="TxtTitle"
+                    x:Name="TxtTitle" TextTrimming="CharacterEllipsis"
                     Margin="16,0,0,0"
                     VerticalAlignment="Center"
                     Style="{StaticResource UiCaptionTextBlockStyle}"
                     Text="LYPDF" />
             </Grid>
             <StackPanel
-                x:Name="TitleBarRight"
+                x:Name="TitleBarRight" Grid.Column="1"
                 Margin="0,0,144,0"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
                 Orientation="Horizontal"
                 Spacing="6">
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}">
+                <Button x:Name="HomePdfSearch" AutomationProperties.AutomationId="HomePdfSearch"
+                        Click="HomePdfSearch_Click" Height="28" MinHeight="0" MinWidth="34"
+                        Padding="0" BorderThickness="0" CornerRadius="6" VerticalAlignment="Center"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" UseSystemFocusVisuals="True">
+                    <AutomationProperties.Name><loc:TextExtension Key="S_559e307f01bc" /></AutomationProperties.Name>
+                    <ToolTipService.ToolTip><loc:TextExtension Key="S_559e307f01bc" /></ToolTipService.ToolTip>
+                    <Border x:Name="SearchChip" CornerRadius="6" BorderThickness="0" Padding="8,0" Height="28">
+                        <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <PathIcon x:Name="SearchGlyph" Width="16" Height="16" AutomationProperties.AccessibilityView="Raw"
+                                      Data="F0 M6.4,0.5 A5.9,5.9 0 1 0 9.94,11.12 L14.02,15.2 A0.85,0.85 0 0 0 15.22,14 L11.14,9.92 A5.9,5.9 0 0 0 6.4,0.5 Z M6.4,2.1 A4.3,4.3 0 1 0 6.4,10.7 A4.3,4.3 0 1 0 6.4,2.1 Z" />
+                            <TextBlock x:Name="SearchCaption" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold">
+                                <TextBlock.Text><loc:TextExtension Key="S_559e307f01bc" /></TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </Button>
+                <TextBlock x:Name="CaptionThemeLabel" VerticalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}">
                     <TextBlock.Text>
                         <loc:TextExtension Key="S_788db1cfec2a" />
                     </TextBlock.Text>
                 </TextBlock>
                 <ComboBox
                     x:Name="CmbTheme"
-                    Width="104"
-                    SelectionChanged="CmbTheme_SelectionChanged" />
-                <TextBlock
+                    Width="104" MinWidth="0"
+                    SelectionChanged="CmbTheme_SelectionChanged">
+                    <AutomationProperties.Name><loc:TextExtension Key="S_788db1cfec2a" /></AutomationProperties.Name>
+                </ComboBox>
+                <TextBlock x:Name="CaptionBackdropLabel"
                     Margin="8,0,0,0"
                     VerticalAlignment="Center"
                     Style="{StaticResource UiCaptionTextBlockStyle}">
@@ -162,8 +184,10 @@
                 </TextBlock>
                 <ComboBox
                     x:Name="CmbBackdrop"
-                    Width="150"
-                    SelectionChanged="CmbBackdrop_SelectionChanged" />
+                    Width="150" MinWidth="0"
+                    SelectionChanged="CmbBackdrop_SelectionChanged">
+                    <AutomationProperties.Name><loc:TextExtension Key="S_f4b669c55756" /></AutomationProperties.Name>
+                </ComboBox>
             </StackPanel>
         </Grid>
         <MenuBar
@@ -228,6 +252,7 @@
                             <loc:TextExtension Key="S_2f374bede240" />
                         </MenuFlyoutItem.Text>
                     </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="MenuExtract" AutomationProperties.AutomationId="MenuExtract" Click="MenuExtract_Click" />
                     <MenuFlyoutItem x:Name="MenuSplit" Click="MenuSplit_Click">
                         <MenuFlyoutItem.Text>
                             <loc:TextExtension Key="S_da1b06750f93" />
@@ -1140,24 +1165,6 @@
                             <loc:TextExtension Key="S_78ec6c3576dd" />
                         </ToolTipService.ToolTip>
                         <loc:TextExtension Key="S_5407e215aef8" />
-                    </ToggleButton>
-                    <ToggleButton x:Name="BtnFacingPages" Click="MenuFacingPages_Click">
-                        <AutomationProperties.Name>
-                            <loc:TextExtension Key="S_1688d9436aa0" />
-                        </AutomationProperties.Name>
-                        <ToolTipService.ToolTip>
-                            <loc:TextExtension Key="S_f61c87a78887" />
-                        </ToolTipService.ToolTip>
-                        <loc:TextExtension Key="S_c95e9e685192" />
-                    </ToggleButton>
-                    <ToggleButton x:Name="BtnContinuousReading" Click="MenuContinuousReading_Click">
-                        <AutomationProperties.Name>
-                            <loc:TextExtension Key="S_a4d3e9ed3c64" />
-                        </AutomationProperties.Name>
-                        <ToolTipService.ToolTip>
-                            <loc:TextExtension Key="S_a4d3e9ed3c64" />
-                        </ToolTipService.ToolTip>
-                        <loc:TextExtension Key="S_a4d3e9ed3c64" />
                     </ToggleButton>
                     <Button x:Name="BtnRotateLeft" Click="MenuRotateCcw_Click">
                         <ToolTipService.ToolTip>
@@ -2596,11 +2603,101 @@
                             x:Name="PanelAnnotHost"
                             Background="{ThemeResource PanelBg}"
                             Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="37" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid x:Name="AnnoTitleBar" Padding="6,4" ColumnSpacing="4" Background="{ThemeResource SubtleBg}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                    <TextBlock x:Name="AnnoTitle" Style="{StaticResource UiBodyStrongTextBlockStyle}"
+                                        VerticalAlignment="Center" Foreground="{ThemeResource PanelFg}" Visibility="Collapsed" />
+                                    <ToggleButton x:Name="AnnoViewAll" AutomationProperties.AutomationId="AnnotationViewAll"
+                                        Click="AnnotationView_Click" Height="28" MinHeight="28" MinWidth="0" Padding="7,1" FontSize="{StaticResource UiCompactFontSize}" />
+                                    <ToggleButton x:Name="AnnoViewIssues" AutomationProperties.AutomationId="AnnotationViewIssues"
+                                        Click="AnnotationView_Click" Height="28" MinHeight="28" MinWidth="0" Padding="7,1" FontSize="{StaticResource UiCompactFontSize}" />
+                                </StackPanel>
+                                <TextBlock x:Name="AnnoIssueCount" Grid.Column="1" Margin="4,0" TextTrimming="CharacterEllipsis"
+                                    VerticalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}" Foreground="{ThemeResource MutedFg}" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                    <Button x:Name="BtnAnnoPopOut" AutomationProperties.AutomationId="AnnotationPopOut"
+                                        Click="AnnotationPopOut_Click" Height="28" MinHeight="28" MinWidth="28" Padding="5,1"
+                                        Background="{ThemeResource ControlBg}" BorderBrush="{ThemeResource BorderKey}"
+                                        Foreground="{ThemeResource PanelFg}" FontSize="{StaticResource UiCompactFontSize}" />
+                                    <Button x:Name="BtnAnnoReturn" AutomationProperties.AutomationId="AnnotationReturn" Visibility="Collapsed"
+                                        Click="AnnotationReturn_Click" Height="28" MinHeight="28" MinWidth="28" Padding="6,1"
+                                        Background="{ThemeResource ControlBg}" BorderBrush="{ThemeResource BorderKey}"
+                                        Foreground="{ThemeResource PanelFg}" FontSize="{StaticResource UiCompactFontSize}" />
+                                    <Button
+                                        x:Name="BtnAnnoCollapse"
+                                        AutomationProperties.AutomationId="AnnotationCollapse"
+                                        Width="28"
+                                        Height="28"
+                                        MinWidth="28"
+                                        MinHeight="28"
+                                        Padding="4,4,4,4"
+                                        Click="AnnotationCollapse_Click"
+                                        Background="{ThemeResource ControlBg}"
+                                        BorderBrush="{ThemeResource BorderKey}"
+                                        Foreground="{ThemeResource PanelFg}">
+                                        <ToolTipService.ToolTip>
+                                            <loc:TextExtension Key="S_50210f762fae" />
+                                        </ToolTipService.ToolTip>
+                                        <AutomationProperties.Name>
+                                            <loc:TextExtension Key="S_50210f762fae" />
+                                        </AutomationProperties.Name>
+                                        <Viewbox Width="16" Height="16">
+                                            <Canvas Width="24" Height="24">
+                                                <Path
+                                                    x:Name="AnnoCollapseGlyph"
+                                                    Data="M6,9 L12,15 L18,9"
+                                                    StrokeEndLineCap="Round"
+                                                    StrokeLineJoin="Round"
+                                                    StrokeStartLineCap="Round"
+                                                    StrokeThickness="1.5">
+                                                    <Path.Stroke>
+                                                        <Binding ElementName="BtnAnnoCollapse" Path="Foreground" />
+                                                    </Path.Stroke>
+                                                </Path>
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Button>
+                                    <Button
+                                        x:Name="BtnAnnoDock"
+                                        Width="28"
+                                        Height="28"
+                                        MinWidth="28"
+                                        MinHeight="28"
+                                        Padding="4,1,4,1"
+                                        Click="AnnotationDock_Click"
+                                        Background="{ThemeResource ControlBg}"
+                                        BorderBrush="{ThemeResource BorderKey}"
+                                        Content="↙"
+                                        Foreground="{ThemeResource PanelFg}" />
+                                    <Button
+                                        x:Name="BtnAnnoClose"
+                                        Width="28"
+                                        Height="28"
+                                        MinWidth="28"
+                                        MinHeight="28"
+                                        Padding="4,1,4,1"
+                                        Click="AnnotationClose_Click"
+                                        Background="{ThemeResource ControlBg}"
+                                        BorderBrush="{ThemeResource BorderKey}"
+                                        Content="×"
+                                        Foreground="{ThemeResource PanelFg}" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid x:Name="AnnoIssueHost" Grid.Row="1" Visibility="Collapsed" />
                             <Border
                                 x:Name="AnnoHeaderPalette"
                                 Background="{ThemeResource SubtleBg}"
                                 Visibility="Collapsed" />
-                            <Grid>
+                            <Grid x:Name="AnnoAllHost" Grid.Row="1">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
@@ -2726,7 +2823,23 @@
                                             </ToolTipService.ToolTip>
                                             <loc:TextExtension Key="S_cf945e21ddef" />
                                         </Button>
+                                        <Button x:Name="BtnAnnoIssues" AutomationProperties.AutomationId="AnnotationIssueTracker"
+                                            Height="28" MinWidth="0" MinHeight="28" Padding="5,1,5,1"
+                                            Click="BtnAnnoIssues_Click" Background="{ThemeResource ControlBg}"
+                                            BorderBrush="{ThemeResource BorderKey}" FontSize="{StaticResource UiCompactFontSize}"
+                                            Foreground="{ThemeResource PanelFg}">
+                                            <loc:TextExtension Key="S_bc6f49474f41" />
+                                        </Button>
                                     </StackPanel>
+                                    <Button x:Name="BtnAnnoFilterReset" Grid.Column="2" HorizontalAlignment="Left"
+                                        AutomationProperties.AutomationId="AnnotationClearFilter"
+                                        Click="AnnotationClearFilter_Click" Height="28" MinHeight="28" MinWidth="0" Padding="6,1"
+                                        Background="{ThemeResource ControlBg}" BorderBrush="{ThemeResource BorderKey}"
+                                        Foreground="{ThemeResource PanelFg}" FontSize="{StaticResource UiCompactFontSize}" />
+                                    <Button x:Name="BtnAnnoChooseColumns" Grid.Column="5" Height="28" MinHeight="28" MinWidth="0" Padding="6,1"
+                                        AutomationProperties.AutomationId="AnnotationColumns" Click="AnnotationColumns_Click"
+                                        Background="{ThemeResource ControlBg}" BorderBrush="{ThemeResource BorderKey}"
+                                        Foreground="{ThemeResource PanelFg}" FontSize="{StaticResource UiCompactFontSize}" />
                                     <TextBlock
                                         x:Name="AnnoFilterCount"
                                         Grid.Column="3"
@@ -2763,66 +2876,6 @@
                                         </Button.Flyout>
                                         <SymbolIcon Symbol="More" />
                                     </Button>
-                                    <Button
-                                        x:Name="BtnAnnoCollapse"
-                                        Grid.Column="5"
-                                        Width="28"
-                                        Height="28"
-                                        MinWidth="28"
-                                        MinHeight="28"
-                                        Padding="4,4,4,4"
-                                        Click="AnnotationCollapse_Click"
-                                        Background="{ThemeResource ControlBg}"
-                                        BorderBrush="{ThemeResource BorderKey}"
-                                        Foreground="{ThemeResource PanelFg}">
-                                        <ToolTipService.ToolTip>
-                                            <loc:TextExtension Key="S_50210f762fae" />
-                                        </ToolTipService.ToolTip>
-                                        <AutomationProperties.Name>
-                                            <loc:TextExtension Key="S_50210f762fae" />
-                                        </AutomationProperties.Name>
-                                        <Viewbox Width="16" Height="16">
-                                            <Canvas Width="24" Height="24">
-                                                <Path
-                                                    x:Name="AnnoCollapseGlyph"
-                                                    Data="M6,9 L12,15 L18,9"
-                                                    StrokeEndLineCap="Round"
-                                                    StrokeLineJoin="Round"
-                                                    StrokeStartLineCap="Round"
-                                                    StrokeThickness="1.5">
-                                                    <Path.Stroke>
-                                                        <Binding ElementName="BtnAnnoCollapse" Path="Foreground" />
-                                                    </Path.Stroke>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                    </Button>
-                                    <Button
-                                        x:Name="BtnAnnoDock"
-                                        Grid.Column="6"
-                                        Width="28"
-                                        Height="28"
-                                        MinWidth="28"
-                                        MinHeight="28"
-                                        Padding="4,1,4,1"
-                                        Click="AnnotationDock_Click"
-                                        Background="{ThemeResource ControlBg}"
-                                        BorderBrush="{ThemeResource BorderKey}"
-                                        Content="↙"
-                                        Foreground="{ThemeResource PanelFg}" />
-                                    <Button
-                                        x:Name="BtnAnnoClose"
-                                        Grid.Column="7"
-                                        Width="28"
-                                        Height="28"
-                                        MinWidth="28"
-                                        MinHeight="28"
-                                        Padding="4,1,4,1"
-                                        Click="AnnotationClose_Click"
-                                        Background="{ThemeResource ControlBg}"
-                                        BorderBrush="{ThemeResource BorderKey}"
-                                        Content="×"
-                                        Foreground="{ThemeResource PanelFg}" />
                                 </Grid>
                                 <dialogs:DrawingTableView
                                     x:Name="AnnoListPanel"
@@ -3043,7 +3096,7 @@
                                                     <TextBox
                                                         x:Name="PropGeoW"
                                                         Width="57" MinHeight="28" Padding="5,2"
-                                                        KeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
+                                                        GotFocus="GeometrySize_GotFocus" PreviewKeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
                                                         FontSize="{StaticResource UiCompactFontSize}"
                                                         IsReadOnly="True"
                                                         Text="—" />
@@ -3054,7 +3107,7 @@
                                                     <TextBox
                                                         x:Name="PropGeoH"
                                                         Width="57" MinHeight="28" Padding="5,2"
-                                                        KeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
+                                                        GotFocus="GeometrySize_GotFocus" PreviewKeyDown="PropImageSize_KeyDown" LostFocus="PropImageSize_LostFocus"
                                                         FontSize="{StaticResource UiCompactFontSize}"
                                                         IsReadOnly="True"
                                                         Text="—" />
@@ -3139,46 +3192,55 @@
                                                 Height="1"
                                                 Margin="0,2,0,2"
                                                 Background="{ThemeResource DividerColor}" />
-                                            <StackPanel
-                                                x:Name="PropTextGroup"
-                                                Spacing="3"
+                                            <CheckBox
+                                                x:Name="PropImageOutline"
+                                                Checked="PropImageOutline_Changed" Unchecked="PropImageOutline_Changed"
                                                 Visibility="Collapsed">
+                                                <loc:TextExtension Key="S_340d9e1ff5d0" />
+                                            </CheckBox>
+                                            <StackPanel x:Name="PropTypefaceGroup" Spacing="3" Visibility="Collapsed">
+                                                <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}" Margin="0,4,0,0" FontWeight="SemiBold">
+                                                    <TextBlock.Text><loc:TextExtension Key="S_14b69bd6eeb0" /></TextBlock.Text>
+                                                </TextBlock>
                                                 <ComboBox
-                                                    x:Name="PropTextFont"
+                                                    x:Name="PropTextFont" AutomationProperties.AutomationId="PropTextFont"
                                                     HorizontalAlignment="Stretch"
                                                     SelectionChanged="PropTextFont_Changed">
                                                     <ComboBox.Header>
                                                         <loc:TextExtension Key="S_078838da4218" />
                                                     </ComboBox.Header>
                                                 </ComboBox>
-                                                <Grid ColumnSpacing="6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <NumberBox MinWidth="0" HorizontalAlignment="Stretch"
-                                                        x:Name="PropTextSize"
-                                                        ValueChanged="PropTextSize_Changed"
-                                                        Maximum="288"
-                                                        Minimum="4"
-                                                        Value="14">
-                                                        <NumberBox.Header>
-                                                            <loc:TextExtension Key="S_ade5806816d4" />
-                                                        </NumberBox.Header>
-                                                    </NumberBox>
-                                                    <NumberBox x:Name="PropTextRotation" Grid.Column="1" MinWidth="0"
-                                                        HorizontalAlignment="Stretch"
-                                                        SmallChange="1" LargeChange="15" ValueChanged="PropTextRotation_Changed">
-                                                        <NumberBox.Header>
-                                                            <loc:TextExtension Key="S_98eeb3717a1b" />
-                                                        </NumberBox.Header>
-                                                        <ToolTipService.ToolTip>
-                                                            <loc:TextExtension Key="S_0c23adb947a0" />
-                                                        </ToolTipService.ToolTip>
-                                                    </NumberBox>
-                                                </Grid>
+                                            </StackPanel>
+                                            <Grid x:Name="TextInkRow" ColumnSpacing="6" SizeChanged="TextInkRow_SizeChanged">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="2*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <NumberBox MinWidth="0" HorizontalAlignment="Stretch"
+                                                    x:Name="PropTextSize" Visibility="Collapsed" AutomationProperties.AutomationId="PropTextSize"
+                                                    ValueChanged="PropTextSize_Changed"
+                                                    Maximum="288"
+                                                    Minimum="4"
+                                                    Value="14">
+                                                    <NumberBox.Header>
+                                                        <loc:TextExtension Key="S_ade5806816d4" />
+                                                    </NumberBox.Header>
+                                                </NumberBox>
                                                 <ComboBox
-                                                    x:Name="PropTextAlignment"
+                                                    x:Name="PropLineColor" Grid.ColumnSpan="2" AutomationProperties.AutomationId="PropLineColor"
+                                                    MinWidth="0" HorizontalAlignment="Stretch"
+                                                    SelectionChanged="PropLineColor_SelectionChanged" />
+                                            </Grid>
+                                            <StackPanel x:Name="PropTextGroup" Spacing="3" Visibility="Collapsed">
+                                                <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}" Margin="0,4,0,0" FontWeight="SemiBold">
+                                                    <TextBlock.Text><loc:TextExtension Key="S_fd5fb78ba29c" /></TextBlock.Text>
+                                                </TextBlock>
+                                                <ComboBox
+                                                    x:Name="PropTextAlignment" AutomationProperties.AutomationId="PropTextAlignment"
                                                     HorizontalAlignment="Stretch"
                                                     SelectionChanged="PropTextAlignment_Changed">
                                                     <ComboBox.Header>
@@ -3193,29 +3255,32 @@
                                                     <ComboBoxItem>
                                                         <loc:TextExtension Key="S_331c711e0660" />
                                                     </ComboBoxItem>
+                                                    <ComboBoxItem AutomationProperties.AutomationId="PropJustify">
+                                                        <loc:TextExtension Key="S_c5cd15befd20" />
+                                                    </ComboBoxItem>
+                                                    <ToolTipService.ToolTip><loc:TextExtension Key="S_ea66e2ca1206" /></ToolTipService.ToolTip>
                                                 </ComboBox>
-                                                <ComboBox
-                                                    x:Name="PropTextBackgroundColor"
+                                                <NumberBox x:Name="PropTextRotation" AutomationProperties.AutomationId="PropTextRotation" MinWidth="0"
                                                     HorizontalAlignment="Stretch"
-                                                    SelectionChanged="PropTextBackgroundColor_SelectionChanged" />
-                                                <CheckBox x:Name="PropTextFrame" Checked="PropTextFrame_Changed" Unchecked="PropTextFrame_Changed">
+                                                    SmallChange="1" LargeChange="15" ValueChanged="PropTextRotation_Changed">
+                                                    <NumberBox.Header>
+                                                        <loc:TextExtension Key="S_98eeb3717a1b" />
+                                                    </NumberBox.Header>
+                                                    <ToolTipService.ToolTip>
+                                                        <loc:TextExtension Key="S_0c23adb947a0" />
+                                                    </ToolTipService.ToolTip>
+                                                </NumberBox>
+                                                <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}" Margin="0,4,0,0" FontWeight="SemiBold">
+                                                    <TextBlock.Text><loc:TextExtension Key="S_e94cd3cf61e9" /></TextBlock.Text>
+                                                </TextBlock>
+                                                <CheckBox x:Name="PropTextFrame" AutomationProperties.AutomationId="PropTextFrame" Checked="PropTextFrame_Changed" Unchecked="PropTextFrame_Changed">
                                                     <loc:TextExtension Key="S_2b3ba3ccfe32" />
                                                 </CheckBox>
                                                 <ComboBox
-                                                    x:Name="PropTextFrameColor"
+                                                    x:Name="PropTextFrameColor" AutomationProperties.AutomationId="PropTextFrameColor"
                                                     HorizontalAlignment="Stretch"
                                                     SelectionChanged="PropTextFrameColor_SelectionChanged" />
                                             </StackPanel>
-                                            <CheckBox
-                                                x:Name="PropImageOutline"
-                                                Checked="PropImageOutline_Changed" Unchecked="PropImageOutline_Changed"
-                                                Visibility="Collapsed">
-                                                <loc:TextExtension Key="S_340d9e1ff5d0" />
-                                            </CheckBox>
-                                            <ComboBox
-                                                x:Name="PropLineColor"
-                                                HorizontalAlignment="Stretch"
-                                                SelectionChanged="PropLineColor_SelectionChanged" />
                                             <TextBlock
                                                 x:Name="PropThicknessLabel"
                                                 Style="{StaticResource PropCaptionTextBlockStyle}">
@@ -3237,7 +3302,7 @@
                                                     SnapsTo="StepValues"
                                                     StepFrequency="1" />
                                                 <TextBox
-                                                    x:Name="PropThicknessBox"
+                                                    x:Name="PropThicknessBox" AutomationProperties.AutomationId="PropThicknessBox"
                                                     Grid.Column="1"
                                                     Width="62"
                                                     VerticalAlignment="Center"
@@ -3284,6 +3349,15 @@
                                                     </StackPanel>
                                                 </StackPanel>
                                             </ContentControl>
+                                            <StackPanel x:Name="PropTextFillGroup" Spacing="3" Visibility="Collapsed">
+                                                <TextBlock Style="{StaticResource PropCaptionTextBlockStyle}" Margin="0,4,0,0" FontWeight="SemiBold">
+                                                    <TextBlock.Text><loc:TextExtension Key="S_05fb7cba476b" /></TextBlock.Text>
+                                                </TextBlock>
+                                                <ComboBox
+                                                    x:Name="PropTextBackgroundColor" AutomationProperties.AutomationId="PropTextBackgroundColor"
+                                                    HorizontalAlignment="Stretch"
+                                                    SelectionChanged="PropTextBackgroundColor_SelectionChanged" />
+                                            </StackPanel>
                                             <ContentControl
                                                 x:Name="PropFillGroup"
                                                 HorizontalContentAlignment="Stretch"
@@ -3766,10 +3840,17 @@
                             </Thumb>
                         </local:CursorHost.Children>
                     </local:CursorHost>
-                    <Grid
-                        x:Name="BottomAnnotationContent"
-                        Grid.Row="1"
-                         />
+                    <Grid x:Name="BottomAnnotationContent" Grid.Row="1">
+                        <StackPanel x:Name="AnnoWindowStrip" Orientation="Horizontal" Spacing="8" Margin="8,0"
+                            VerticalAlignment="Center" Visibility="Collapsed">
+                            <Button x:Name="BtnAnnoShowWindow" AutomationProperties.AutomationId="AnnotationShowWindow"
+                                Click="AnnotationPopOut_Click" Height="28" MinHeight="28" Padding="8,1" FontSize="{StaticResource UiCompactFontSize}" />
+                            <Button x:Name="BtnAnnoDockBack" AutomationProperties.AutomationId="AnnotationDockBack"
+                                Click="AnnotationReturn_Click" Height="28" MinHeight="28" Padding="8,1" FontSize="{StaticResource UiCompactFontSize}" />
+                            <TextBlock x:Name="AnnoStripCount" VerticalAlignment="Center" Style="{StaticResource UiCaptionTextBlockStyle}"
+                                Foreground="{ThemeResource MutedFg}" />
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
             <Grid
@@ -3859,11 +3940,16 @@
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Grid x:Name="HomeHeader" ColumnSpacing="12" Margin="0,0,0,12">
+                        <Grid x:Name="HomeHeader" ColumnSpacing="12" Margin="0,0,0,12" SizeChanged="HomeHeader_SizeChanged">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="2.5*" MaxWidth="254" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock VerticalAlignment="Center" Style="{StaticResource UiDialogTitleTextBlockStyle}" Foreground="{ThemeResource PanelFg}">
                                 <TextBlock.Text><loc:TextExtension Key="S_b6d7cbc94dba" /></TextBlock.Text>
@@ -3872,6 +3958,9 @@
                                 <TextBlock x:Name="RecentCount" Style="{StaticResource UiCaptionTextBlockStyle}"
                                            Foreground="{ThemeResource MutedFg}" AutomationProperties.LiveSetting="Polite" />
                             </Border>
+                            <Button x:Name="HomeClearRecent" AutomationProperties.AutomationId="HomeClearRecent"
+                                    Grid.Column="3" VerticalAlignment="Center" MinHeight="28" Padding="10,4"
+                                    IsEnabled="False" Click="HomeClearRecent_Click" />
                             <Grid x:Name="HomeSearchHost" Grid.Column="2" MaxWidth="254" HorizontalAlignment="Stretch">
                                 <TextBox x:Name="HomeSearch" Padding="36,7,8,7" CornerRadius="6"
                                          TextChanged="HomeSearch_TextChanged" KeyDown="HomeSearch_KeyDown"
@@ -4135,12 +4224,30 @@
                     Background="{ThemeResource PanelBg}"
                     BorderBrush="{ThemeResource DividerColor}"
                     BorderThickness="0,0,0,0">
-                    <StackPanel
+                    <StackPanel x:Name="PageNavigationButtons"
                         HorizontalAlignment="Center"
                         Orientation="Horizontal"
                         Spacing="6">
+                        <ToggleButton Width="30" Height="28" MinWidth="0" MinHeight="0" Padding="0" x:Name="BtnContinuousReading" AutomationProperties.AutomationId="BtnContinuousReading" Click="MenuContinuousReading_Click">
+                            <AutomationProperties.Name>
+                                <loc:TextExtension Key="S_a4d3e9ed3c64" />
+                            </AutomationProperties.Name>
+                            <ToolTipService.ToolTip>
+                                <loc:TextExtension Key="S_a4d3e9ed3c64" />
+                            </ToolTipService.ToolTip>
+                            <loc:TextExtension Key="S_a4d3e9ed3c64" />
+                        </ToggleButton>
+                        <ToggleButton Width="30" Height="28" MinWidth="0" MinHeight="0" Padding="0" x:Name="BtnFacingPages" AutomationProperties.AutomationId="BtnFacingPages" Click="MenuFacingPages_Click">
+                            <AutomationProperties.Name>
+                                <loc:TextExtension Key="S_1688d9436aa0" />
+                            </AutomationProperties.Name>
+                            <ToolTipService.ToolTip>
+                                <loc:TextExtension Key="S_f61c87a78887" />
+                            </ToolTipService.ToolTip>
+                            <loc:TextExtension Key="S_c95e9e685192" />
+                        </ToggleButton>
                         <Button
-                            x:Name="BtnPrev"
+                            x:Name="BtnPrev" AutomationProperties.AutomationId="BtnPrev"
                             Width="28"
                             Height="28"
                             MinHeight="0"
@@ -4155,7 +4262,7 @@
                             </ToolTipService.ToolTip>
                         </Button>
                         <TextBox
-                            x:Name="PageJumpBox"
+                            x:Name="PageJumpBox" AutomationProperties.AutomationId="PageJumpBox"
                             Width="58"
                             Height="28"
                             MinHeight="0"
@@ -4179,7 +4286,7 @@
                             Style="{StaticResource UiCompactTextBlockStyle}"
                             Text="/ —" />
                         <Button
-                            x:Name="BtnNext"
+                            x:Name="BtnNext" AutomationProperties.AutomationId="BtnNext"
                             Width="28"
                             Height="28"
                             MinHeight="0"
@@ -4192,6 +4299,11 @@
                             <ToolTipService.ToolTip>
                                 <loc:TextExtension Key="S_8a8542f69648" />
                             </ToolTipService.ToolTip>
+                        </Button>
+                        <Button x:Name="QuickFindOpen" AutomationProperties.AutomationId="QuickFindOpen"
+                                Visibility="Collapsed" Height="28" MinHeight="0" Padding="6,0"
+                                Click="QuickFindOpen_Click">
+                            <Button.Content><loc:TextExtension Key="S_c9717318fd82" /></Button.Content>
                         </Button>
                     </StackPanel>
                 </Border>

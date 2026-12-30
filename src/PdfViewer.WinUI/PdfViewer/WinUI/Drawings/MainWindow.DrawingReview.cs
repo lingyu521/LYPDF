@@ -474,6 +474,7 @@ public sealed partial class MainWindow
 		{
 			foreach (var s in _owner._book.Sessions.Where(s => s.Doc is { IsDisposed: false }).OrderByDescending(s => s == _owner._s))
 				Add(new Source(s.DisplayName, s.Doc!.FilePath, s));
+			if (StartRevisionPair()) return;
 			if (_sources.Count > 0) A.Files.SelectedIndex = 0;
 			if (_sources.Count > 1) B.Files.SelectedIndex = 1;
 			else if (_sources.FirstOrDefault()?.Session?.Doc?.PageCount > 1) B.Files.SelectedIndex = 0;

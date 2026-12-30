@@ -31,7 +31,12 @@ def main():
         parser.error("Candidate version differs from the source.")
     host_modules = {Path(host).with_suffix(".dll").name: Path(host).with_suffix(".dll")
                     for host in release["hostSha256"] if host.endswith(".exe")}
-    for section in ["hostSha256", "managedSha256", "assetSha256", "uiResourceSha256"]:
+    search = data(root / "build-inputs.lock.json")["search"]["payload"]
+    if ("PdfViewer.Search.dll" not in release["managedSha256"] or
+            release.get("searchSha256") != search or
+            set(search) != {"LYPDF.Search.Native.dll", "licenses/Unicode-LICENSE.txt"}):
+        parser.error("Desktop search dependencies differ from the source lock.")
+    for section in ["searchSha256", "hostSha256", "managedSha256", "assetSha256", "uiResourceSha256"]:
         for path, expected in release[section].items():
             relative = host_modules.get(path, path) if section == "managedSha256" else path
             if digest(candidate / relative) != expected.upper():

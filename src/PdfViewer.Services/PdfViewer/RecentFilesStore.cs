@@ -38,6 +38,34 @@ public sealed class RecentFilesStore
 		return store;
 	}
 
+	private bool _pending;
+
+	public void Refresh()
+	{
+		if (_pending) return;
+		var latest = new RecentFilesStore(_filePath);
+		try { latest.ReadItems(); }
+		catch (FileNotFoundException) { }
+		catch (DirectoryNotFoundException) { }
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return; }
+		_items.Clear();
+		_items.AddRange(latest.Items);
+	}
+
+	public bool TryClearHistory()
+	{
+		try
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_filePath))!);
+			using var gate = EnterWriteGate();
+			new RecentFilesStore(_filePath).Write();
+			_items.Clear();
+			_pending = false;
+			return true;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return false; }
+	}
+
 	private void ReadItems()
 	{
 		using var input = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -72,6 +100,7 @@ public sealed class RecentFilesStore
 			latest.Write();
 			_items.Clear();
 			_items.AddRange(latest.Items);
+			_pending = false;
 			return true;
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -104,6 +133,7 @@ public sealed class RecentFilesStore
 	{
 		if (!string.IsNullOrWhiteSpace(path))
 		{
+			_pending = true;
 			path = Normalize(path);
 			_items.RemoveAll((RecentFileEntry e) => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase));
 			_items.Insert(0, new RecentFileEntry
@@ -122,11 +152,13 @@ public sealed class RecentFilesStore
 	{
 		if (string.IsNullOrWhiteSpace(path)) return false;
 		path = Normalize(path);
+		_pending = true;
 		return _items.RemoveAll((RecentFileEntry e) => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase)) > 0;
 	}
 
 	public void Clear()
 	{
+		_pending = true;
 		_items.Clear();
 	}
 
@@ -160,6 +192,7 @@ public sealed class RecentFilesStore
 			}
 			using var gate = EnterWriteGate();
 			Write();
+			_pending = false;
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
 	}

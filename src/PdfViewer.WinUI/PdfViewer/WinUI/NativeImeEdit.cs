@@ -237,7 +237,7 @@ internal sealed class NativeImeEdit
 	// The short post-composition key guard keeps Enter/Escape from closing the editor
 	// on candidate selection. The confirmed text itself is already readable after
 	// the standard EDIT finishes processing WM_IME_ENDCOMPOSITION.
-	private bool IsComposing() => _compositionJustEnded || HasUncommittedComposition();
+	internal bool IsComposing() => _compositionJustEnded || HasUncommittedComposition();
 
 	internal bool HasUncommittedComposition()
 	{

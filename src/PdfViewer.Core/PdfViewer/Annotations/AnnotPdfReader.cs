@@ -306,11 +306,15 @@ public static class AnnotPdfReader
 			}
 			try
 			{
+				// This metadata page is immutable during the gated read. Empty pages
+				// need neither appearance classification nor a per-page cache.
+				int count = PdfiumNative.FPDFPage_GetAnnotCount(num);
+				if (count == 0) continue;
 				var appearance = doc.GetAnnotationAppearanceUsage(i, num);
 				double pageHeight = doc.GetMediaBox(i).Height;
 				List<AnnotSpec> list = new List<AnnotSpec>();
 				var ids = new Dictionary<string, AnnotSpec>(StringComparer.Ordinal);
-				for (int j = 0; j < PdfiumNative.FPDFPage_GetAnnotCount(num); j++)
+				for (int j = 0; j < count; j++)
 				{
 					if (appearance.Native.Contains(j) || appearance.SharedShapeParts.Contains(j))
 						continue;

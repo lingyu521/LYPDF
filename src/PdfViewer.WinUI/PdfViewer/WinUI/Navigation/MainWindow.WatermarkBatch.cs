@@ -42,7 +42,7 @@ public sealed partial class MainWindow
 		private readonly MarkChoices choices;
 		private readonly CheckBox recurse=FlatCheck(FlatText("含子目录","Subfolders"),false);
 		private readonly CheckBox useRule=FlatCheck(FlatText("复用样本","Reuse sample"),false);
-		private readonly CheckBox links=FlatCheck(FlatText("关联外链","Related links"),true);
+		private readonly CheckBox links=FlatCheck(FlatText("同时删除对应超链接","Also remove matching hyperlinks"),false);
 		private readonly Button retry;
 		private string? folder;
 		private Row? Active=>files.SelectedIndex>=0 && files.SelectedIndex<rows.Count?rows[files.SelectedIndex]:null;
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
 			rule=sample;
 			useRule.IsChecked=rule!=null;useRule.IsEnabled=rule!=null;
 			useRule.Click+=(_,_)=>Reset();links.Click+=(_,_)=>Links();
-			choices=new(owner,Update);
+			choices=new(owner,Update,links);
 			files.SelectionChanged+=(_,_)=>Select();
 			var add=FlatAction(FlatText("添加文件…","Add files…"),()=>Add(false));
 			var directory=FlatAction(FlatText("添加文件夹…","Add folder…"),()=>Add(true));
@@ -96,9 +96,7 @@ public sealed partial class MainWindow
 		private void Links()
 		{
 			foreach(var row in rows.Where(r=>r.File.Status==MarkStatus.Ready))
-				foreach(var link in row.File.Items.Where(i=>i.Kind==MarkKind.Link && i.CanRemove))
-					if(links.IsChecked==true && row.Picked.Contains(link.Parent!))row.Picked.Add(link.Id);
-					else row.Picked.Remove(link.Id);
+				MarkPlan.SyncLinks(row.File.Items,row.Picked,links.IsChecked==true);
 			choices.Sync();Update();
 		}
 		private void Add(bool directory)
@@ -180,7 +178,8 @@ public sealed partial class MainWindow
 						try{row.Guard=Watch(row.File);}
 						catch(Exception e){row.File=row.File with{Status=MarkStatus.Changed,Error=e.Message};}
 					}
-					row.Picked=row.File.Items.Where(x=>x.DefaultSelected && (links.IsChecked==true || x.Kind!=MarkKind.Link)).Select(x=>x.Id).ToHashSet();
+					row.Picked=row.File.Items.Where(x=>x.DefaultSelected).Select(x=>x.Id).ToHashSet();
+					MarkPlan.SyncLinks(row.File.Items,row.Picked,links.IsChecked==true);
 					row.Included=row.File.Status==MarkStatus.Ready;
 					Update();
 				}

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/Core/">
+    <Project Path="src/PdfViewer.Search/PdfViewer.Search.csproj" />
     <Project Path="src/PdfViewer.Core/PdfViewer.Core.csproj" />
     <Project Path="src/PdfViewer.Services/PdfViewer.Services.csproj" />
   </Folder>

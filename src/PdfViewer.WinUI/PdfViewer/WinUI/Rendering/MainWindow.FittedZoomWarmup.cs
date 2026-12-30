@@ -43,6 +43,15 @@ public sealed partial class MainWindow
 				var (width, height) = ContentSize(pw, ph, key.Zoom);
 				double w = Math.Ceiling(width * key.Scale), h = Math.Ceiling(height * key.Scale);
 				if (!(w > 0 && h > 0 && w <= 2048 && h <= 2048 && w * h <= 2_000_000)) return;
+				// A fitted prediction draws the whole next page. If the viewport can
+				// omit an entire edge cell, its native clip (and hence antialiasing)
+				// can differ. Leave that zoom to the exact visible-cell request.
+				if (!CanWarmFullGrid(w, Scroller.ViewportWidth * key.Scale) ||
+					!CanWarmFullGrid(h, Scroller.ViewportHeight * key.Scale))
+				{
+					_fittedWarmStage = "partial-grid";
+					return;
+				}
 				bool Fits() => w * h * 4 <= _sharpRegionCache.BudgetBytes - _sharpRegionCache.Bytes;
 				if (!Fits()) return;
 				var cells = SharpCellsForSize(key, new Rect(0, 0, width, height), width, height);
@@ -55,7 +64,8 @@ public sealed partial class MainWindow
 				while (Current() && OpeningThumbnailsPending()) await Task.Delay(75, cancel.Token);
 				if (!Current() || BackgroundRasterDeferred) return;
 				_fittedWarmStage = "gate";
-				if (!await _gate.WaitAsync(TimeSpan.FromSeconds(3), cancel.Token)) return;
+				// Speculative work must not join the foreground queue.
+				if (!_gate.Wait(0)) { _fittedWarmStage = "busy"; return; }
 				RenderedBitmap raster = default;
 				var bounds = new SharpNativeRenderBounds(0, 0, w / key.Scale, h / key.Scale);
 				try

@@ -166,6 +166,7 @@ public sealed partial class MainWindow
 					}
 				}
 				session.MarkAnnotationsSaved(savedState);
+				if (published != null) TextDraftFileSaved(session);
 				if (published != null) _saveAfterWriteProbe?.Invoke("bookmarks");
 				if (savedBookmarks != null)
 				{

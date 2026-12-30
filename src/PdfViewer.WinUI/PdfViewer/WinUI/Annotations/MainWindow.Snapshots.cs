@@ -545,6 +545,8 @@ public sealed partial class MainWindow
 	internal void ShowStartPage()
 	{
 		StartPage.Visibility = Visibility.Visible;
+		_recentStore?.Refresh();
+		HomeClearRecent.IsEnabled = RecentStore.Count != 0;
 		RefreshRecentFileMenu();
 		int refresh = ++_recentHomeRefresh;
 		_ = ObserveReaderWorkAsync(RefreshRecentHomeAsync(RecentStore.Items.ToArray(), refresh), "RECENT-HOME");
@@ -618,8 +620,10 @@ public sealed partial class MainWindow
 		bool compact = actualWidth < 1050;
 		StPos.Visibility = ((!(actualWidth >= 1350.0)) ? Visibility.Collapsed : Visibility.Visible);
 		StSize.Visibility = hasDocument && !compact ? Visibility.Visible : Visibility.Collapsed;
-		StPaperType.Visibility = hasDocument ? Visibility.Visible : Visibility.Collapsed;
-		StVectorDpi.Visibility = StPaperType.Visibility;
+		StPaperType.Visibility = hasDocument && actualWidth >= 760 ? Visibility.Visible : Visibility.Collapsed;
+		StVectorDpi.Visibility = hasDocument && actualWidth >= 900 ? Visibility.Visible : Visibility.Collapsed;
+		QuickFindOpen.Visibility = hasDocument && !compact ? Visibility.Visible : Visibility.Collapsed;
+		PageNavigationButtons.Spacing = actualWidth < 780 ? 2 : 6;
 		StRotation.Visibility = hasDocument && actualWidth >= 1670 ? Visibility.Visible : Visibility.Collapsed;
 		if (StatusRightColumn.Width.IsAuto != compact)
 			StatusRightColumn.Width = compact ? GridLength.Auto : new GridLength(1, GridUnitType.Star);

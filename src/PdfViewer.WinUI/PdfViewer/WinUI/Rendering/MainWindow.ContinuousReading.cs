@@ -93,6 +93,7 @@ public sealed partial class MainWindow
 
 	private bool ContinuousNavigationBlocked()
 	{
+		if (BlockDraftNavigation()) return true;
 		if (!_continuousReading || !ContinuousInteractionInProgress)
 		{
 			return false;
@@ -441,7 +442,7 @@ public sealed partial class MainWindow
 			{
 				_ctxMenu?.Hide();
 				FinishInlineText();
-				_page = num;
+				SetQuickFindScrolledPage(num);
 				StepPage(limitAnnotationsToViewport: true);
 				SyncPanelsToPage();
 				if (_continuousWheelTarget == null && (Math.Abs(Scroller.HorizontalOffset - horizontalOffset) > 0.5 ||
@@ -730,7 +731,7 @@ public sealed partial class MainWindow
 			PdfDocument? snapshot = _continuousSnapshot;
 			bool reuseSnapshot = snapshot is { IsDisposed: false } && _continuousSnapshotSource == doc &&
 				_continuousSnapshotVersion == version && _continuousSnapshotAnnotationRevision == annotationRevision;
-			// Page loading can take hundreds of milliseconds and cannot yield from PDFium.
+			// Forms and older engines may not support interruption during page loading.
 			// During a wheel burst, only use a page already loaded in this preview snapshot.
 			if (ShouldYield() || (_continuousWheelInProgress &&
 				(!reuseSnapshot || snapshot!.DisableLineWeights != disableLineWeights || !snapshot.IsPageHandleHeld(page))))
@@ -743,7 +744,9 @@ public sealed partial class MainWindow
 				var replacement = doc.CanReuseOriginalForReading && !disableLineWeights &&
 					session.SavedAnnotationsFor(doc) != null && !session.HasUnsavedAnnotations
 					? doc.CreateOriginalSnapshot(doc.FilePath)
-					: ReadOnlySnapshot(doc, session);
+					: doc.UsesMappedInput && doc.CanShareHistoryInput
+						? PageEditCopy(doc, session)
+						: ReadOnlySnapshot(doc, session);
 				if (ShouldYield())
 				{
 					replacement.Dispose();
@@ -759,9 +762,9 @@ public sealed partial class MainWindow
 			snapshot!.DisableLineWeights = disableLineWeights;
 			if (ShouldYield() || (_continuousWheelInProgress && !snapshot.IsPageHandleHeld(page)))
 				return (true, null);
-			nint handle = snapshot.AcquirePage(page);
+			nint handle = snapshot.AcquirePreviewPage(page, ShouldYield);
 			if (handle == IntPtr.Zero)
-				return (false, null);
+				return (ShouldYield(), null);
 			if (ShouldYield())
 				return (true, null);
 

@@ -68,6 +68,14 @@ internal readonly record struct ShortcutKey(int Key, int Modifiers)
         foreach (var (id, value) in overrides)
             if (result.ContainsKey(id) && (value == "" || TryParse(value, out _)))
                 result[id] = value;
+        // An existing user binding predates the quick-find default. Keep that
+        // binding and leave the new menu command available without a gesture.
+        if (!overrides.ContainsKey("QuickFind") && defaults.TryGetValue("QuickFind", out string? find) &&
+            find.Length != 0 && result.Any(p => p.Key != "QuickFind" && p.Value == find))
+            result["QuickFind"] = "";
+        if (!overrides.ContainsKey("MenuPdfSearch") && defaults.TryGetValue("MenuPdfSearch", out var search) &&
+            search.Length != 0 && result.Any(p => p.Key != "MenuPdfSearch" && p.Value == search))
+            result["MenuPdfSearch"] = "";
         // Conflicting or partially corrupt preferences must never dispatch a
         // different command. Revert the affected group including swap chains.
         while (true)

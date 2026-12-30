@@ -135,7 +135,7 @@ public sealed partial class MainWindow
 		await OpenPdfAsync(path, forceReload);
 	}
 
-	private async Task<bool> OpenPdfAsync(string path, bool forceReload = false, bool assemblyOutput = false, bool fromRecent = false, StartupPdfRead? startup = null)
+	private async Task<bool> OpenPdfAsync(string path, bool forceReload = false, bool assemblyOutput = false, bool fromRecent = false, StartupPdfRead? startup = null, Func<Task<bool>>? verifySearch = null, Func<Task<FileStream?>>? searchSource = null)
 	{
 		using var operation = ReliabilityDiagnostics.Begin(DiagnosticKind.OpenPdf);
 		try { path = System.IO.Path.GetFullPath(path); }
@@ -145,13 +145,15 @@ public sealed partial class MainWindow
 			TxtStatus.Text = error.Message;
 			return false;
 		}
-		bool succeeded = await OpenPdfCoreAsync(path, () => PdfDocument.OpenReaderFile(path), forceReload, assemblyOutput, operation, fromRecent, startup);
+		bool succeeded = await OpenPdfCoreAsync(path, () => PdfDocument.OpenReaderFile(path), forceReload, assemblyOutput, operation, fromRecent, startup, verifySearch, searchSource);
 		if (succeeded) operation?.Complete();
 		return succeeded;
 	}
 
-	private async Task<bool> OpenPdfCoreAsync(string? path, Func<PdfDocument> load, bool forceReload, bool assemblyOutput, ReliabilityDiagnostics.Operation? operation, bool fromRecent = false, StartupPdfRead? startup = null)
+	private async Task<bool> OpenPdfCoreAsync(string? path, Func<PdfDocument> load, bool forceReload, bool assemblyOutput, ReliabilityDiagnostics.Operation? operation, bool fromRecent = false, StartupPdfRead? startup = null, Func<Task<bool>>? verifySearch = null, Func<Task<FileStream?>>? searchSource = null)
 	{
+		if ((forceReload || path == null || _book.FindByPath(path) != _book.Active) &&
+			!await CanLeaveIssueSessionAsync()) return false;
 		if (EditingReview is { Opening:false } review)
 		{
 			review.Close();
@@ -166,6 +168,7 @@ public sealed partial class MainWindow
 		{
 			return false;
 		}
+		if (BlockDraftNavigation()) return false;
 		CancelPendingEmbeddedGesture();
 		if (_overlayOn && (path == null || forceReload || !string.Equals(_doc?.FilePath, path, StringComparison.OrdinalIgnoreCase)))
 		{
@@ -176,8 +179,10 @@ public sealed partial class MainWindow
 			TabSession tabSession = _book.FindByPath(path);
 			if (tabSession != null)
 			{
+				if (verifySearch != null && (!await verifySearch() || _book.FindByPath(path) != tabSession || BlockDraftNavigation())) return false;
 				Logger.Info($"[OPEN] pid={Environment.ProcessId} 已打开，切过去 → {path}");
 				await ActivateSessionAsync(tabSession);
+				if (_book.Active != tabSession) return false;
 				SyncTabs();
 				SyncDrawingToolbarState();
 				RememberOpened(path);
@@ -232,15 +237,40 @@ public sealed partial class MainWindow
 				}
 				if (path != null && !forceReload && _book.FindByPath(path) != null)
 				{
-					return true;
+					return verifySearch == null;
 				}
 				if (!forceReload && _book.IsFull)
 				{
 					TxtStatus.Text = UiText.LF($"最多同时打开 {20} 个文档，请先关闭部分页签");
 					return false;
 				}
-				var opened = startup?.Take(path) ?? await Task.Run(() => ReaderOpen.Read(path, load));
+				if (verifySearch != null && (!await verifySearch() || _shutdownRequested || _closePromptActive || HasIssueDraft || _annotationDraftPrompt)) return false;
+				ReaderOpen opened;
+				if (verifySearch != null)
+				{
+					if (searchSource == null || path == null) return false;
+					using var verified = await searchSource();
+					if (verified == null) return false;
+					opened = await Task.Run(() => ReaderOpen.Read(path, load, verified: verified));
+				}
+				else opened = startup?.Take(path) ?? await Task.Run(() => ReaderOpen.Read(path, load));
 				pdfDocument = opened.Document;
+				// The snapshot may outlive the request. Never publish a stale result.
+				if (verifySearch != null)
+				{
+					bool valid = false;
+					try { valid = await verifySearch(); }
+					finally { if (!valid) pdfDocument.Dispose(); }
+					if (!valid) return false;
+				}
+				// Reading may take seconds. A new reply can have been typed in
+				// the other window in the meantime. Never prompt under the PDF gate.
+				if (HasIssueDraft || _annotationDraftPrompt)
+				{
+					pdfDocument.Dispose();
+					TxtStatus.Text = DraftText("请先处理刚输入的复审内容，再打开文件。", "Finish the new review draft before opening another file.");
+					return false;
+				}
 				if (_shutdownRequested || _closePromptActive || (path != null && DrawingRenameProtectsOpen(path)))
 				{
 					pdfDocument.Dispose();
@@ -277,7 +307,8 @@ public sealed partial class MainWindow
 							tabSession2.AnnotsByPage[item2.Key] = item2.Value;
 						}
 					}
-					await EndDocumentRecoveryAsync(tabSession3, keepCheckpoint: tabSession3.HasUnsavedAnnotations);
+					using (SuspendAnnotationEditing())
+						await EndDocumentRecoveryAsync(tabSession3, keepCheckpoint: tabSession3.HasUnsavedAnnotations);
 					_book.Close(tabSession3);
 					_book.Add(tabSession2);
 					_thumbGen++;
@@ -402,6 +433,7 @@ public sealed partial class MainWindow
 		await WaitForColorApplyAsync();
 		if (s == _book.Active)
 		{
+			if (!await CanLeaveIssueSessionAsync()) return;
 			CancelPendingEmbeddedGesture();
 			if (!force && (!CommitBookmarkRename() ||
 				(_contentTextEditor != null && !await CompleteContentTextAsync())))
@@ -414,21 +446,25 @@ public sealed partial class MainWindow
 			bool untitled = s.RequiresSaveAs;
 			var dialog = new ContentDialog
 			{
-				Title = UiText.L("关闭文件"),
+				Title = UiText.L("关闭文件") + " · " + s.DisplayName,
 				Content = untitled ? UiText.L("此 PDF 尚未保存。是否保存后关闭？")
-					: UiText.LF($"「{s.DisplayName}」有未保存的编辑。关闭将丢弃这些改动。"),
-				PrimaryButtonText = UiText.L(untitled ? "保存并关闭" : "放弃并关闭"),
-				SecondaryButtonText = untitled ? UiText.L("放弃并关闭") : "",
+					: (s.FilePath ?? s.DisplayName) + Environment.NewLine +
+						FlatText("是否保存修改后关闭？放弃将丢失未保存的修改。",
+							"Save changes before closing? Discarding will lose unsaved changes."),
+				PrimaryButtonText = UiText.L("保存并关闭"),
+				SecondaryButtonText = UiText.L("放弃并关闭"),
 				CloseButtonText = UiText.L("取消"),
 				DefaultButton = ContentDialogButton.Close
 			};
 			ContentDialogResult choice = await DialogHost.ShowAsync(dialog, RootGrid);
-			if (choice == ContentDialogResult.None || (untitled && choice == ContentDialogResult.Primary && !await SaveDocumentIfDirtyAsync(s)))
+			if (choice == ContentDialogResult.None || _shutdownRequested) return;
+			if (choice == ContentDialogResult.Primary &&
+				(!await SaveDocumentIfDirtyAsync(s) || s.HasUnsavedChanges))
 			{
 				return;
 			}
 		}
-		if (!_book.Sessions.Contains(s))
+		if (!_book.Sessions.Contains(s) || (s == _book.Active && (HasIssueDraft || _annotationDraftPrompt)))
 		{
 			return;
 		}

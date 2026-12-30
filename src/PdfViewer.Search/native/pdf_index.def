@@ -1,0 +1,12 @@
+LIBRARY LYPDF.Search.Native.dll
+EXPORTS
+  pdf_abi
+  pdf_build
+  pdf_find
+  pdf_index_bytes
+  pdf_free
+  pdf_merge
+  pdf_prepare
+  pdf_search
+  pdf_locate
+  pdf_highlight

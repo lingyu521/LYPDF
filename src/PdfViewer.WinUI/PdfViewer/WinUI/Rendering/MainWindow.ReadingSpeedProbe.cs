@@ -179,17 +179,19 @@ public sealed partial class MainWindow
 			CompositionTarget.Rendering += Frame;
 			try
 			{
+				var quiet = new List<int>();
 				foreach (int delta in notches)
 				{
 					if (timing.InputCount != 0) await Task.Delay(35);
 					RegionCheck(HandleReadingWheel(delta * 120, 0, center), "wheel handled");
+					quiet.Add(_lastWheelQuietMs);
 				}
 				await WaitForZoomProbeAsync(() => timing.FullFrame != 0 && SharpPageHasCurrentCoverage(VisiblePageRectangle()),
 					scenario + " fully sharp", 30);
 				RegionCheck(timing.InputCount == notches.Length && timing.Input > 0 && timing.Work >= timing.Input &&
 					timing.FullFrame >= timing.Full && _doc == doc && _page == page, "ordered frame and stable document");
 				var rect = VisiblePageRectangle();
-				entries.Add(new { page, scenario, target, x = rect.X, y = rect.Y, w = rect.Width, h = rect.Height,
+				entries.Add(new { page, scenario, quiet, target, x = rect.X, y = rect.Y, w = rect.Width, h = rect.Height,
 					dispatch = Elapsed(timing.Input, timing.Work), ready = Elapsed(timing.Input, timing.Full),
 					frame = Elapsed(timing.Input, timing.FullFrame), gate = _sharpGateWaitMs - gate, native = _sharpNativeMs - native,
 					hits = _sharpCacheHits - hits, calls = _sharpRegionCalls - calls, stale = _sharpStaleBatches - stale, hash = Digest() });

@@ -78,6 +78,7 @@ internal static class BluebeamArcInterop
 			FillStyle = style.Fill == 0 ? FillStyles.None : FillStyles.Solid,
 			IsFillHighlight = style.Fill != 0 && SharedMarkupFields.FillHighlight(AnnotPdfReader.StringValue(annotation, "BM", 64)),
 			LineStyle = dashes.Length > 0 ? LineStyles.Dash : LineStyles.Solid,
+			TrackingIssue = previous?.TrackingIssue,
 			GroupId = previous?.GroupId
 		};
 		AnnotationArcGeometry.Apply(spec, arc);

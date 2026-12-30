@@ -188,7 +188,8 @@ public sealed partial class MainWindow
 			{
 				double scale = DrawingPixelsPerPoint;
 				return new(Math.Max(1, (int)Math.Round(fontSize * scale)),
-					(int)Math.Round(FormattedTextOutlineProvider.TextInset * scale), Math.Clamp(_inlineAlignment, 0, 2), spec.WrapText);
+					(int)Math.Round(FormattedTextOutlineProvider.TextInset * scale), _inlineAlignment is 1 or 2 ? _inlineAlignment : 0,
+					editor.TextWrapping == TextWrapping.Wrap);
 			}
 			var layout = ReadLayout();
 			RectInt32 previous = StaAnnotationBounds(bounds, layout);
@@ -289,7 +290,7 @@ public sealed partial class MainWindow
 			return;
 		}
 		_nativeAnnotationInput = NativeImeEdit.TryShow(owner, bounds, nativeText, nativeStart, nativeLength,
-			OnClosed, multiline: true, keepTextOnEscape: true, changed: CopyBack, useChildWindow: true, wrap: _inlineTextSpec?.WrapText == true);
+			OnClosed, multiline: true, keepTextOnEscape: true, changed: CopyBack, useChildWindow: true, wrap: editor.TextWrapping == TextWrapping.Wrap);
 		if (_nativeAnnotationInput != null)
 			Logger.Info("[ANNOT-IME] using native edit for WeType");
 	}

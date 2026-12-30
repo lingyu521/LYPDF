@@ -115,6 +115,7 @@ public sealed partial class MainWindow
 					int index = Math.Clamp(session.CurrentPage, 0, n-1);
 					if (side.Second && A.Files.SelectedIndex == B.Files.SelectedIndex && n > 1)
 						index = ((A.Current == null ? index : A.Index) + 1) % n;
+					index = RevisionPage(side, source, index);
 					side.Index = index;
 					side.Page.Maximum = n;
 					side.Page.Value = index + 1;

@@ -1,0 +1,524 @@
+diff --git a/core/fpdfapi/page/cpdf_contentparser.cpp b/core/fpdfapi/page/cpdf_contentparser.cpp
+--- a/core/fpdfapi/page/cpdf_contentparser.cpp
++++ b/core/fpdfapi/page/cpdf_contentparser.cpp
+@@ -38,10 +38,13 @@
+ // A page parser uses 32-bit absolute offsets. Reserve address space once for
+ // this parse only. Commit at most one extra block and return complete prefixes
+ // to Windows as soon as the token parser no longer holds a span into them.
+-class CPDF_ContentParser::PageBuffer final : public FlateModule::PageOutput {
++class CPDF_ContentParser::PageBuffer final : public FlateModule::PageOutput,
++                                             public PauseIndicatorIface {
+  public:
+-  PageBuffer()
+-      : base_(static_cast<uint8_t*>(
++  PageBuffer(CPDF_ContentParser* owner, PauseIndicatorIface* abort)
++      : owner_(owner),
++        abort_(abort),
++        base_(static_cast<uint8_t*>(
+             VirtualAlloc(nullptr, kLimit + 1, MEM_RESERVE, PAGE_READWRITE))) {}
+   ~PageBuffer() override {
+     if (base_) {
+@@ -49,12 +52,34 @@
+     }
+   }
+   bool valid() const { return base_ != nullptr; }
++  bool NeedToPauseNow() override {
++    cancelled_ = cancelled_ || (abort_ && abort_->NeedToPauseNow());
++    return cancelled_;
++  }
+   uint32_t size() const { return static_cast<uint32_t>(used_); }
+   pdfium::span<uint8_t> NextBlock() override {
+     if (used_ >= kLimit) {
+       return {};
+     }
+     if (used_ == committed_) {
++      // zlib has returned, retaining its own history. Only now can the
++      // tokenizer read this block and return complete prefixes to Windows.
++      if (owner_->discard_on_pause_ && !ConsumeReady()) {
++        return {};
++      }
++      // An indivisible token or inline image may exceed the normal window.
++      // Under pressure abandon this unpublished page instead of retrying
++      // the allocation through another full-stream decoder.
++      if (owner_->discard_on_pause_ && committed_ - released_ >= 8 * kWindow &&
++          committed_ % kWindow == 0) {
++        MEMORYSTATUSEX status = {};
++        status.dwLength = sizeof(status);
++        if (GlobalMemoryStatusEx(&status) &&
++            (status.ullAvailPageFile < 64 * kWindow ||
++             status.ullAvailPhys < 64 * kWindow)) {
++          return {};
++        }
++      }
+       // SAFETY: each aligned block is inside the reserved 32-bit range.
+       if (!VirtualAlloc(UNSAFE_BUFFERS(base_ + used_), kBlock, MEM_COMMIT,
+                         PAGE_READWRITE)) {
+@@ -92,16 +117,33 @@
+       return true;
+     }
+     const auto filters = GetDecoderArray(stream->GetDict());
+-    if (filters && filters->size() == 1) {
+-      const auto& [name, parameters] = filters->front();
++    if (filters && (filters->size() == 1 || filters->size() == 2)) {
++      const auto& [name, parameters] = filters->back();
++      const auto& first = filters->front().first;
++      const bool a85 = first == "ASCII85Decode" || first == "A85";
++      const bool hex = first == "ASCIIHexDecode" || first == "AHx";
+       auto dict = ToDictionary(parameters);
+-      if ((name == "FlateDecode" || name == "Fl") &&
++      if ((filters->size() == 1 || a85 || hex) &&
++          (name == "FlateDecode" || name == "Fl") &&
+           (!dict || dict->size() == 0 ||
+            (dict->size() == 1 && dict->GetIntegerFor("Predictor") == 1))) {
+         auto raw = stream->SnapshotData();
+         if (raw && !raw->span().empty()) {
+           const size_t start = used_;
+-          auto status = FlateModule::InflatePage(raw->span(), *this, abort);
++          // Keep the intermediate compressed bytes alive for zlib. The
++          // much larger decoded page is never materialized by the chain.
++          DataVector<uint8_t> compressed;
++          if (a85 || hex) {
++            auto part = a85 ? A85Decode(raw->span(), abort ? this : nullptr)
++                            : HexDecode(raw->span(), abort ? this : nullptr);
++            if (cancelled_) {
++              return false;
++            }
++            compressed = std::move(part.data);
++          }
++          const auto input = a85 || hex ? pdfium::span<const uint8_t>(compressed)
++                                       : raw->span();
++          auto status = FlateModule::InflatePage(input, *this, abort);
+           if (status == FlateModule::PageResult::kStop) {
+             return false;
+           }
+@@ -138,8 +180,50 @@
+   }
+ 
+  private:
++  bool ConsumeReady() {
++    auto& offset = owner_->current_offset_;
++    if (used_ - offset < next_attempt_) {
++      return true;
++    }
++    owner_->EnsureParser();
++    auto& parser = owner_->parser_;
++    while (offset < used_) {
++      if (abort_ && abort_->NeedToPauseNow()) {
++        return false;
++      }
++      const uint32_t count = parser->ParseRemaining(
++          Remaining(offset), offset, 100, owner_->stream_segment_offsets_,
++          abort_, /*more_input=*/true);
++      if (parser->WasAborted()) {
++        return false;
++      }
++      offset += count;
++      ReleasePrefix(offset);
++      if (parser->NeedsInlineTail()) {
++        next_attempt_ = kLimit;
++        break;
++      }
++      if (!count) {
++        // A single long token can straddle several windows. Bound rescans
++        // geometrically instead of retrying it after every output block.
++        next_attempt_ = std::max(kWindow, (used_ - offset) * 2);
++        break;
++      }
++      next_attempt_ = kWindow;
++      if (used_ - offset < kBlock) {
++        break;
++      }
++    }
++    return true;
++  }
++
+   static constexpr size_t kLimit = (std::numeric_limits<uint32_t>::max)();
+   static constexpr size_t kBlock = 256 * 1024;
++  static constexpr size_t kWindow = 4 * kBlock;
++  size_t next_attempt_ = kWindow;
++  bool cancelled_ = false;
++  UnownedPtr<CPDF_ContentParser> const owner_;
++  UnownedPtr<PauseIndicatorIface> const abort_;
+   uint8_t* const base_;
+   size_t used_ = 0;
+   size_t committed_ = 0;
+@@ -157,11 +241,10 @@
+   } else if (!content || !streams_) {
+     return true;
+   }
+-  auto buffer = std::make_unique<PageBuffer>();
++  auto buffer = std::make_unique<PageBuffer>(this, abort);
+   if (!buffer->valid()) {
+-    return !abort;
+-  }
+-  std::vector<uint32_t> offsets;
++    return !discard_on_pause_;
++  }
+   const uint32_t count = single_stream_ ? 1 : streams_;
+   for (uint32_t i = 0; i < count; ++i) {
+     if (abort && abort->NeedToPauseNow()) {
+@@ -169,21 +252,22 @@
+     }
+     auto stream = single_stream_ ? single_stream_->GetStream()
+                                  : ToStream(content->GetDirectObjectAt(i));
+-    offsets.push_back(buffer->size());
++    stream_segment_offsets_.push_back(buffer->size());
+     if (!buffer->AppendStream(std::move(stream), abort)) {
+-      return !abort;
++      stream_segment_offsets_.clear();
++      return !discard_on_pause_;
+     }
+     if (!single_stream_) {
+       // The single separating space also follows the final array element.
+       auto space = buffer->NextBlock();
+       if (space.empty()) {
+-        return !abort;
++        stream_segment_offsets_.clear();
++        return !discard_on_pause_;
+       }
+       space.front() = ' ';
+       buffer->Advance(1);
+     }
+   }
+-  stream_segment_offsets_ = std::move(offsets);
+   stream_array_.clear();
+   page_buffer_ = std::move(buffer);
+   current_stage_ = Stage::kParse;
+@@ -386,7 +470,7 @@
+   return Stage::kParse;
+ }
+ 
+-CPDF_ContentParser::Stage CPDF_ContentParser::Parse(PauseIndicatorIface* abort) {
++void CPDF_ContentParser::EnsureParser() {
+   if (!parser_) {
+     recursion_state_.parsed_set.clear();
+     parser_ = std::make_unique<CPDF_StreamContentParser>(
+@@ -396,6 +480,10 @@
+         page_object_holder_->GetBBox(), nullptr, &recursion_state_);
+     parser_->GetCurStates()->mutable_color_state().SetDefault();
+   }
++}
++
++CPDF_ContentParser::Stage CPDF_ContentParser::Parse(PauseIndicatorIface* abort) {
++  EnsureParser();
+   static constexpr uint32_t kParseStepLimit = 100;
+ #if defined(_WIN64)
+   if (page_buffer_) {
+diff --git a/core/fpdfapi/page/cpdf_contentparser.h b/core/fpdfapi/page/cpdf_contentparser.h
+--- a/core/fpdfapi/page/cpdf_contentparser.h
++++ b/core/fpdfapi/page/cpdf_contentparser.h
+@@ -64,6 +64,7 @@
+   std::unique_ptr<PageBuffer> page_buffer_;
+ #endif
+   Stage PrepareContent();
++  void EnsureParser();
+   Stage Parse(PauseIndicatorIface* abort);
+   Stage CheckClip();
+ 
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.cpp b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.cpp
+@@ -1769,7 +1769,9 @@
+     uint32_t start_offset,
+     uint32_t max_cost,
+     const std::vector<uint32_t>& stream_start_offsets,
+-    PauseIndicatorIface* abort) {
++    PauseIndicatorIface* abort,
++    bool more_input) {
++  soft_end_ = more_input ? fxcrt::CollectionSize<uint32_t>(pDataStart) : 0;
+   start_parse_offset_ = start_offset;
+   if (recursion_state_->parsed_set.size() > kMaxFormLevel ||
+       pdfium::Contains(recursion_state_->parsed_set, pDataStart.data())) {
+@@ -1788,6 +1790,13 @@
+   AutoNuller<std::unique_ptr<CPDF_StreamParser>> auto_clearer(&syntax_);
+   syntax_ = std::make_unique<CPDF_StreamParser>(pDataStart,
+                                                 document_->GetByteStringPool());
++  if (resume_path_) {
++    resume_path_ = false;
++    ParsePathObject();
++    if (resume_path_ || aborted_) {
++      return syntax_->GetPos();
++    }
++  }
+ 
+   // Some CAD generators repeat an identical numeric style and transform
+   // after every q. Learn only pure graphics-state operators, up through cm.
+@@ -1823,6 +1832,19 @@
+     }
+     using Element = CPDF_StreamParser::ElementType;
+     const Element token = syntax_->ParseNextElement();
++    if (soft_end_) {
++      // Do not commit a token at a temporary end, including a string,
++      // dictionary or array whose final delimiter may not have arrived.
++      if (syntax_->GetPos() >= soft_end_ || token == Element::kEndOfData) {
++        return syntax_->GetTokenStart();
++      }
++      // The inline-image decoder needs a contiguous encoded tail. Leave
++      // BI untouched for the real end, never search binary pixels for EI.
++      if (token == Element::kKeyword && syntax_->GetWord() == "BI") {
++        needs_inline_tail_ = true;
++        return syntax_->GetTokenStart();
++      }
++    }
+     if (token != Element::kKeyword &&
+         (phase == Prefix::kRestored ||
+          (phase == Prefix::kReading && token != Element::kNumber))) {
+@@ -1906,6 +1928,10 @@
+           // Avoid a map lookup for the common short stroked paths.
+           if (op == "m") {
+             Handle_MoveTo();
++            if (resume_path_) {
++              ClearAllParams();
++              return syntax_->GetPos();
++            }
+             if (aborted_) {
+               return syntax_->GetPos();
+             }
+@@ -1951,7 +1977,7 @@
+ void CPDF_StreamContentParser::ParsePathObject() {
+   std::array<float, 6> params = {};
+   int nParams = 0;
+-  int last_pos = syntax_->GetPos();
++  uint32_t last_pos = syntax_->GetPos();
+   uint32_t path_tokens = 0;
+   while (true) {
+     // A single polyline can span millions of tokens without producing
+@@ -1961,6 +1987,13 @@
+       return;
+     }
+     CPDF_StreamParser::ElementType type = syntax_->ParseNextElement();
++    if (soft_end_ && syntax_->GetPos() >= soft_end_) {
++      // Only complete segments have changed the path. Replay the numbers
++      // since the last operator on the next span, never the whole path.
++      syntax_->SetPos(nParams ? last_pos : syntax_->GetTokenStart());
++      resume_path_ = true;
++      return;
++    }
+     bool bProcessed = true;
+     switch (type) {
+       case CPDF_StreamParser::ElementType::kEndOfData:
+diff --git a/core/fpdfapi/page/cpdf_streamcontentparser.h b/core/fpdfapi/page/cpdf_streamcontentparser.h
+--- a/core/fpdfapi/page/cpdf_streamcontentparser.h
++++ b/core/fpdfapi/page/cpdf_streamcontentparser.h
+@@ -67,7 +67,9 @@
+                           uint32_t start_offset,
+                           uint32_t max_cost,
+                           const std::vector<uint32_t>& stream_start_offsets,
+-                          PauseIndicatorIface* abort);
++                          PauseIndicatorIface* abort,
++                          bool more_input = false);
++  bool NeedsInlineTail() const { return needs_inline_tail_; }
+   bool WasAborted() const { return aborted_; }
+   CPDF_PageObjectHolder* GetPageObjectHolder() const { return object_holder_; }
+   CPDF_AllStates* GetCurStates() const { return cur_states_.get(); }
+@@ -230,6 +232,10 @@
+   std::unique_ptr<CPDF_StreamParser> syntax_;
+   UnownedPtr<PauseIndicatorIface> abort_;
+   bool aborted_ = false;
++  // Incomplete input is only used for unpublished top-level pages.
++  uint32_t soft_end_ = 0;
++  bool resume_path_ = false;
++  bool needs_inline_tail_ = false;
+   std::unique_ptr<CPDF_AllStates> cur_states_;
+   std::stack<std::unique_ptr<CPDF_ContentMarks>> content_marks_stack_;
+   std::vector<std::unique_ptr<CPDF_TextObject>> clip_text_list_;
+diff --git a/core/fpdfapi/page/cpdf_streamparser.cpp b/core/fpdfapi/page/cpdf_streamparser.cpp
+--- a/core/fpdfapi/page/cpdf_streamparser.cpp
++++ b/core/fpdfapi/page/cpdf_streamparser.cpp
+@@ -255,6 +255,7 @@
+   last_obj_.Reset();
+   word_size_ = 0;
+   if (!PositionIsInBounds()) {
++    token_start_ = pos_;
+     return ElementType::kEndOfData;
+   }
+ 
+@@ -262,12 +263,14 @@
+   while (true) {
+     while (PDFCharIsWhitespace(ch)) {
+       if (!PositionIsInBounds()) {
++        token_start_ = pos_;
+         return ElementType::kEndOfData;
+       }
+ 
+       ch = buf_[pos_++];
+     }
+ 
++    token_start_ = pos_ - 1;
+     if (ch != '%') {
+       break;
+     }
+diff --git a/core/fpdfapi/page/cpdf_streamparser.h b/core/fpdfapi/page/cpdf_streamparser.h
+--- a/core/fpdfapi/page/cpdf_streamparser.h
++++ b/core/fpdfapi/page/cpdf_streamparser.h
+@@ -37,6 +37,9 @@
+     return ByteStringView(word_buffer_).First(word_size_);
+   }
+   uint32_t GetPos() const { return pos_; }
++  // The last complete whitespace/comment prefix can be discarded when
++  // an incremental page has not supplied the full next token yet.
++  uint32_t GetTokenStart() const { return token_start_; }
+   void SetPos(uint32_t pos) { pos_ = pos; }
+   const RetainPtr<CPDF_Object>& GetObject() const { return last_obj_; }
+   RetainPtr<CPDF_Object> ReadNextObject(bool bAllowNestedArray,
+@@ -57,6 +60,7 @@
+ 
+   uint32_t pos_ = 0;        // Current byte position within |buf_|.
+   uint32_t word_size_ = 0;  // Current byte position within |word_buffer_|.
++  uint32_t token_start_ = 0;
+   WeakPtr<ByteStringPool> pool_;
+   RetainPtr<CPDF_Object> last_obj_;
+   pdfium::raw_span<const uint8_t> buf_;
+diff --git a/core/fpdfapi/parser/fpdf_parser_decode.cpp b/core/fpdfapi/parser/fpdf_parser_decode.cpp
+--- a/core/fpdfapi/parser/fpdf_parser_decode.cpp
++++ b/core/fpdfapi/parser/fpdf_parser_decode.cpp
+@@ -28,6 +28,7 @@
+ #include "core/fxcrt/fx_extension.h"
+ #include "core/fxcrt/fx_safe_types.h"
+ #include "core/fxcrt/numerics/safe_conversions.h"
++#include "core/fxcrt/pauseindicator_iface.h"
+ #include "core/fxcrt/span.h"
+ #include "core/fxcrt/stl_util.h"
+ #include "core/fxcrt/utf16.h"
+@@ -121,7 +122,8 @@
+   return true;
+ }
+ 
+-DataAndBytesConsumed A85Decode(pdfium::span<const uint8_t> src_span) {
++DataAndBytesConsumed A85Decode(pdfium::span<const uint8_t> src_span,
++                               PauseIndicatorIface* abort) {
+   if (src_span.empty()) {
+     return {DataVector<uint8_t>(), 0u};
+   }
+@@ -130,6 +132,9 @@
+   uint32_t zcount = 0;
+   uint32_t pos = 0;
+   while (pos < src_span.size()) {
++    if (abort && !(pos & 65535) && abort->NeedToPauseNow()) {
++      return {DataVector<uint8_t>(), FX_INVALID_OFFSET};
++    }
+     uint8_t ch = src_span[pos];
+     if (ch == 'z') {
+       zcount++;
+@@ -160,6 +165,9 @@
+   uint32_t res = 0;
+   pos = 0;
+   while (pos < src_span.size()) {
++    if (abort && !(pos & 65535) && abort->NeedToPauseNow()) {
++      return {DataVector<uint8_t>(), FX_INVALID_OFFSET};
++    }
+     uint8_t ch = src_span[pos++];
+     if (PDFCharIsLineEnding(ch) || ch == ' ' || ch == '\t') {
+       continue;
+@@ -208,7 +216,8 @@
+   return {std::move(dest_buf), pos};
+ }
+ 
+-DataAndBytesConsumed HexDecode(pdfium::span<const uint8_t> src_span) {
++DataAndBytesConsumed HexDecode(pdfium::span<const uint8_t> src_span,
++                               PauseIndicatorIface* abort) {
+   if (src_span.empty()) {
+     return {DataVector<uint8_t>(), 0u};
+   }
+@@ -216,6 +225,9 @@
+   uint32_t i = 0;
+   // Find the end of data.
+   while (i < src_span.size() && src_span[i] != '>') {
++    if (abort && !(i & 65535) && abort->NeedToPauseNow()) {
++      return {DataVector<uint8_t>(), FX_INVALID_OFFSET};
++    }
+     ++i;
+   }
+ 
+@@ -223,6 +235,9 @@
+   pdfium::span<uint8_t> dest_span(dest_buf);
+   bool is_first = true;
+   for (i = 0; i < src_span.size(); ++i) {
++    if (abort && !(i & 65535) && abort->NeedToPauseNow()) {
++      return {DataVector<uint8_t>(), FX_INVALID_OFFSET};
++    }
+     uint8_t ch = src_span[i];
+     if (PDFCharIsLineEnding(ch) || ch == ' ' || ch == '\t') {
+       continue;
+diff --git a/core/fpdfapi/parser/fpdf_parser_decode.h b/core/fpdfapi/parser/fpdf_parser_decode.h
+--- a/core/fpdfapi/parser/fpdf_parser_decode.h
++++ b/core/fpdfapi/parser/fpdf_parser_decode.h
+@@ -24,6 +24,7 @@
+ class CPDF_Array;
+ class CPDF_Dictionary;
+ class CPDF_Object;
++class PauseIndicatorIface;
+ 
+ namespace fxcodec {
+ class ScanlineDecoder;
+@@ -56,9 +57,11 @@
+ fxcodec::DataAndBytesConsumed RunLengthDecode(
+     pdfium::span<const uint8_t> src_span);
+ 
+-fxcodec::DataAndBytesConsumed A85Decode(pdfium::span<const uint8_t> src_span);
++fxcodec::DataAndBytesConsumed A85Decode(pdfium::span<const uint8_t> src_span,
++                                       PauseIndicatorIface* abort = nullptr);
+ 
+-fxcodec::DataAndBytesConsumed HexDecode(pdfium::span<const uint8_t> src_span);
++fxcodec::DataAndBytesConsumed HexDecode(pdfium::span<const uint8_t> src_span,
++                                       PauseIndicatorIface* abort = nullptr);
+ 
+ fxcodec::DataAndBytesConsumed FlateOrLZWDecode(
+     bool use_lzw,
+diff --git a/fpdfsdk/fpdf_view.cpp b/fpdfsdk/fpdf_view.cpp
+--- a/fpdfsdk/fpdf_view.cpp
++++ b/fpdfsdk/fpdf_view.cpp
+@@ -567,7 +567,15 @@
+   auto pPage = pdfium::MakeRetain<CPDF_Page>(doc, std::move(dict));
+   pPage->AddPageImageCache();
+   if (!pause) {
+-    pPage->ParseContent();
++    // Neither public entry point may publish a partially decoded page
++    // if the streaming reader runs out of storage.
++    auto parser = std::make_unique<CPDF_ContentParser>(pPage.Get());
++    parser->DiscardOnPause();
++    pPage->StartParse(std::move(parser));
++    pPage->ContinueParse(nullptr);
++    if (pPage->GetParseState() != CPDF_PageObjectHolder::ParseState::kParsed) {
++      return nullptr;
++    }
+   } else {
+     CPDFSDK_PauseAdapter check(pause);
+     if (check.NeedToPauseNow()) {
+diff --git a/third_party/skia/src/core/SkDraw.cpp b/third_party/skia/src/core/SkDraw.cpp
+--- a/third_party/skia/src/core/SkDraw.cpp
++++ b/third_party/skia/src/core/SkDraw.cpp
+@@ -1294,6 +1294,33 @@
+                     const auto direction = SkPathPriv::TransformConvexity(
+                             *fCTM, circle.points(), circle.convexity());
+                     SkAutoBlitterChoose blit(*this, nullptr, newPaint, SkRect::MakeEmpty());
++                    if (points.size() > 1 && fCTM->isScaleTranslate() &&
++                        direction != SkPathConvexity::kUnknown) {
++                        // For each dot M * Translate(center) has the same
++                        // scale and a new translation. Reuse the scaled
++                        // conic template, retaining Skia's point order.
++                        SkPoint scaled[9];
++                        SkMatrix::Scale(fCTM->getScaleX(), fCTM->getScaleY())
++                                .mapPoints(scaled, circle.points());
++                        SkPathRaw raw = circle;
++                        raw.fConvexity = direction;
++                        SkPoint local[9];
++                        raw.fPoints = local;
++                        for (const auto& pt : points) {
++                            const SkPoint center = fCTM->mapPoint(pt);
++                            for (int j = 0; j < 9; ++j) {
++                                local[j] = scaled[j] + center;
++                            }
++                            // Opposite rectangular corners of the conics.
++                            raw.fBounds = SkRect::MakeLTRB(local[1].fX, local[1].fY,
++                                                           local[5].fX, local[5].fY).makeSorted();
++                            if (raw.fBounds.isFinite()) {
++                                this->drawDevPath(raw, newPaint, SkDrawCoverage::kNo,
++                                                  blit.get(), true);
++                            }
++                        }
++                        break;
++                    }
+                     for (const auto& pt : points) {
+                         SkMatrix preMatrix = SkMatrix::Translate(pt.fX, pt.fY);
+                         SkMatrix matrix = *fCTM;

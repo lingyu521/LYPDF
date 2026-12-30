@@ -105,7 +105,9 @@ public sealed partial class MainWindow
 
 	private bool ClipboardListFocus()
 	{
-		DependencyObject dependencyObject = FocusManager.GetFocusedElement(RootGrid.XamlRoot) as DependencyObject;
+		var root = _annotationWindowActive ? AnnoListPanel.XamlRoot : RootGrid.XamlRoot;
+		if (root == null) return false;
+		DependencyObject dependencyObject = FocusManager.GetFocusedElement(root) as DependencyObject;
 		while (dependencyObject != null)
 		{
 			if ((object)dependencyObject == AnnoListPanel)
@@ -577,18 +579,76 @@ public sealed partial class MainWindow
 		}
 	}
 
+	private AnnotationVertexContext? _sizeTarget;
+	private TextBox? _sizeField;
+
+	private bool CanSizeBasicShape(AnnotSpec s) =>
+		s.Type is "rect" or "ellipse" && !s.Locked && !HasMultipleAnnotationSelection &&
+		string.IsNullOrEmpty(s.GroupId) && string.IsNullOrEmpty(s.ParentId) && !s.HasCallout &&
+		s.Measurement == null && !RevisionCloudGeometry.IsCloud(s) && s.Pts.Count == 2 &&
+		s.Pts[0].X != s.Pts[1].X && s.Pts[0].Y != s.Pts[1].Y && _doc is { HasSignatures: false };
+
+	private void GeometrySize_GotFocus(object sender, RoutedEventArgs e)
+	{
+		_sizeField = (TextBox)sender;
+		_sizeTarget = !_sizeField.IsReadOnly && _selSpec is { } spec && (IsImageAnnotation(spec) || CanSizeBasicShape(spec))
+			? NewAnnotationVertexContext(spec, default) : null;
+	}
+
+	private void CommitGeometrySize(object sender, bool cancel)
+	{
+		var context = _sizeTarget;
+		if (!ReferenceEquals(sender, _sizeField) || context == null || !AnnotationVertexContextCurrent(context) ||
+			_propUpdating || _refreshingPropPanel || _geomDrag != GeomDrag.None) return;
+		var spec = context.Target;
+		if (cancel) { UpdateGeometry(spec); return; }
+		if (IsImageAnnotation(spec)) { ApplyImageSize(sender); return; }
+		if (!CanSizeBasicShape(spec)) return;
+
+		bool width = ReferenceEquals(sender, PropGeoW);
+		string input = ((TextBox)sender).Text;
+		double mm = PageMillimetresPerUnit;
+		var a = spec.Pts[0];
+		var b = spec.Pts[1];
+		double origin = width ? Math.Min(a.X, b.X) : Math.Min(a.Y, b.Y);
+		double original = width ? Math.Abs(a.X - b.X) : Math.Abs(a.Y - b.Y);
+		if ((!double.TryParse(input, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) &&
+			!double.TryParse(input, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) ||
+			!double.IsFinite(value) || value <= 0 || value > 10000 || !(mm > 0) ||
+			!double.IsFinite(origin + value / mm) || origin + value / mm <= origin)
+		{
+			UpdateGeometry(spec);
+			TxtStatus.Text = UiText.L("请输入大于 0 且不超过 10000 mm 的宽度和高度。");
+			return;
+		}
+		if (value == double.Parse((original * mm).ToString("F1", CultureInfo.CurrentCulture), CultureInfo.CurrentCulture) || Math.Abs(value / mm - original) < 1e-8)
+		{
+			UpdateGeometry(spec);
+			return;
+		}
+		double end = origin + value / mm;
+		var after = spec.Pts.Select(p => width
+			? new PdfPoint(p.X == origin ? origin : end, p.Y)
+			: new PdfPoint(p.X, p.Y == origin ? origin : end)).ToArray();
+		CommitAnnotationVertexGeometry(context, after, UiText.LF($"{UiText.L("修改")}几何"),
+			context.AttachmentBefore, context.CurvesBefore, context.ArcBefore, context.CloudOutlineBefore);
+	}
+
 	private void PropImageSize_KeyDown(object sender, KeyRoutedEventArgs e)
 	{
-		if (e.Key == VirtualKey.Enter)
+		if (e.Key is VirtualKey.Enter or VirtualKey.Escape)
 		{
 			e.Handled = true;
-			ApplyImageSize(sender);
+			CommitGeometrySize(sender, e.Key == VirtualKey.Escape);
+			if (ReferenceEquals(_sizeField, sender) && _selSpec == _sizeTarget?.Target)
+				GeometrySize_GotFocus(sender, e);
 		}
 	}
 
 	private void PropImageSize_LostFocus(object sender, RoutedEventArgs e)
 	{
-		ApplyImageSize(sender);
+		CommitGeometrySize(sender, false);
+		if (ReferenceEquals(_sizeField, sender)) { _sizeField = null; _sizeTarget = null; }
 	}
 
 	private static (double Width, double Height) ImageOriginalBounds(AnnotSpec image)

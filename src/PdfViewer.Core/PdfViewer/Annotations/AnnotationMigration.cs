@@ -9,7 +9,11 @@ using System.Threading;
 namespace PdfViewer.Annotations;
 
 public enum MigrationMatch { Ready, NoTarget, MissingNumber, DuplicateSource, DuplicateTarget }
-public sealed record MigrationPair(int Source, int? Target, string Number = "", MigrationMatch Match = MigrationMatch.Ready);
+public sealed record MigrationPair(int Source, int? Target, string Number = "", MigrationMatch Match = MigrationMatch.Ready)
+{
+	// Destination crop display units, after rotation and physical alignment. Positive is right/down.
+	public PdfPoint Offset { get; init; }
+}
 public sealed record MigrationPage(MigrationPair Pair, int Count, int Replies, int Skipped, bool Outside, AnnotationPageCopy? Copy);
 
 public static class AnnotationMigration
@@ -75,67 +79,15 @@ public static class AnnotationMigration
 		IReadOnlyDictionary<int, AnnotationPageFrame> sourceFrames, IReadOnlyDictionary<int, AnnotationPageFrame> targetFrames,
 		string? kind = null, string? author = null, CancellationToken token = default)
 	{
-		var groups = AnnotationFlattenPlan.Inspect(pages, external).ToLookup(g => g.Page);
-		var linked = external.Where(a => !string.IsNullOrEmpty(a.ParentMarkupId)).Select(a => (a.Page, a.ParentMarkupId)).ToHashSet();
-		var result = new List<MigrationPage>();
-		var destinations = new HashSet<int>();
-		long count = 0, bytes = 0;
-		foreach (var pair in pairs)
-		{
-			token.ThrowIfCancellationRequested();
-			int page = pair.Source;
-			if (pair.Target is not int target)
-			{
-				result.Add(new(pair, 0, 0, groups[page].Count(), false, null));
-				continue;
-			}
-			if (pair.Match != MigrationMatch.Ready || !destinations.Add(target) ||
-				!sourceFrames.TryGetValue(page, out var from) || !targetFrames.TryGetValue(target, out var to) ||
-				!from.IsValid || !to.IsValid) throw new InvalidDataException("Invalid page mapping or geometry.");
-
-			var marks = pages.TryGetValue(page, out var entries) ? entries : [];
-			var unsupported = marks.Where(a => !AnnotationClipboard.SupportsCopy(a)).Select(a => a.Id).ToHashSet();
-			var ids = new HashSet<string>(StringComparer.Ordinal);
-			int skipped = 0, roots = 0, replies = 0;
-			foreach (var g in groups[page])
-			{
-				// Locked groups can be copied without changing their lock state. A thread travels intact.
-				if (g.Protection is not (FlattenProtection.None or FlattenProtection.Locked) ||
-					g.Members.Any(unsupported.Contains) || g.Members.Concat(g.Replies).Any(id => linked.Contains((page, id))) ||
-					(kind != null && g.Kind != kind) || (author != null && !g.Authors.Contains(author)))
-				{
-					skipped++;
-					continue;
-				}
-				ids.UnionWith(g.Members);
-				ids.UnionWith(g.Replies);
-				roots++;
-				replies += g.Replies.Length;
-			}
-			if (ids.Count == 0)
-			{
-				result.Add(new(pair, 0, 0, skipped, false, null));
-				continue;
-			}
-			count += ids.Count;
-			if (count > AnnotationPageApplyPlan.MaxCopies || ids.Count > AnnotationClipboard.MaxItems)
-				throw new AnnotationPageApplyLimitException();
-			var selected = marks.Where(a => ids.Contains(a.Id)).ToList();
-			if (selected.Any(a => a.ParentId != null && !ids.Contains(a.ParentId)))
-				throw new InvalidDataException("Missing annotation parent.");
-			var copies = AnnotationClipboard.Decode(AnnotationClipboard.Encode(selected)).Items;
-			AnnotationClipboard.AssignCopyIdentifiers(copies, null);
-			if (from != to)
-				foreach (var item in copies) AnnotationPagePlacement.Apply(item, from, to);
-			string payload = AnnotationClipboard.Encode(copies);
-			bytes += 2L * payload.Length;
-			if (bytes > AnnotationPageApplyPlan.MaxSerializedBytes) throw new AnnotationPageApplyLimitException();
-			var box = AnnotationClipboard.Bounds(copies.Where(a => a.Type != "reply"));
-			var visible = to.Frame.VisibleRegion;
-			bool outside = box.X < visible.X - .01 || box.Y < visible.Y - .01 ||
-				box.X + box.Width > visible.X + visible.Width + .01 || box.Y + box.Height > visible.Y + visible.Height + .01;
-			result.Add(new(pair, roots, replies, skipped, outside, new(target, payload, copies.Select(a => a.Id).ToHashSet())));
-		}
-		return result;
+		var source = new AnnotationBatchDocument(int.MaxValue, pages, sourceFrames,
+			external.GroupBy(a => a.Page).ToDictionary(g => g.Key, g => (IReadOnlyList<ExternalPdfAnnotation>)g.ToArray()));
+		var destination = new AnnotationBatchDocument(int.MaxValue, new Dictionary<int,List<AnnotSpec>>(), targetFrames,
+			new Dictionary<int,IReadOnlyList<ExternalPdfAnnotation>>());
+		var plan = AnnotationBatchPlan.Review(pairs, source, destination, new(false, Kind: kind, Author: author), token);
+		// Keep the legacy review API: callers can inspect an out-of-bounds copy.
+		// Interactive commit goes through AnnotationBatchPlan.Prepare, which blocks it.
+		var copies = plan.Materialize(token).ToDictionary(c => c.Page);
+		return plan.Rows.Select(row => new MigrationPage(row.Pair, row.Count, row.Replies, row.Excluded,
+			row.Outside, copies.GetValueOrDefault(row.Pair.Target ?? -1))).ToList();
 	}
 }

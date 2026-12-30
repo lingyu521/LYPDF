@@ -15,7 +15,7 @@ namespace PdfViewer;
 public sealed partial class WatermarkReview
 {
 	private List<Candidate> Analyze(int page, Dict dictionary, Dictionary<int,Feature> cache,
-		MarkBox? sample, MarkRule? rule, ImageSamples? visuals, ScanTextReader scans, CancellationToken token)
+		MarkBox? sample, MarkRule? rule, ImageSamples? visuals, ScanTextReader scans, CancellationToken token,bool recheckVectors)
 	{
 		var result=new List<Candidate>();
 		string text=Contents(dictionary);
@@ -32,7 +32,7 @@ public sealed partial class WatermarkReview
 		int step=0, pathStart=-1;
 		bool clip=false, textMode=false, broken=false;
 		string style="";
-		bool vectors=sample!=null || rule?.Kind==MarkKind.Vector;
+		bool vectors=recheckVectors || sample!=null || rule?.Kind==MarkKind.Vector;
 		float l=0,t=0,r=0,b=0;
 		var coords=new List<float>();
 		var operators=new StringBuilder();
@@ -155,6 +155,26 @@ public sealed partial class WatermarkReview
 		// Only the verified end-of-stream overlay can own an unmatched final save.
 		if(tags.Count!=0 || textMode || clip || stack.Count!=(overlay?.OpenState==true?1:0) ||
 			stack.Count==1 && stack.Peek().Start!=overlay?.StyleStart)throw Invalid();
+		if(rule==null || rule.Kind==MarkKind.MarginText)
+		{
+			if(MarginLabel(page,text,resources,scans) is {} label)result.Add(label);
+			else
+			{
+				var labels=ExtraTexts(page,text,resources,scans,sample!=null,token,out string? issue);
+				if(labels.Count!=0)
+				{
+					// Replace only the empty tag placeholders for positively identified text.
+					var spans=labels.Select(x=>x.Entry.Start).ToHashSet();
+					result.RemoveAll(x=>x.Entry.Item.Reason==MarkEvidence.Mixed &&
+						int.TryParse(x.Entry.Item.Id.Split(':').Last(),out int pos) && spans.Contains(pos));
+					result.AddRange(labels);
+				}
+				if(issue!=null)result.Add(new(Keep(page,issue switch
+				{
+					"limit"=>MarkEvidence.Limit,"mixed"=>MarkEvidence.Mixed,_=>MarkEvidence.Unsupported
+				}),""));
+			}
+		}
 		if(overlay?.Url is { } url && (rule==null || rule.Kind==MarkKind.HiddenUrl))
 		{
 			var covered=CoveredAddress(page,objects,overlay,url,scans);
@@ -174,6 +194,7 @@ public sealed partial class WatermarkReview
 			string[] names,bool transparent, double? ratio=null)
 		{
 			if(!box.Valid)return;
+			if(result.Count>=MaxItems)throw Invalid();
 			Tag? current=tags.FirstOrDefault(x=>x.Source!="");
 			if(tags.Any(x=>x.Header))protect=MarkEvidence.Header;
 			if(tags.Any(x=>x.Layer))protect=MarkEvidence.Layer;
@@ -243,7 +264,7 @@ public sealed partial class WatermarkReview
 		{
 			var box=Box(page,matrix,l,t,r,b);
 			if(!box.Valid || (!tags.Any(z=>z.Source!="") &&
-				(!vectors || box.Area<.000001 || box.Area>.8 || sample!=null && sample.Value.Intersection(box)<=0)))
+				(!vectors || box.Area<.000001 || box.Area>.8)))
 			{
 				Other();
 				return;
@@ -258,7 +279,7 @@ public sealed partial class WatermarkReview
 			double ratio=(r-l)/Math.Max(.00001,b-t);
 			signature.Append(':').Append(ratio.ToString("F3",CultureInfo.InvariantCulture)).Append(':').Append(style);
 			var feature=new Feature(Digest(signature.ToString()),shape);
-			if (rule!=null && rule.Kind==MarkKind.Vector && rule.Shape!=shape && !rule.Shape.StartsWith("group:",StringComparison.Ordinal)){Other();return;}
+			if (tags.Count==0 && rule!=null && rule.Kind==MarkKind.Vector && rule.Shape!=shape && !rule.Shape.StartsWith("group:",StringComparison.Ordinal)){Other();return;}
 			Add(pathStart,lex.End,box,MarkKind.Vector,feature,"",null,[],false);
 		}
 		void AddCombination(int first, int start, int end)

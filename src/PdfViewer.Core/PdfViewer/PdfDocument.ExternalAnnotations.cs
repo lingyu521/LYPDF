@@ -42,6 +42,8 @@ public sealed record ExternalPdfAnnotation(int Page, int Index, int Subtype, Pdf
 	public IReadOnlyList<PdfPoint>? PolylineVertices { get; init; }
 	public bool CanEditPolylineVertices { get; init; }
 	public bool IsLocked => (Flags & LockFlags) != 0;
+	internal ExternalDeletionTarget? DeletionTarget => ExternalDeletionTarget.Lookup(this);
+	public bool CanDelete => DeletionTarget != null;
 	public bool CanEditStyledLineAppearance => IsStyledLine && !IsLocked &&
 		(CanEditLineEndpoints || CanEditPolylineVertices);
 	public bool IsCadShxText => Subtype == PdfiumNative.FPDF_ANNOT_SQUARE &&
@@ -516,6 +518,7 @@ public sealed partial class PdfDocument
 		var linkedParents = new HashSet<int>();
 		var managedCloudParts = new List<(int Part, int Parent)>();
 		int count = PdfiumNative.FPDFPage_GetAnnotCount(page);
+		var deletion = count > 0 && AllowsEditRecovery ? new ExternalDeletionChecks() : null;
 		if (count > 0)
 		{
 			bool hasBounds = PdfPageBox.TryReadVisible(page, out var pageBounds);
@@ -525,13 +528,17 @@ public sealed partial class PdfDocument
 			{
 				nint annot = PdfiumNative.FPDFPage_GetAnnot(page, i);
 				if (annot == 0)
+				{
+					deletion = null;
 					continue;
+				}
 				try
 				{
 					bool hasParent = PdfiumNative.FPDFAnnot_HasKey(annot, "IRT") != 0;
 					int parent = hasParent ? GetGroupParentIndex(page, annot) : -1;
 					if (parent >= 0)
 						linkedParents.Add(parent);
+					deletion?.Observe(page, annot);
 					int flags = PdfiumNative.FPDFAnnot_GetFlags(annot);
 					if ((flags & (HiddenAnnotation | NoViewAnnotation)) != 0)
 						continue;
@@ -635,6 +642,7 @@ public sealed partial class PdfDocument
 						HasInvisibleCadShxAppearance = !hasParent && subtype == PdfiumNative.FPDF_ANNOT_SQUARE &&
 							author.Equals("AutoCAD SHX Text", StringComparison.OrdinalIgnoreCase) && IsInvisibleCadShx(annot)
 					});
+					if (!hasParent) deletion?.Consider(this, annot, count, info.External[^1]);
 					if (count >= DenseMarkupThreshold && CanReuseOriginalForReading && !hasParent &&
 						IsNonPaintingReaderSquare(annot, info.External[^1]))
 						info.NonPainting.Add(i);
@@ -664,6 +672,7 @@ public sealed partial class PdfDocument
 						CanEditLineEndpoints = false, CanEditPolylineVertices = false
 					};
 		info.NonPainting.RemoveAll(linkedParents.Contains);
+		deletion?.Register(info.External, linkedParents);
 		_readerAnnotationPages[index] = info;
 		return info;
 
@@ -739,9 +748,9 @@ public sealed partial class PdfDocument
 		finally { PdfiumNative.FPDFPage_CloseAnnot(parent); }
 	}
 
-	private static int GetGroupParentIndex(nint page, nint annot)
+	private static int GetGroupParentIndex(nint page, nint annot, string key = "IRT")
 	{
-		nint parent = PdfiumNative.FPDFAnnot_GetLinkedAnnot(annot, "IRT");
+		nint parent = PdfiumNative.FPDFAnnot_GetLinkedAnnot(annot, key);
 		if (parent == 0)
 			return -1;
 		try

@@ -41,6 +41,7 @@ public sealed class DocumentRecoveryStore
 		}).Sum(f => f.Length);
 	}
 	public SaveTransactionJournal Saves { get; }
+	public string RecoveryDirectory => _directory;
 	public ProtectedPdfStore Protected { get; }
 
 	public DocumentRecoveryStore(string? directory = null)
@@ -114,6 +115,17 @@ public sealed class DocumentRecoveryStore
 		foreach (var file in directory.EnumerateFiles("*.lyrecover.*.lypdf-tmp").Where(f => f.LastWriteTimeUtc < now.AddDays(-1)))
 			if ((file.Attributes & FileAttributes.ReparsePoint) == 0 && Guid.TryParseExact(file.Name.Split('.')[0], "N", out _))
 				TryDelete(file);
+	}
+
+	public bool IsAvailable(DocumentCheckpoint preview)
+	{
+		using var gate = LockStorage();
+		try
+		{
+			return Read(new FileInfo(PathFor(preview.Id))) == preview &&
+				!ReliabilityDiagnostics.IsProcessRunning(preview.Pid, preview.ProcessStart);
+		}
+		finally { gate.ReleaseMutex(); }
 	}
 
 	public bool DiscardInactive(DocumentCheckpoint preview)

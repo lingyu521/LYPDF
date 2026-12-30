@@ -58,7 +58,7 @@ public sealed partial class MainWindow
 			!CommitBookmarkRename() || _documentOutputBusy || _saveRunning || _saveRecoveryActive || _shutdownRequested)
 			return false;
 		FinishInlineText();
-		if (_contentTextEditor != null && !await CompleteContentTextAsync())
+		if (_contentTextEditor != null && !await LeaveOriginalDraftAsync(saving: true, committed: next => document = next))
 			return false;
 		if (_s != session || session.Doc != document || _documentOutputBusy || _saveRunning || _shutdownRequested ||
 			_contentEditBusy || _pageEditInFlight || _historyRunning || _eraseInFlight || _colorWorkflowRunning || _flattenInFlight)
@@ -141,6 +141,14 @@ public sealed partial class MainWindow
 					target = Path.GetFullPath(selected);
 					if (session != _s || session.Doc != document || document.IsDisposed || _shutdownRequested)
 						return false;
+				}
+				// A successful text edit installs a fresh PDF. Only that exact document
+				// may inherit this save request, never an unrelated reload or tab.
+				if (_contentTextEditor != null)
+				{
+					if (!await LeaveOriginalDraftAsync(saving: true, committed: next => document = next) ||
+						_shutdownRequested || session != _book.Active || session.Doc != document || document.IsDisposed ||
+						!ReferenceEquals(previousVersion, session.DiskVersion)) return false;
 				}
 				var result = await SaveCurrentPdfAttemptAsync(session, document, target, createNew);
 				if (result.Completed || result.DiskPublished)
@@ -284,8 +292,7 @@ public sealed partial class MainWindow
 	private async Task<SaveResult> SaveCurrentPdfCoreAsync(TabSession session, PdfDocument doc, string target, bool createNew)
 	{
 		FinishInlineText();
-		if (_contentTextEditor != null && !await CompleteContentTextAsync())
-			return default;
+		if (_contentTextEditor != null || _contentTextLoading) return default;
 
 		// The editor can await native work. Recheck the session before using the original output path.
 		if (_shutdownRequested || _book.Active != session || session.Doc != doc || doc.IsDisposed ||
@@ -356,7 +363,7 @@ public sealed partial class MainWindow
 				}
 				SaveEnableWindow(window, enabled: false);
 				phases.Mark("setup");
-				await FlushCheckpointAsync(session, forSave: true);
+				await FlushCheckpointAsync(session, forSave: true, phases: phases);
 				phases.Mark("recovery");
 				if (session.Doc != doc || session != _book.Active || doc.IsDisposed || _shutdownRequested)
 					return default;

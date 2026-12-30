@@ -60,7 +60,7 @@ public sealed partial class MainWindow
 	private ContentDialog? _activeRecoveryDialog;
 
 	private async void MenuRecoverDocuments_Click(object sender, RoutedEventArgs e) =>
-		await ShowDocumentRecoveryAsync(userRequested: true);
+		await ShowRecoveryCenterAsync(RecoveryPage.Documents);
 
 	internal void ReportSafeStartup() =>
 		TxtStatus.Text = UiText.L("已安全启动，暂未打开启动时指定的 PDF。可手动打开文件或从帮助菜单恢复编辑。");
@@ -128,10 +128,12 @@ public sealed partial class MainWindow
 		else RefreshProtection();
 	}
 
-	private async Task FlushCheckpointAsync(TabSession session, bool forSave = false)
+	private async Task FlushCheckpointAsync(TabSession session, bool forSave = false, AssemblyMergeDestination.SavePhases? phases = null)
 	{
 		if (!_recoverable.TryGetValue(session, out var tracking)) return;
+		var watch = phases == null ? null : System.Diagnostics.Stopwatch.StartNew();
 		while (!tracking.Write.IsCompleted) await tracking.Write;
+		if (phases != null) phases.RecoveryWaitMs = watch!.Elapsed.TotalMilliseconds;
 		if (!CurrentCheckpoint(session, tracking)) return;
 		// Claim the session before awaiting storage or PDFium. A replacement or
 		// history edit schedules a later revision without racing this writer.
@@ -178,7 +180,11 @@ public sealed partial class MainWindow
 							if (!full && !tracking.HasBase)
 							{
 								// The original is immutable. Store it once for offline replay, not on every edit.
-								await Task.Run(() => store.Protected.SaveRecovery(tracking.Id, path, document.GetOriginalBytes(), original: true));
+								await Task.Run(() =>
+								{
+									using var original = document.OpenOriginalRecoveryStream();
+									store.Protected.SaveRecoveryStream(tracking.Id, path, original, original: true);
+								});
 								tracking.HasBase = true;
 							}
 						}
@@ -190,6 +196,8 @@ public sealed partial class MainWindow
 						// EndDocumentRecoveryAsync can run inside a document switch holding the gate.
 						// Cancel a pending acquisition when detaching a tab.
 						await _gate.WaitAsync(tracking.Stop.Token);
+						watch?.Restart();
+						bool unchangedMapped = false;
 						Stream snapshot;
 						try
 						{
@@ -206,15 +214,23 @@ public sealed partial class MainWindow
 								if (document.UsesMappedInput && document.CanShareHistoryInput &&
 									prepared.Delta.Pages == 0 && !prepared.WroteBookmarks &&
 									edited.AllowsEditRecovery && edited.PageCount == document.PageCount)
+								{
+									unchangedMapped = true;
 									return document.OpenMappedHistoryStream();
-								return new MemoryStream(edited.SerializeRecoverySnapshot(document.PageCount), writable: false);
+								}
+								return edited.OpenVerifiedRecoveryStream(document.PageCount);
 							});
 						}
 						finally { _gate.Release(); }
 						using (snapshot)
 						{
-							var expected = (forSave || snapshot is System.IO.MemoryMappedFiles.MemoryMappedViewStream) &&
-								!tracking.Failed && tracking.SavedRevision == revision ? tracking.PublishedSnapshot : null;
+							if (phases != null) phases.RecoveryBuildMs = watch!.Elapsed.TotalMilliseconds;
+							watch?.Restart();
+							// Undo may return to an identical immutable frame while an earlier write
+							// is completing. The store rehashes the current stream and independently
+							// authenticates every byte of that generation before permitting reuse.
+							var expected = !tracking.Failed && (unchangedMapped ||
+								(forSave && tracking.SavedRevision == revision)) ? tracking.PublishedSnapshot : null;
 							tracking.PublishedSnapshot = await Task.Run(() =>
 							{
 								var published = store.Protected.SaveRecoveryStream(tracking.Id, path, snapshot,
@@ -222,6 +238,14 @@ public sealed partial class MainWindow
 								store.Remove(tracking.Id);
 								return published;
 							});
+							bool reused = expected != null && tracking.PublishedSnapshot.Generation == expected.Generation;
+							if (phases != null)
+							{
+								phases.RecoveryStoreMs = watch!.Elapsed.TotalMilliseconds;
+								phases.RecoveryReused = reused;
+							}
+							if (Environment.GetEnvironmentVariable("LYPDF_PAGE_COMMAND_PROBE") == "history")
+								Logger.Info($"[RECOVERY-PERF] save={forSave} revision={revision} prior={tracking.SavedRevision} mapped={unchangedMapped} candidate={expected != null} reused={reused} bytes={snapshot.Length}");
 						}
 					}
 				}
@@ -236,6 +260,8 @@ public sealed partial class MainWindow
 				tracking.Reason = null;
 				tracking.RetryAt = 0;
 				tracking.SavedRevision = revision;
+				if (CurrentCheckpoint(session, tracking) && session.Doc == document)
+					TextDraftCheckpointSaved(session, tracking.Id, revision);
 				tracking.Failed = false;
 			}
 			catch (OperationCanceledException) when (tracking.Stop.IsCancellationRequested) { }
@@ -263,6 +289,7 @@ public sealed partial class MainWindow
 
 	private async Task<bool> EndDocumentRecoveryAsync(TabSession session, bool keepCheckpoint = false)
 	{
+		await EndTextDraftSessionAsync(session, keepCheckpoint);
 		if (!_recoverable.Remove(session, out RecoveryTracking? tracking)) return true;
 		RefreshProtection();
 		session.Undo.StateChanged -= tracking.Changed;
@@ -281,6 +308,8 @@ public sealed partial class MainWindow
 		}
 		return true;
 	}
+
+	internal Task ShowStartupRecoveryAsync() => ShowRecoveryCenterAsync(startup: true);
 
 	internal async Task ShowDocumentRecoveryAsync(bool userRequested = false)
 	{
@@ -413,7 +442,7 @@ public sealed partial class MainWindow
 		return !_shutdownRequested && !DialogHost.IsOpen;
 	}
 
-	private async Task ChooseRecoveredCopyAsync(DocumentCheckpoint checkpoint)
+	private async Task ChooseRecoveredCopyAsync(DocumentCheckpoint checkpoint, string? relocated = null, LocalPdf? paired = null)
 	{
 		string? directory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 		string suffix = UiText.L("-恢复副本");
@@ -427,8 +456,8 @@ public sealed partial class MainWindow
 			try
 			{
 				string saved;
-				try { saved = await SaveRecoveredCopyAsync(checkpoint, target); }
-				catch (RecoverySourceChangedException)
+				try { saved = await SaveRecoveredCopyAsync(checkpoint, target, paired, relocated); }
+				catch (RecoverySourceChangedException) when (relocated == null && paired == null)
 				{
 					var local = await Task.Run(() => _recoveryStore.Protected.Original(checkpoint.Id));
 					if (local == null) throw;
@@ -478,55 +507,61 @@ public sealed partial class MainWindow
 		catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RecoverySourceChangedException(); }
 	}
 
-	private async Task<string> SaveRecoveredCopyAsync(DocumentCheckpoint checkpoint, string target, LocalPdf? local = null)
+	private T WithRecoveredDocument<T>(DocumentCheckpoint checkpoint, LocalPdf? local, string? relocated, Func<PdfDocument, T> use)
 	{
-		string path = await Task.Run(() =>
+		if (!_recoveryStore.IsAvailable(checkpoint)) throw new IOException("Checkpoint changed.");
+		// Deny source writes and replacement until the separate recovery file is committed.
+		using FileStream? originalFile = local == null ? OpenRecoverySource(relocated ?? checkpoint.Source) : null;
+		byte[] original;
+		if (local != null)
 		{
-			string destination = DocumentRecoveryStore.NewPdfPath(checkpoint, target);
-			// Deny source writes and replacement until the separate recovery file is committed.
-			using FileStream? originalFile = local == null ? OpenRecoverySource(checkpoint.Source) : null;
-			byte[] original;
-			if (local != null)
-			{
-				if (local.Kind != LocalPdfKind.Original || local.Id != checkpoint.Id || local.Pid != checkpoint.Pid ||
-					local.Started != checkpoint.ProcessStart || !string.Equals(local.Source, checkpoint.Source, StringComparison.OrdinalIgnoreCase))
-					throw new RecoverySourceChangedException();
-				original = _recoveryStore.Protected.Read(local);
-			}
-			else
-			{
-				original = new byte[checked((int)originalFile!.Length)];
-				try { originalFile.ReadExactly(original); }
-				catch (IOException) { throw new RecoverySourceChangedException(); }
-			}
-			if (!DocumentRecoveryStore.Matches(checkpoint, original)) throw new RecoverySourceChangedException();
+			if (local.Kind != LocalPdfKind.Original || local.Id != checkpoint.Id || local.Pid != checkpoint.Pid ||
+				local.Started != checkpoint.ProcessStart || !string.Equals(local.Source, checkpoint.Source, StringComparison.OrdinalIgnoreCase))
+				throw new RecoverySourceChangedException();
+			original = _recoveryStore.Protected.Read(local);
+		}
+		else
+		{
+			original = new byte[checked((int)originalFile!.Length)];
+			try { originalFile.ReadExactly(original); }
+			catch (IOException) { throw new RecoverySourceChangedException(); }
+		}
+		if (!DocumentRecoveryStore.Matches(checkpoint, original)) throw new RecoverySourceChangedException();
+		using var pdfium = PdfiumGate.Enter();
+		using var source = new PdfDocument(original, checkpoint.Source);
+		if (!source.AllowsEditRecovery || source.PageCount != checkpoint.Pages) throw new RecoverySourceChangedException();
+		var session = new TabSession { Doc = source, FilePath = checkpoint.Source, PageCount = source.PageCount };
+		foreach (var page in AnnotPdfReader.Read(source)) session.AnnotsByPage[page.Key] = page.Value;
+		session.MarkAnnotationsSaved();
+		if (checkpoint.Annotations != null)
+		{
+			var recovered = AnnotationSaveState.DeserializeRecovery(checkpoint.Annotations, checkpoint.Schema, session.AnnotsByPage);
+			if (recovered.Any(page => page.Key < 0 || page.Key >= source.PageCount || page.Value == null || page.Value.Any(a => a == null)))
+				throw new InvalidDataException("Recovery page mapping is invalid.");
+			foreach (int page in session.AnnotsByPage.Keys.ToArray()) session.AnnotsByPage[page] = new List<AnnotSpec>();
+			foreach (var page in recovered) session.AnnotsByPage[page.Key] = page.Value;
+		}
+		if (checkpoint.Bookmarks != null)
+		{
+			session.PendingBookmarks = JsonSerializer.Deserialize<List<OutlineItem>>(checkpoint.Bookmarks) ?? throw new InvalidDataException();
+			if (session.PendingBookmarks.Count > 0)
+				session.PendingBookmarks[0].RootPayload = source.GetBookmarksTree().FirstOrDefault()?.RootPayload;
+		}
+		using PdfDocument edited = EditableSnapshot(source, session, original);
+		return use(edited);
+	}
 
-			using var pdfium = PdfiumGate.Enter();
-			using var source = new PdfDocument(original, checkpoint.Source);
-			if (!source.AllowsEditRecovery || source.PageCount != checkpoint.Pages) throw new RecoverySourceChangedException();
-			var session = new TabSession { Doc = source, FilePath = checkpoint.Source, PageCount = source.PageCount };
-			foreach (var page in AnnotPdfReader.Read(source)) session.AnnotsByPage[page.Key] = page.Value;
-			session.MarkAnnotationsSaved();
-			if (checkpoint.Annotations != null)
-			{
-				var recovered = AnnotationSaveState.DeserializeRecovery(checkpoint.Annotations, checkpoint.Schema, session.AnnotsByPage);
-				if (recovered.Any(page => page.Key < 0 || page.Key >= source.PageCount || page.Value == null || page.Value.Any(a => a == null)))
-					throw new InvalidDataException("Recovery page mapping is invalid.");
-				foreach (int page in session.AnnotsByPage.Keys.ToArray()) session.AnnotsByPage[page] = new List<AnnotSpec>();
-				foreach (var page in recovered) session.AnnotsByPage[page.Key] = page.Value;
-			}
-			if (checkpoint.Bookmarks != null)
-			{
-				session.PendingBookmarks = JsonSerializer.Deserialize<List<OutlineItem>>(checkpoint.Bookmarks) ?? throw new InvalidDataException();
-				if (session.PendingBookmarks.Count > 0)
-					session.PendingBookmarks[0].RootPayload = source.GetBookmarksTree().FirstOrDefault()?.RootPayload;
-			}
-			using PdfDocument edited = EditableSnapshot(source, session, original);
+	private async Task<string> SaveRecoveredCopyAsync(DocumentCheckpoint checkpoint, string target, LocalPdf? local = null,
+		string? relocated = null)
+	{
+		string destination = DocumentRecoveryStore.NewPdfPath(checkpoint, target);
+		string path = await Task.Run(() => WithRecoveredDocument(checkpoint, local, relocated, edited =>
+		{
 			using var output = new MemoryStream();
 			if (!PdfiumSave.SaveTo(edited.DocPtr, output).ok) throw new IOException("PDFium could not write the recovered copy.");
 			byte[] payload = output.ToArray();
 			using var check = new PdfDocument(payload, destination);
-			if (check.PageCount != source.PageCount) throw new IOException("Invalid recovered PDF.");
+			if (check.PageCount != checkpoint.Pages) throw new IOException("Invalid recovered PDF.");
 			try { AtomicFile.WriteNew(destination, payload); }
 			catch (Exception error) when (error is IOException or UnauthorizedAccessException)
 			{
@@ -535,7 +570,7 @@ public sealed partial class MainWindow
 				throw new RecoveryTargetException(problem, error);
 			}
 			return destination;
-		});
+		}));
 		try { await Task.Run(() => _recoveryStore.DiscardInactive(checkpoint)); }
 		catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Logger.Exception("Recovery cleanup", error); }
 		return path;

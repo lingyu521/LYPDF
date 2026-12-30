@@ -62,7 +62,7 @@ public static class AnnotationClipboard
 		return payload;
 	}
 
-	private static void Validate(Payload p)
+	internal static void Validate(Payload p)
 	{
 		if (p.Version != 1)
 		{
@@ -87,6 +87,8 @@ public static class AnnotationClipboard
 			{
 				throw new InvalidDataException("批注类型或标识无效。");
 			}
+			if (item.TrackingIssue is { } issue && (!issue.IsValid || item.Type == "reply" || item.ParentId != null))
+				throw new InvalidDataException("批注的问题记录无效。");
 			string? groupId = item.GroupId;
 			if (groupId != null && groupId.Length > 256)
 			{
@@ -122,15 +124,8 @@ public static class AnnotationClipboard
 					!AnnotationCurveGeometry.IsValid(item))
 					throw new InvalidDataException("批注圆弧或曲线控制点无效。");
 				num2 += 2L * (item.CurveSegments?.Count ?? 0);
-				int textAlignment = item.TextAlignment;
-				bool flag = ((textAlignment < 0 || textAlignment > 2));
-				bool flag2 = flag;
-				if (!flag2)
-				{
-					int textVerticalAlignment = item.TextVerticalAlignment;
-					bool flag3 = ((textVerticalAlignment < 0 || textVerticalAlignment > 2));
-					flag2 = flag3;
-				}
+				bool flag2 = item.PdfTextAlignment is < 0 or > 2 || item.TextVerticalAlignment is < 0 or > 2 ||
+					(item.TextJustified && (item.Type != "text" || item.PdfTextAlignment != 0));
 				if (!flag2 && ValidDimension(item.TextBoxMinHeight) && ValidDimension(item.TextBoxMinWidth) &&
 					ValidDimension(item.TextBoxHeight) && ValidDimension(item.TextBoxWidth) &&
 					ValidDimension(item.TextContentHeight) && ValidDimension(item.TextContentWidth))
@@ -143,9 +138,7 @@ public static class AnnotationClipboard
 							flag2 = item2.Start < 0 || item2.Length <= 0 || (long)item2.Start + (long)item2.Length > (item.Text?.Length ?? 0) || string.IsNullOrWhiteSpace(item2.FontFamily) || !double.IsFinite(item2.FontSize);
 							if (!flag2)
 							{
-								double fontSize = item2.FontSize;
-								flag = ((fontSize < 4.0 || fontSize > 288.0));
-								flag2 = flag;
+								flag2 = item2.FontSize is < 4.0 or > 288.0;
 							}
 							if (flag2)
 							{
@@ -375,6 +368,9 @@ public static class AnnotationClipboard
 			item.GroupId = !string.IsNullOrWhiteSpace(item.GroupId) ? groups[item.GroupId] : null;
 			if (created.HasValue)
 			{
+				// Paste/apply creates an independent issue. Migration passes null
+				// and keeps the original logical identity and review history.
+				item.TrackingIssue = item.TrackingIssue?.Copy();
 				if (item.Type != "reply") item.Created = created.Value;
 				item.Locked = false;
 			}

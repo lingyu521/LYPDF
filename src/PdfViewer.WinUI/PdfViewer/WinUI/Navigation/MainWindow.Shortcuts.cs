@@ -43,7 +43,16 @@ public sealed partial class MainWindow
         void Extra(MenuBarItem menu, string id, string text, string initial, Action run)
         {
             var item = new MenuFlyoutItem { Text = UiText.L(text) };
-            menu.Items.Add(item);
+            if (id.StartsWith("QuickFind", StringComparison.Ordinal)) Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, "Menu" + id);
+            if (id is "MenuIssueTracker" or "MenuRevisionReview" or "MenuRecoverTextDrafts" or "MenuRecoveryCenter")
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, id);
+            if (id == "MenuPdfSearch")
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(item, id);
+                menu.Items.Insert(menu.Items.IndexOf(CmdMenuOpen) + 1, item);
+            }
+            else if (id == "MenuRecoveryCenter") menu.Items.Insert(menu.Items.IndexOf(MenuCloseFile), item);
+            else menu.Items.Add(item);
             item.Click += (_, _) => run();
             RegisterKey(id, menu, item, run, initial);
         }
@@ -55,6 +64,7 @@ public sealed partial class MainWindow
         MenuAnnotationPasteInPlace.KeyboardAcceleratorTextOverride = "Ctrl+Shift+V";
         Bind("MenuNewBlankPdf", FileCommands, MenuNewBlankPdf, MenuNewBlankPdf_Click, "Ctrl+N");
         Bind("MenuOpen", FileCommands, CmdMenuOpen, MenuOpen_Click, "Ctrl+O");
+        Extra(FileCommands, "MenuPdfSearch", "快速搜索 PDF…", "Ctrl+Shift+F", () => ShowPdfSearch(null));
         Bind("MenuSave", FileCommands, MenuSave, MenuSave_Click, "Ctrl+S");
         Bind("MenuSaveAsPdf", FileCommands, MenuSaveAsPdf, MenuSaveAsPdf_Click, "Ctrl+Shift+S");
         Bind("MenuRepackAnnotationCopy", FileCommands, CmdMenuRepackAnnotationCopy, MenuRepackAnnotationCopy_Click, "");
@@ -102,6 +112,10 @@ public sealed partial class MainWindow
         Bind("MenuExportOverlay", DocumentMenu, CmdMenuExportOverlay, MenuExportOverlay_Click, "Ctrl+E");
         Bind("MenuExportOverlayVector", DocumentMenu, CmdMenuExportOverlayVector, MenuExportOverlayVector_Click, "");
         Bind("MenuExitOverlay", DocumentMenu, CmdMenuExitOverlay, MenuExitOverlay_Click, "");
+        Extra(DrawingMenu, "MenuRevisionReview", "整册换版核对…", "", () => RunWindowCommand(ShowRevisionReviewAsync));
+        Extra(AnnotationMenu, "MenuIssueTracker", "问题清单…", "", () => RunWindowCommand(ShowIssueTrackerAsync));
+        Extra(FileCommands, "MenuRecoveryCenter", DraftText("恢复中心…", "Recovery center…"), "", () => RunWindowCommand(() => ShowRecoveryCenterAsync()));
+        Extra(HelpCommands, "MenuRecoverTextDrafts", "找回原文草稿…", "", () => RunWindowCommand(() => ShowRecoveryCenterAsync(RecoveryPage.Drafts)));
         Bind("MenuDrawingInfo", DrawingMenu, MenuDrawingTemplate, MenuDrawingInfo_Click, "");
         Bind("DrawingRename", DrawingMenu, MenuDrawingRename, DrawingRename_Click, "");
         Bind("MenuDrawingDirectory", DrawingMenu, MenuDrawingDirectory, MenuDrawingDirectory_Click, "");
@@ -188,6 +202,9 @@ public sealed partial class MainWindow
             PageJumpBox.SelectAll();
         });
         ViewMenu.Items.Add(new MenuFlyoutSeparator());
+        Extra(ViewMenu, "QuickFind", "快速找图…", "Ctrl+Shift+J", () => RunWindowCommand(ShowQuickFindAsync));
+        Extra(ViewMenu, "QuickFindBack", "后退", "", () => MoveQuickFindHistory(false));
+        Extra(ViewMenu, "QuickFindForward", "前进", "", () => MoveQuickFindHistory(true));
         Extra(ViewMenu, "Select", "选择指针", "V", () => SetCursorMode(CursorMode.Select));
         Extra(ViewMenu, "Hand", "抓手", "B", () => SetCursorMode(CursorMode.Hand));
         AnnotationMenu.Items.Add(new MenuFlyoutSeparator());
@@ -235,11 +252,11 @@ public sealed partial class MainWindow
                     FocusManager.GetFocusedElement(RootGrid.XamlRoot) is ListViewBase or Microsoft.UI.Xaml.Controls.Primitives.SelectorItem)) return false;
                 if (DocumentKeyboardEditingFocus() &&
                     ((key.Modifiers & (ShortcutKey.Ctrl | ShortcutKey.Alt)) == 0 ||
-                     command.Id is "SelectPageText" or "MenuUndo" or "MenuRedo" or "FormatPainter" or "Group" or "Ungroup" ||
+                     command.Id is "SelectPageText" or "MenuUndo" or "MenuRedo" or "FormatPainter" or "Group" or "Ungroup" or "QuickFind" or "QuickFindBack" or "QuickFindForward" or "MenuIssueTracker" or "MenuRevisionReview" or "MenuRecoverTextDrafts" or "MenuRecoveryCenter" ||
                      command.Id.StartsWith("Tool.", StringComparison.Ordinal))) return false;
-                if (_doc == null && command.Id is not ("MenuNewBlankPdf" or "MenuOpen" or "MenuSettings" or
-                    "MenuExit" or "MenuNewWindow" or "MenuCombine" or "MenuFlattenBatch" or "MenuCheckUpdates" or "MenuAbout" or
-                    "MenuRecoverDocuments" or "MenuOpenLogFolder" or "MenuNextTab" or "MenuPrevTab" or "MenuDocList")
+                if (_doc == null && command.Id is not ("MenuNewBlankPdf" or "MenuPdfSearch" or "MenuOpen" or "MenuSettings" or
+                    "MenuExit" or "MenuNewWindow" or "MenuCombine" or "MenuFlattenBatch" or "MenuCheckUpdates" or "MenuAbout" or "MenuIssueTracker" or
+                    "MenuRecoverDocuments" or "MenuRecoverTextDrafts" or "MenuRecoveryCenter" or "MenuOpenLogFolder" or "MenuNextTab" or "MenuPrevTab" or "MenuDocList")
                     && !command.Id.StartsWith("Tab", StringComparison.Ordinal)) return false;
                 ClearCopiedSnapshotOutline();
                 command.Run();

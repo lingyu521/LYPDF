@@ -103,6 +103,9 @@ try
     using (var baseline = reader.CapturePageBaseline("baseline"))
     {
         Check(baseline.IsMapped && reader.OriginalMaterializations == 0, "undo baseline shares input");
+        using (var original = reader.OpenOriginalRecoveryStream())
+            Check(!original.CanWrite && Convert.ToHexString(SHA256.HashData(original)) == reader.GetOriginalSha256() &&
+                reader.OriginalMaterializations == 0, "recovery original matches without materialization");
         using var working = baseline.Open("");
         working.SetPageRotation(0, 1);
         Check(working.DeletePage(5) && working.InsertBlankPage(5, 120, 120), "page mutation");
@@ -118,6 +121,9 @@ try
             var digest = restored.WriteOriginalWithDigest(Stream.Null);
             Check(digest == Convert.ToHexString(SHA256.HashData(restored.GetOriginalBytes())), "streamed save digest");
         }
+        using (var streamed = working.OpenVerifiedRecoveryStream(6))
+            Check(streamed is System.IO.MemoryMappedFiles.MemoryMappedViewStream && streamed.Length > 0 &&
+                !streamed.CanWrite && streamed.ReadByte() == '%', "independent verified recovery mapping");
         using (var frozen = working.SavePageSnapshot("stream lifetime"))
         {
             using var doc = frozen.Open("");

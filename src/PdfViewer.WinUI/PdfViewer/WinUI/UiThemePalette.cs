@@ -17,6 +17,7 @@ internal sealed class UiThemePalette
 	[
 		"AppBg", "PanelBg", "PanelFg", "HeaderBg", "HeaderFg", "PageAreaBg", "CardBg",
 		"Accent", "MutedFg", "DangerFg", "OnAccentFg", "ControlHoverBg", "ControlPressedBg",
+		"DrawingSelectionBg", "DrawingSelectionFg", "DrawingSelectionBorder",
 		"DrawingFieldAddBg", "DrawingFieldAddFg", "DrawingFieldAddBorder", "DrawingFieldAddHover", "DrawingFieldAddPressed",
 		"ReviewSurface", "ReviewDrawer", "ReviewField", "ReviewButton",
 		"ReviewHover", "ReviewPressed", "ReviewEdge", "ReviewInk",

@@ -8,6 +8,67 @@ namespace PdfViewer.Tests;
 
 public sealed class ReaderWorkflowTests
 {
+    [Fact]
+    public void SearchWidthsPreserveFolderAcrossResizes()
+    {
+        foreach (double w in new double[] { 1, 32, 320, 420, 500, 699, 700, 1024, 2400 })
+        foreach (double ratio in new double[] { .16, .34, .75 })
+        {
+            var (name, size, date) = SearchResultLayout.Widths(w, ratio, 100, 0);
+            Assert.True(name > 0 && size > 0 && date > 0 && name + size + date < w);
+            if (w >= 500) Assert.True(w - name - size - date >= 130);
+        }
+    }
+
+    [Fact]
+    public void ProjectFilterAcceptsOnlyAbsoluteLocalFolderSyntax()
+    {
+        foreach (var value in new[] { "", @"\\server\share", @"\\?\C:\folder", "A:relative", "C:/A/../B", "D:/A/*", "E:/A:stream" })
+            Assert.Null(SearchResultLayout.ProjectPath(value));
+        if (System.OperatingSystem.IsWindows())
+            Assert.Equal(@"Z:\图纸\一期", SearchResultLayout.ProjectPath(" Z:/图纸/一期/ "));
+    }
+
+    [Fact]
+    public void SearchRetainsDistinctParentsAndMapsBackToOriginalFolder()
+    {
+        const string a = @"C:\drawings\phaseA\common\plans\shared";
+        const string b = @"C:\drawings\phaseB\common\plans\shared";
+        int common = SearchResultLayout.CommonTail(a, b);
+        foreach (int width in new[] { 10, 16, 24, 80 })
+        {
+            var v = SearchResultLayout.Slice(a, width, common);
+            Assert.Contains("A", a[v.Start..v.End]);
+            Assert.NotEqual(a[v.Start..v.End], b[v.Start..v.End]);
+        }
+    }
+
+    [Fact]
+    public void SearchTailAndBurstHandling()
+    {
+        Assert.Equal(@"C:\A", SearchResultLayout.Tail(@"C:\A", 8));
+        Assert.EndsWith("报审版", SearchResultLayout.Tail(@"C:\一级目录\二级目录\报审版", 16));
+        Assert.EndsWith("🗂", SearchResultLayout.Tail(@"D:\01234567890123456789\🗂", 10));
+        Assert.Equal(0, SearchResultLayout.Delay(100));
+        Assert.True(SearchResultLayout.Delay(10) > SearchResultLayout.Delay(40));
+    }
+
+    [Fact]
+    public void LocalSearchDoesNotStealAnExistingReaderShortcut()
+    {
+        var defaults = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["MenuPdfSearch"] = "Ctrl+Shift+F", ["MenuOpen"] = "Ctrl+O", ["QuickFind"] = "Ctrl+Shift+J"
+        };
+        var keys = ShortcutKey.Resolve(defaults, new System.Collections.Generic.Dictionary<string, string> { ["MenuOpen"] = "Ctrl+Shift+F" });
+        Assert.Equal("", keys["MenuPdfSearch"]);
+        Assert.Equal("Ctrl+Shift+F", keys["MenuOpen"]);
+        Assert.Equal("Ctrl+Shift+J", keys["QuickFind"]);
+        Assert.Equal("Ctrl+Shift+F", ShortcutKey.Resolve(defaults, null)["MenuPdfSearch"]);
+        Assert.Equal("Ctrl+Alt+F", ShortcutKey.Resolve(defaults,
+            new System.Collections.Generic.Dictionary<string,string> { ["MenuPdfSearch"] = "Ctrl+Alt+F" })["MenuPdfSearch"]);
+    }
+
     [Theory]
     [InlineData(292, 164, 1)]
     [InlineData(328, 164, 2)]
@@ -52,6 +113,20 @@ public sealed class ReaderWorkflowTests
     [InlineData("F13")]
     public void ReservedAndMalformedShortcutsAreRejected(string value) =>
         Assert.False(ShortcutKey.TryParse(value, out _));
+
+    [Fact]
+    public void QuickFindKeepsExistingBindings()
+    {
+        const string find = "Ctrl+Shift+J";
+        Assert.True(ShortcutKey.TryParse(find, out _));
+        var defaults = new Dictionary<string, string> { ["Group"] = "Ctrl+G", ["GoToPage"] = "Ctrl+J",
+            ["QuickFind"] = find, ["Other"] = "" };
+        var keys = ShortcutKey.Resolve(defaults, new Dictionary<string, string> { ["Other"] = find });
+        Assert.Equal("", keys["QuickFind"]);
+        Assert.Equal(find, keys["Other"]);
+        Assert.Equal("Ctrl+G", keys["Group"]);
+        Assert.Equal("Ctrl+J", keys["GoToPage"]);
+    }
 
     [Fact]
     public void AssignmentsSupportSwapsClearAndConflictRecovery()

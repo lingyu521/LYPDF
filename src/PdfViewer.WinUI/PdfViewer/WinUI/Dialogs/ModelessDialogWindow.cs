@@ -68,12 +68,18 @@ internal sealed class ModelessDialogWindow(ContentDialog dialog, Grid root, stri
 		if (Window is not { } window)
 			return;
 
+		NativeCaptionStatus = ApplyWindowCaption(window, _theme, _captionTheme);
+	}
+
+	internal static (int Background, int Foreground) ApplyWindowCaption(Window window, ElementTheme elementTheme, UiThemePalette? palette)
+	{
+		nint handle = WindowNative.GetWindowHandle(window);
 		bool highContrast = new AccessibilitySettings().HighContrast;
 		Color? background = null;
 		Color? foreground = null;
 		Color? hover = null;
 		Color? pressed = null;
-		if (!highContrast && _captionTheme is { } theme)
+		if (!highContrast && palette is { } theme)
 		{
 			Color surface = theme.Color("HeaderBg");
 			background = surface;
@@ -93,13 +99,13 @@ internal sealed class ModelessDialogWindow(ContentDialog dialog, Grid root, stri
 			caption.ButtonHoverForegroundColor = caption.ButtonPressedForegroundColor = foreground;
 		}
 
-		int darkMode = !highContrast && _theme == ElementTheme.Dark ? 1 : 0;
-		if (DwmSetWindowAttribute(Handle, 20, ref darkMode, 4) < 0)
-			DwmSetWindowAttribute(Handle, 19, ref darkMode, 4);
+		int darkMode = !highContrast && elementTheme == ElementTheme.Dark ? 1 : 0;
+		if (DwmSetWindowAttribute(handle, 20, ref darkMode, 4) < 0)
+			DwmSetWindowAttribute(handle, 19, ref darkMode, 4);
 		int backgroundRef = ToColorRef(background);
 		int foregroundRef = ToColorRef(foreground);
-		NativeCaptionStatus = (DwmSetWindowAttribute(Handle, 35, ref backgroundRef, 4),
-			DwmSetWindowAttribute(Handle, 36, ref foregroundRef, 4));
+		return (DwmSetWindowAttribute(handle, 35, ref backgroundRef, 4),
+			DwmSetWindowAttribute(handle, 36, ref foregroundRef, 4));
 	}
 
 	private static Color CompositeOver(Color foreground, Color background)

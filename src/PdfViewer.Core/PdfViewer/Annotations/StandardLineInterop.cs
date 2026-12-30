@@ -85,6 +85,7 @@ internal static class StandardLineInterop
 			Note = AnnotPdfReader.StringValue(annotation, "Contents", 65536),
 			Author = AnnotPdfReader.StringValue(annotation, "T", 8192),
 			Created = PdfDocument.ReadAnnotationCreationDate(AnnotPdfReader.StringValue(annotation, "CreationDate", 64)) ?? DateTime.UnixEpoch,
+			TrackingIssue = previous?.TrackingIssue,
 			GroupId = previous?.GroupId
 		};
 	}

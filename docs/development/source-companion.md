@@ -83,3 +83,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime regression' }
 - [Windows App SDK 随包条款](../../licenses/texts/WindowsAppSDK.txt)和 [Windows SDK for .NET 目标包](https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref/10.0.26100.57)
 - [Apache 2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0)、[PaddleOCR 检测基线](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/tree/28fe5895c24fd108c19eb3e8479f4ab385fbfc62)和[识别基线](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/tree/b8f84f0b80c529de40b4fbb3544b84fa7233a513)
 - [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/)和[更纱字体随附声明](../../licenses/texts/Sarasa-Gothic.txt)
+
+beta.11 的页面补丁依赖固定细线实现。运行补丁脚本先调用固定输入准备，构建后续的再次校验保留测试资源检查。对已打齐源码，固定补丁反查因上下文重叠失败时，仅在核实页面补丁摘要并于副本依次完整反向剥离已应用的图册资源、内联图片与描边、短路径、窗口、页面补丁后再反查。参见 [ADR-0002](../adr/0002-lypdfium-native-engine.md)。

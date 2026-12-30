@@ -6,12 +6,12 @@ $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../build-inputs.lock.json') -Raw | ConvertFrom-Json -AsHashtable
 # Without an explicit root, git apply silently skips patches inside an enclosing checkout.
-$gitArgs = @('-C', $source, "--git-dir=$source/.git", "--work-tree=$source", 'apply')
+$gitArgs = @('-c', 'core.autocrlf=input', '-C', $source, "--git-dir=$source/.git", "--work-tree=$source", 'apply')
 $patches = @('lypdf-cold-page-path-bulk.patch', 'lypdf-overlay-gray-source-masks.patch',
              'lypdf-inline-encrypt-trailer.patch', 'lypdf-disable-splice-dump.patch',
              'pdfium-2026-12-backports.1.patch', 'lypdf-large-raw-images.patch',
              'lypdf-page-signatures.patch', 'lypdf-signature-inventory.patch',
-             'lypdf-cad-style-prefix.patch', 'lypdf-cad-strokes.patch', 'lypdf-cad-program.patch', 'lypdf-page-memory.patch', 'lypdf-mapped-streams.patch', 'lypdf-next.patch', 'lypdf-cad-segments.patch', 'lypdf-cad-raster.patch')
+             'lypdf-cad-style-prefix.patch', 'lypdf-cad-strokes.patch', 'lypdf-cad-program.patch', 'lypdf-page-memory.patch', 'lypdf-mapped-streams.patch', 'lypdf-next.patch', 'lypdf-cad-segments.patch', 'lypdf-cad-raster.patch', 'lypdf-page-inflate-draw.patch', 'lypdf-stream-window.patch', 'lypdf-compact-paths.patch', 'lypdf-inline-strokes.patch', 'lypdf-readonly-jpeg.patch', 'lypdf-book-residency.patch')
 $runtimePatches = $patches
 if ($IncludeTests) { $patches += 'lypdf-beta4-regression-tests.patch' }
 foreach ($patchName in $patches) {
@@ -22,6 +22,9 @@ foreach ($patchName in $patches) {
         throw "Unverified native patch: $patchName"
     }
 }
+
+# The page patch specializes code introduced by the locked Skia hairline patch.
+& (Join-Path $PSScriptRoot 'prepare-fixed-inputs.ps1') -SourceDirectory $source
 
 # Later patches change context used by earlier ones. Only accept the earlier
 # patches after checking their complete reverse diff in a private reconstruction.
@@ -45,7 +48,7 @@ function Test-LyPdfPatchOverlap([string]$LastPatch, [string[]]$PriorPatches, [sw
                 [IO.File]::Copy((Join-Path $source $member), $target)
             }
         }
-        $verifyArgs = @('-C', $copy, "--git-dir=$copy/.git", "--work-tree=$copy", 'apply', '--reverse')
+        $verifyArgs = @('-c', 'core.autocrlf=input', '-C', $copy, "--git-dir=$copy/.git", "--work-tree=$copy", 'apply', '--reverse')
         & git @verifyArgs $last
         if ($LASTEXITCODE -ne 0) { throw "Cannot reconstruct source before $LastPatch." }
         foreach ($prior in $PriorPatches) {
@@ -99,9 +102,6 @@ foreach ($patchName in $patches) {
     # SkDraw.cpp is also an input to the LF-locked hairline patch.
     # Respect CRLF checkout inputs but never introduce CRLF into Skia.
     $applyArgs = $gitArgs
-    if ($patchName -eq 'lypdf-cad-raster.patch') {
-        $applyArgs = @('-c', 'core.autocrlf=input') + $gitArgs
-    }
     & git @applyArgs --check $patchPath
     if ($LASTEXITCODE -ne 0) { throw "$patchName does not match the checked-out LYpdfium source." }
     & git @applyArgs $patchPath

@@ -248,6 +248,56 @@ public sealed partial class MainWindow
 			? rows.Select(row => row.External!).ToArray() : [item];
 	}
 
+	private ExternalPdfAnnotation[] ExternalDeleteRows()
+	{
+		var rows = AnnoListPanel.SelectedItems.OfType<AnnoRow>().ToArray();
+		return rows.Any(r => r.External == null) ? [] : rows.Select(r => r.External!).ToArray();
+	}
+
+	private bool HandleExternalDeleteKey(Windows.System.VirtualKey key)
+	{
+		ExternalPdfAnnotation[] selection;
+		if (ClipboardListFocus())
+		{
+			if (!AnnoListPanel.SelectedItems.OfType<AnnoRow>().Any(row => row.External != null)) return false;
+			selection = ExternalDeleteRows();
+		}
+		else if (ExternalPointerMarkup is { } pointer && _selSpec == null)
+			selection = [pointer];
+		else return false;
+		if (key == Windows.System.VirtualKey.Delete)
+			RunWindowCommand(() => DeleteExternalSelectionAsync(selection));
+		return true;
+	}
+
+	private async Task DeleteExternalSelectionAsync(ExternalPdfAnnotation[] selection)
+	{
+		if (!AnnotationOrderAvailable || _doc is not { } document) return;
+		if (selection.Length == 0 || !document.CanDeleteExternalAnnotations(selection))
+		{
+			TxtStatus.Text = ExtractText("请仅选择未锁定且无关联的独立外部批注。", "Select only independent, unlocked external annotations.");
+			return;
+		}
+		var session = _s;
+		bool applied = await ApplyExternalAnnotationChangeAsync(document, selection, true,
+			UiText.L("删除所选批注"), copy => copy.DeleteExternalAnnotations(selection), deletion: true);
+		if (applied && session == _s)
+			TxtStatus.Text = ExtractText($"已删除 {selection.Length} 条外部批注，可撤销。",
+				$"Deleted {selection.Length} external annotations. You can undo this action.");
+	}
+
+	private void ClearDeletedSelection()
+	{
+		// Annotation slots shift on deletion. Never reselect the old index, including on redo.
+		_externalAnnotationOrder = null;
+		ClearExternalPointerSelection(keepListSelection: true);
+		_annotationListCrossPageSelection = false;
+		bool updating = _annoPanelUpdating;
+		_annoPanelUpdating = true;
+		try { AnnoListPanel?.SelectedItems.Clear(); }
+		finally { _annoPanelUpdating = updating; }
+	}
+
 	private async Task<bool> ChangeExternalAnnotationLocksAsync(ExternalPdfAnnotation[] selection, bool locked, bool fromList)
 	{
 		if (!AnnotationOrderAvailable || _doc is not { CanChangeExternalAnnotationLocks: true } document ||
@@ -381,7 +431,7 @@ public sealed partial class MainWindow
 
 	private async Task<bool> ApplyExternalAnnotationChangeAsync(PdfDocument document, ExternalPdfAnnotation[] selection,
 		bool fromList, string command, Action<PdfDocument> change, bool restorePointerSelection = false,
-		Func<AnnotSpec?>? adoptedAnnotation = null)
+		Func<AnnotSpec?>? adoptedAnnotation = null, bool deletion = false)
 	{
 		if (!AnnotationOrderAvailable || _doc != document || !document.CanChangeExternalAnnotationLocks)
 			return false;
@@ -443,7 +493,8 @@ public sealed partial class MainWindow
 		{
 			Logger.Exception("External annotation properties", error);
 			if (session == _s)
-				TxtStatus.Text = UiText.L("批注属性修改失败。");
+				TxtStatus.Text = deletion ? ExtractText("无法删除，批注可能已更改或受保护。", "Cannot delete. Annotations may have changed or be protected.")
+					: UiText.L("批注属性修改失败。");
 			return false;
 		}
 		finally
@@ -462,6 +513,7 @@ public sealed partial class MainWindow
 
 		async Task RestoreSelectionAsync(PdfDocument? previous, ExternalPdfAnnotation? pointer, int press)
 		{
+			if (deletion && session == _s) ClearDeletedSelection();
 			if ((!fromList && !restorePointerSelection) || session != _s || _doc is not { IsDisposed: false } live)
 				return;
 			using (await PdfiumGate.EnterAsync())
@@ -473,6 +525,11 @@ public sealed partial class MainWindow
 			if (_doc != live || session != _s)
 				return;
 			RefreshAnnotationRows();
+			if (deletion)
+			{
+				ClearDeletedSelection();
+				return;
+			}
 			if (restorePointerSelection)
 			{
 				if (_externalPointerPress != press)

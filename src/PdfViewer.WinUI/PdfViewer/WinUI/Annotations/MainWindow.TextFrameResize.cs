@@ -131,6 +131,8 @@ public sealed partial class MainWindow
 		if (text.WrapText && widthChanged)
 		{
 			text.TextBoxMinWidth = width;
+			// A narrower drag must measure against this frame, not the previous pointer sample.
+			if (text.TextJustified) text.TextBoxWidth = width;
 			var shape = FormattedTextOutlineProvider.Get(text);
 			if (shape == null)
 			{
