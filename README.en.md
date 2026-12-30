@@ -2,9 +2,9 @@
 
 <img align="right" src="Resources/IconLibrary/schemes/violet/app-preview.png" width="88" alt="LYPDF icon">
 
-**[Download LYPDF 1.0.0-beta.10 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.10-build.1798314993247/LYPDF-1.0.0-beta.10-setup.exe)**
+**[Download LYPDF 1.0.0-beta.12 for Windows x64](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.12-build.1798645696067/LYPDF-1.0.0-beta.12-setup.exe)**
 
-[Build 1798314993247](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.10-build.1798314993247) · [Corresponding source ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.10-build.1798314993247/LYPDF-1.0.0-beta.10-GPLv3-14e3a6539372-source.zip) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.10-build.1798314993247/SHA256SUMS.txt) · [Previous release beta.9](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.9-build.1798133461379)
+[Build 1798645696067](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.12-build.1798645696067) · [Corresponding source ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.12-build.1798645696067/LYPDF-1.0.0-beta.12-GPLv3-6ce588a18543-source.zip) · [SHA-256 checksums](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.12-build.1798645696067/SHA256SUMS.txt) · [Previous public beta.10](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.10-build.1798314993247)
 
 **Permanent download links maintained by the author** (mirror versions may vary)
 
@@ -15,11 +15,12 @@
 
 The beta installer is unsigned. For downloads from any source, check the version and verify the installer against `SHA256SUMS.txt` for the same build on GitHub.
 
-**[beta.9 → beta.10 highlights and full changelog](docs/releases/1.0.0-beta.10.md#english)**
+**[Upgrading from beta.10 to beta.12](docs/releases/1.0.0-beta.12.md#english)**
 
-- **Recover unsaved work.** Preview untitled documents, page moves, rotations and annotations in **Help → Recover unsaved edits**. Save a copy or review files left by an interrupted save.
-- **Revisit earlier versions.** Open **File → Version history**. The default limits are three versions per file, 14 days and 2 GiB in total. Retry failed items after **Save All PDFs**.
-- **Use less memory on large drawing sets.** Paging and reordering retain less data. This build improves dense line rendering, zoomed views and signature output, and updates the rotation and SHX icons.
+- **Remember the drawing number but forgot the folder?** Press Ctrl+Shift+F to find local PDFs by file name, path or pinyin initials. Ctrl+Enter keeps the results open while you compare revisions. The index contains file metadata and paths only.
+- **Review on two screens.** Press Ctrl+Shift+J to find a sheet within a PDF. Move the annotation list to a second display, check each issue and export the results to Excel.
+- **Send just the sheets you need.** Extract pages by number, bookmark or page label. The original pages stay in place by default. Preview watermark removal before deciding whether to remove associated links.
+- **Work with large drawings.** Improvements cover dense linework, continuous zoom and text editing. This release also fixes crashes when opening or paging through some PDFs containing JPEG images.
 
 **A Windows PDF workspace for architecture, engineering, and construction (AEC).** LYPDF aims to deliver a professional drawing review experience comparable to Bluebeam Revu, with markups, calibrated measurement, revision comparison, and issue preparation. It works with CAD and BIM exports and scanned drawings. Reading, markup, measurement, and offline OCR run locally.
 
@@ -666,7 +667,7 @@ Preview the app and PDF file icons in **Icon Scheme**. Violet is the default. Co
 | Windows 11 x64 | Verified installation, upgrade, launch, PDF opening, and uninstallation. |
 | Windows 10 22H2 x64 | User compatibility testing. Validate the installer on the intended PC. |
 
-The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.10-build.1798314993247)
+The public release page provides the Windows x64 installer, corresponding source archive, and `SHA256SUMS.txt`. Save your work and close LYPDF before running setup. You can choose the installation folder. Setup checks the Microsoft Visual C++ x64 runtime and Windows App Runtime 1.8 and downloads missing runtimes from Microsoft. Setup can run offline when both are present. [Beta downloads](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.12-build.1798645696067)
 
 <a name="check-for-updates"></a>
 
@@ -674,7 +675,7 @@ The public release page provides the Windows x64 installer, corresponding source
 
 Starting with beta.3 build 1797172189486, open **Help → Check for updates** to check for releases anonymously. Automatic checks at startup are off by default. You choose when to open the release page and download an update.
 
-The [public beta.10 release](docs/releases/1.0.0-beta.10.md) offers **Stable only** and **Stable and beta**. Switching runs a fresh check and saves the choice. Users of beta.9 can upgrade directly.
+Choose **Stable and beta** to receive beta.12. **Stable only** skips public betas. Switching runs a fresh check and saves your choice.
 
 If an older build asks for a token, download the new installer directly from [GitHub Releases](https://github.com/lingyu521/LYPDF/releases). After upgrading, you can remove a previously stored local token in **Check for updates**.
 
