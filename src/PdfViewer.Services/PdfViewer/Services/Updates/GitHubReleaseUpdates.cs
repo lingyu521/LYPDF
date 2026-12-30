@@ -99,6 +99,12 @@ public sealed record UpdateCheckResult(UpdateCheckStatus Status, AvailableReleas
 
 public sealed class GitHubReleaseUpdates
 {
+	private static readonly Version BridgeCore = new(1, 0, 0);
+
+	// The beta suffix controls the channel even when GitHub lists a beta as Latest.
+	internal static bool AllowsPublicBeta(Version core, int beta) =>
+		core > BridgeCore || (core == BridgeCore && beta >= 14);
+
 	private const int PageSize = 20;
 	private const int MaximumPages = 10;
 	private const string Repository = "lingyu521/LYPDF";
@@ -191,10 +197,16 @@ public sealed class GitHubReleaseUpdates
 		if (!match.Success || !long.TryParse(match.Groups["number"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out long number) || number <= 0)
 			return null;
 		string version = match.Groups["version"].Value;
-		if (!UpdateBuild.TryParse(version, out var parsed) ||
-			parsed.Beta.HasValue != preview.GetBoolean() ||
-			(parsed.Beta.HasValue && channel != UpdateChannel.IncludeBeta) ||
-			!assets.EnumerateArray().Any(asset => IsSetup(asset, version, parsed.Beta.HasValue)))
+		if (!UpdateBuild.TryParse(version, out var parsed))
+			return null;
+		if (parsed.Beta is int beta)
+		{
+			if (channel != UpdateChannel.IncludeBeta || (!preview.GetBoolean() && !AllowsPublicBeta(parsed.Core, beta)))
+				return null;
+		}
+		else if (preview.GetBoolean())
+			return null;
+		if (!assets.EnumerateArray().Any(asset => IsSetup(asset, version, parsed.Beta.HasValue && preview.GetBoolean())))
 			return null;
 		return new AvailableRelease(new UpdateBuild(version, number), new Uri(ReleasesPage.AbsoluteUri + "/tag/" + tag));
 	}

@@ -21,31 +21,28 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHa
 & (Join-Path $PSScriptRoot 'verify-native-hashes.ps1') -NativeHashes $manifest.desktopNativeSha256 -LockSha256 $manifest.buildInputLockSha256
 # The desktop search library belongs only to the reader. Keep the three-host
 # native inventory separate and verify the two locked payloads and managed DLL.
-$searchFiles = @()
 $searchLicense = 'licenses/Unicode-LICENSE.txt'
-if ($manifest.version -ceq '1.0.0-beta.12') {
-    $searchLock = (Get-Content -LiteralPath (Join-Path $root 'build-inputs.lock.json') -Raw |
-        ConvertFrom-Json -AsHashtable).search
-    $searchFiles = @('LYPDF.Search.Native.dll', $searchLicense)
-    if ($searchLock.abi -ne 7 -or $searchLock.payload -isnot [System.Collections.IDictionary] -or
-        $manifest.searchSha256 -isnot [System.Collections.IDictionary] -or
-        $searchLock.payload.Count -ne 2 -or $manifest.searchSha256.Count -ne 2 -or
-        $searchLock.inputs['data/Unicode-LICENSE.txt'] -cne $searchLock.payload[$searchLicense]) {
-        throw 'Missing or inconsistent desktop search inventory.'
-    }
-    foreach ($key in $searchFiles) {
-        $expected = $searchLock.payload[$key]
-        if ($expected -isnot [string] -or $expected -notmatch '\A[0-9A-F]{64}\z' -or
-            $manifest.searchSha256[$key] -isnot [string] -or $manifest.searchSha256[$key] -cne $expected) {
-            throw "Desktop search lock mismatch: $key"
-        }
-    }
-    $managedSearch = $manifest.managedSha256['PdfViewer.Search.dll']
-    if ($managedSearch -isnot [string] -or $managedSearch -notmatch '\A[0-9A-F]{64}\z') {
-        throw 'Missing or invalid managed search identity.'
-    }
-    $searchFiles += 'PdfViewer.Search.dll'
+$searchLock = (Get-Content -LiteralPath (Join-Path $root 'build-inputs.lock.json') -Raw |
+    ConvertFrom-Json -AsHashtable).search
+$searchFiles = @('LYPDF.Search.Native.dll', $searchLicense)
+if ($searchLock.abi -ne 7 -or $searchLock.payload -isnot [System.Collections.IDictionary] -or
+    $manifest.searchSha256 -isnot [System.Collections.IDictionary] -or
+    $searchLock.payload.Count -ne 2 -or $manifest.searchSha256.Count -ne 2 -or
+    $searchLock.inputs['data/Unicode-LICENSE.txt'] -cne $searchLock.payload[$searchLicense]) {
+    throw 'Missing or inconsistent desktop search inventory.'
 }
+foreach ($key in $searchFiles) {
+    $expected = $searchLock.payload[$key]
+    if ($expected -isnot [string] -or $expected -notmatch '\A[0-9A-F]{64}\z' -or
+        $manifest.searchSha256[$key] -isnot [string] -or $manifest.searchSha256[$key] -cne $expected) {
+        throw "Desktop search lock mismatch: $key"
+    }
+}
+$managedSearch = $manifest.managedSha256['PdfViewer.Search.dll']
+if ($managedSearch -isnot [string] -or $managedSearch -notmatch '\A[0-9A-F]{64}\z') {
+    throw 'Missing or invalid managed search identity.'
+}
+$searchFiles += 'PdfViewer.Search.dll'
 $sharedOcrPack = 'OcrPacks/ppocrv6-shx-small.lyocr'
 $expectedAssets = @(
     'Resources/Fonts/SarasaFixedSC.ttc', $sharedOcrPack, 'pdf.ico', 'Resources/StartPage/Pavilion.svg'
@@ -437,6 +434,8 @@ $record = [ordered]@{
     authenticode = (Get-AuthenticodeSignature -LiteralPath $installer.FullName).Status.ToString()
 }
 $record['updateTag'] = $updateTag
+$record['stage'] = $releaseLicense.stage
+$record['releasePlan'] = @(& "$PSScriptRoot/get-release-plan.ps1" -Build $record)
 $record | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $output 'installer-build.json') -Encoding utf8
 Copy-Item -LiteralPath $SourceArchive -Destination (Join-Path $output $correspondingSource.file)
 [ordered]@{ sha256 = $catalog; excluded = @($skipped) } | ConvertTo-Json -Depth 5 |

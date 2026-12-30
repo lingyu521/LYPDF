@@ -46,8 +46,8 @@ public sealed partial class MainWindow
 				JsonSerializer.Serialize(new[]
 				{
 					Item(current.Version, next + 10, draft: true, preview: current.IsBeta),
-					Item(current.Version, next + 20, preview: !current.IsBeta),
-					Item(current.Version, next, preview: current.IsBeta),
+					Item("1.0.0-beta.13", next + 20, preview: false),
+					Item(current.Version, next, preview: current.IsBeta && current.Version == "1.0.0-beta.13"),
 					Item(current.Version, current.Number - 1, preview: current.IsBeta)
 				}));
 			using var http = new HttpClient(handler);
@@ -117,11 +117,11 @@ public sealed partial class MainWindow
 			string mixed = JsonSerializer.Serialize(new[]
 			{
 				Item(core, next, preview: false),
-				Item(futureBeta, next + 1),
-				Item(futureBeta, next + 20, preview: false),
+				Item(futureBeta, next + 1, preview: false),
+				Item(core, next + 20, preview: true),
 				Item(core, next + 10, draft: true, preview: false)
 			});
-			string onlyBeta = JsonSerializer.Serialize(new[] { Item(futureBeta, next + 1) });
+			string onlyBeta = JsonSerializer.Serialize(new[] { Item(futureBeta, next + 1, preview: false) });
 			string originalLanguage = UiText.CurrentLanguage;
 			int originalTheme = CmbTheme.SelectedIndex;
 			string ReleaseUrl(UpdateBuild build) => FormattableString.Invariant(
@@ -230,7 +230,7 @@ public sealed partial class MainWindow
 			{
 				Passed = true, AboutIssueLink = true, HelpCommand = true, SameVersionNewerBuild = true, OptInAndThrottle = true,
 				AnonymousRequests = true, AccessDeniedHandled = true, LegacyTokenRemoved = true, CanonicalBrowserUrl = target,
-				StableOnly = true, IncludeBeta = true, ChannelPersisted = true, ChannelSwitchCancellation = true,
+				SingleReleaseBeta = true, StableOnly = true, IncludeBeta = true, ChannelPersisted = true, ChannelSwitchCancellation = true,
 				StaleDownloadBlocked = true, StableStartup = true, NoDowngrade = true, BilingualThreeThemes = true
 			}));
 			Environment.Exit(0);

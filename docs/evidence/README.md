@@ -2,6 +2,7 @@
 
 | 修订 | 范围 | 复核入口 |
 | --- | --- | --- |
+| [R042](R042.md) | beta.13 更新过渡与单条目发布计划 | [更新规则](../adr/0035-single-release.md) |
 | [R041](R041.md) | 秒搜筛选、排序与开图、首页清空记录、批注与水印复核 | [水印审阅](../adr/0030-watermark-review.md) · [阅读](../specifications/reading.md) · [检索边界](../adr/0034-local-pdf-search.md) |
 | [R040](R040.md) | 搜索结果与开图核对 | [阅读](../specifications/reading.md) · [检索边界](../adr/0034-local-pdf-search.md) |
 | [R039](R039.md) | 本机 PDF 快速搜索 | [阅读](../specifications/reading.md) · [检索边界](../adr/0034-local-pdf-search.md) |

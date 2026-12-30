@@ -123,7 +123,8 @@ def inspect_search(source, version, candidate):
     native = "LYPDF.Search.Native.dll"
     managed = "PdfViewer.Search.dll"
     notice = "licenses/Unicode-LICENSE.txt"
-    if "search" not in lock and version != "1.0.0-beta.12":
+    # Only pre-search releases may omit the source lock.
+    if "search" not in lock and re.fullmatch(r"1\.0\.0-beta\.(?:[1-9]|1[01])", version):
         if candidate:
             receipt = load(candidate / "artifact.json")
             require("searchSha256" not in receipt and not any(

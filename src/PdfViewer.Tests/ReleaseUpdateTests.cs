@@ -67,6 +67,50 @@ public class ReleaseUpdateTests
         Assert.Equal(UpdateCheckStatus.Current, again.Status);
     }
 
+    [Theory]
+    [InlineData("1.0.0-beta.12", false)]
+    [InlineData("1.0.0-beta.13", false)]
+    [InlineData("1.0.0-beta.14", true)]
+    [InlineData("1.0.0-beta.100", true)]
+    [InlineData("1.0.1-beta.1", true)]
+    [InlineData("1.0.1-beta.10", true)]
+    [InlineData("2.0.0-beta.1", true)]
+    public async Task PublicBetaNeverBecomesStable(string version, bool allowed)
+    {
+        foreach (var channel in new[] { UpdateChannel.IncludeBeta, UpdateChannel.StableOnly })
+        {
+            using var client = new HttpClient(new Stub(_ => Page(Entry(Current.Number, version, prerelease: false))));
+            var result = await new GitHubReleaseUpdates(client).CheckAsync(Current, channel, default);
+            Assert.Equal(allowed && channel == UpdateChannel.IncludeBeta ? UpdateCheckStatus.UpdateAvailable :
+                UpdateCheckStatus.NoRelease, result.Status);
+        }
+    }
+
+    [Fact]
+    public async Task BridgeAndSingleReleaseKeepCanonicalBuildAndInstaller()
+    {
+        long n = Current.Number;
+        const string bridge = "1.0.0-beta.13", next = "1.0.0-beta.14";
+        var display = new { tag_name = "v1.0.0-beta.13", draft = false, prerelease = false,
+            assets = new[] { new { name = $"LYPDF-{bridge}-setup.exe", state = "uploaded", size = 10 } } };
+        using var first = new HttpClient(new Stub(_ => Page(display, Entry(n, bridge))));
+        Assert.Equal(new UpdateBuild(bridge, n), (await new GitHubReleaseUpdates(first)
+            .CheckAsync(new("1.0.0-beta.12", n - 1), default)).Release!.Build);
+        HttpClient Feed() => new(new Stub(_ => Page(display, Entry(n, bridge), Stable(n + 2, next),
+            Stable(n + 1, next), Entry(n + 3, next, draft: true, prerelease: false),
+            Entry(n + 4, next, prerelease: false, size: 0), Entry(n + 5, next, prerelease: false, state: "new"),
+            Entry(n + 6, next, $"LYPDF-{bridge}-setup.exe", prerelease: false),
+            Entry(n + 7, next, $"LYPDF-{next}-test-win-x64-gplv3-internal-setup.exe", prerelease: false),
+            Stable(n + 8, "1.0.0-beta.015"))));
+        using var second = Feed();
+        var result = await new GitHubReleaseUpdates(second).CheckAsync(new(bridge, n), default);
+        Assert.Equal(new UpdateBuild(next, n + 2), result.Release!.Build);
+        Assert.EndsWith($"/tag/v{next}-build.{n + 2}", result.Release.Page.AbsoluteUri);
+        using var again = Feed();
+        Assert.Equal(UpdateCheckStatus.Current, (await new GitHubReleaseUpdates(again)
+            .CheckAsync(result.Release.Build, default)).Status);
+    }
+
     [Fact]
     public async Task IgnoreUnpublishedOrMismatchedAssets()
     {
@@ -196,7 +240,7 @@ public class ReleaseUpdateTests
     public async Task RejectContradictoryMetadataAndInvalidStableDownloads(UpdateChannel channel)
     {
         long n = Current.Number;
-        using var client = new HttpClient(new Stub(_ => Page(Entry(n, "1.0.1"), Stable(n, "1.0.1-beta.10"),
+        using var client = new HttpClient(new Stub(_ => Page(Entry(n, "1.0.1"), Stable(n, "1.0.0-beta.13"),
             Stable(n, "1.0.1-rc.1"), Stable(n, "1.00.1"), Stable(n, "1.0.0.1"), Stable(n, "1.0"),
             Stable(1), Entry(n, "1.0.1", draft: true, prerelease: false),
             Entry(n, "1.0.1", prerelease: false, state: "new"), Entry(n, "1.0.1", prerelease: false, size: 0),

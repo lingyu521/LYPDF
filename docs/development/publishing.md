@@ -206,7 +206,17 @@ beta.8 第十一阶段将默认四宿主自包含 .NET 调整为 10.0.16，保�
 
 以 installer-build.json 的 updateTag 作为实际标签，保留版本和 13 位构建号，提供同版本 LYPDF-版本号-setup.exe。先运行 [标签检查](../../scripts/test-update-tags.ps1)，再按实际安装包独立核对覆盖升级、安装文件版本、匿名更新、附件和源码。本地样机使用 -StageOnly，不写入现有公开发布。
 
+### beta.13 过渡与后续发布
+
+依 [ADR-0035](../adr/0035-single-release.md)，安装收据的 updateTag 为应用更新标签，gitTag 仅是产品版本标识。在主线根目录运行 ./scripts/get-release-plan.ps1 -Receipt ./installer-build.json，换用实际收据路径。[离线检查](../../scripts/get-release-plan.ps1)核对收据，另须逐项核对实际发布列表，不能从 gitTag 额外生成条目。
+
+- beta.13 最后一次双条目。永久保留首个 v1.0.0-beta.13-build.N 预发布，另建 v1.0.0-beta.13 非预发布供首页展示。两条指向同一源码，三个附件逐字节一致。展示标签已存在则停止新发布，不得移动或重用，后续修订使用下一测试版。
+- beta.14 及后续测试版每个公开构建仅 vX.Y.Z-beta.B-build.N 一条，prerelease=false，不另建首页标签。N 是 13 位构建号。标题和正文标明公开测试版。无正式版时可作 Latest，已有正式版则保留其 Latest。正式版只发 vX.Y.Z-build.N 一条非预发布。
+- 发布前用合成列表核对旧客户端先检出 beta.13、安装后再检出 beta.14，仅正式版忽略两者。发布后匿名回读列表、安装包和源码摘要，检查旧预发布仍可下载、同构建不重复提示。不得移动旧标签。旧版按需手动安装过渡版本。
+
 ### GitHub 首页展示
+
+以下为 beta.12 的历史操作，后续执行上节规则。
 
 按 [ADR-0031](../adr/0031-update-channels.md)，首次正式版前可采用以下流程。
 
