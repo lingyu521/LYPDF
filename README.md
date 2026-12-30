@@ -1,8 +1,8 @@
 <h1 align="center"><img src="docs/assets/lypdf-hero-dark.zh.png" width="100%" alt="LYPDF — 打造AEC领域专业PDF阅读器，支持图纸批注、校准测量和修订比对"></h1>
 
-**[下载 LYPDF 1.0.0-beta.12 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.12-build.1798645696067/LYPDF-1.0.0-beta.12-setup.exe)**
+**[下载 LYPDF 1.0.0-beta.13 安装包（Windows x64）](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.13/LYPDF-1.0.0-beta.13-setup.exe)**
 
-[构建 1798645696067](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.12-build.1798645696067) · [对应源码 ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.12-build.1798645696067/LYPDF-1.0.0-beta.12-GPLv3-6ce588a18543-source.zip) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.12-build.1798645696067/SHA256SUMS.txt) · [上一公开版 beta.10](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.10-build.1798314993247)
+[构建 1798648982214](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.13) · [对应源码 ZIP](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.13/LYPDF-1.0.0-beta.13-GPLv3-726afa087c42-source.zip) · [SHA-256 校验清单](https://github.com/lingyu521/LYPDF/releases/download/v1.0.0-beta.13/SHA256SUMS.txt) · [上一公开版 beta.12](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.12)
 
 **作者维护的固定下载地址**（版本以网盘实际文件为准）
 
@@ -13,7 +13,11 @@
 
 测试版安装包尚未签名。无论从哪个渠道下载，运行前请确认版本，并用 GitHub 对应构建的 `SHA256SUMS.txt` 核对安装包。
 
-**[beta.10 → beta.12 升级亮点与完整说明](docs/releases/1.0.0-beta.12.md)**
+**[beta.13 升级说明](docs/releases/1.0.0-beta.13.md)**
+
+使用 beta.12 或更早版本时，请先安装 beta.13，以便继续在「帮助 → 检查更新」接收后续测试版。GitHub 上两条 beta.13 发布提供同一安装包，只需安装一次。从 beta.14 起，每个构建只发布一次。
+
+**[从 beta.10 升级的功能亮点](docs/releases/1.0.0-beta.12.md)**
 
 - **记得图号，忘了文件夹？** 按 Ctrl+Shift+F 打开「秒搜」，用文件名中的图号或拼音首字母找到图册。按 Ctrl+Enter 打开一版，保留结果继续找另一版。秒搜只索引本机文件路径和元数据。
 - **一块屏幕看图，一块屏幕跟进意见。** 按 Ctrl+Shift+J 在图册里找页，把批注清单拖到第二块屏幕，逐条定位、复核并导出 Excel。
@@ -661,7 +665,7 @@
 | Windows 11 x64 | 已验收安装、升级、启动、打开 PDF 和卸载。 |
 | Windows 10 22H2 x64 | 用户兼容性测试平台，以目标电脑上的实际安装结果为准。 |
 
-从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.12-build.1798645696067)
+从公开发布页下载 Windows x64 安装包。同页提供对应源码和 `SHA256SUMS.txt`。保存文档并退出 LYPDF 后运行安装器，按需选择安装目录。安装器检查 Microsoft Visual C++ x64 运行库和 Windows App Runtime 1.8，缺失时联网从微软下载。两项齐备后可以离线安装。[测试版下载](https://github.com/lingyu521/LYPDF/releases/tag/v1.0.0-beta.13)
 
 <a name="检查更新"></a>
 
@@ -669,7 +673,7 @@
 
 从 beta.3 构建 1797172189486 起，在「帮助 → 检查更新」中即可匿名查询新版。启动时自动检查默认关闭，可手动开启。发现更新后，由你决定是否前往发布页下载。
 
-选择「正式版和测试版」即可收到 beta.12 更新。「仅正式版」会跳过公开测试版。切换后立即检查并记住选择。
+选择「正式版和测试版」可收到 beta.13 及后续测试版更新。「仅正式版」会跳过所有测试版，包括 GitHub 上标为 Latest 的测试版。切换后立即检查并记住选择。
 
 如果旧版仍提示输入令牌，请直接从 [GitHub Releases](https://github.com/lingyu521/LYPDF/releases) 下载新版，无需创建令牌。升级后可在「检查更新」窗口移除旧版保存在本机的令牌。
 

@@ -2,7 +2,7 @@
 
 本机文件检索由 WinUI 按需调用 PdfViewer.Search 和独立的 C17 模块，文档阅读仍经原有宿主。见 [ADR-0034](adr/0034-local-pdf-search.md)。
 
-适用于 Windows x64 的 1.0.0-beta.13 本地内测主线。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
+适用于 Windows x64 的 1.0.0-beta.13 公开测试版。按 [ADR 索引](adr/README.md) 查询决策，按 [开发与发布](development/publishing.md) 构建。已发布版本由标签和构建号定位。Git 工作树可能包含尚未交付的改动。
 
 ## 工程边界
 
