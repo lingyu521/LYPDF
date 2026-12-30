@@ -116,10 +116,67 @@ def inspect_cache(directory, key, origin, locked):
         return metadata.findtext("{*}licenseUrl") if not expected else None
 
 
-def match_dlls(candidate, cache, deployed):
+def inspect_search(source, version, candidate):
+    """Only admit the reader's own search binaries after checking the paired source and receipt."""
+    raw = source("build-inputs.lock.json")
+    lock = json.loads(raw)
+    native = "LYPDF.Search.Native.dll"
+    managed = "PdfViewer.Search.dll"
+    notice = "licenses/Unicode-LICENSE.txt"
+    if "search" not in lock and version != "1.0.0-beta.12":
+        if candidate:
+            receipt = load(candidate / "artifact.json")
+            require("searchSha256" not in receipt and not any(
+                p.name.lower() in (native.lower(), managed.lower()) for p in candidate.rglob("*.dll")),
+                "Search module without source lock")
+        return None, None
+
+    require(isinstance(lock.get("search"), dict), "Missing search input lock")
+    search = lock["search"]
+    inputs = {"native/build.ps1", "native/pdf_index.c", "native/pdf_index.def",
+              "native/pdf_index.h", "native/search.inc", "data/initials.bin",
+              "data/make_initials.py", "data/Unicode-LICENSE.txt"}
+    require(set(search) == {"abi", "inputs", "payload"} and type(search["abi"]) is int
+            and search["abi"] == 7 and set(search["inputs"]) == inputs
+            and set(search["payload"]) == {native, notice}, "Invalid search inventory or ABI")
+    payload = search["payload"]
+    require(payload[notice] == search["inputs"]["data/Unicode-LICENSE.txt"]
+            and all(re.fullmatch("[0-9A-F]{64}", value) for value in payload.values()),
+            "Invalid search payload or Unicode attribution")
+    prefix = "src/PdfViewer.Search/"
+    for name in inputs:
+        verify(source(prefix + name), search["inputs"][name], prefix + name)
+    require(b"uint32_t pdf_abi(void) { return 7; }" in source(prefix + "native/pdf_index.c")
+            and b"pdf_abi() != 7" in source(prefix + "Index.cs")
+            and source(prefix + "PdfViewer.Search.csproj"), "Search ABI source mismatch")
+    report = dict(abi=7, inputsChecked=len(inputs), payload=payload, deployed=False)
+    if not candidate:
+        return report, None
+
+    receipt = load(candidate / "artifact.json")
+    require(receipt["version"] == version and receipt["buildInputLockSha256"] == digest(raw)
+            and receipt.get("searchSha256") == payload, "Search build receipt mismatch")
+    hosts = receipt["managedSha256"]
+    require(set(hosts) == {"LYPDF.WinUI.dll", "LYPDF.Mcp.dll", "LYPDF.Automation.Worker.dll",
+                           "LYPDF.Cad.Worker.dll", "LYPDF.Cursors.dll", "PdfViewer.Automation.dll",
+                           "PdfViewer.Localization.dll", "PdfViewer.Core.dll", "PdfViewer.Services.dll",
+                           managed} and receipt["desktopNativeSha256"] == lock["native"]["sha256"],
+            "Unexpected host or engine inventory")
+    expected = {**payload, managed: hosts[managed]}
+    names = {Path(key).name.lower() for key in expected}
+    require({p.relative_to(candidate).as_posix() for p in candidate.rglob("*")
+             if p.name.lower() in names} == set(expected), "Missing or misplaced search payload")
+    for name, sha in expected.items():
+        verify((candidate / name).read_bytes(), sha, name)
+    report.update(deployed=True, managedSha256=hosts[managed])
+    return report, hosts | receipt["desktopNativeSha256"] | {native: payload[native]}
+
+
+def match_dlls(candidate, cache, deployed, local):
     """Tie actual third-party DLLs to pinned NuGet bytes, including projection files."""
-    release = load(candidate / "artifact.json")
-    local = release["managedSha256"] | release["desktopNativeSha256"]
+    if local is None:
+        release = load(candidate / "artifact.json")
+        local = release["managedSha256"] | release["desktopNativeSha256"]
     files = {}
     for path in candidate.rglob("*.dll"):
         sha = digest(path.read_bytes())
@@ -171,7 +228,7 @@ def check_package_notices(archive, cache, packages, model):
     return count
 
 
-def inspect_packages(archive, cache, candidate, model):
+def inspect_packages(archive, cache, candidate, model, local):
     locks = package_locks(archive)
     origins = json.loads(archive.read("third-party/nuget-source-origins.json"))
     packages = {(o["id"].lower(), o["version"]): o for o in origins}
@@ -197,7 +254,7 @@ def inspect_packages(archive, cache, candidate, model):
                 if metadata["type"] == "package":
                     require(metadata["sha512"] == "sha512-" + locks[key], f"Host restore mismatch: {name}")
                 deployed.add("/".join(key))
-    mapped = match_dlls(candidate, cache, deployed) if cache and candidate else []
+    mapped = match_dlls(candidate, cache, deployed, local) if cache and candidate else []
     return dict(verifiedDllCopies=sum(len(item['paths']) for item in mapped), dllOrigins=mapped,
                 originCount=len(packages), cacheChecked=len(packages) if cache else 0,
                 originalNoticeMatches=count, classifierMatched=bool(cache),
@@ -328,7 +385,8 @@ def inspect(args):
                     (candidate / "OcrPacks" / model_name).read_bytes() == model, "Deployed OCR mismatch")
             require((candidate / "Resources/Fonts" / font["File"]).read_bytes() == ttc,
                     "Deployed font mismatch")
-        packages = inspect_packages(archive, args.packages_directory, candidate, model)
+        search, local = inspect_search(source, manifest["version"], candidate)
+        packages = inspect_packages(archive, args.packages_directory, candidate, model, local)
     if args.prepare_directory:
         # Never overlay an existing directory or extract arbitrary archive paths.
         output = args.prepare_directory
@@ -341,7 +399,7 @@ def inspect(args):
                     stream.write(raw)
     return dict(version=manifest["version"], revision=manifest["revision"], sourceSha256=sha,
                 checkedAgainstRelease=candidate is not None, managedFiles=len(managed),
-                sourceInputs=manifest["sourceInputs"], notices=count, native=engine, nuget=packages,
+                sourceInputs=manifest["sourceInputs"], notices=count, native=engine, search=search, nuget=packages,
                 modelHistory=history, inferenceScope=scope_review, font=font["File"], prepared=args.prepare_directory is not None,
                 scope="Local file identities only. No rights, publisher or full rebuild certification.")
 
